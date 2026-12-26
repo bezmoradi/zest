@@ -43,7 +43,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
           contains: { $.stderr_text: ["zest: --autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.\n", "zest: read-only mode is on, as --read-only says: the model can only read"] }
-          excludes: { $.stderr_text: ["hook before_tool", "hook turn_end", "commands and edits run without asking"] }
+          excludes: { $.stderr_text: ["hook before_tool", "hook turn_end", "autopilot is on\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -136,7 +136,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Second for ${run.id}.\n" }
           contains: { $.stderr_text: ["zest: --autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.\n", "zest: read-only mode is on, as the session was left: the model can only read"] }
-          excludes: { $.stderr_text: "commands and edits run without asking" }
+          excludes: { $.stderr_text: "autopilot is on\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

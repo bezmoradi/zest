@@ -339,7 +339,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: ae-06-autopilot-confirmation
-    name: in the UI, /autopilot on says in one line that most commands and edits run without asking
+    name: in the UI, /autopilot on says only that autopilot is on
     steps:
       - id: start
         do: zest.start
@@ -363,7 +363,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on:(?:\x1b\[[0-9;:]*m|[ ])+most(?:\x1b\[[0-9;:]*m|[ ])+commands(?:\x1b\[[0-9;:]*m|[ ])+and(?:\x1b\[[0-9;:]*m|[ ])+edits(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+without(?:\x1b\[[0-9;:]*m|[ ])+asking.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])*\r?\n.*' }
       - id: exit
         do: zest.stdin
         on: zest

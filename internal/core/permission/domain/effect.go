@@ -2,9 +2,7 @@ package domain
 
 import "errors"
 
-const AutopilotOnEffect = ": most commands and edits run without asking"
-
-const AutopilotOnNotice = "autopilot is on" + AutopilotOnEffect
+const AutopilotOnNotice = "autopilot is on"
 
 const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
 

@@ -88,7 +88,7 @@ scenarios:
         with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
-          contains: { $.stderr_text: "autopilot is on (config file): most commands and edits run without asking\n" }
+          contains: { $.stderr_text: "autopilot is on (config file)\n" }
       - id: ran
         do: files.read
         with: { root: project, path: "sm02-${run.id}-ran" }
@@ -269,7 +269,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
-          excludes: { $.stdout_text: "commands and edits run without asking" }
+          excludes: { $.stdout_text: "autopilot is on (config file)" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: settings
         do: zest.run
@@ -358,7 +358,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
       - id: autopilot-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -399,7 +399,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions: most commands and edits run without asking\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }

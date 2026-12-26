@@ -1539,7 +1539,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n  autopilot on (Shift+Tab to turn off)  "] }
+          contains: { $.stdout_text: ["! autopilot is on\n", "\n  autopilot on (Shift+Tab to turn off)  "] }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /status] }
@@ -1759,7 +1759,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n! autopilot is on: most commands and edits run without asking\n" }
+          contains: { $.stdout_text: "\n! autopilot is on\n" }
       - id: edits-off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }

@@ -570,7 +570,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n  autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! autopilot is on\n", "\n  autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -8051,7 +8051,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n! autopilot is on (config file): most commands and edits run without asking\n"] }
+          contains: { $.stdout_text: ["\n! autopilot is on (config file)\n"] }
   - id: r6n-04-settings-rows-say-what-they-are
     name: "in a window of 115 columns or more each row of /settings shows the setting's name, its value and what it is; a value too long for its column is cut there and whole under the list; in a narrower window only the selected setting's description shows, under the list"
     steps:

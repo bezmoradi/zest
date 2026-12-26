@@ -333,7 +333,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set81-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot: on, and saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"]}}
       - id: new-close
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set81-${run.id}", "Escape"]}
@@ -1269,7 +1269,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n"] }
           excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: retries
         do: zest.run

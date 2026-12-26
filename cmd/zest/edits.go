@@ -23,8 +23,8 @@ const (
 	readOnlyConfigNotice   = "read-only mode is on, as agent.read_only in the config file says" + readOnlyWhat
 	readOnlyLeftNotice     = "read-only mode is on, as the session was left" + readOnlyWhat
 	autopilotUnderReadOnly = ", but read-only mode wins, so autopilot has nothing to let through while it is on."
-	autopilotFlagNotice    = "--autopilot is on" + permission.AutopilotOnEffect
-	autopilotConfigNotice  = "autopilot is on (config file)" + permission.AutopilotOnEffect
+	autopilotFlagNotice    = "--" + permission.AutopilotOnNotice
+	autopilotConfigNotice  = permission.AutopilotOnNotice + " (config file)"
 	autopilotHomeNotice    = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
 	homeFolderNotice       = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and /undo has no snapshots. Start Zest in a project folder"
 )
