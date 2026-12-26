@@ -1,10 +1,3 @@
----
-paths:
-  - "cmd/zest/**"
-  - "internal/adapters/frontends/**"
-  - "configs/**"
----
-
 # Shell commands and screens
 
 A user can do the same thing from the shell (`zest config set`) and inside Zest (`/settings`). Both must act alike.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -539,109 +540,61 @@ func checkChangelog(root string) ([]string, error) {
 }
 
 const (
-	rootInstructions = "CLAUDE.md"
-	rulesDir         = ".claude/rules"
+	instructionFile = "AGENTS.md"
+	sharedRulesDir  = "docs/rules/"
 )
 
-var ruleLink = regexp.MustCompile(`\]\((\.claude/rules/[^)#\s]+)\)`)
+var (
+	markdownLink = regexp.MustCompile(`\]\(([^)#\s:]+\.md)\)`)
+	oneToolsFile = regexp.MustCompile(`(?i)(^|/)(claude\.md|\.claude/rules/.*)$`)
+)
+
+func isInstructions(path string) bool {
+	return filepath.Base(path) == instructionFile || strings.HasPrefix(path, sharedRulesDir) && strings.HasSuffix(path, ".md")
+}
 
 func checkInstructions(root string, max int) ([]string, error) {
+	index, err := os.ReadFile(filepath.Join(root, instructionFile))
+	if err != nil {
+		return nil, err
+	}
 	var problems []string
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range entries {
-		if strings.EqualFold(e.Name(), "AGENTS.md") {
-			problems = append(problems, fmt.Sprintf("%s: remove it; the rules are in %s and %s/, and a second file would split them", e.Name(), rootInstructions, rulesDir))
-		}
-	}
-	data, err := os.ReadFile(filepath.Join(root, rootInstructions))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > max {
-		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (instructions_max_bytes in scripts/lint.sh); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
+	if len(index) > max {
+		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (instructions_max_bytes in scripts/lint.sh); move a rule to the %s of the narrowest folder it can be broken in, or to %s", instructionFile, len(index), max, instructionFile, sharedRulesDir))
 	}
 	linked := map[string]bool{}
-	for _, m := range ruleLink.FindAllStringSubmatch(string(data), -1) {
+	for _, m := range markdownLink.FindAllStringSubmatch(string(index), -1) {
 		linked[m[1]] = true
 	}
 	for l := range linked {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(l))); err != nil {
-			problems = append(problems, fmt.Sprintf("%s: links %s, which doesn't exist", rootInstructions, l))
+			problems = append(problems, fmt.Sprintf("%s: links %s, which doesn't exist", instructionFile, l))
 		}
 	}
-	rules, err := filesNamed(filepath.Join(root, filepath.FromSlash(rulesDir)), "*.md")
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
-	if len(rules) == 0 {
-		return nil, fmt.Errorf("no rule file found in %s", rulesDir)
-	}
-	for _, path := range rules {
-		rel := rulesDir + "/" + filepath.Base(path)
-		if !linked[rel] {
-			problems = append(problems, fmt.Sprintf("%s: %s doesn't link it; add a row to its table", rel, rootInstructions))
-		}
-		globs, frontProblems, err := ruleGlobs(path)
-		if err != nil {
+	checked := 0
+	for path := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path))); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
 			return nil, err
 		}
-		for _, p := range frontProblems {
-			problems = append(problems, rel+": "+p)
-		}
-		for _, g := range globs {
-			out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "--", ":(glob)"+g).Output()
-			if err != nil {
-				return nil, fmt.Errorf("git ls-files for %s: %w", g, err)
-			}
-			if strings.TrimSpace(string(out)) == "" {
-				problems = append(problems, fmt.Sprintf("%s: the glob %q matches no file, so the rule would never load", rel, g))
+		switch {
+		case oneToolsFile.MatchString(path):
+			problems = append(problems, fmt.Sprintf("%s: remove it; only some tools read it, and beside an %s it splits the rules. Rules go in the %s of the folder they apply to, or in %s", path, instructionFile, instructionFile, sharedRulesDir))
+		case path == instructionFile:
+			checked++
+		case isInstructions(path):
+			checked++
+			if !linked[path] {
+				problems = append(problems, fmt.Sprintf("%s: %s doesn't link it, so an agent that loads only that file can't find it; add a row to its table", path, instructionFile))
 			}
 		}
 	}
 	sort.Strings(problems)
-	fmt.Fprintf(os.Stderr, "repocheck instructions: %s is %d of %d bytes; %d rule file(s) checked\n", rootInstructions, len(data), max, len(rules))
+	fmt.Fprintf(os.Stderr, "repocheck instructions: %s is %d of %d bytes; %d instruction file(s) checked\n", instructionFile, len(index), max, checked)
 	return problems, nil
-}
-
-var quotedGlob = regexp.MustCompile(`^[ \t]+- "([^"]+)"[ \t]*$`)
-
-func ruleGlobs(path string) ([]string, []string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	lines := strings.Split(string(data), "\n")
-	if lines[0] != "---" {
-		return nil, []string{"doesn't start with a --- frontmatter line, so Claude Code would load it at every start"}, nil
-	}
-	var globs, problems []string
-	inPaths, sawPaths := false, false
-	for _, line := range lines[1:] {
-		if line == "---" {
-			switch {
-			case !sawPaths:
-				problems = append(problems, "its frontmatter has no paths: list, so Claude Code would load it at every start")
-			case len(globs) == 0:
-				problems = append(problems, "its paths: list has no globs")
-			}
-			return globs, problems, nil
-		}
-		if strings.TrimRight(line, " \t") == "paths:" {
-			inPaths, sawPaths = true, true
-			continue
-		}
-		if inPaths && strings.HasPrefix(strings.TrimLeft(line, " \t"), "-") {
-			if m := quotedGlob.FindStringSubmatch(line); m != nil {
-				globs = append(globs, m[1])
-			} else {
-				problems = append(problems, fmt.Sprintf("a paths: entry that isn't one double-quoted glob: %s", line))
-			}
-			continue
-		}
-		inPaths = false
-	}
-	return nil, []string{"its frontmatter has no closing --- line"}, nil
 }

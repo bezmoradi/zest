@@ -54,4 +54,4 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
 
-The rules for changing the code, for people and coding agents alike, are in [CLAUDE.md](../CLAUDE.md) and the rule files it links in [`.claude/rules/`](../.claude/rules/).
+The rules for changing the code, for people and coding agents alike, are in [AGENTS.md](../AGENTS.md) and the files its table lists: an `AGENTS.md` in each folder with rules of its own, and [`docs/rules/`](rules/) for what holds in several.

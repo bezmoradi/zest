@@ -86,6 +86,15 @@ jobs:
           set -u
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.github/claude-review.md?ref=$GITHUB_SHA" > "$RUNNER_TEMP/claude-review.md"
           test -s "$RUNNER_TEMP/claude-review.md"
+          rules=(docs/rules)
+          for name in AGENTS.md CLAUDE.md CLAUDE.local.md .claude; do
+            rules+=(":(glob)**/$name" ":(glob)**/$name/**")
+          done
+          git ls-files -z -- "${rules[@]}" | xargs -0r rm -f --
+          export GIT_INDEX_FILE="$RUNNER_TEMP/default-branch-index"
+          git read-tree "$GITHUB_SHA"
+          git ls-files -z -- "${rules[@]}" | git checkout-index -z --stdin --force
+          test -s AGENTS.md
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
