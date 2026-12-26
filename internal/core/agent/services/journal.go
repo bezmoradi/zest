@@ -178,7 +178,10 @@ func recordedReport(h *domain.HandoffReport) *session.BuildReport {
 	if h == nil {
 		return nil
 	}
-	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, EditedOutside: h.EditedOutside}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, EditedOutside: h.EditedOutside}
+	for _, f := range h.ChangedFiles {
+		r.ChangedFiles = append(r.ChangedFiles, session.ChangedFile{Path: f.Path, Change: session.FileChange(f.How)})
+	}
 	if h.Report == nil {
 		for _, t := range h.Tasks {
 			r.Missing = append(r.Missing, t.ID)

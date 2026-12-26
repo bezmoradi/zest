@@ -246,8 +246,11 @@ func (s *Sink) actionResult(ev domain.Event) error {
 }
 
 func (s *Sink) buildReport(h *domain.HandoffReport) *buildReport {
-	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
+	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
 		Repeated: s.texts(h.Gaps.Repeated), NoEvidence: s.texts(h.Gaps.NoEvidence), Decisions: []string{}, Found: []string{}, OutsideChanges: []string{}}
+	for _, f := range h.ChangedFiles {
+		out.ChangedFiles = append(out.ChangedFiles, changedFile{Path: s.exact(f.Path), Change: f.How})
+	}
 	if len(h.EditedOutside) > 0 {
 		out.EditedOutside = s.texts(h.EditedOutside)
 	}

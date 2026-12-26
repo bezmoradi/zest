@@ -444,6 +444,14 @@ type pastText struct {
 	facts []string
 }
 
+func recordedChanges(b session.BuildReport) agentdomain.BuildChanges {
+	c := agentdomain.BuildChanges{Unchanged: b.Unchanged, ChangedCount: b.ChangedCount, EditedOutside: b.EditedOutside}
+	for _, f := range b.ChangedFiles {
+		c.ChangedFiles = append(c.ChangedFiles, agentdomain.ChangedFile{Path: f.Path, How: string(f.Change)})
+	}
+	return c
+}
+
 func resumedTexts(s Session, shown int) ([]pastText, int) {
 	var all []pastText
 	for i, msg := range s.History {
@@ -457,7 +465,7 @@ func resumedTexts(s Session, shown int) ([]pastText, int) {
 			all = append(all, pastText{kind: pastWeb, web: call})
 		}
 		for _, b := range s.Builds[i] {
-			if facts := agentdomain.BuildFacts(b.Unchanged, b.EditedOutside); len(facts) > 0 {
+			if facts := recordedChanges(b).Facts(); len(facts) > 0 {
 				all = append(all, pastText{kind: pastBuild, facts: facts})
 			}
 		}

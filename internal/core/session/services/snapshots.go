@@ -53,7 +53,7 @@ func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool, domain.UndoPr
 	return domain.UndoRecord{}, s.reason
 }
 
-func (s snapshotsOff) Changed(context.Context, string, string) ([]string, error) {
+func (s snapshotsOff) Changed(context.Context, string, string) ([]domain.ChangedFile, error) {
 	return nil, s.reason
 }
 

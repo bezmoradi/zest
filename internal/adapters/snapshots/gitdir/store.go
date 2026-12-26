@@ -547,9 +547,16 @@ const (
 	sizeLimit     int64 = 200 << 20
 )
 
-func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
-	names, _, err := r.changed(ctx, from, to)
-	return names, err
+func (r *Repo) Changed(ctx context.Context, from, to string) ([]domain.ChangedFile, error) {
+	changes, _, err := r.changed(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]domain.ChangedFile, 0, len(changes))
+	for _, name := range slices.Sorted(maps.Keys(changes)) {
+		files = append(files, domain.ChangedFile{Path: name, Change: changes[name].how()})
+	}
+	return files, nil
 }
 
 func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string) (string, error) {
@@ -558,7 +565,7 @@ func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string
 		return "", err
 	}
 	keys := make(map[string]bool, len(changed))
-	for _, name := range changed {
+	for name := range changed {
 		keys[g.key(name)] = true
 	}
 	for _, name := range names {
@@ -569,7 +576,7 @@ func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string
 	return "", nil
 }
 
-func (r *Repo) changed(ctx context.Context, from, to string) (names []string, g *git, err error) {
+func (r *Repo) changed(ctx context.Context, from, to string) (changes map[string]change, g *git, err error) {
 	release, err := r.hold(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -589,11 +596,10 @@ func (r *Repo) changed(ctx context.Context, from, to string) (names []string, g 
 	if err != nil {
 		return nil, nil, err
 	}
-	changes, err := r.diff(ctx, g, older, newer)
-	if err != nil {
+	if changes, err = r.diff(ctx, g, older, newer); err != nil {
 		return nil, nil, err
 	}
-	return slices.Sorted(maps.Keys(changes)), g, nil
+	return changes, g, nil
 }
 
 func (r *Repo) refuse(rel string) {

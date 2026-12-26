@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- After a build, Zest names the files that changed in the project beside the builder's report, for you and the main model: `this build changed 1 file: a.txt (deleted)`. Before, a report that contradicted what the build did stood alone. `--output jsonl` has them as `changed_count` and `changed_files` in the `build` call's `report`.
+- **Breaking:** the session journal is in version 7, so this Zest doesn't resume a session that an older one saved.
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - Autopilot asks before `zip`, `gpg -o` and `shuf -o` write to your settings, such as `zip ~/.zshenv a.txt`, or to a git hook, as it does for `sort -o`. Before, they ran. `p` at the always-allow step no longer offers `gpg *` or `shuf *`, which would let either write any file.
 - Autopilot asks before `tar --remove-files` and `zip -m` delete files it would ask about under `rm`, such as those outside the project. Before, they ran.

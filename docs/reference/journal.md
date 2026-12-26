@@ -339,9 +339,11 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 A journal in an older version is read as far as listing, the prompt history and retention need, and a record type or field this Zest no longer writes, such as `edit_mode_changed` or `accept_edits` on `policy_changed`, doesn't make it look damaged: each such record keeps only its `seq`, `id`, `parent_id`, `time` and `type`. `zest sessions list` and `/sessions` list it, an editor connected over ACP gets its first prompt as its title, the prompt history holds its prompts, retention deletes it once it expires, and resuming it is refused as written by an older version of Zest, never as damaged.
 
-Version 6 is the format after Zest 0.5.1. It adds `unchanged` to a `build` call's `report`: true when the build changed no file in the project, left out otherwise. It also adds `edited_outside` there: the files outside the project that the build's `edit` calls changed, left out when there are none.
+Version 7 is the format after Zest 0.6.0. It adds `changed_count` and `changed_files` to a `build` call's `report`: how many files in the project the build changed, and the first 100 of them, each with its `path` and its `change`: `created`, `changed` or `deleted`. Both are left out when there are none and when Zest couldn't compare its two snapshots.
 
-The rule: a change to what is written, such as a new record type, field or value, a removed one, or a changed meaning, raises `schema_version` in the same change, unless the version it would join hasn't been released yet. Version 6 joins the release after 0.5.1, so the first change after that release makes it version 7.
+Version 6 is the format of Zest 0.6.0. It added `unchanged` to a `build` call's `report`: true when the build changed no file in the project, left out otherwise. It also added `edited_outside` there: the files outside the project that the build's `edit` calls changed, left out when there are none.
+
+The rule: a change to what is written, such as a new record type, field or value, a removed one, or a changed meaning, raises `schema_version` in the same change, unless the version it would join hasn't been released yet. Version 7 joins the release after 0.6.0, so the first change after that release makes it version 8.
 
 A Zest resumes only journals of its own version. It refuses an older one as written by an older version of Zest and a newer one as written by a newer version, and changes neither; Zest keeps no code to continue an older version.
 

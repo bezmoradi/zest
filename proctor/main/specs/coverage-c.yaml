@@ -2074,7 +2074,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 1 }
           contains:
-            $.stderr_text: "zest: session tc28-old was written by an older version of Zest (journal schema version 1; this Zest writes version 6), so it can't be continued; the file is unchanged. Run zest to start a new session; zest sessions list shows the others"
+            $.stderr_text: "zest: session tc28-old was written by an older version of Zest (journal schema version 1; this Zest writes version 7), so it can't be continued; the file is unchanged. Run zest to start a new session; zest sessions list shows the others"
       - id: start-new
         do: zest.run
         with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "tc28-${run.id}", "tc28-${run.id}"] }
@@ -3240,14 +3240,14 @@ scenarios:
           args:
             - write
             - "zest-home/keys/tc52-${run.id}/sessions/tc52-cut.jsonl"
-            - "{\"schema_version\":6,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
+            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: cut-there
         do: files.read
         with: { root: state, path: "keys/tc52-${run.id}/sessions/tc52-cut.jsonl" }
         expect:
           equal:
-            $.text: "{\"schema_version\":6,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
+            $.text: "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
       - id: answer
         do: anthropic.respond
         as: answers
@@ -3263,7 +3263,7 @@ scenarios:
         with: { root: state, path: "keys/tc52-${run.id}/sessions/tc52-cut.jsonl" }
         expect:
           equal:
-            $.text: "{\"schema_version\":6,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
+            $.text: "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"tc52-cut\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Old prompt tc52.\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

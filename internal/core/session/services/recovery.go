@@ -206,7 +206,7 @@ func (n *snapshotNow) changedSince(ctx context.Context, before string, entry dom
 	if err != nil {
 		return entry, fmt.Errorf("listing what call %s changed: %w", entry.CallID, err)
 	}
-	entry.Snapshot, entry.Recovery.Changed = now, changed
+	entry.Snapshot, entry.Recovery.Changed = now, domain.ChangedPaths(changed)
 	return entry, nil
 }
 

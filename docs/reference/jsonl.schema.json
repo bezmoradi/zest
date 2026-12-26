@@ -337,6 +337,27 @@
             "unchanged": {
               "type": "boolean"
             },
+            "changed_count": {
+              "type": "integer"
+            },
+            "changed_files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "change"
+                ]
+              }
+            },
             "edited_outside": {
               "type": "array",
               "items": {
