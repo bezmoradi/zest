@@ -31,7 +31,7 @@ scenarios:
         with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: read-only mode is on, as agent.read_only in the config file says: the model can only read" }
+          contains: { $.stderr_text: "zest: read-only mode is on (config file): no commands, no file changes\n" }
       - id: run-overridden
         do: zest.run
         with: { command: print-home, args: [--read-only=false, "Plain for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
@@ -164,7 +164,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
   - id: sm-04-acp-config-modes
-    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says read-only mode wins over autopilot and where each came from, and tells the model it may use only the read tools
+    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says only that read-only mode is on and that the config file sets it, and tells the model it may use only the read tools
     steps:
       - id: state
         do: zest.run
@@ -225,7 +225,7 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[?@.configId=='read_only'].currentValue": "on"
             $.stdout_json.got.idle.params.update.stopReason: end_turn
           contains:
-            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: ["autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on.", "read-only mode is on, as agent.read_only in the config file says: the model can only read"] }
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: ["read-only mode is on (config file): no commands, no file changes"] }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
       - id: requests
@@ -238,7 +238,7 @@ scenarios:
           length: { "$.entries[0].body.tools": 14 }
 
   - id: sm-05-ui-config-modes
-    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so but has nothing to let through while read-only mode wins; the /settings rows show both on without this session only, since the session matches the saved values
+    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, as the line under the input shows, and prints no line about autopilot, which has nothing to let through; the /settings rows show both on without this session only, since the session matches the saved values
     steps:
       - id: state
         do: zest.run
@@ -268,8 +268,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
-          excludes: { $.stdout_text: "autopilot is on (config file)" }
+          contains: { $.stdout_text: "Describe a task or hit / for commands\n" }
+          excludes: { $.stdout_text: "autopilot is on" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: settings
         do: zest.run

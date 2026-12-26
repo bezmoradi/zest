@@ -305,13 +305,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 
 	info := started.Info
 	info.ReadOnly = opts.readOnly || started.LeftReadOnly
-	if opts.auto {
-		if err := printNotice(stderr, autopilotNotice(opts.autoSet, info.ReadOnly)); err != nil {
-			return agentdomain.ExitError, err
-		}
+	modeNotice := ""
+	switch {
+	case info.ReadOnly:
+		modeNotice = readOnlyNotice(opts.readOnly && opts.readOnlySet, opts.readOnly)
+	case opts.auto:
+		modeNotice = autopilotNotice(opts.autoSet)
 	}
-	if info.ReadOnly {
-		if err := printNotice(stderr, readOnlyNotice(opts.readOnly && opts.readOnlySet, opts.readOnly)); err != nil {
+	if modeNotice != "" {
+		if err := printNotice(stderr, modeNotice); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}

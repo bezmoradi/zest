@@ -16,7 +16,7 @@ func (m *model) commitWeb(ev agentdomain.Event) {
 
 func (m *model) webLines(call conversation.WebCall) func() []string {
 	call.Target, call.Error = m.cfg.HideKeys(call.Target), m.cfg.HideKeys(call.Error)
-	text := agentdomain.WebLabel(call) + " " + strings.ReplaceAll(m.reveal(call.Target), "\n", " ")
+	text := agentdomain.WebLine(call, m.reveal)
 	failed := call.Error != ""
 	if outcome := agentdomain.WebOutcome(call); outcome != "" {
 		text += separator + m.sanitize(outcome)

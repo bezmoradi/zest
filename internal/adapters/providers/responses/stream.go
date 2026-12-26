@@ -50,8 +50,10 @@ type outputItem struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
 	Action struct {
-		Type  string `json:"type"`
-		Query string `json:"query"`
+		Type    string   `json:"type"`
+		Query   string   `json:"query"`
+		Queries []string `json:"queries"`
+		URL     string   `json:"url"`
 	} `json:"action"`
 	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
@@ -359,15 +361,24 @@ func (s *assembled) cutAtLimit() bool {
 }
 
 func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
-	if (item.Type != webSearchItem && item.Type != s.service.searchTool) || item.Action.Type != "search" {
+	if item.Type != webSearchItem && item.Type != s.service.searchTool {
 		return domain.WebCall{}, false
 	}
-	call := domain.WebCall{ID: item.ID, Kind: domain.WebSearch, Target: item.Action.Query}
-	if item.Status != "completed" {
-		call.Error = item.Status
-		return call, true
+	call := domain.WebCall{ID: item.ID}
+	switch item.Action.Type {
+	case "search":
+		call.Kind, call.Target = domain.WebSearch, cmp.Or(item.Action.Query, strings.Join(item.Action.Queries, "; "))
+	case "open_page":
+		call.Kind, call.Target = domain.WebFetch, item.Action.URL
+	default:
+		return domain.WebCall{}, false
 	}
-	call.CostMicroUSD = s.facts(s.model, s.asked).pricing.searchMicroUSD
+	switch {
+	case item.Status != "completed":
+		call.Error = item.Status
+	case call.Kind == domain.WebSearch:
+		call.CostMicroUSD = s.facts(s.model, s.asked).pricing.searchMicroUSD
+	}
 	return call, true
 }
 

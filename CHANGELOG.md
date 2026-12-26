@@ -10,6 +10,15 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - Autopilot asks before `zip`, `gpg -o` and `shuf -o` write to your settings, such as `zip ~/.zshenv a.txt`, or to a git hook, as it does for `sort -o`. Before, they ran. `p` at the always-allow step no longer offers `gpg *` or `shuf *`, which would let either write any file.
 - Autopilot asks before `tar --remove-files` and `zip -m` delete files it would ask about under `rm`, such as those outside the project. Before, they ran.
+- A page that the model opens with OpenAI's web search shows as `web fetch <url>`, in the session, with `--print`, in an editor and as a `web` record of kind `fetch` in `--output jsonl`; before, only the searches showed. The same goes for Grok, OpenRouter and Vercel AI Gateway when they report such a page ([web.md](docs/reference/web.md#what-you-see)).
+- A session in which OpenAI reports a web search without its query can be resumed; before, Zest couldn't read the journal it had written.
+- The line a read-only start shows with `--print` and in an editor is short, such as `read-only mode is on (--read-only): no commands, no file changes`, and nothing is said about autopilot while read-only mode is on, in the session too ([commands.md](docs/reference/commands.md#read-only-mode)).
+- With `--print`, an edit shows its path from the folder Zest runs in, and what it did: `created · 12 lines` or `edited · 3 lines added, 1 removed` instead of `completed`. A file outside the folder keeps its full path.
+- The question at a `--print` approval fits an 80-column window: `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`. What `s` allows is the same as before: the exact same command, until the run ends.
+- **Breaking:** At a `--print` approval, the word to type instead of the letter `s` is `same`, not `session`.
+- `--print` no longer writes a line for a hook that passes, as in the session's default view. A hook that fails, couldn't run, or printed a decision Zest doesn't read still shows, and `--output jsonl` still records every hook run ([hooks.md](docs/reference/hooks.md#where-you-see-hook-runs)).
+- A skill you start by name, as in `zest --print "/write-docs"`, tells the model that its instructions are already there, so it doesn't load them a second time; if it does all the same, `--print` still names the skill once ([skills.md](docs/reference/skills.md#starting-a-skill-yourself)).
+- The line a start under `--isolate` shows is less than half as long; [isolation.md](docs/reference/isolation.md) keeps the details.
 
 ## 0.6.0 (2026-12-26)
 

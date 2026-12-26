@@ -209,7 +209,7 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 		return "", fmt.Errorf("the skill %s is built into Zest and has no other files; leave file out to load it", name)
 	}
 	if file == "" {
-		return s.instructionsText(ctx, src, skill, func(body string) string { return body })
+		return s.instructionsText(ctx, src, skill, false, func(body string) string { return body })
 	}
 	rel, err := domain.SkillFile(file)
 	if err != nil {
@@ -244,16 +244,16 @@ func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, argume
 	if err != nil {
 		return "", err
 	}
-	return s.instructionsText(ctx, src, skill, func(body string) string { return domain.CommandBody(body, arguments) })
+	return s.instructionsText(ctx, src, skill, true, func(body string) string { return domain.CommandBody(body, arguments) })
 }
 
-func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, started bool, edit func(body string) string) (string, error) {
 	if builtInSkill(skill) {
 		text, err := s.builtIn.Text()
 		if err != nil {
 			return "", fmt.Errorf("couldn't write the guide: %w", err)
 		}
-		return domain.BuiltInText(skill, edit(text)), nil
+		return domain.BuiltInText(skill, edit(text), started), nil
 	}
 	c, err := s.readText(ctx, src, skill, domain.SkillFileName)
 	if err != nil {
@@ -267,5 +267,5 @@ func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, ski
 	if err != nil {
 		return "", fmt.Errorf("couldn't list the skill's files: %w", err)
 	}
-	return domain.SkillText(skill, edit(body), c.Truncated, files), nil
+	return domain.SkillText(skill, edit(body), c.Truncated, files, started), nil
 }

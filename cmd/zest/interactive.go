@@ -191,7 +191,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, firstRun)
 	}
 	if opts.auto {
-		notices = append(notices, autopilotNotice(opts.autoSet, opts.readOnly))
+		sessions.autopilotNotice = autopilotNotice(opts.autoSet)
 	}
 	switch {
 	case homeNotice != "":
@@ -418,6 +418,7 @@ type uiSessions struct {
 	root             string
 	shells           map[string]shell
 	stoppedAtQuit    int
+	autopilotNotice  string
 	stopErr          error
 	retired          []shell
 	savedOutput      savedOutputFolder
@@ -786,6 +787,10 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	s.mu.Lock()
 	s.policy = policy
+	if s.autopilotNotice != "" && settings.Autopilot && !runner.ReadOnly() {
+		notices = append([]string{s.autopilotNotice}, notices...)
+	}
+	s.autopilotNotice = ""
 	if started.Header.Root != s.root {
 		s.root = started.Header.Root
 		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)

@@ -27,13 +27,14 @@ import (
 )
 
 const (
-	Name          = "edit"
-	maxInputBytes = 2 << 20
-	maxFileBytes  = 1 << 20
-	writeBits     = 0o222
-	failedPrefix  = "edit failed, nothing written: "
-	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`
-	description   = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
+	Name            = "edit"
+	maxInputBytes   = 2 << 20
+	maxFileBytes    = 1 << 20
+	writeBits       = 0o222
+	diffHeaderLines = 2
+	failedPrefix    = "edit failed, nothing written: "
+	inputSchema     = `{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`
+	description     = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
 		"With a non-empty `old_text`, the file must contain `old_text` exactly once, and that occurrence is replaced by `new_text`; " +
 		"include enough surrounding text to make it unique, and copy it exactly, whitespace included. " +
 		"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff, unless the user asks for that very command. " +
@@ -94,6 +95,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	path = filepath.Clean(path)
 	change := permission.EditChange{Path: path, Create: oldText == "", OldText: oldText, NewText: newText}
+	change.Added, change.Removed = replacedLines(oldText, newText)
 	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, path)
 	if err != nil {
 		return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check where %s is: %v", path, err))
@@ -147,9 +149,30 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	change.Create = plan.Expect.Kind == execution.FileMissing
 	change.ReadOnly = !change.Create && readOnly(plan.Expect.Mode)
 	change.Diff = udiff.Unified(loc.Path, loc.Path, string(plan.Expect.Content), string(plan.Content))
+	change.Added, change.Removed = changedLines(string(plan.Expect.Content), string(plan.Content))
 	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 	call.Edit = plan
 	return call, nil
+}
+
+func replacedLines(oldText, newText string) (added, removed int) {
+	if oldText != "" {
+		oldText, newText = oldText+"\n", newText+"\n"
+	}
+	return changedLines(oldText, newText)
+}
+
+func changedLines(before, after string) (added, removed int) {
+	for i, line := range strings.Split(udiff.Unified("", "", before, after), "\n") {
+		switch {
+		case i < diffHeaderLines:
+		case strings.HasPrefix(line, "+"):
+			added++
+		case strings.HasPrefix(line, "-"):
+			removed++
+		}
+	}
+	return added, removed
 }
 
 func readOnly(mode fs.FileMode) bool {

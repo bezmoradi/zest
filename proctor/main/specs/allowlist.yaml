@@ -1558,7 +1558,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["r4p03-${run.id}", "Allow? [y]es once / [a]lways allow / "] }
+          contains: { $.stdout_text: ["r4p03-${run.id}", "Allow? [y]es once / [s]ame command for this run / "] }
       - id: always
         do: zest.stdin
         on: tty
@@ -1713,7 +1713,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["${row.command}", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["${row.command}", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty

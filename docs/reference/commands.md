@@ -48,7 +48,7 @@ A single word that is a slip in the name of `config`, `update`, `version`, `sess
 
 | Flag | What it does |
 |---|---|
-| `-p`, `--print` | Run once, without the full-screen UI. The final answer goes to stdout, actions and their results to stderr. [Who approves](#approvals-with---print) |
+| `-p`, `--print` | Run once, without the full-screen UI. The final answer goes to stdout, actions and their results to stderr: an edit shows as `✎ src/main.go` with `edited · 3 lines added, 1 removed` or `created · 12 lines` under it, and a file outside the folder Zest runs in with its full path. [Who approves](#approvals-with---print) |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
 | `--autopilot` | Start with [autopilot](#autopilot) on. **The model can then run most commands as you: never use it on input you don't control.** Refused with exit code 2 when the session root is your home folder or holds it. `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
 | `--read-only` | Start in [read-only mode](#read-only-mode), also with `--print` and `zest acp`. `agent.read_only = true` in the [config file](config.md) does the same for every start; `--read-only=false` overrides it. |
@@ -633,10 +633,11 @@ The journal records each call on its own, with source `user` and detail `allow t
 
 #### At a `--print` prompt
 
-With `--print` and a terminal, the prompt is a line: `Allow? [y]es once / [n]o or Enter`, where **Enter alone means no**. It offers the same extra choices as the UI, for the same calls:
+With `--print` and a terminal, the prompt is a line, such as `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`, where **Enter alone means no**. `s`, `a` and `b` are offered for the same calls as in the UI:
 
-- `[a]lways allow`, which shows the entry and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back`;
-- `[s]`, which allows the command for the session;
+- `y` runs this call and nothing else: the next one asks again.
+- `s` runs the command, and the exact same command runs without asking until this `zest --print` ends, which the UI calls [allowing it for the session](#allowing-a-command-for-this-session). A later run with `--continue` asks again.
+- `a` puts the command on your allowlist, for every later run too. It first shows the entry and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back`.
 - `b`, which lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N, or Enter / [o]ne at a time`.
 
 Text of more than one line shows its line count, such as `command (302 lines):`, and 3 or more blank lines show as one `[N blank lines]` line. When the request takes more rows than the window has, a line above the question asks you to scroll up and read all of it.
@@ -915,7 +916,7 @@ Read-only mode is for investigating or planning without changing anything. It is
 
 `zest --read-only`, `zest --print --read-only` and `zest acp --read-only` start in it, and so does every start with `agent.read_only = true` in the [config file](config.md), which `zest config set agent.read_only true` and the Read-only row of `/settings` write; `/read-only` never saves it. `/read-only on|off`, its picker and `/settings` switch it between tasks, never during a run. Turning it on is immediate and says how many background commands still run: they keep running, the model can still read and watch their output but can't stop them or start new ones, and `/shells stop <id>` stops one. Turning it off always asks first. [`/undo`](#undo) still works: it is your own action, not the model's, and only puts back what earlier tasks changed. `/new` and [`/fork`](#fork) keep the current mode, and a resumed session starts in the mode it was left in, or in read-only mode when Zest was started with `--read-only` or `agent.read_only = true`.
 
-Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, and the start notice says so (`--autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.`) instead of claiming commands and edits run without asking. A session that starts read-only says why, on stderr with `--print` and as a `notice` update right after `session/new` or `session/resume` in `zest acp`: `read-only mode is on, as --read-only says`, `as agent.read_only in the config file says` or `as the session was left`. While read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
+Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, so no start line says that it is on. A session that starts read-only says why, on stderr with `--print` and as a `notice` update right after `session/new` or `session/resume` in `zest acp`: `read-only mode is on (--read-only): no commands, no file changes`, with `(config file)` when `agent.read_only` sets it, or `(as the session was left)`. The line is short; what it stands for is the list above: no command, edit, command tool, MCP tool or hook runs, and an extension's tools go without their `exec`, `files.write`, `http` and `net` doors. While read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
 
 The first message of a session that starts read-only, and the first prompt after a switch, tell the model the mode and which tools it may use; after a compaction the next message says it again. The system prompt and the tool list stay as they were, so the prompt cache holds ([why](../development.md#why-a-conversation-only-grows)).
 

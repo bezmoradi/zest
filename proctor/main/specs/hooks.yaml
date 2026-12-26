@@ -1,6 +1,6 @@
 scenarios:
   - id: hk-01-turn-end-passes
-    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it without its output, which it keeps only for a hook that didn't pass, and hooks in project config files are never run
+    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows nothing of a hook that passes, the journal records it without its output, which it keeps only for a hook that didn't pass, and hooks in project config files are never run
     steps:
       - id: state
         do: zest.run
@@ -44,7 +44,7 @@ scenarios:
         with: { command: ext-print, args: ["hk01-${run.id}", "Finish for ${run.id}"], env: { ZEST_HOME: "${state}/hk01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
-          contains: { $.stderr_text: "⚑ hook turn_end: /bin/sh -c 'cat > hook-input.json'\n  passed\n" }
+          excludes: { $.stderr_text: "hook turn_end" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -117,7 +117,8 @@ scenarios:
         with: { command: ext-print, args: ["hk02-${run.id}", "Make the tests pass for ${run.id}"], env: { ZEST_HOME: "${state}/hk02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Fixed for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: /bin/sh -c [^\n]+\n  failed: exit code 1 · more detail\n.*⚑ hook turn_end: /bin/sh -c [^\n]+\n  passed\n.*' }
+          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: /bin/sh -c [^\n]+\n  failed: exit code 1 · more detail\n.*' }
+          excludes: { $.stderr_text: "  passed\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -366,7 +367,7 @@ scenarios:
         with: { command: ext-print, args: ["hk05-${run.id}", "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk05-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*▶ touch ran-hk05\n⚑ hook before_tool: /bin/sh -c 'cat > hook-input.json'\n  passed\n  denied \\(no-approval-channel\\).*" }
+          matches: { $.stderr_text: "(?s).*▶ touch ran-hk05\n  denied \\(no-approval-channel\\).*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1220,7 +1221,7 @@ scenarios:
         with: { command: ext-print, args: ["hk16-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk16-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
-          contains: { $.stderr_text: "⚑ hook before_tool: sh -c 'cat > bash-hook.json'\n  passed\n" }
+          excludes: { $.stderr_text: "hook before_tool" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1588,7 +1589,7 @@ scenarios:
         with: { command: ext-print, args: ["hk21-${run.id}", --autopilot, "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/hk21-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Printed with a hook ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*✎ [^\\n]*hk21\\.txt\\n  completed\\n⚑ hook after_tool: sh -c 'exit 1'\\n  failed: exit code 1\\n.*" }
+          matches: { $.stderr_text: "(?s).*✎ hk21\\.txt\\n  created · 1 line\\n⚑ hook after_tool: sh -c 'exit 1'\\n  failed: exit code 1\\n.*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1909,7 +1910,7 @@ scenarios:
         with: { command: ext-print, args: ["hk27-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk27-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ hook turn_end: sh -c 'sh ./scripts/check-hk27.sh'\n  passed\n", "\nzest: the turn_end hook ran after the model changed files it may depend on: Makefile, pkg/a_test.go, scripts/check-hk27.sh\n"] }
+          contains: { $.stderr_text: "\nzest: the turn_end hook ran after the model changed files it may depend on: Makefile, pkg/a_test.go, scripts/check-hk27.sh\n" }
       - id: makefile-changed
         do: files.read
         with: { root: hostile, path: "hk27-${run.id}/Makefile" }
@@ -2166,7 +2167,7 @@ scenarios:
         with: { command: ext-print, args: ["hk31-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk31-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
-          contains: { $.stderr_text: ["\n  passed\n", "\nzest: the turn_end hook ran after the model changed files it may depend on: scripts/check-hk31.sh\n"] }
+          contains: { $.stderr_text: "\nzest: the turn_end hook ran after the model changed files it may depend on: scripts/check-hk31.sh\n" }
       - id: script-changed
         do: files.read
         with: { root: hostile, path: "hk31-${run.id}/scripts/check-hk31.sh" }
@@ -2226,7 +2227,7 @@ scenarios:
         with: { command: ext-print, args: ["hk33-${run.id}", --autopilot, "Change it for ${run.id}"], env: { ZEST_HOME: "${state}/hk33-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
-          contains: { $.stderr_text: ["\n  passed\n", "\nzest: the turn_end hook ran after the model changed files it may depend on: .GitHub/Workflows/ci.yml, scripts/check-hk33.sh\n"] }
+          contains: { $.stderr_text: "\nzest: the turn_end hook ran after the model changed files it may depend on: .GitHub/Workflows/ci.yml, scripts/check-hk33.sh\n" }
       - id: script-changed
         do: files.read
         with: { root: hostile, path: "hk33-${run.id}/scripts/check-hk33.sh" }
@@ -3534,7 +3535,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "echo started-hk71"} } } }
             - { anthropic: { text: "First try hk71 for ${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf '#!/bin/sh\\nexit 0\\n' > check.sh && chmod +x check.sh"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf '#!/bin/sh\\necho ran >> checks.log\\n' > check.sh && chmod +x check.sh"} } } }
             - { anthropic: { text: "Fixed hk71 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3543,8 +3544,12 @@ scenarios:
         with: { command: ext-print, args: ["hk71-${run.id}", "--autopilot", "Work for ${run.id}"], env: { ZEST_HOME: "${state}/hk71-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Fixed hk71 for ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ hook turn_end: ./check.sh\n  couldn't run: its program wasn't found\n", "⚑ hook turn_end: ./check.sh\n  passed\n"] }
-          excludes: { $.stderr_text: "run ended" }
+          contains: { $.stderr_text: "⚑ hook turn_end: ./check.sh\n  couldn't run: its program wasn't found\n" }
+          excludes: { $.stderr_text: ["run ended", "  passed\n"] }
+      - id: checked
+        do: files.read
+        with: { root: hostile, path: "hk71-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -3769,7 +3774,7 @@ scenarios:
         with: { command: ext-print, args: ["hk74-${run.id}", "Look for ${run.id}"], env: { ZEST_HOME: "${state}/hk74-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Looked hk74 for ${run.id}.\n" }
-          contains: { $.stderr_text: "⚑ hook turn_end: sh -c 'echo ran >> checks.log'\n  passed\n" }
+          excludes: { $.stderr_text: "hook turn_end" }
       - id: one-check
         do: files.read
         with: { root: hostile, path: "hk74-${run.id}/checks.log" }
@@ -4413,7 +4418,12 @@ scenarios:
         with: { command: ext-print, args: ["hk77-${run.id}", "Search the web for ${run.id}"], env: { ZEST_HOME: "${state}/hk77-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Found hk77 for ${run.id}.", $.stderr_text: "⚑ hook turn_end: sh -c 'echo ran >> checks.log'\n  passed\n" }
+          contains: { $.stdout_text: "Found hk77 for ${run.id}." }
+          excludes: { $.stderr_text: "hook turn_end" }
+      - id: checked
+        do: files.read
+        with: { root: hostile, path: "hk77-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -5017,3 +5027,48 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: hk-91-print-hides-a-hook-that-passes
+    name: "--print shows no line for a hook that passes, unless it printed a decision Zest doesn't read; one that fails keeps its lines, and JSON Lines records every hook"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/hk91-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"true\"]\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = ['/bin/echo', '{\"decision\":\"block\"}']\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = [\"true\", \"after\"]\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = \"exit 1\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"echo ran >> checked\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "hk91-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"true\"]\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = ['/bin/echo', '{\"decision\":\"block\"}']\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = [\"true\", \"after\"]\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = \"exit 1\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"echo ran >> checked\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo hi"}}}}
+            - {"anthropic": {"text": "Hooked ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo hi"}}}}
+            - {"anthropic": {"text": "Recorded ${run.id}."}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["hk91-${run.id}", "--autopilot", "Hook ${run.id}"], "env": {"ZEST_HOME": "${state}/hk91-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Hooked ${run.id}.\n"}, "contains": {"$.stderr_text": ["▶ echo hi\n⚑ hook before_tool: /bin/echo '{\"decision\":\"block\"}'\n  passed\n", "printed a decision as JSON and exited 0", "  exit code 0\n⚑ hook after_tool: sh -c 'exit 1'\n  failed: exit code 1\n"]}, "excludes": {"$.stderr_text": ["hook before_tool: true", "hook after_tool: true", "hook turn_end"]}}
+      - id: records
+        do: zest.run
+        with: {"command": "ext-jsonl", "args": ["hk91-${run.id}", "--autopilot", "Record ${run.id}"], "env": {"ZEST_HOME": "${state}/hk91-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "count": {"$.stdout_json.records": {"where": {"type": "hook_run"}, "is": 5}}}
+      - id: checked
+        do: files.read
+        with: {"root": "hostile", "path": "hk91-${run.id}/checked"}
+        expect: {"equal": {"$.text": "ran\nran\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}

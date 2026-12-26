@@ -76,14 +76,14 @@ Once the conversation is compacted, the skills the model loaded are no longer in
 
 ## Starting a skill yourself
 
-Type `/<name>` with any arguments after it to start a skill yourself, in the session or with `--print`: `/write-docs the README`, or `zest --print "/write-docs the README"`. Zest reads the skill's `SKILL.md` then and sends its instructions, in the form the skill tool gives them, as your message, so the model follows them without a tool call:
+Type `/<name>` with any arguments after it to start a skill yourself, in the session or with `--print`: `/write-docs the README`, or `zest --print "/write-docs the README"`. Zest reads the skill's `SKILL.md` then and sends its instructions, in the form the skill tool gives them, as your message, with a line that says they needn't be loaded again, so the model follows them without a tool call:
 
 - `$ARGUMENTS` in the instructions is replaced by the arguments, everywhere it appears.
 - Without `$ARGUMENTS`, a line `ARGUMENTS: <arguments>` is added at the end; with no arguments, nothing is.
 
 An [image](images.md) attached to the line, as a chip or a path among the arguments, is sent with the skill's instructions, as it would be with a prompt.
 
-The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends the model the same text again.
+The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, once, also when the model loads the skill again all the same, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends the model the same text again.
 
 Typing `/` lists the skill commands under the heading Skills, after Zest's own commands, and those you use often [at the top](commands.md#the-list-of-commands) too, each with a short form of its description: the first sentence, without when to use the skill, up to 80 characters. A longer one ends at a comma, or between words with `…`. `/skills` shows the whole text. During a run, a skill command waits in the queue like a prompt.
 

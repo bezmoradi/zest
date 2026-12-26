@@ -395,10 +395,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	notices = append(notices, extensions.notices...)
 	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
-	switch {
-	case auto:
-		notices = append(notices, autopilotNotice(false, h.readOnly))
-	case homeNotice != "":
+	if homeNotice != "" {
 		notices = append(notices, homeNotice)
 	}
 	sh, err := h.shellFor(ctx, root)
@@ -585,8 +582,11 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	info := w.Info
 	info.ReadOnly = runner.ReadOnly()
-	if info.ReadOnly {
+	switch {
+	case info.ReadOnly:
 		w.notices = append(w.notices, readOnlyNotice(h.readOnly && h.readOnlySet, h.readOnly))
+	case w.auto:
+		w.notices = append(w.notices, autopilotNotice(false))
 	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
