@@ -201,7 +201,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithInput(m.typedInput), tea.WithFilter(fromTypedInput))
 	}
 	if u.cfg.Out != nil {
-		opts = append(opts, tea.WithOutput(u.cfg.Out))
+		opts = append(opts, tea.WithOutput(&cursorOutput{terminalFile: u.cfg.Out}))
 	}
 	p := tea.NewProgram(m, opts...)
 	m.holdTerminal(p)

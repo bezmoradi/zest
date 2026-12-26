@@ -590,6 +590,251 @@ scenarios:
           contains: { $.stdout_text: "\ncursor-visible=1\n" }
           matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› [^\n]*\n.*' }
 
+  - id: ins-45-cursor-blinks-during-a-run
+    name: while Zest works, waiting for an answer and while it streams, Zest blinks the input cursor itself and it stays at the input also while it is hidden; once the run ends the terminal blinks it again and it stays visible
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 6s, anthropic: { text: "One two three four five six seven eight nine ten for ${run.id}", stream: { pause: 600ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\ncursor-blinking=1\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\ncursor-row=› [^\n]*\n.*' }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Take your time ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: working
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=yes\n", "cursor-row=› Describe a task"] }
+      - id: draft
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", draft] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting-hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+          excludes: { $.stdout_text: ["◆ One"] }
+      - id: waiting-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\ncursor-blinking=0\nbusy=yes\n"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+          excludes: { $.stdout_text: ["◆ One"] }
+      - id: streaming-hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n", "◆ One two"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+      - id: streaming-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\ncursor-blinking=0\nbusy=yes\n", "◆ One two"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\ncursor-blinking=1\nbusy=no\n", "◆ One two three four five six seven eight nine"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+      - id: stays-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 2s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\ncursor-blinking=1\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s)cursor=7,[0-9]+\ncursor-row=› draft\n.*' }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Take your time ${run.id}" } }
+
+  - id: ins-46-cursor-shown-while-typing
+    name: during a run the input cursor stays visible while keys keep coming, and starts to blink again once they stop
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 60s, anthropic: { text: "Never read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40", "Take your time ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: working
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n"] }
+      - id: shown-while-typing
+        do: zest.run
+        with: { command: tmux, args: [tap-cursor, "s-${run.id}", "400", "8", x] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "cursor-visible=1\ncursor-visible=1\ncursor-visible=1\ncursor-visible=1\ncursor-visible=1\ncursor-visible=1\ncursor-visible=1\ncursor-visible=1\n" }
+      - id: blinks-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n", "cursor-row=› xxxxxxxx\n"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Take your time ${run.id}" } }
+
+  - id: ins-47-cursor-back-after-leaving
+    name: a Zest that is suspended or stopped by a signal while it works leaves the shell a visible cursor, and fg makes it blink at the input again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 60s, anthropic: { text: "Never read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-shell, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "zest 'Take your time ${run.id}'"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n", "cursor-row=› "] }
+      - id: suspend
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-z] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: suspended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stopped", "cursor-visible=1\n", "cursor-row=$\n"] }
+          excludes: { $.stdout_text: ["───"] }
+      - id: suspended-stays
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 2s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\n", "cursor-row=$\n"] }
+      - id: fg
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", fg] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fg-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blinks-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=0\ncursor-blinking=0\nbusy=yes\n", "cursor-row=› "] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [terminate, "s-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\n", "cursor-row=$\n"] }
+          excludes: { $.stdout_text: ["busy=yes"] }
+      - id: stopped-stays
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 2s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-visible=1\n", "cursor-row=$\n"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Take your time ${run.id}" } }
+
   - id: ins-09-recall-cursor
     name: a one-line prompt recalled with Up puts the cursor at its end, and a multi-line one keeps it at the start so Up goes on to older prompts
     steps:

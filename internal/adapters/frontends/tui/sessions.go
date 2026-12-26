@@ -47,6 +47,7 @@ func (m *model) openSession(purpose openPurpose, target string, open func(contex
 	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now(), use: m.takeUse()}
 	m.opening = o
 	m.frameGen++
+	m.cursor.show()
 	work := func() tea.Msg {
 		s, err := open(ctx)
 		if err == nil {

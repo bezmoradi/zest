@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The input cursor blinks while Zest works as it does when no run is going, about 600 ms on and 600 ms off, and stays visible while you type. Before, some terminals, such as Ghostty and macOS Terminal.app, showed it almost or fully solid during a run.
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 
 ## 0.6.0 (2026-12-26)

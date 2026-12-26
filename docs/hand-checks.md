@@ -405,6 +405,13 @@ A file too big to make in a spec run and the look of a real terminal are checked
 - Steps: in iTerm2, Ghostty, kitty and Terminal.app, start `zest`, click another window, then click back. Repeat with `ui.notify = "off"`.
 - Expected: while another window has focus, no cursor box shows in the input; it is back after `›` when the window has focus again. With `ui.notify = "off"`, and in a terminal that doesn't report focus, the cursor stays as it was.
 
+### HC-453: The input cursor's blink during a run
+
+`ins-45-cursor-blinks-during-a-run`, `ins-46-cursor-shown-while-typing` and `ins-47-cursor-back-after-leaving` check in tmux that Zest shows and hides the cursor and where it stands. How each terminal draws it, and where it puts text that an input method is composing, needs a look.
+
+- Steps, against the simulator, in Ghostty, Terminal.app, iTerm2 and kitty: start `zest` and watch the cursor for 10 seconds without a run. Send a prompt whose answer starts after 10 seconds and then streams for 10 more, and compare the blink in both parts with the one before. While it waits, type a few words, then press Option+E and wait 5 seconds before you press E; compose a word with a Japanese or Chinese input method for 5 seconds too. Then suspend Zest with Ctrl+Z during a run, bring it back with `fg`, and leave it with Ctrl+C.
+- Expected: the cursor is on and off about equally long, as without a run, with no flicker, and stays visible while you type; the accent or the word being composed, and the window with its candidates, stay at the input; the shell has its own cursor, visible, after Ctrl+Z and after Zest ends.
+
 ### HC-191: The terminal after a forced exit
 
 With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-81` to `mcp-83`, `mcp-86` to `mcp-89`, `mcp-92` to `mcp-97`, `mcp-129`, `mcp-130`, `mcp-132` to `mcp-135`, `mcp-139`, `mcp-140`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.

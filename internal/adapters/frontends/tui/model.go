@@ -217,6 +217,7 @@ type model struct {
 
 	frame    int
 	frameGen int
+	cursor   inputCursor
 
 	quitting     bool
 	quitAfterRun bool
@@ -411,6 +412,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if typed, ok := msg.(typedAt); ok {
 		msg, m.arrived = typed.msg, typed.at
 		m.typedInput.took(typed.seq)
+	}
+	if typedByUser(msg) {
+		m.cursor.show()
 	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && !m.quitting {
 		if m.addsToBurst(k) {
@@ -673,6 +677,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.frame++
+		m.cursor.blink()
 		return m.nextFrame()
 	case waitedMsg:
 		return m.onWaited()
@@ -825,6 +830,7 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 	m.runs++
 	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
+	m.cursor.show()
 	run := func() tea.Msg {
 		defer close(done)
 		msg := work(ctx)

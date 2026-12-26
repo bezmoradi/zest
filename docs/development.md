@@ -196,6 +196,14 @@ Bubble Tea draws Zest's input, lists and panels as an inline frame below the con
 
 The input is the text area of `charm.land/bubbles/v2`, and every message and key goes to it through `updateInput` (`internal/adapters/frontends/tui/input-limit.go`), never through its `Update` directly. That `Update` (seen in v2.2.2) shrinks the text area's cache of wrapped lines to `MaxHeight` entries, 8 here, so with more lines each arrow key wrapped every line again several times over; `updateInput` lifts the limit for the call and sets the height afterwards. It also ends a selection that was taken back to nothing: the text area keeps such a selection's start, and once the text changed, the next selection began there, which deleted too much or crashed Zest.
 
+## Why Zest blinks the input cursor itself during a run
+
+Any output restarts the blink of the cursor in Ghostty and cancels it in macOS Terminal.app, and during a run Zest draws at least every 150 ms, so a cursor that the terminal blinks looks solid there. During a run Zest therefore asks for a steady bar and hides and shows it every 600 ms.
+
+Bubble Tea (v2.4.1) can't hide a cursor and still place it: a view without a cursor leaves it where the last drawing ended, and an input method would compose its text there. So the view always holds the cursor, and gives it the steady underline shape, which Zest doesn't use otherwise, while it should be hidden. `cursorOutput` (`internal/adapters/frontends/tui/input-cursor.go`), the program's output, turns the sequence for that shape into the one that hides the cursor, and holds back Bubble Tea's own sequence to show it until another shape arrives. Bubble Tea resets the shape whenever it gives the terminal back, also after a panic or when it is killed, so the cursor is visible again on each of those ways out without a step of its own.
+
+This relies on Bubble Tea writing each frame in one call, so no sequence is split over two writes. Check that, and that closing the renderer still resets the shape, when you update it.
+
 ## Pinned versions
 
 | Tool | Version | Where |

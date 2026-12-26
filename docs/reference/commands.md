@@ -397,7 +397,7 @@ On a narrow window parts go one by one, whole; `autopilot on` always stays.
 
 **Above the input, during a run:** how long the run has taken and `Ctrl+C to stop`, such as `•·· 42s · Ctrl+C to stop`. Other work names itself, such as `compacting the conversation 3s`. While Zest waits 2 seconds or longer before it sends a request again, the line says why and counts down: `•·· rate limited, trying again in 27s · 42s · Ctrl+C to stop`. `--print` and JSON Lines say it once on stderr. During `/review` [its panel](review.md#while-it-runs) takes the line's place. Times show their two largest units, such as `22m 05s` or `1h 02m`. A queued prompt that starts as a run ends keeps that run's timer going.
 
-Messages that wait take at most five rows above the input, with a count of the others, such as `and 16 more waiting`. The input grows to eight rows and scrolls inside them. Its cursor blinks only while no run is going, and is hidden while the terminal reports that its window is out of focus.
+Messages that wait take at most five rows above the input, with a count of the others, such as `and 16 more waiting`. The input grows to eight rows and scrolls inside them. Its cursor is a thin bar that blinks. With no run going, the terminal blinks it. During a run some terminals would stop the blink or cut it short each time Zest draws, so Zest shows and hides the cursor itself, about 600 ms each, and keeps it shown for at least that long after each key. The cursor is hidden while the terminal reports that its window is out of focus.
 
 ### Changing the window's width
 

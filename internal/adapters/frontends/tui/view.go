@@ -101,6 +101,9 @@ func (m *model) view() tea.View {
 	v.SetContent(strings.Join(lines, "\n"))
 	if c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
+		if m.run != nil || m.opening != nil {
+			m.cursor.style(c)
+		}
 		v.Cursor = c
 	}
 	return v
