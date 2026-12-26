@@ -8,6 +8,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The `/` list and the `@` list stand one empty line below the input, and every title of the `/` list, such as `Most used`, has exactly one empty line above it. In a window too low for that, the empty line goes before a row of the list does.
 - A `/` list that doesn't fit the window says under it how many rows are above and below, such as `↑ 3 more · ↓ 18 more`. Before, it looked as if its last visible row were the last.
 - The line under the `@` list counts the rows above and below with the same arrows, such as `↑ 12 more · ↓ 4,559 more`, so it changes while you scroll. Before, it showed one number that never changed.
+- **Breaking:** Enter takes the selected row of the `@` list, as Tab does; before, it sent the prompt as typed, even a bare `@`. A path typed in full, such as `@go.mod`, still goes at once, and so does a word such as `@alice` that a file's path holds only as scattered letters, unless you moved to a row with Up or Down. Esc closes the list, after which Enter sends ([commands.md](docs/reference/commands.md#finding-files-with-)).
 
 ## 0.6.0 (2026-12-26)
 

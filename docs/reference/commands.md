@@ -286,7 +286,9 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 
 ### Finding files with `@`
 
-`@` and part of a path lists up to 8 of the project's files and folders. Those whose path starts with what you typed come first, then those that hold it, then those that hold its letters in that order: `@gopp` finds `gopamin/proctor/`. Up and Down select, Tab fills in the path, in quotes when it needs them, and Esc closes the list. The line under it says how many rows are above and below, such as `↑ 12 more · ↓ 4,559 more`. After a folder the list goes on inside it; when the folder's name needs quotes, the closing one comes with the file you pick.
+`@` and part of a path lists up to 8 of the project's files and folders. Those whose path starts with what you typed come first, then those that hold it, then those that hold its letters in that order: `@gopp` finds `gopamin/proctor/`. Up and Down select, Tab or Enter fills in the path, in quotes when it needs them, and Esc closes the list. The line under it says how many rows are above and below, such as `↑ 12 more · ↓ 4,559 more`. After a folder the list goes on inside it; when the folder's name needs quotes, the closing one comes with the file you pick.
+
+Enter still sends the prompt as typed when what follows the `@` is a file's whole path, such as `look at @go.mod`, or when the selected path holds it only as scattered letters, as a file could for `ask @alice`; the line under the list then says only `Tab completes`. Once you have moved to a row with Up or Down, Enter always takes it. After Esc, Enter sends, and Alt+Enter never completes.
 
 It only fills in text and attaches nothing, except that an image's `@path` attaches [the image](images.md) when you send it. Files `.gitignore` lists, `.git`, Zest's own folders and secret-looking names such as `.env` are left out. Zest lists up to 20,000 files; with more, the list says `first 20,000 files only`.
 

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -40,6 +42,8 @@ type fileCompletion struct {
 	sel    int
 	top    int
 	closed string
+	picked bool
+	whole  bool
 }
 
 func (m *model) atToken() (string, bool) {
@@ -69,7 +73,8 @@ func (m *model) fileItems() []string {
 		m.at.typed, m.at.shown = token, pathsFor(m.at.paths, token)
 	}
 	if token != m.at.token {
-		m.at.token, m.at.sel, m.at.top = token, 0, 0
+		m.at.token, m.at.sel, m.at.top, m.at.picked = token, 0, 0, false
+		m.at.whole = m.namesFile(agentdomain.MentionTyped(token))
 	}
 	return m.at.shown
 }
@@ -112,10 +117,13 @@ func (m *model) fileKey(stroke string, items []string) bool {
 	m.at.sel = min(m.at.sel, len(items)-1)
 	switch stroke {
 	case "up":
-		m.at.sel = (m.at.sel + len(items) - 1) % len(items)
+		m.at.sel, m.at.picked = (m.at.sel+len(items)-1)%len(items), true
 	case "down":
-		m.at.sel = (m.at.sel + 1) % len(items)
-	case "tab":
+		m.at.sel, m.at.picked = (m.at.sel+1)%len(items), true
+	case "tab", "enter":
+		if stroke == "enter" && !m.enterCompletes(items[m.at.sel]) {
+			return false
+		}
 		token, _ := m.atToken()
 		m.setInput(strings.TrimSuffix(m.typedText(), token) + completedMention(items[m.at.sel]))
 	case "esc":
@@ -124,6 +132,19 @@ func (m *model) fileKey(stroke string, items []string) bool {
 		return false
 	}
 	return true
+}
+
+func (m *model) enterCompletes(path string) bool {
+	typed := foldCase(agentdomain.MentionTyped(m.at.token))
+	return m.at.picked || !m.at.whole && strings.Contains(foldCase(path), typed)
+}
+
+func (m *model) namesFile(path string) bool {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(m.cfg.Root, path)
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 func (m *model) fileLines(items []string, room int) []string {
@@ -156,8 +177,12 @@ func (m *model) fileLines(items []string, room int) []string {
 	if len(parts) == 0 {
 		return lines
 	}
-	parts[0] = "  " + parts[0]
-	return append(lines, th.muted.Render(droppingParts(append(parts, "Tab completes", "Esc closes"), m.width)))
+	parts[0] = sideMargin + parts[0]
+	completes := "Tab completes"
+	if m.enterCompletes(items[m.at.sel]) {
+		completes = "Tab or Enter completes"
+	}
+	return append(lines, th.muted.Render(droppingParts(append(parts, completes, "Esc closes"), m.width)))
 }
 
 func (m *model) cutListText() string {
