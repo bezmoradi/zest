@@ -78,7 +78,7 @@ func (m *model) actionTitle() string {
 	switch {
 	case a.kind == promptRecovery && a.call.Agent == session.AgentBuilder:
 		return "A builder's command from before the crash may still be running"
-	case a.kind == promptRecovery && session.OfAgentRun(a.call.ParentCallID):
+	case a.kind == promptRecovery && a.call.Agent == session.AgentOfUser:
 		return "An agent's command from before the crash may still be running"
 	case a.kind == promptRecovery && a.call.ParentCallID != "":
 		return "A /review reviewer's command from before the crash may still be running"

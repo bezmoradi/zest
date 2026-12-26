@@ -118,7 +118,7 @@ func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
 	defer cancel()
 	p := rn.newPanel(ctx, cancel, domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started})
 	p.helper = helperRun{tools: rn.deps.ReviewTools, instructions: rn.deps.ReviewInstructions, loaded: instructions}
-	p.calls = session.ReviewCalls
+	p.calls = "review-"
 	p.label = func(req *permission.ApprovalRequest, asker string) { req.Asker = asker }
 	p.commandRan = func() { rn.reviewRan.Store(true) }
 	rv := &reviewRun{agentPanel: p, change: change, focus: req.Focus}

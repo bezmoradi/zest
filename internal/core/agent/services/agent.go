@@ -59,8 +59,8 @@ func (rn *run) runAgent(req domain.AgentRequest, file domain.AgentFile, brief st
 	defer cancel()
 	p := rn.newPanel(ctx, cancel, domain.ReviewProgress{Agent: req.Name, Started: time.Now()})
 	label := domain.AgentCommand + " " + req.Name
-	p.helper = helperRun{tools: rn.deps.AgentTools, instructions: rn.deps.Instructions, loaded: rn.cfg.Instructions, beforeChange: rn.coverChange, followsMain: true}
-	p.calls = session.AgentCalls
+	p.helper = helperRun{tools: rn.deps.AgentTools, instructions: rn.deps.Instructions, loaded: rn.cfg.Instructions, recordedAs: session.AgentOfUser, beforeChange: rn.coverChange, followsMain: true}
+	p.calls = "agent-"
 	p.label = func(req *permission.ApprovalRequest, _ string) { req.Agent = label }
 	p.commandRan = func() {}
 	defer func() { p.tally(&end) }()

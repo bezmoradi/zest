@@ -203,7 +203,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
 			}
-			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched && !OfAgentRun(e.ParentCallID)
+			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched && e.Agent != AgentOfUser
 			continue
 		}
 		undo.apply(e)
@@ -504,7 +504,7 @@ func (n *nestedCalls) apply(e Entry) error {
 		return nil
 	}
 	if !seen {
-		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
+		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, Agent: e.Agent, State: StateNone}
 		n.calls[key] = p
 		n.runs[key] = e.RunID
 		n.order = append(n.order, key)

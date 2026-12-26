@@ -888,6 +888,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.ParentCall == "" {
 			return domain.Entry{}, fmt.Errorf("a builder's %s record without the parent_call_id of its build call", e.Type)
 		}
+	case domain.AgentOfUser:
+		if w.ParentCall == "" || !e.Type.NestedCallRecord() {
+			return domain.Entry{}, fmt.Errorf("an agent's %s record without a parent_call_id, or of a type that can't have one", e.Type)
+		}
 	default:
 		return domain.Entry{}, fmt.Errorf("a %s record of unknown agent %q", e.Type, w.Agent)
 	}

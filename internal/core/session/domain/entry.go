@@ -127,7 +127,10 @@ type Entry struct {
 	Tools    []conversation.ToolSpec
 }
 
-const AgentBuilder = "builder"
+const (
+	AgentBuilder = "builder"
+	AgentOfUser  = "agent"
+)
 
 type Assistant struct {
 	Message conversation.Message
@@ -193,15 +196,6 @@ type AgentRun struct {
 	Name    string
 	Task    string
 	Outcome string
-}
-
-const (
-	ReviewCalls = "review-"
-	AgentCalls  = "agent-"
-)
-
-func OfAgentRun(parentCallID string) bool {
-	return strings.HasPrefix(parentCallID, AgentCalls)
 }
 
 type EditHashes struct {
