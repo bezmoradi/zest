@@ -1,0 +1,968 @@
+tables:
+  - id: rvp-01-verdicts
+    name: "zest --print /review writes the report alone to stdout and its progress to stderr, and exits 6 when the adjudicator of a serious finding doesn't refute it, 0 when it refutes it, and 1, saying so, when its verdict can't be read, since the review then isn't complete"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp01-${row.marker}-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp01-${row.marker}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp01-${row.marker}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp01-${row.marker}-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp01-${row.marker}-${run.id}/notes.txt", "Plain notes rvp01-${row.marker} ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp01-${row.marker}-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: notes.txt } } } }
+            - { anthropic: { text: "Report of the reviewer rvp01.", tool_use: { name: report_findings, input: { findings: [{ title: "Notes leak rvp01", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Notes run long rvp01", severity: Medium, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "your decision", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: adjudicator
+        do: anthropic.respond
+        as: adjudicator
+        with:
+          route: review_adjudicator
+          answers:
+            - { anthropic: { text: "${row.verdict}\n\nChecked.\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp01-${row.marker}-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: "${row.exit}" }
+          matches: { $.stdout_text: '(?s)# Review report\n\nOnly the uncommitted work is reviewed: .*\. (High|Medium): Notes .*\nSaved to `/[^`\n]+\.md`\n', $.stderr_text: '(?s).*zest: review finished: 2 findings \([^\n]*\) in [^\n]*\n${row.said}' }
+          contains: { $.stdout_text: ["High: Notes leak rvp01 (`notes.txt:1`)\n   Adjudicator: ${row.shown}"], $.stderr_text: ["zest: /review starts its adversarial reviewer on the uncommitted work\n", "zest: adversarial reviewer: reading notes.txt\n", "zest: adversarial reviewer: 2 findings\n", "zest: adjudicator: Notes leak rvp01: ${row.result}\n"] }
+          excludes: { $.stdout_text: ["zest: ", "Report of the reviewer rvp01."], $.stderr_text: "# Review report" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp01-${row.marker}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+    columns: [case, marker, verdict, shown, result, exit, said]
+    rows:
+      - [rvp-01-holds, holds, HOLDS, "HOLDS; fix: untested.", HOLDS, 6, "zest: exit code 6: 1 serious finding wasn't refuted\n"]
+      - [rvp-01-holds-if, holds-if, HOLDS ONLY IF, "HOLDS ONLY IF; fix: untested.", HOLDS ONLY IF, 6, "zest: exit code 6: 1 serious finding wasn't refuted\n"]
+      - [rvp-01-unresolved, unresolved, UNRESOLVED, "UNRESOLVED; fix: untested.", UNRESOLVED, 6, "zest: exit code 6: 1 serious finding wasn't refuted\n"]
+      - [rvp-01-refuted, refuted, REFUTED, "REFUTED; fix: untested.", REFUTED, 0, ""]
+      - [rvp-01-unread, unread, Perhaps, "not checked (its verdict couldn't be read).", "not checked: its verdict couldn't be read", 1, "zest: run ended: error: the review isn't complete: 1 serious finding wasn't checked\n"]
+
+scenarios:
+  - id: rvp-02-denied-commands
+    name: "without a terminal, a reviewer's command that needs approval doesn't run, the report names it, and a review that found nothing serious exits 3, one with a serious finding 6, while a command on the allowlist runs without asking"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"touch\", \"rvp02-allowed\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp02-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp02-${run.id}/notes.txt", "Plain notes rvp02 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp02-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: 'touch rvp02-allowed' } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: 'touch rvp02-denied' } } } }
+            - { anthropic: { text: "Clean rvp02.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: 'touch rvp02-denied' } } } }
+            - { anthropic: { text: "Serious rvp02.", tool_use: { name: report_findings, input: { findings: [{ title: "Leak rvp02", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: clean
+        do: zest.run
+        with: { command: git-at, args: ["rvp02-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: ["The reviewer reported no finding.\n", "Nobody could approve 1 call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: `touch rvp02-denied`.\n"], $.stderr_text: ["zest: adversarial reviewer: running touch rvp02-allowed\n", "zest: adversarial reviewer: asked to run touch rvp02-denied: denied (no-approval-channel): ", "no terminal to ask on", "zest: ran without asking: 1 command (allowlist)\n"] }
+          excludes: { $.stderr_text: ["turns it on", "running touch rvp02-denied", "asking to run"] }
+      - id: serious
+        do: zest.run
+        with: { command: git-at, args: ["rvp02-${run.id}", "--print", "--autopilot", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 6 }
+          contains: { $.stdout_text: "Nobody could approve 1 call of the reviewer or an adjudicator" }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 5 } }
+      - id: denied-not-run
+        do: files.read
+        with: { root: project, path: "rvp02-${run.id}/rvp02-denied" }
+        expect: { equal: { $.exists: false } }
+      - id: allowed-ran
+        do: files.read
+        with: { root: project, path: "rvp02-${run.id}/rvp02-allowed" }
+        expect: { equal: { $.exists: true } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-03-incomplete-never-6
+    name: "when one adjudicator fails, the review exits 1 and not 6 although another confirmed its finding, says that it isn't complete, and still writes the report to stdout"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp03-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp03-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp03-${run.id}/notes.txt", "Plain notes rvp03 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp03-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp03.", tool_use: { name: report_findings, input: { findings: [{ title: "One rvp03", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two rvp03", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused rvp03" } } }
+        expect: { equal: { $.active: true } }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp03-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: ["Adjudicator: HOLDS; fix: untested.", "Adjudicator: not checked (it failed: "], $.stderr_text: "zest: run ended: error: the review isn't complete: 1 serious finding wasn't checked\n" }
+          excludes: { $.stderr_text: "exit code 6" }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-04-review-that-fails
+    name: "a review whose reviewer hands in no usable list exits 1 with the reviewer's own report on stdout, one whose reviewer fails exits 1, one the model refuses exits 5, and one whose reviewer stops at agent.max_turns exits 4"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp04-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp04-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp04-${run.id}/notes.txt", "Plain notes rvp04 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp04-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Own report rvp04." } }
+            - { anthropic: { text: "Still no list." } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "bad rvp04" } } }
+            - { anthropic: { text: "I refuse.", stop_reason: refusal } }
+            - { anthropic: { tool_use: { name: read, input: { path: notes.txt } } } }
+            - { anthropic: { text: "Summary at the limit rvp04." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: no-list
+        do: zest.run
+        with: { command: git-at, args: ["rvp04-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "Own report rvp04.", $.stderr_text: ["zest: review finished: no list of findings", "zest: run ended: error: the review isn't complete: the reviewer handed in no list of findings that Zest can use"] }
+      - id: failed
+        do: zest.run
+        with: { command: git-at, args: ["rvp04-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: run ended: error: the adversarial reviewer failed: ", "bad rvp04"] }
+      - id: refused
+        do: zest.run
+        with: { command: git-at, args: ["rvp04-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: refused: the adversarial reviewer failed: " }
+      - id: limit
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-there
+        do: files.read
+        with: { root: state, path: "keys/rvp04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_turns = 1" } }
+      - id: at-the-limit
+        do: zest.run
+        with: { command: git-at, args: ["rvp04-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 4 }
+          contains: { $.stdout_text: "Summary at the limit rvp04.", $.stderr_text: "zest: run ended: limit (max_turns): the review isn't complete: " }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-05-refusals
+    name: "zest --print /review that can't start exits 2, writes nothing to stdout, says why on stderr and sends nothing: outside a git repository, with nothing to review, with an image, and with a focus over 10,000 characters"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp05-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skcrvp05-${run.id}/proj/notes.txt", "plain"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp05-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rvp05-${run.id}", main] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp05-${run.id}/base.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: nothing
+        do: zest.run
+        with: { command: git-at, args: ["rvp05-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review found nothing to review: this branch has no commits main lacks, and no uncommitted or new files.\n" }
+          excludes: { $.stderr_text: "run ended" }
+      - id: image
+        do: zest.run
+        with: { command: git-at, args: ["rvp05-${run.id}", "--print", "--image=base.txt", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review takes no images\n" }
+      - id: outside
+        do: zest.run
+        with: { command: skills-print, args: ["skcrvp05-${run.id}", "/review"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review needs a git repository, and this folder isn't in one\n" }
+      - id: focus
+        do: zest.run
+        with: { command: git-at, args: ["rvp05-${run.id}", "--print", "/review 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: the /review focus has 10010 characters; it takes at most 10000\n" }
+      - id: jsonl
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["rvp05-${run.id}", "rvp05-${run.id}-bin", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_json.invalid: [], $.stdout_json.types: [session, run_end], "$.stdout_json.records[-1].reason": error, "$.stdout_json.records[-1].exit_code": 2 }
+          contains: { "$.stdout_json.records[-1].message": "/review found nothing to review" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/skcrvp05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-06-pipeline-checkout
+    name: "in a pipeline's shallow checkout of one commit on a detached HEAD, /review without a main branch exits 2 and names the git fetch that gets it, with only main's newest commit it refuses too instead of reviewing the whole repository as new, and after that fetch it reviews what the branch has that main doesn't"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp06-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "rvp06r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp06s-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp06s-${run.id}", old] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp06s-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "rvp06s-${run.id}", "rvp06r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: feature
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp06s-${run.id}", feature] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: push
+        do: zest.run
+        with: { command: git-repo, args: [push, "rvp06s-${run.id}", feature] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checkout
+        do: zest.run
+        with: { command: git-repo, args: [pipeline-checkout, "rvp06-${run.id}", "rvp06r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp06-${run.id}/feature.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp06.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: no-main
+        do: zest.run
+        with: { command: git-at, args: ["rvp06-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review can't find main: it tried origin/HEAD, origin/main, origin/master. Run git fetch --unshallow origin main:refs/remotes/origin/main to get it. If your main branch has another name, fetch that one and run git remote set-head origin <name>\n" }
+      - id: fetch-one
+        do: zest.run
+        with: { command: git-repo, args: [fetch, "rvp06-${run.id}", "--depth=1 origin main:refs/remotes/origin/main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main-there
+        do: files.read
+        with: { root: project, path: "rvp06-${run.id}/.git/refs/remotes/origin/main" }
+        expect: { equal: { $.exists: true } }
+      - id: no-split-point
+        do: zest.run
+        with: { command: git-at, args: ["rvp06-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review can't find where this branch split off origin/main, since this clone is shallow: it holds only the newest commits. Run git fetch --unshallow origin, then run /review again\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+      - id: fetch-all
+        do: zest.run
+        with: { command: git-repo, args: [fetch, "rvp06-${run.id}", "--unshallow origin"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole
+        do: files.read
+        with: { root: project, path: "rvp06-${run.id}/.git/shallow" }
+        expect: { equal: { $.exists: false } }
+      - id: reviewed
+        do: zest.run
+        with: { command: git-at, args: ["rvp06-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Main is `origin/main` at ", $.stderr_text: "zest: /review starts its adversarial reviewer on the change against origin/main\n" }
+      - id: reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "The changed files, the commits since the branch split off main:\n- new feature.txt\n" }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["base.txt", "old.txt"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp06r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp06s-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-3
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-07-focus
+    name: "what follows /review is where the reviewer starts, as on the screen: the focus reaches it, one that names a pull request gets the notice, and the report repeats it"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp07-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp07-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp07-${run.id}/notes.txt", "Plain notes rvp07 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp07-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp07.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+            - { anthropic: { text: "Report rvp07.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: focus
+        do: zest.run
+        with: { command: git-at, args: ["rvp07-${run.id}", "--print", "/review the retry loop ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "You asked the reviewer to start with: the retry loop ${run.id}\n" }
+      - id: other-change
+        do: zest.run
+        with: { command: git-at, args: ["rvp07-${run.id}", "--print", "/review 123"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes 123 on as what to look at first\n" }
+      - id: reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "<focus>\nthe retry loop ${run.id}\n</focus>" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-08-jsonl
+    name: "with --output jsonl a review writes one review record with its outcome, report, saved file and number of confirmed serious findings, then a run_end record with exit code 6, and every line fits the schema"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp08-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp08-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp08-${run.id}/notes.txt", "Plain notes rvp08 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp08-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp08.", tool_use: { name: report_findings, input: { findings: [{ title: "Leak rvp08", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["rvp08-${run.id}", "rvp08-${run.id}-bin", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 6, $.stdout_json.exit_code: 6, $.stdout_json.invalid: [], $.stdout_json.types: [session, usage, usage, review, run_end], "$.stdout_json.records[-2].outcome": finished, "$.stdout_json.records[-2].serious_findings": 1, "$.stdout_json.records[-1].reason": finished, "$.stdout_json.records[-1].exit_code": 6 }
+          contains: { "$.stdout_json.records[-2].report": "# Review report\n" }
+          matches: { "$.stdout_json.records[-2].path": '/.*/reviews/.*\.md' }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-09-spending-limit
+    name: "agent.max_run_cost_usd covers the reviewer and its adjudicators together: at it the review stops with exit code 4 although a serious finding was confirmed, writes no report to stdout, and stderr names the file that holds what it had found; with --output jsonl the review record names it"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp09-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp09-${run.id}/notes.txt", "Plain notes rvp09 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp09-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp09.", tool_use: { name: report_findings, input: { findings: [{ title: "Leak rvp09", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { text: "Report rvp09.", tool_use: { name: report_findings, input: { findings: [{ title: "Leak rvp09", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", usage: { input_tokens: 6000000, output_tokens: 10 } } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", usage: { input_tokens: 6000000, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp09-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_text: "" }
+          contains: { $.stderr_text: ["; what it had found is saved to /", "zest: run ended: limit (max_run_cost_usd): "] }
+          excludes: { $.stderr_text: "exit code 6" }
+        save: { review: { from: $.stderr_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/rvp09-${run.id}/reviews/${review}" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "1. High: Leak rvp09" } }
+      - id: jsonl
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["rvp09-${run.id}", "rvp09-${run.id}-bin", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-2].type": review, "$.stdout_json.records[-2].outcome": limit, "$.stdout_json.records[-1].reason": limit, "$.stdout_json.records[-1].limit": max_run_cost_usd, "$.stdout_json.records[-1].exit_code": 4 }
+          matches: { "$.stdout_json.records[-2].path": '/.*/reviews/.*\.md' }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-10-signals
+    name: "Ctrl+C and SIGTERM stop a review with exit code 130 and nothing on stdout"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp10-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp10-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp10-${run.id}/notes.txt", "Plain notes rvp10 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp10-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { delay: 40s, anthropic: { text: "Too late." } }
+            - { delay: 40s, anthropic: { text: "Too late." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-int
+        do: zest.start
+        as: int
+        with: { command: mcp-print-start, args: ["in:rvp10-${run.id}", "/review"], env: { ZEST_HOME: "${zest}" }, close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: asked-int
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 1 } }
+      - id: signal-int
+        do: zest.signal
+        on: int
+        with: { signal: INT }
+        expect: { equal: { $.signal: INT } }
+      - id: ended-int
+        do: zest.output
+        on: int
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.stdout_text: "zest-exit=130\n" }
+          contains: { $.stderr_text: ["zest: review stopped by you; the reviewer hadn't finished, so nothing was saved\n", "zest: run ended: cancelled\n"] }
+      - id: start-term
+        do: zest.start
+        as: term
+        with: { command: mcp-print-start, args: ["in:rvp10-${run.id}", "/review"], env: { ZEST_HOME: "${zest}" }, close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: asked-term
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2 } }
+      - id: signal-term
+        do: zest.signal
+        on: term
+        with: { signal: TERM }
+        expect: { equal: { $.signal: TERM } }
+      - id: ended-term
+        do: zest.output
+        on: term
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.stdout_text: "zest-exit=130\n" }
+          contains: { $.stderr_text: ["zest: review stopped by you; the reviewer hadn't finished, so nothing was saved\n", "zest: run ended: cancelled\n"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-11-continue
+    name: "--continue with /review gives the reviewer the session's earlier prompts, and the next --continue prompt carries the report to the model"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp11-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp11-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp11-${run.id}/notes.txt", "Plain notes rvp11 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp11-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report rvp11.", tool_use: { name: report_findings, input: { findings: [{ title: "Leak rvp11", severity: Low, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: model
+        do: anthropic.respond
+        as: model
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First." } }
+            - { anthropic: { text: "Second." } }
+        expect: { equal: { $.active: true } }
+      - id: prompt
+        do: zest.run
+        with: { command: git-at, args: ["rvp11-${run.id}", "--print", "Earlier prompt rvp11 ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First.\n" }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp11-${run.id}", "--print", "--continue", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "1. Low: Leak rvp11" }
+      - id: next
+        do: zest.run
+        with: { command: git-at, args: ["rvp11-${run.id}", "--print", "--continue", "Fix 1 rvp11 ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second.\n" }
+      - id: reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "<prompt>\nEarlier prompt rvp11 ${run.id}\n</prompt>" }
+      - id: model-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].text": ["<review-report>", "1. Low: Leak rvp11"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-12-modes
+    name: "in read-only mode the reviewer of --print /review gets no bash and the review exits 0, and with builder mode on in the config file it runs as in any session"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp12-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp12-${run.id}/notes.txt", "Plain notes rvp12 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp12-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: read-only
+        do: zest.run
+        with: { command: git-at, args: ["rvp12-${run.id}", "--print", "--read-only", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "The reviewer reported no finding.\n" }
+      - id: builder
+        do: zest.run
+        with: { command: git-at, args: ["rvp12-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "The reviewer reported no finding.\n" }
+      - id: read-only-reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial_read_only } }
+        expect: { equal: { $.count: 1 } }
+      - id: builder-reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-13-refused-calls
+    name: "with --print, a reviewer's call that a hook refuses, or a read or search nobody can approve, gives one line that names it and says it was denied, never that it ran"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp13-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/sh\", \"-c\", \"! grep -q rvp13-blocked\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp13-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp13-${run.id}/notes.txt", "Plain notes rvp13 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp13-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: 'touch rvp13-blocked' } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: /etc/hosts } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: localhost, path: /etc/hosts } } } }
+            - { anthropic: { text: "Clean rvp13.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp13-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["zest: adversarial reviewer: asked to run touch rvp13-blocked: denied (hook): ", "zest: adversarial reviewer: asked to read /etc/hosts: denied (no-approval-channel): ", "zest: adversarial reviewer: asked to search "], $.stdout_text: "Nobody could approve 2 calls of the reviewer or an adjudicator" }
+          excludes: { $.stderr_text: ["running touch", "reading /etc/hosts", "reviewer: searching", "asking to"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 4 } }
+      - id: blocked-not-run
+        do: files.read
+        with: { root: project, path: "rvp13-${run.id}/rvp13-blocked" }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

@@ -2804,6 +2804,9 @@ drivers:
               if g merge -q -m merged - >/dev/null 2>&1; then echo "git-repo: the merge found no conflict" >&2; exit 65; fi;;
               orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
               origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
+              push) g push -q origin "HEAD:refs/heads/$v";;
+              pipeline-checkout) git init -q "$name"; g remote add origin "file://$PWD/$v"; g fetch -q --depth=1 origin +refs/heads/feature:refs/remotes/pull/1/merge; g checkout -q --detach refs/remotes/pull/1/merge;;
+              fetch) g fetch -q $v;;
               fetched-ago) case $v in '' | *[!0-9]*) echo "git-repo: not a number of seconds: $v" >&2; exit 64;; esac;
               c=$(GIT_COMMITTER_DATE="$(( $(date +%s) - v )) +0000" g commit-tree 'refs/remotes/origin/main^{tree}' -p refs/remotes/origin/main -m fetched);
               g update-ref -m fetched refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";;
@@ -2979,10 +2982,10 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-print-start:
           program: /bin/sh
-          args: [-c, "zest --print --autopilot \"$1\"; echo zest-exit=$?", sh]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; trap : TERM; zest --print --autopilot "$1"; echo "zest-exit=$?"', sh]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           grace: 5s

@@ -855,7 +855,7 @@ scenarios:
         expect: { equal: { $.type: file } }
 
   - id: prt-46-own-commands-refused
-    name: zest --print with one of Zest's own commands, with or without arguments, exits 2 and sends nothing, saying the command works only in a session, while a slash word nothing has goes to the model as typed with a notice
+    name: zest --print with one of Zest's own commands other than /review, with or without arguments, exits 2 and sends nothing, saying the command works only in a session, while a slash word nothing has goes to the model as typed with a notice
     steps:
       - id: answers
         do: anthropic.respond
@@ -863,12 +863,12 @@ scenarios:
         with: { route: messages, answers: [{ anthropic: { text: "Sent ${run.id}." } }] }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: review
+      - id: compact
         do: zest.run
-        with: { command: print, args: ["/review"] }
+        with: { command: print, args: ["/compact"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /review is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+          contains: { $.stderr_text: "zest: /compact is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
       - id: undo
         do: zest.run
         with: { command: print, args: ["/undo yes"] }

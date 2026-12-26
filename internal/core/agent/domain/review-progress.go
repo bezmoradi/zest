@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+const (
+	DoingThinking = "thinking"
+	DoingWriting  = "writing"
+	DoingWaiting  = "waiting for the first adjudicator"
+)
+
 type ReviewRowKind int
 
 const (
@@ -27,6 +33,7 @@ type ReviewRow struct {
 	Name         string
 	State        ReviewRowState
 	Doing        string
+	Asking       bool
 	Waiting      RetryWait
 	Started      time.Time
 	Ended        time.Time
@@ -54,6 +61,7 @@ type ReviewProgress struct {
 	Outcome ReviewOutcome
 	Summary string
 	Partial bool
+	Serious int
 	Report  string
 	Path    string
 }
@@ -61,6 +69,53 @@ type ReviewProgress struct {
 func (p ReviewProgress) Clone() ReviewProgress {
 	p.Rows = slices.Clone(p.Rows)
 	return p
+}
+
+func (p ReviewProgress) Steps(before ReviewProgress, now time.Time) []string {
+	var steps []string
+	for i, row := range p.Rows {
+		var was ReviewRow
+		if i < len(before.Rows) {
+			was = before.Rows[i]
+		}
+		if step := row.step(was, now); step != "" {
+			steps = append(steps, row.Name+": "+step)
+		}
+	}
+	switch p.Outcome {
+	case ReviewFinished:
+		steps = append(steps, p.Summary)
+	case ReviewStopped, ReviewAtLimit:
+		steps = append(steps, p.SavedSummary())
+	}
+	return steps
+}
+
+func (p ReviewProgress) SavedSummary() string {
+	if p.Path == "" {
+		return p.Summary
+	}
+	return p.Summary + " to " + p.Path
+}
+
+func (r ReviewRow) step(was ReviewRow, now time.Time) string {
+	if r.Finished() {
+		if was.Finished() {
+			return ""
+		}
+		return r.Result()
+	}
+	if notice, waiting := r.Waiting.Notice(now); waiting && r.Waiting != was.Waiting {
+		return notice
+	}
+	if r.Asking {
+		return ""
+	}
+	switch r.Doing {
+	case was.Doing, DoingThinking, DoingWriting:
+		return ""
+	}
+	return r.Doing
 }
 
 func (r ReviewRow) Finished() bool {

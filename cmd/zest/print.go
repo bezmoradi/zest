@@ -11,6 +11,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -32,6 +33,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
 	if _, err := symbolWidthSetting(os.Getenv); err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	reviewing, focus, err := reviewAsked(prompt.text, len(opts.images))
+	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	resuming := opts.resume != "" || opts.cont
@@ -150,7 +155,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if name := slashWord(prompt.text); tui.BuiltIn(name) {
+	if name := slashWord(prompt.text); !reviewing && tui.BuiltIn(name) {
 		return agentdomain.ExitUsage, onlyInSession(name)
 	}
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
@@ -225,21 +230,31 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withNotes(workspace, store, saved, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
+	if reviewing {
+		if workspace, err = withReview(ctx, workspace, cfg, root, shell, sanitizer, saved); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
-		Sessions:     lifecycle,
-		Workspaces:   fixedWorkspace(workspace),
-		Instructions: sessionInstructions(cfg.Paths),
-		Sink:         sink,
-		Outputs:      store,
-		Tracer:       tel.tracer(tracerOf(tw)),
-		Commits:      newCommits(cfg),
-		Notes:        store,
-		Snapshots:    newSnapshots(cfg, logLeftFiles(ctx, logger)),
-		Filters:      processExtensions(),
-		Checks:       processExtensions(),
-		Sanitizer:    sanitizer,
-		TypedText:    typedText,
+		Sessions:           lifecycle,
+		Workspaces:         fixedWorkspace(workspace),
+		Instructions:       sessionInstructions(cfg.Paths),
+		ReviewInstructions: reviewerInstructions(cfg.Paths),
+		Sink:               sink,
+		Outputs:            store,
+		Tracer:             tel.tracer(tracerOf(tw)),
+		Changes:            newReviewChanges(cfg),
+		Commits:            newCommits(cfg),
+		Reviews:            store,
+		ReviewPrompts:      reviewPrompts,
+		FindingsTool:       reportfindings.Tool{},
+		Notes:              store,
+		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, logger)),
+		Filters:            processExtensions(),
+		Checks:             processExtensions(),
+		Sanitizer:          sanitizer,
+		TypedText:          typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
@@ -361,6 +376,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 		logger.Info(ctx, "session model switched by --model", "session", info.ID, "model", opts.model)
+	}
+	if reviewing {
+		return printReview{reviewer: runner, sink: sink, stderr: stderr, logger: logger, session: info.ID, records: opts.output == "jsonl"}.run(ctx, focus)
 	}
 	if name := slashWord(prompt.text); name != "" {
 		if _, _, known := started.Skills.Command(prompt.text); !known {

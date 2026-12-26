@@ -38,6 +38,7 @@ const (
 	ExitNoApproval  = 3
 	ExitLimit       = 4
 	ExitCannotGoOn  = 5
+	ExitSerious     = 6
 	ExitInterrupted = 130
 )
 
@@ -46,6 +47,7 @@ type RunEnd struct {
 	Limit            LimitKind
 	Message          string
 	NoChannelDenials int
+	SeriousFindings  int
 	Unasked          []Unasked
 	CheckFiles       CheckFiles
 	ExitCode         int

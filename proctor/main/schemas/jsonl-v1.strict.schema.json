@@ -1368,6 +1368,45 @@
           "const": 1
         },
         "type": {
+          "const": "review"
+        },
+        "outcome": {
+          "enum": [
+            "finished",
+            "stopped",
+            "failed",
+            "limit"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "serious_findings": {
+          "type": "integer"
+        },
+        "report": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "summary",
+        "serious_findings"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {

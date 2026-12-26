@@ -880,6 +880,39 @@
           "const": 1
         },
         "type": {
+          "const": "review"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "serious_findings": {
+          "type": "integer"
+        },
+        "report": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "summary",
+        "serious_findings"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "run_end"
         },
         "reason": {
@@ -932,6 +965,7 @@
               "output_limit_continue",
               "recovery",
               "web",
+              "review",
               "run_end"
             ]
           }

@@ -192,7 +192,15 @@ func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 				return g.mergeBase(ctx, c, "refs/remotes/"+remote+"/"+b, err)
 			}
 		}
-		return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find main: it tried %s. Run git remote set-head %s --auto to set it, or git fetch %s to get it", strings.Join(tried, ", "), remote, remote)}
+		shallow, err := g.shallow(ctx)
+		if err != nil {
+			return "", err
+		}
+		deepen := ""
+		if shallow {
+			deepen = "--unshallow "
+		}
+		return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find main: it tried %s. Run git fetch %s%s main:refs/remotes/%s/main to get it. If your main branch has another name, fetch that one and run git remote set-head %s <name>", strings.Join(tried, ", "), deepen, remote, remote, remote)}
 	}
 	for _, b := range []string{"main", "master"} {
 		if found, err := try(b, "refs/heads/"+b); err != nil || found {
@@ -200,6 +208,17 @@ func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 		}
 	}
 	return "", &domain.ReviewRefusal{Text: "/review can't find main: this repository has no remote, and no local branch main or master. Create one, such as with git branch main <commit>"}
+}
+
+func (g git) shallow(ctx context.Context) (bool, error) {
+	out, code, err := g.run(ctx, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return false, err
+	}
+	if code != 0 {
+		return false, g.failed("rev-parse --is-shallow-repository", code)
+	}
+	return strings.TrimSpace(out) == "true", nil
 }
 
 func (g git) trackedRemote(ctx context.Context, remotes []string) string {
@@ -236,6 +255,17 @@ func (g git) mergeBase(ctx context.Context, c *scan, ref string, err error) (str
 		return "", err
 	}
 	if !shared {
+		shallow, err := g.shallow(ctx)
+		if err != nil {
+			return "", err
+		}
+		if shallow {
+			remote, _, _ := strings.Cut(c.Base, "/")
+			if !c.Remote {
+				remote = ""
+			}
+			return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find where this branch split off %s, since this clone is shallow: it holds only the newest commits. Run %s, then run /review again", c.Base, strings.TrimSpace("git fetch --unshallow "+remote))}
+		}
 		c.NoShared = true
 		return emptyTree, nil
 	}
