@@ -240,7 +240,7 @@ Container images are pinned by digest:
 
 | Image | Digest | Where |
 |---|---|---|
-| `alpine:3.25` | `sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc` | `proctor/main/environments/image/Dockerfile` (the test image; `util-linux-misc` gives `script`, and `curl`, `make` and `perl` stand for the tools a developer's machine has, which busybox lacks or runs differently) |
+| `alpine:3.25` | `sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e` | `proctor/main/environments/image/Dockerfile` (the test image; `util-linux-misc` gives `script`, and `curl`, `make` and `perl` stand for the tools a developer's machine has, which busybox lacks or runs differently) |
 | `gcr.io/distroless/static-debian12:nonroot` | `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab` | `proctor/main/environments/compose.yaml` (the simulator) and `scripts/proctor-vm.sh` |
 | `debian:bookworm-slim` | `sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e` | `scripts/proctor-vm.sh` (the Docker suite's isolated image, tagged `debian:bookworm-slim` inside the VM) |
 | `docker.io/rhysd/actionlint:1.7.12` | `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `scripts/lint.sh` |
