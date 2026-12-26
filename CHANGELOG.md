@@ -15,6 +15,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name: it starts that server, reads the tool's fingerprint, shows what it allows and saves it, so you no longer copy 64 digits. `zest permissions remove` takes `mcp` and `extension` too.
 - `zest permissions list` shows the allow, deny and ask rules and the allowed MCP and extension tools, each with the number that `zest permissions remove` takes.
 - **Breaking:** `zest extension add` takes `--output-filter` instead of `--filter`, as the config file calls it `output_filter`. Write `--output-filter bash` where a script has `--filter bash`.
+- Fixed: over [ACP](docs/reference/acp.md), a session's title could show an API key, or the start of one where the title was cut. The key is now hidden before the cut. A key in a prompt that an earlier session saved is also hidden when Up brings the prompt back, and the ChatGPT sign-in's tokens are hidden from the moment Zest starts, so also in a session you resume.
 
 ## 0.6.0 (2026-12-26)
 

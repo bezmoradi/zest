@@ -361,7 +361,7 @@ func (s *sess) inserted() {
 	s.mu.Unlock()
 	s.markInserted(j)
 	if first {
-		s.send(infoUpdate{SessionUpdate: "session_info_update", Title: session.FirstLine(j.text, titleRunes), UpdatedAt: time.Now().UTC().Format(time.RFC3339)})
+		s.send(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.title(j.text), UpdatedAt: time.Now().UTC().Format(time.RFC3339)})
 	}
 }
 
