@@ -13,7 +13,6 @@ const (
 	panelRowsKeys    = "type to filter · ↑↓ to move · Enter to change · Esc to close"
 	panelFilterKeys  = "↑↓ to move · Enter to change · Esc to clear"
 	panelNoMatch     = "nothing matches"
-	panelElsewhere   = "/permissions, /hooks and /extensions hold the rest"
 	filterMax        = 32
 	settingLabel     = 26
 	settingLabelSlim = 22
@@ -26,6 +25,16 @@ const (
 	fewestRows       = 3
 	groupIndent      = "  "
 )
+
+var listsElsewhere = []struct {
+	command string
+	what    string
+	words   []string
+}{
+	{command: "/hooks", what: "hooks", words: []string{"hooks"}},
+	{command: permissionsCommandName, what: "permission rules", words: []string{"permissions", "permission rules", "rules", "allowlist", "denylist", "asks"}},
+	{command: extensionsCommandName, what: "extensions", words: []string{"extensions", "wasm"}},
+}
 
 type settingRow struct {
 	setting
@@ -219,11 +228,11 @@ func (m *model) settingsLines() []string {
 	}
 	rows := m.settingRows()
 	if len(rows) == 0 {
-		return append(append(head, th.muted.Render(groupIndent+panelNoMatch)), problems...)
+		return append(append(head, fit(spans(span{groupIndent + noSettingFound(p.filter.text()), th.muted}), m.width)), problems...)
 	}
 	at := p.row(rows)
 	about := m.settingAbout(rows, at)
-	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home) + separator + panelElsewhere, th.muted}}, m.width-len(groupIndent))
+	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width-len(groupIndent))
 	room := m.settingsRoom() - len(head) - len(problems)
 	roomy := room-len(about)-len(closing)-2 >= min(roomyRows, len(rows)+1)
 	switch {
@@ -251,6 +260,16 @@ func (m *model) settingsLines() []string {
 		}
 	}
 	return append(lines, problems...)
+}
+
+func noSettingFound(typed string) string {
+	typed = strings.ToLower(strings.TrimSpace(typed))
+	for _, list := range listsElsewhere {
+		if slices.ContainsFunc(list.words, func(word string) bool { return strings.HasPrefix(word, typed) }) {
+			return panelNoMatch + separator + list.what + " are in " + list.command
+		}
+	}
+	return panelNoMatch
 }
 
 func (m *model) settingsRoom() int {

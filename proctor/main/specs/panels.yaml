@@ -1,4 +1,122 @@
 scenarios:
+  - id: pan-03-settings-name-the-file-only
+    name: "the line under /settings names only the file it saves in, and a search that finds no setting names the command that has what you typed, if there is one"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan03-${run.id}", "100", "100", "pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings\n"] } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Settings · type to filter"] }, excludes: { $.stdout_text: ["hold the rest", "/permissions", "/hooks"] }, matches: { $.stdout_text: "(?s).*\\n  Saved in .*/config\\.toml\\n.*" } }
+      - id: hook
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "hook"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: hook ", "\n  nothing matches · hooks are in /hooks\n"] } }
+      - id: hook-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: deny
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "deny"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deny-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: deny ", "\n  nothing matches · permission rules are in /permissions\n"] } }
+      - id: deny-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deny-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: wasm
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wasm-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: wasm ", "\n  nothing matches · extensions are in /extensions\n"] } }
+      - id: wasm-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wasm-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: zzz
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "zzz"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zzz-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: zzz ", "\n  nothing matches\n"] } }
+      - id: zzz-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zzz-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+
   - id: pan-04-settings-say-what-is-hidden
     name: "when /settings doesn't fit the window, a line under the list says how many settings are above and below the ones shown, and there is none when all fit"
     steps:
