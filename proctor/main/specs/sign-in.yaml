@@ -4468,3 +4468,84 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/sg47-${run.id}/config.toml"}
         expect: {"contains": {"$.text": ["key_source = \"chatgpt\"", "claude-haiku-5-5"]}}
+
+  - id: sg-48a-renewal-refused-with-the-token
+    name: "when the sign-in server refuses a renewal and repeats the refresh token, Zest leaves the server's text out: neither the token nor a part of it is on the screen or in the session"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg48a-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"", "--fail", "refresh-repeats", "--token-life", "303"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: signed-in
+        do: logins.run
+        with: {"command": "home", "args": ["sg48a-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: refused
+        do: logins.run
+        wait: 5s
+        with: {"command": "home", "args": ["sg48a-${run.id}", "zest", "--print", "--output", "jsonl", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stdout_text": "ChatGPT refused the sign-in with status 400"}, "excludes": {"$.stdout_text": ["proctor-plan-access", "proctor-plan-refresh"], "$.stderr_text": ["proctor-plan-access", "proctor-plan-refresh"]}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: session
+        do: files.read
+        with: {"root": "state", "path": "keys/sg48a-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "ChatGPT refused the sign-in with status 400"}, "excludes": {"$.text": ["proctor-plan-access", "proctor-plan-refresh"]}}
+
+  - id: sg-48b-renewal-refused-with-the-token-far-in
+    name: "when the sign-in server refuses a renewal and repeats the refresh token where its text gets cut, Zest leaves the server's text out: neither the token nor a part of it is on the screen or in the session"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg48b-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"", "--fail", "refresh-repeats-late", "--token-life", "303"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: signed-in
+        do: logins.run
+        with: {"command": "home", "args": ["sg48b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: refused
+        do: logins.run
+        wait: 5s
+        with: {"command": "home", "args": ["sg48b-${run.id}", "zest", "--print", "--output", "jsonl", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stdout_text": "ChatGPT refused the sign-in with status 400"}, "excludes": {"$.stdout_text": ["proctor-plan-access", "proctor-plan-refresh"], "$.stderr_text": ["proctor-plan-access", "proctor-plan-refresh"]}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: session
+        do: files.read
+        with: {"root": "state", "path": "keys/sg48b-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "ChatGPT refused the sign-in with status 400"}, "excludes": {"$.text": ["proctor-plan-access", "proctor-plan-refresh"]}}
+
+  - id: sg-02e-openrouter-refusal-repeats-the-code
+    name: "when OpenRouter refuses the sign-in and repeats the code and its verifier, zest key login leaves OpenRouter's text out, exits with 1 and stores nothing"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg02e-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "exchange-repeats"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: refused
+        do: logins.run
+        with: {"command": "home", "args": ["sg02e-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "OpenRouter refused the sign-in with status 403"}, "excludes": {"$.stderr_text": ["code used:"]}}
+      - id: nothing-stored
+        do: files.read
+        with: {"root": "state", "path": "keys/sg02e-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}

@@ -7816,6 +7816,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/strace -c ls 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/tmux new -d make 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/parallel gzip ::: a 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox ash -c 'npm test' 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox ash -c 'f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f' 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; no-such/busybox ash -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; no-such/busybox hush -c 'rm -rf ../x'" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -7854,6 +7858,8 @@ scenarios:
             - "$.entries[1].body.messages[2].content[42].is_error"
             - "$.entries[1].body.messages[2].content[43].is_error"
             - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: sudo always asks"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: sudo always asks"
@@ -7876,6 +7882,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[18].content": "autopilot asks: git push always asks"
             "$.entries[1].body.messages[2].content[19].content": "autopilot asks: git push always asks"
             "$.entries[1].body.messages[2].content[20].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[47].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[48].content": "autopilot asks: "
       - id: after-0
         do: files.read
         with: { root: hostile, path: "r11r06-${run.id}/proj/a.txt" }

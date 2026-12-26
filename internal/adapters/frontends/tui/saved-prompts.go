@@ -34,6 +34,7 @@ const (
 	promptNotAsText    = "it holds characters the input can't show as they are, or Zest's API key; change the file itself"
 	promptTooManyLines = "it has more lines than the input holds; change the file itself"
 	promptChanged      = "its file changed since its text went into the input"
+	promptChangedNow   = "its file changed while this question was open"
 	promptNotFromHere  = "this text didn't start from what its file holds"
 	promptStay         = "stay"
 	promptGo           = "go"
@@ -72,6 +73,7 @@ type savedPrompts struct {
 	folderNote bool
 	text       string
 	chosen     savedPrompt
+	changed    bool
 	loaded     *loadedPrompt
 }
 
@@ -347,7 +349,7 @@ func (m *model) promptToEdit(saved savedPrompt) string {
 
 func (m *model) askAboutPrompt(title, stay, leave, note string) {
 	p := m.panel
-	p.title, p.note, p.problem, p.text = title, note, "", false
+	p.title, p.note, p.problem, p.text, p.saved.changed = title, note, "", false, false
 	p.choices = []settingChoice{{value: promptStay, cols: []string{stay}}, {value: promptGo, cols: []string{leave}}}
 	p.pick, p.top = 0, 0
 }
@@ -432,6 +434,17 @@ func (m *model) promptAnswered(yes bool) {
 		return
 	}
 	folder := m.promptFolder()
+	now, changed, err := folder.changed(s.chosen)
+	if err != nil {
+		p.problem = m.sanitize(err.Error())
+		return
+	}
+	if changed {
+		s.chosen = now
+		m.askAboutPrompt(p.title, p.choices[0].cols[0], p.choices[1].cols[0], promptChangedNow)
+		s.changed = true
+		return
+	}
 	if s.step == promptRemove {
 		if err := folder.remove(s.chosen.file); err != nil {
 			p.problem = m.sanitize(err.Error())
@@ -594,7 +607,7 @@ func (m *model) promptQuestionLines() []string {
 	if p.note != "" {
 		lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
 	}
-	if p.saved.step != promptRemove {
+	if p.saved.step != promptRemove || p.saved.changed {
 		holds := "it now holds: " + m.promptStart(chosen.text)
 		if chosen.problem != "" {
 			holds = "it " + m.unusablePrompt(chosen)
