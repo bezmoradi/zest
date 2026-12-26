@@ -96,6 +96,9 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		}
 		return s.flushAfterHooks(ev.CallID, progress)
 	case domain.EventHookRun:
+		if ev.Hook.NothingToSay() {
+			return nil
+		}
 		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.line(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
 		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
 			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)

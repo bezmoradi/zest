@@ -605,12 +605,12 @@ scenarios:
               [[hooks]]
               event = "after_tool"
               tools = ["edit"]
-              command = ["printf", "first\nsecond"]
+              command = ["false", "first\nsecond"]
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "p23-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: 'command = ["printf"' } }
+        expect: { equal: { $.type: file }, contains: { $.text: 'command = ["false"' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -626,7 +626,7 @@ scenarios:
         with: { command: ext-print, args: ["p23-${run.id}", --autopilot, "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/p23-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Hooked for ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*\\n⚑ hook after_tool: printf '?first\\\\u000asecond'?\\n  .*" }
+          matches: { $.stderr_text: "(?s).*\\n⚑ hook after_tool: false '?first\\\\u000asecond'?\\n  failed: exit code 1\\n.*" }
           excludes: { $.stderr_text: "\nsecond" }
       - id: requests
         do: anthropic.received

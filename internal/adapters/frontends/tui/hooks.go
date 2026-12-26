@@ -62,7 +62,7 @@ func (m *model) hookRow(h agentdomain.Hook) reportRow {
 }
 
 func (m *model) hidesHook(run agentdomain.HookRun) bool {
-	return m.cfg.Verbosity == VerbosityMinimal && run.Status == agentdomain.HookPassed && run.IgnoredDecision() == ""
+	return m.cfg.Verbosity == VerbosityMinimal && run.NothingToSay()
 }
 
 func (m *model) commitHook(run agentdomain.HookRun) {

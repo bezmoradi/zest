@@ -314,7 +314,8 @@ scenarios:
         with: { command: ext-print, args: ["bm08-${run.id}", --autopilot, "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/bm08-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done hooking for ${run.id}.\n" }
-          contains: { $.stderr_text: ["\n  ⚑ hook after_tool: sh -c 'touch after-ran'\n    passed\n", "\n  ⚑ hook turn_end: sh -c "] }
+          contains: { $.stderr_text: "\n  ⚑ hook turn_end: sh -c " }
+          excludes: { $.stderr_text: "hook after_tool" }
       - id: after-ran
         do: files.read
         with: { root: hostile, path: "bm08-${run.id}/after-ran" }
