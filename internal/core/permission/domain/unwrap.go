@@ -36,12 +36,12 @@ var (
 	trapOptions     = []string{"errtrace", "extdebug", "functrace"}
 	shellSettings   = []string{"BASHOPTS", "SHELLOPTS"}
 	lineReaders     = []string{"mapfile", "readarray"}
-	shells          = []string{"bash", "sh", "zsh", "dash", "ksh", "fish", "csh", "tcsh"}
+	shells          = []string{"bash", "sh", "zsh", "dash", "ash", "hush", "ksh", "fish", "csh", "tcsh"}
 	checkingShells  = []string{"bash", "sh", "zsh"}
 	shellTells      = []string{"--version", "--help"}
 	foreignShells   = []string{"fish", "csh", "tcsh"}
 	lastStageStays  = []string{"zsh", "ksh"}
-	declaringShells = map[string][]string{"local": {"", "bash", "dash", "sh", "zsh"}, "declare": {"", "bash", "zsh"}, "typeset": {"", "bash", "zsh"}}
+	declaringShells = map[string][]string{"local": {"", "ash", "bash", "dash", "hush", "sh", "zsh"}, "declare": {"", "bash", "zsh"}, "typeset": {"", "bash", "zsh"}}
 	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
 	shellLongTexts  = []string{"--command", "--init-command"}
 	lineOptions     = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}

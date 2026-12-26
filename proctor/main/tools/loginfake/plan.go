@@ -22,6 +22,8 @@ import (
 const (
 	inStream   = "stream"
 	modelLists = "model lists"
+
+	beforeRepeated = 279
 )
 
 type planRefusal struct {
@@ -188,6 +190,10 @@ func (f *fake) renew(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
+	case f.failing("refresh-repeats"):
+		refuse(w, "bad token "+form.Get("refresh_token"))
+	case f.failing("refresh-repeats-late"):
+		refuse(w, strings.Repeat("x", beforeRepeated)+" "+form.Get("refresh_token"))
 	case f.failing("refresh-down") || f.failingFirst("refresh-down-once"):
 		answer(w, http.StatusServiceUnavailable, map[string]any{"error": "temporarily_unavailable"})
 	case f.refresh == "" || form.Get("client_id") != f.client:

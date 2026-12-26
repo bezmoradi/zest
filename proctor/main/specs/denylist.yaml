@@ -1258,6 +1258,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/script /dev/null -qc 'git push'" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/script /dev/null -q -c 'git push'" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/script /dev/null --command='git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox ash -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox hush -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "ash -ec 'git push'" } } }
             - { anthropic: { text: "Wrapped forms checked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1299,6 +1302,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[22].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[23].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[24].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[25].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[26].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[27].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
 
   - id: dn-19-git-options-before-subcommand
     name: without a terminal, git push after git's global options, as in git -C . push, git -c key=value push and git --git-dir=.git --no-pager push, is refused by { prefix = ["git", "push"] }, and zest exits 0 because nothing needed approval
