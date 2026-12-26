@@ -111,11 +111,13 @@ var (
 		optFolder:    {"cd", "directory"},
 		optPacks:     {"append", "create", "update"},
 		optSources:   {"remove-files"},
+		optAdds:      {"add-file"},
+		optNamesFile: {"files-from"},
 		optTarget:    {"file"},
 		optTopFolder: {"one-top-level"},
 		optValue: {
-			"add-file", "after-date", "block-size", "blocking-factor", "checkpoint-action", "exclude", "exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag",
-			"exclude-tag-all", "exclude-tag-under", "files-from", "format", "gid", "gname", "group", "group-map", "hole-detection", "include", "index-file", "info-script", "label", "level",
+			"after-date", "block-size", "blocking-factor", "checkpoint-action", "exclude", "exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag",
+			"exclude-tag-all", "exclude-tag-under", "format", "gid", "gname", "group", "group-map", "hole-detection", "include", "index-file", "info-script", "label", "level",
 			"listed-incremental", "mode", "mtime", "new-volume-script", "newer", "newer-mtime", "newer-mtime-than", "newer-than", "no-quote-chars", "older", "older-mtime",
 			"older-mtime-than", "older-than", "options", "owner", "owner-map", "passphrase", "pax-option", "quote-chars", "quoting-style", "record-size", "rmt-command", "rsh-command",
 			"sort", "sparse-version", "starting-file", "strip-components", "suffix", "tape-length", "to-command", "transform", "uid", "uname", "use-compress-program", "volno-file",
@@ -123,11 +125,11 @@ var (
 		},
 	})
 	tarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("FHIKLNTVXbg"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		short: table(map[option][]byte{optValue: []byte("FHIKLNVXbg"), optNamesFile: []byte("T"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
 		long:  tarLong,
 	}
 	bsdTarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("ITXbs"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		short: table(map[option][]byte{optValue: []byte("Xbs"), optNamesFile: []byte("IT"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
 		long:  tarLong,
 	}
 	sortOptions = options{
@@ -313,35 +315,73 @@ func (a arguments) destination() (string, []string) {
 	return a.operands[last], a.operands[:last]
 }
 
-func (s Spot) deletedBy(name string, args []string, call Call) ([]string, bool) {
+func (s Spot) deletedBy(name string, args []string, call Call) deletion {
 	switch name {
 	case "mv":
 		_, sources := moveOptions.joinedArguments(args).destination()
-		return sources, true
+		return deletion{files: sources, any: true}
 	case "rsync":
 		given := rsyncOptions.joinedArguments(args)
-		return s.synced(args, call).deletes(), given.has(optSources) || given.has(optExtras)
-	case zipProgram:
-		if given := zipOptions.joinedArguments(zipSpelledOut(args)); given.has(optSources) {
-			return given.operands[min(1, len(given.operands)):], true
-		}
+		return deletion{files: s.synced(args, call).deletes(), any: given.has(optSources) || given.has(optExtras)}
 	}
-	if slices.Contains(tarPrograms, name) {
-		return packedAway(args)
+	if given, removes := archivedAway(name, args); removes {
+		return deletion{files: packedFiles(name, given), any: true, listed: given.has(optNamed) || given.has(optNamesFile)}
 	}
-	return nil, false
+	return deletion{}
 }
 
-func packedAway(args []string) ([]string, bool) {
-	given := tarOptions.joinedArguments(tarOptions.withDashes(args))
-	if !given.has(optSources) || !given.has(optPacks) {
-		return nil, false
+type deletion struct {
+	files  []string
+	any    bool
+	listed bool
+}
+
+func archivedAway(name string, args []string) (given arguments, removes bool) {
+	switch {
+	case name == zipProgram:
+		given = zipOptions.joinedArguments(zipSpelledOut(args))
+		return given, given.has(optSources)
+	case slices.Contains(tarPrograms, name):
+		given = tarOptions.joinedArguments(tarOptions.withDashes(args))
+		return given, given.has(optSources) && given.has(optPacks)
 	}
+	return arguments{}, false
+}
+
+func packedFiles(name string, given arguments) []string {
+	if name == zipProgram {
+		return given.operands[min(1, len(given.operands)):]
+	}
+	return given.packed()
+}
+
+func (a arguments) packed() []string {
 	var files []string
-	for _, file := range pathsBelow(given.last(optFolder), given.operands) {
-		files = append(files, file.joined())
+	folder, taken := "", 0
+	take := func(operands []string) {
+		for _, file := range operands {
+			files = append(files, packedFrom(folder, file))
+		}
 	}
-	return files, true
+	for _, option := range a.options {
+		take(a.operands[taken:option.after])
+		taken = option.after
+		switch option.kind {
+		case optFolder:
+			folder = packedFrom(folder, option.value)
+		case optAdds:
+			take([]string{option.value})
+		}
+	}
+	take(a.operands[taken:])
+	return files
+}
+
+func packedFrom(folder, name string) string {
+	if climbs(name) {
+		return name
+	}
+	return entered(folder, name)
 }
 
 func syncPreviews(args []string) bool {

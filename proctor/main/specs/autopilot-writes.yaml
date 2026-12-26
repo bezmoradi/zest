@@ -1948,7 +1948,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "old\n" } }
 
   - id: i47-36-archiving-that-deletes-its-files
-    name: "under --autopilot tar --remove-files and zip -m, which delete what they pack, ask for a file outside the project and leave it there, while the same options on the project's files, or packing a file outside without them, run"
+    name: "under --autopilot tar --remove-files and zip -m, which delete what they pack, ask for a file outside the project and leave it there, also when an earlier -C leads to it, and for names that come from input or a list, as xargs rm does, while the same options on the project's files, or packing a file outside without them, run"
     steps:
       - id: one
         do: zest.run
@@ -1961,6 +1961,14 @@ scenarios:
       - id: in
         do: zest.run
         with: { command: fixture, args: [write, "hostile/i47m-${run.id}/proj/in.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i47m-${run.id}/proj/list", "in.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sub
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i47m-${run.id}/proj/sub/kept.txt", "keep\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -1984,6 +1992,25 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-7; zip -rm -UN=n a.zip ~/Downloads/two" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/zip -m -UN=warn a.zip in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; find ~/Downloads | zip -m b.zip -@" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; find ~/Downloads -type f | zip -m@ b.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; find ~/Downloads | tar -cf b.tar --remove-files -T -" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; tar -cf b.tar --remove-files -T list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; tar -cf b.tar -C ~ --remove-files --files-from=list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; tar -cf b.tar --remove-files -C ~/Downloads one -C sub kept.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; zip -mq b.zip -@ < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; zip --move --names-stdin b.zip < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; find ~/Downloads -type f | xargs rm" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; zip -rmq b.zip ~/Downloads" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; tar -cf b.tar --remove-files -C ~ -C Downloads one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; tar -cf b.tar --remove-files -C sub ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; tar -cf b.tar --remove-files --add-file=\"$HOME/Downloads/one\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; tar -cf b.tar --remove-files -C sub ../in.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cf b.tar --remove-files -C sub kept.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cf b.tar --remove-files --add-file=in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cf b.tar -T list 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip b.zip -@ < list 2> /dev/null || true" } } }
             - { anthropic: { text: "packed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2005,6 +2032,11 @@ scenarios:
             - "$.entries[1].body.messages[2].content[9].is_error"
             - "$.entries[1].body.messages[2].content[12].is_error"
             - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
@@ -2013,6 +2045,20 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
             "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
             "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it deletes paths it reads from its input: zip -m b.zip -@"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: it deletes paths it reads from its input: zip -m@ b.zip"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: it deletes paths it reads from its input: tar -cf b.tar --remove-files -T -"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: it deletes paths it reads from its input: tar -cf b.tar --remove-files -T list"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes paths it reads from its input: zip -mq b.zip -@"
+            "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes paths it reads from its input: rm"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes outside the project: ~/Downloads"
+            "$.entries[1].body.messages[2].content[24].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[25].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[26].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[27].content": "autopilot asks: it deletes a path with ..: ../in.txt"
       - id: one-kept
         do: files.read
         with: { root: hostile, path: "i47m-${run.id}/home/Downloads/one" }

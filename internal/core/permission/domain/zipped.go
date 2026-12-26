@@ -21,6 +21,7 @@ var (
 			optTarget:  {"output-file"},
 			optRecords: {"logfile-path"},
 			optSources: {"move"},
+			optNamed:   {"names-stdin"},
 			optValue: {
 				"before-date", "compression-method", "dot-size", "from-date", "password", "split-size", "suffixes", "temp-path", "unicode", "unzip-command",
 			},
@@ -28,7 +29,7 @@ var (
 	}
 	zipListOptions = []string{"exclude", "include"}
 	zipLetters     = map[string]string{
-		"O": "output-file", "P": "password", "TT": "unzip-command", "UN": "unicode", "Z": "compression-method", "b": "temp-path", "ds": "dot-size", "i": "include", "lf": "logfile-path", "m": "move", "n": "suffixes",
+		"@": "names-stdin", "O": "output-file", "P": "password", "TT": "unzip-command", "UN": "unicode", "Z": "compression-method", "b": "temp-path", "ds": "dot-size", "i": "include", "lf": "logfile-path", "m": "move", "n": "suffixes",
 		"s": "split-size", "sU": "show-just-unicode", "sf": "show-files", "su": "show-unicode", "t": "from-date", "tt": "before-date", "x": "exclude",
 	}
 	zipFlagPairs = []string{

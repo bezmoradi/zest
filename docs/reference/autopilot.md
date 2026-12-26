@@ -16,7 +16,7 @@ These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-de
 | `rm -rf link/x`, when `link` leads outside the project | `rm link`, which deletes only the link |
 | `ln -s ~/old l && rm -rf l/x`: a link the same command makes counts | |
 | A deleting `find` with `-L` or `-follow`, and one with `-files0-from` that deletes or runs something | A `find` without them whose starting paths are in the project |
-| Paths `xargs` reads from its input, also in `xargs -I% sh -c 'rm %'` | [A list `find` hands straight to `mv`](#moving-files-a-find-lists) |
+| Paths `xargs` reads from its input, also in `xargs -I% sh -c 'rm %'`, and the names that `zip -m -@` or `tar --remove-files -T` reads from its input or a list | [A list `find` hands straight to `mv`](#moving-files-a-find-lists) |
 
 - A path is judged where it leads, after Zest follows the links in the folders above it. A path that ends in `/` is followed itself too.
 - Each path a pattern such as `app/*/x` matches is judged as if it were written out.
