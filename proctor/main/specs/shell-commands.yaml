@@ -460,6 +460,43 @@ scenarios:
         with: { root: state, path: "sc28m-${run.id}/config.toml" }
         expect: { excludes: { $.text: allow_mcp_tools } }
 
+  - id: sc-29-permissions-list
+    name: zest permissions list prints the allow, deny and ask rules and the allowed MCP and extension tools, one a row with the number zest permissions remove takes, says none for an empty list, and starts no server
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc29-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"npm\", \"test\"], { prefix = [\"go\", \"vet\"] }]\ndeny = [{ prefix = [\"terraform\", \"apply\"] }]\nallow_mcp_tools = [{ tool = \"fake__echo\", fingerprint = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\nallow_extension_tools = [{ tool = \"x_words__count\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/sc29-${run.id}/fake.log\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: permissions-cmd, args: [list], env: { ZEST_HOME: "${state}/sc29-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_text: "config file: ${state}/sc29-${run.id}/config.toml\n\nallow      1  npm test\nallow      2  go vet *\ndeny       1  terraform apply *\nask        none\nmcp        1  \"fake__echo\"\nextension  1  \"x_words__count\"\n\nZest also asks for commands on its built-in list, such as git push; /permissions in a session shows it.\n"
+      - id: not-started
+        do: files.read
+        with: { root: state, path: "sc29-${run.id}/fake.log" }
+        expect: { equal: { $.exists: false } }
+      - id: remove-by-number
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, extension, "1"], env: { ZEST_HOME: "${state}/sc29-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Removed \"x_words__count\" from permissions.allow_extension_tools in ${state}/sc29-${run.id}/config.toml.\n" } }
+      - id: extra
+        do: zest.run
+        with: { command: permissions-cmd, args: [list, allow], env: { ZEST_HOME: "${state}/sc29-${run.id}" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest permissions list takes no arguments\n" } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "sc29-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "fake__echo" }, excludes: { $.text: "x_words__count" } }
+
 tables:
   - id: sc-18-flag-after-the-prompt
     name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it

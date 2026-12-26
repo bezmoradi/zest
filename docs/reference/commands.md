@@ -9,7 +9,8 @@ zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
 zest config add|remove <list-key> <entry>  add or remove one entry of a list key
-zest permissions add|remove <list> <rule|tool>  add or remove a permission rule or an allowed tool
+zest permissions list       list the permission rules and allowed tools
+zest permissions add|remove <list> <rule|tool>  add or remove one
 zest key set|login|logout|status|rm  store, check or remove the API key, or sign in
 zest sessions list|rm <id>  list or delete saved sessions
 zest extension add|pin|on|off|clear|remove|list  add, trust, turn on or off, empty, remove or list WebAssembly extensions
@@ -103,6 +104,7 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 
 | Command | What it does |
 |---|---|
+| `zest permissions list` | List the `allow`, `deny` and `ask` rules and the allowed MCP and extension tools of the config file, each with the number `remove` takes. It starts no server. [`/permissions`](#rules-in-permissions) in a session also shows the built-in list and what the session allowed. |
 | `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. An allow rule that covers a command that always asks, such as `'git *'` (which covers `git push`) or `'sudo *'`, is saved, and both commands add a `warning:` line on stderr naming what it lets run without asking, under autopilot too: an approval prompt's `a` key never offers such a rule. |
 | `zest permissions add mcp <server>__<tool>` | Allow an MCP tool by its name, as `a` at its prompt does: start that server alone, read the tool's [fingerprint](mcp.md#fingerprints) from it, stop it, save both in `permissions.allow_mcp_tools`, and show the tool's description and fingerprint. For a tool you allowed before it changed, it saves the new fingerprint. A name no server offers exits 2, and a server that is off exits 1, with nothing written. |
 | `zest permissions remove <allow\|deny\|ask\|mcp\|extension> <rule\|tool\|number>` | Remove a rule or an allowed MCP or extension tool, named as `add` takes it or by its number in the list, as `zest config remove` does. Another list is refused with exit code 2. |
@@ -929,7 +931,7 @@ The first message of a session that starts read-only, and the first prompt after
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or [the same call again and again](#when-a-run-stops-at-a-limit). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
-| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest mcp list` and `zest extension list`. Every other command, `--print` included, reports the lost output and exits 1. |
+| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest mcp list`, `zest extension list` and `zest permissions list`. Every other command, `--print` included, reports the lost output and exits 1. |
 | 130 | Interrupted, with Ctrl+C or a signal: a `--print` run, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening. In the terminal UI, one signal while no run is in progress quits with code 0. |
 
 When several apply to a run, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.

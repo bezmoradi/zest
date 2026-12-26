@@ -13,6 +13,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The message about an extension whose file changed since it was pinned is shorter: it names the file, `zest extension pin <name>` and `zest extension off <name>`. The two hashes and the modification time are in `zest extension pin`, which shows them before it asks.
 - A mistyped key in the config file, such as `[models]` or `max_turn`, is refused with the key it almost spells, `did you mean "model"?`, instead of the whole list of keys.
 - `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name: it starts that server, reads the tool's fingerprint, shows what it allows and saves it, so you no longer copy 64 digits. `zest permissions remove` takes `mcp` and `extension` too.
+- `zest permissions list` shows the allow, deny and ask rules and the allowed MCP and extension tools, each with the number that `zest permissions remove` takes.
 
 ## 0.6.0 (2026-12-26)
 

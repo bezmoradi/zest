@@ -80,7 +80,7 @@ func onlyShows(cmd *cobra.Command) bool {
 	if version := cmd.Flags().Lookup("version"); version != nil && version.Value.String() == "true" {
 		return true
 	}
-	return slices.Contains([]string{"zest config check", "zest config get", "zest config path", "zest config show", "zest extension list", "zest key status", "zest mcp list", "zest sessions list", "zest version"}, cmd.CommandPath())
+	return slices.Contains([]string{"zest config check", "zest config get", "zest config path", "zest config show", "zest extension list", "zest key status", "zest mcp list", "zest permissions list", "zest sessions list", "zest version"}, cmd.CommandPath())
 }
 
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {

@@ -614,7 +614,7 @@ tables:
       - [r9m-05-sessions, [sessions, lst], "zest sessions takes list or rm <id>; did you mean \"zest sessions list\"?"]
       - [r9m-05-key, [key, statsu], "zest key takes set, login, logout, status or rm; did you mean \"zest key status\"?"]
       - [r9m-05-mcp, [mcp, lgoin, one], "zest mcp takes list, login <server> or logout <server>; did you mean \"zest mcp login\"?"]
-      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes add or remove; did you mean \"zest permissions add\"?"]
+      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes list, add or remove; did you mean \"zest permissions add\"?"]
       - [r9m-05-extension, [extension, clearr], "zest extension takes add, pin, on, off, clear, remove or list; did you mean \"zest extension clear\"?"]
       - [r9m-05-acp, [acp, setpu], "zest acp takes no arguments other than setup; did you mean \"zest acp setup\"?"]
       - [r9m-05-two-fit, [extension, of], "zest extension takes add, pin, on, off, clear, remove or list"]
