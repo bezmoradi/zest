@@ -160,7 +160,7 @@ tables:
         - ["|---", "| bare"]
 
   - id: r4v-04-many-links-in-a-paragraph
-    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, or behind a web address, is shown to the end of the answer within seconds, with what never closes as text
+    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, or behind a web address, and that arrives in a few large pieces, is shown to the end of the answer within seconds, with what never closes as text
     steps:
       - id: text
         do: zest.run
@@ -171,7 +171,7 @@ tables:
         save: { answer: $.stdout_text }
       - id: text-file
         do: files.read
-        with: { root: project, path: "r4v04-${run.id}-${row.shape}/answer.md" }
+        with: { root: project, path: "r4v04-${run.id}-${row.shape}/answer.sse" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: answer
         do: anthropic.respond
@@ -179,7 +179,8 @@ tables:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "${answer}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: "${answer}"
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
@@ -479,18 +480,18 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: "// note" }
-      - id: highlighted
-        do: zest.output
-        on: zest
-        expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[38;2;161;178;195mfunc\x1b\[m.*\x1b\[38;2;51;204;85mmain\x1b\[m.*\x1b\[38;2;46;139;87m"hi"\x1b\[m.*\x1b\[38;2;218;165;32m42\x1b\[m.*\x1b\[[0-9;]*38;2;106;107;108m// note\x1b\[m.*' }
-          excludes: { $.stdout_text: ["```go"] }
       - id: run-ended
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*// note.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: highlighted
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;161;178;195mfunc\x1b\[m.*\x1b\[38;2;51;204;85mmain\x1b\[m.*\x1b\[38;2;46;139;87m"hi"\x1b\[m.*\x1b\[38;2;218;165;32m42\x1b\[m.*\x1b\[[0-9;]*38;2;106;107;108m// note\x1b\[m.*' }
+          excludes: { $.stdout_text: ["```go"] }
       - id: exit
         do: zest.stdin
         on: zest
