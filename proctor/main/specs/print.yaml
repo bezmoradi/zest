@@ -1452,7 +1452,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: prt-51-edit-lines-say-what-changed
-    name: "with --print an edit's line gives the path from the folder Zest runs in, and the line under it says created or edited and how many lines; a file outside the folder keeps its full path, also when a link in the folder leads there"
+    name: "with --print an edit's line gives the path from the folder Zest runs in, and the line under it says created or edited and how many lines, without the unchanged ones between two changes; a file outside the folder keeps its full path, also when a link in the folder leads there"
     steps:
       - id: state
         do: zest.run
@@ -1481,23 +1481,31 @@ scenarios:
             - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "two\n", "new_text": "2\nthree\nfour\n"}}}}
             - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "four\n", "new_text": ""}}}}
             - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "three\n", "new_text": "three\n--- four\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "two\nlines.txt", "old_text": "", "new_text": "x\n"}}}}
             - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "../p51-${run.id}-out/other.txt", "old_text": "", "new_text": "x\n"}}}}
             - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "near/far.txt", "old_text": "far\n", "new_text": "near\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "../p51-${run.id}-out/ends.txt", "old_text": "", "new_text": "a\nb\nc\nd\ne\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "../p51-${run.id}-out/ends.txt", "old_text": "a\nb\nc\nd\ne\n", "new_text": "A\nb\nc\nd\nE\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "../p51-${run.id}-out/ends.txt", "old_text": "c", "new_text": "c\nmore"}}}}
             - {"anthropic": {"text": "Edited ${run.id}."}}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: run
         do: zest.run
         with: {"command": "ext-print", "args": ["p51-${run.id}", "--autopilot", "Edit ${run.id}"], "env": {"ZEST_HOME": "${state}/p51-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Edited ${run.id}.\n"}, "contains": {"$.stderr_text": "✎ sub/new.txt\n  created · 2 lines\n✎ sub/new.txt\n  edited · 3 lines added, 1 removed\n✎ sub/new.txt\n  edited · 1 line removed\n✎ sub/new.txt\n  edited · 1 line added\n"}, "matches": {"$.stderr_text": "(?s).*\\n✎ /[^\\n]*/p51-${run.id}-out/other\\.txt\\n  created · 1 line\\n✎ /[^\\n]*/p51-${run.id}/near/far\\.txt \\(leads to /[^\\n]*/p51-${run.id}-out/far\\.txt\\)\\n  edited · 1 line added, 1 removed\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Edited ${run.id}.\n"}, "contains": {"$.stderr_text": "✎ sub/new.txt\n  created · 2 lines\n✎ sub/new.txt\n  edited · 3 lines added, 1 removed\n✎ sub/new.txt\n  edited · 1 line removed\n✎ sub/new.txt\n  edited · 1 line added\n✎ two\\u000alines.txt\n  created · 1 line\n"}, "matches": {"$.stderr_text": "(?s).*\\n✎ /[^\\n]*/p51-${run.id}-out/other\\.txt\\n  created · 1 line\\n✎ /[^\\n]*/p51-${run.id}/near/far\\.txt \\(leads to /[^\\n]*/p51-${run.id}-out/far\\.txt\\)\\n  edited · 1 line added, 1 removed\\n✎ [^\\n]*/ends\\.txt\\n  created · 5 lines\\n✎ [^\\n]*/ends\\.txt\\n  edited · 2 lines added, 2 removed\\n✎ [^\\n]*/ends\\.txt\\n  edited · 1 line added\\n.*"}}
       - id: text
         do: files.read
         with: {"root": "hostile", "path": "p51-${run.id}/sub/new.txt"}
         expect: {"equal": {"$.text": "one\n2\nthree\n--- four\n"}}
+      - id: ends
+        do: files.read
+        with: {"root": "hostile", "path": "p51-${run.id}-out/ends.txt"}
+        expect: {"equal": {"$.text": "A\nb\nc\nmore\nd\nE\n"}}
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 7, "$.unmatched": 0}}
+        expect: {"equal": {"$.count": 11, "$.unmatched": 0}}
 
   - id: prt-52-approval-question-fits-the-window
     name: "at the --print prompt the question with all its choices fits a window of 80 columns; s lets the same command run without asking for the rest of the run, says so, and a later --continue asks for it again"

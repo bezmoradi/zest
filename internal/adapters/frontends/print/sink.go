@@ -240,7 +240,7 @@ func (s *Sink) editResult(o domain.Outcome, change permission.EditChange) string
 	if o.Status != domain.StatusCompleted || o.IsError {
 		return strings.Replace(s.result(o), s.cfg.Sanitizer.Sanitize(change.Path), "the file", 1)
 	}
-	added, removed := change.LinesChanged()
+	added, removed := change.Added, change.Removed
 	switch {
 	case change.Create && added == 0:
 		return "created · empty"
