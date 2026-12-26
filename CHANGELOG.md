@@ -32,6 +32,12 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name: it starts that server, reads the tool's fingerprint, shows what it allows and saves it, so you no longer copy 64 digits. `zest permissions remove` takes `mcp` and `extension` too.
 - `zest permissions list` shows the allow, deny and ask rules and the allowed MCP and extension tools, each with the number that `zest permissions remove` takes.
 - **Breaking:** `zest extension add` takes `--output-filter` instead of `--filter`, as the config file calls it `output_filter`. Write `--output-filter bash` where a script has `--filter bash`.
+- The `/` list and the `@` list stand one empty line below the input, and every title of the `/` list, such as `Most used`, has exactly one empty line above it. In a window too low for that, the empty line goes before a row of the list does.
+- A `/` list that doesn't fit the window says under it how many rows are above and below, such as `↑ 3 more · ↓ 18 more`. Before, it looked as if its last visible row were the last.
+- The line under the `@` list counts the rows above and below with the same arrows, such as `↑ 12 more · ↓ 4,559 more`, so it changes while you scroll. Before, it showed one number that never changed.
+- The `@` list shows the first files after about a tenth of a second and adds the others while Zest still reads the folder. The best match found so far stays selected until you press Up or Down; from then on the selected row stays on its file. Before, a folder with thousands of subfolders showed nothing for seconds.
+- **Breaking:** Enter takes the selected row of the `@` list, as Tab does; before, it sent the prompt as typed, even a bare `@`. A path typed in full, such as `@go.mod`, still goes at once, and so does a word such as `@alice` that a file's path holds only as scattered letters, unless you moved to a row with Up or Down. Esc closes the list, after which Enter sends ([commands.md](docs/reference/commands.md#finding-files-with-)).
+- A prompt that ends in an `@` word opens no `@` list when Up or Zest puts it back into the input, until you change it. Before, the list could open and take Up and Down for itself.
 
 ## 0.6.0 (2026-12-26)
 

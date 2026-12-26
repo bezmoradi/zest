@@ -35,7 +35,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
           excludes: { $.stdout_text: ["Most used"] }
       - id: fresh-back
         do: zest.run
@@ -129,7 +129,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
           excludes: { $.stdout_text: ["Most used"] }
       - id: twice-back
         do: zest.run
@@ -201,7 +201,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /notes +The notes [^\n]+\n\n  Commands\n    /allowlist-defaults .*\n    /notes +The notes [^\n]+\n.*\n\n  Skills\n    /zest .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /notes +The notes [^\n]+\n\n  Commands\n    /allowlist-defaults .*\n    /notes +The notes [^\n]+\n.*\n\n  Skills\n    /zest .*' }
       - id: letter
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "n"] }
@@ -212,7 +212,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /n\n▸ /new +[^\n]+\n  /notes +[^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /n\n\n▸ /new +[^\n]+\n  /notes +[^\n]+\n.*' }
           excludes: { $.stdout_text: ["Most used"] }
       - id: erase
         do: zest.run
@@ -291,7 +291,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /skills +[^\n]+\n    /notes +[^\n]+\n    /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /skills +[^\n]+\n    /notes +[^\n]+\n    /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
           excludes: { $.stdout_text: ["/gone"] }
       - id: down
         do: zest.run
@@ -479,7 +479,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /exit +Quit, [^\n]+\n\n  Commands\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /exit +Quit, [^\n]+\n\n  Commands\n.*' }
       - id: enter
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -539,7 +539,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n.*' }
       - id: back
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
@@ -697,7 +697,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /tidy-up +Tidies for [^\n]+\n\n  Commands\n.*\n\n  Skills\n.*    /tidy-up +Tidies for .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /tidy-up +Tidies for [^\n]+\n\n  Commands\n.*\n\n  Skills\n.*    /tidy-up +Tidies for .*' }
       - id: back
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
@@ -772,7 +772,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
           excludes: { $.stdout_text: ["Most used", "/tidy-up"] }
 
   - id: mu-07-two-at-once
@@ -931,7 +931,7 @@ scenarios:
         expect: { equal: { $.exited: true, $.exit_code: 0 } }
 
   - id: mu-08-small-windows
-    name: in a window of 40 columns, and in one of 8 rows, the / list starts with Most used and its first row selected, no line is wider than the window, and Down scrolls on into Commands
+    name: in a window of 40 columns the / list starts with Most used and its first row selected, and in one of 8 rows with that row and how many more there are; no line is wider than the window, and Down scrolls on into Commands
     steps:
       - id: seed
         do: zest.run
@@ -977,7 +977,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /help +Show this list\n    /notes +The notes [^\n]*…\n\n  Commands\n    /allowlist-defaults +[^\n]*…\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /help +Show this list\n    /notes +The notes [^\n]*…\n\n  Commands\n    /allowlist-defaults +[^\n]*…\n.*' }
       - id: short
         do: zest.run
         with: { command: tmux, args: ["resize", "s-${run.id}", "80", "8"] }
@@ -988,7 +988,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /help +Show this list\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /help +Show this list\n  ↓ [0-9]+ more\n─+\n.*' }
       - id: down
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down"] }
@@ -999,7 +999,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n[^\n]*\n  ▸ /allowlist-defaults [^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /allowlist-defaults [^\n]+\n  ↑ 2 more · ↓ [0-9]+ more\n─+\n.*' }
           excludes: { $.stdout_text: ["Most used"] }
 
   - id: mu-09-refused-lines
@@ -1202,7 +1202,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /settings > Command timeout +[^\n]+\n\n  Commands\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /settings > Command timeout +[^\n]+\n\n  Commands\n.*' }
       - id: enter
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1249,7 +1249,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
 
   - id: mu-11-refused-later
     name: "a command that Zest refuses only after looking at its value isn't counted: a setting's value that the save refuses, a session that isn't there, an /undo with nothing to undo and an /export onto a file that exists; the same setting counts once a value is saved"

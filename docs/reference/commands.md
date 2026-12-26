@@ -272,7 +272,7 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 
 Typing `/` at the start of a one-line input, or into one that holds only spaces or empty lines, lists every slash command, then your [skills](skills.md#starting-a-skill-yourself), each with what it does. Typing more keeps those that start with what you typed, and adds the [settings](#settings) with a word that starts with it, such as `/settings > Command timeout` for `/timeout`.
 
-- Up and Down select, Tab completes, Enter runs the selected command, and Esc closes the list and keeps what you typed.
+- Up and Down select, Tab completes, Enter runs the selected command, and Esc closes the list and keeps what you typed. When the list doesn't fit, the line under it says how many rows are above and below, such as `↑ 3 more · ↓ 18 more`.
 - **Your own most used commands come first,** under `Most used`, while you have typed only `/`: up to three that you ran at least three times in the last 30 days, in any folder, the most used first. The first one is selected, so `/` and Enter run it. They stay in their usual place too. Commands, settings typed by name and skills count, also the words `exit` and `quit`; a line Zest refuses, such as a mistyped one or a value it can't use, doesn't, nor does `/queue`, which does nothing without a message, or anything started with `--print` or in an editor. Zest keeps [only their names and the times](files.md#the-state-folder), never what you typed after a name.
 - After a command that takes a value and one space, its arguments show dimmed, such as `[minimal|normal|verbose]`. A command whose value comes from a set lists the choices, such as `/model`, `/effort` and `/theme`.
 - During a run the list opens with `available when the model finishes, except /permissions, /prompts and /queue` above it, shorter in a narrow window. Those three work at once, and Zest refuses its other commands until then; a skill waits in the queue.
@@ -291,9 +291,11 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 
 ### Finding files with `@`
 
-`@` and part of a path lists up to 8 of the project's files and folders. Those whose path starts with what you typed come first, then those that hold it, then those that hold its letters in that order: `@gopp` finds `gopamin/proctor/`. Up and Down select, Tab fills in the path, in quotes when it needs them, and Esc closes the list. After a folder the list goes on inside it; when the folder's name needs quotes, the closing one comes with the file you pick.
+`@` and part of a path lists up to 8 of the project's files and folders. Those whose path starts with what you typed come first, then those that hold it, then those that hold its letters in that order: `@gopp` finds `gopamin/proctor/`. Up and Down select, Tab or Enter fills in the path, in quotes when it needs them, and Esc closes the list. The line under it says how many rows are above and below, such as `↑ 12 more · ↓ 4,559 more`. After a folder the list goes on inside it; when the folder's name needs quotes, the closing one comes with the file you pick.
 
-It only fills in text and attaches nothing, except that an image's `@path` attaches [the image](images.md) when you send it. Files `.gitignore` lists, `.git`, Zest's own folders and secret-looking names such as `.env` are left out. Zest lists up to 20,000 files; with more, the list says `first 20,000 files only`.
+Enter still sends the prompt as typed when what follows the `@` is a file's whole path, such as `look at @go.mod`, or when the selected path holds it only as scattered letters, as a file could for `ask @alice`; the line under the list then says only `Tab completes`. Once you have moved to a row with Up or Down, Enter always takes it. After Esc, Enter sends, and Alt+Enter never completes.
+
+It only fills in text and attaches nothing, except that an image's `@path` attaches [the image](images.md) when you send it. Files `.gitignore` lists, `.git`, Zest's own folders and secret-looking names such as `.env` are left out. In a big folder the list shows the first files at once and grows while Zest reads the rest. The best match found so far is selected until you press Up or Down; from then on the selected row stays on its file. Zest lists up to 20,000 files; with more, the list says `first 20,000 files only`.
 
 ### Steering and queueing
 

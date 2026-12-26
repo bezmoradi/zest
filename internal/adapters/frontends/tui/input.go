@@ -164,25 +164,46 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	if titled {
 		indent = groupIndent
 	}
-	rows := newRowList(len(items), func(i int) []string {
-		c := items[i]
-		lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
-		if i == m.menuSel {
-			lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
-		}
-		about := c.about
-		if c.skill {
-			about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
-		}
-		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
-		if !titled || room < 2 || i > 0 && items[i-1].group() == c.group() {
-			return []string{line}
-		}
-		return m.underHeading(c.group(), line, i > 0 && room >= spacedRows)
-	})
-	shown, top := rows.steady(m.menuSel, m.menuTop, room)
+	rows := func(titles, gaps bool) rowList {
+		return newRowList(len(items), func(i int) []string {
+			c := items[i]
+			lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
+			if i == m.menuSel {
+				lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
+			}
+			about := c.about
+			if c.skill {
+				about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
+			}
+			line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
+			if !titles || i > 0 && items[i-1].group() == c.group() {
+				return []string{line}
+			}
+			return m.underHeading(c.group(), line, i > 0 && gaps)
+		})
+	}
+	titles, gaps := titled, true
+	if room < spacedRows {
+		gaps = rows(titled, true).endsWithin(room-1, 0)
+		titles = titled && (room > 2 || rows(true, gaps).endsWithin(room, 0))
+	}
+	list := rows(titles, gaps)
+	if gaps {
+		lines = append(lines, "")
+		room--
+	}
+	marked := room > 1 && !list.endsWithin(room, 0)
+	if marked {
+		room--
+	}
+	shown, top := list.steady(m.menuSel, m.menuTop, room)
 	m.menuTop = top
-	return append(lines, shown...)
+	lines = append(lines, shown...)
+	if marked {
+		marks := sideMargin + strings.Join(list.hidden(top, room).marks(), separator)
+		lines = append(lines, th.muted.Render(fit(marks, m.width)))
+	}
+	return lines
 }
 
 func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
@@ -274,6 +295,7 @@ func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 	m.setInput(text)
 	m.loaded = nil
 	m.recalled, m.recalledPaths, m.recalledNamed = m.input.Value(), paths, named
+	m.at.closed = m.recalled
 }
 
 func (m *model) inputDrafts() []draft {
