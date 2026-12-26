@@ -876,6 +876,7 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **a database, a web request or another cloud tool:** `psql`, `DROP TABLE`, a `curl` that changes something;
 - **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
 - **a secret file read or written by a command,** such as `cat .env`;
+- **a file that some programs' options name,** such as `rsync --log-file=…`, `find -fprint …`, `shuf -o …` or `gpg -o …`, and a copy that `find -exec cp` or `xargs cp` makes;
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
