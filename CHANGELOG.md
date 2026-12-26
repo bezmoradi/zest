@@ -12,6 +12,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Without a terminal, the message that no API key was found names the variable to set first, and no longer the welcome screen, which can't open there.
 - The message about an extension whose file changed since it was pinned is shorter: it names the file, `zest extension pin <name>` and `zest extension off <name>`. The two hashes and the modification time are in `zest extension pin`, which shows them before it asks.
 - A mistyped key in the config file, such as `[models]` or `max_turn`, is refused with the key it almost spells, `did you mean "model"?`, instead of the whole list of keys.
+- `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name: it starts that server, reads the tool's fingerprint, shows what it allows and saves it, so you no longer copy 64 digits. `zest permissions remove` takes `mcp` and `extension` too.
 
 ## 0.6.0 (2026-12-26)
 

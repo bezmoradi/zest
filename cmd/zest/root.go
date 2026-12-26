@@ -195,7 +195,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, stderr, exitCode, load, sources))
 	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
-	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, sources))
+	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, kills, load, sources))
 	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))
 	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))

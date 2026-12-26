@@ -9,7 +9,7 @@ zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
 zest config add|remove <list-key> <entry>  add or remove one entry of a list key
-zest permissions add|remove <allow|deny|ask> <rule>  add or remove a permission rule
+zest permissions add|remove <list> <rule|tool>  add or remove a permission rule or an allowed tool
 zest key set|login|logout|status|rm  store, check or remove the API key, or sign in
 zest sessions list|rm <id>  list or delete saved sessions
 zest extension add|pin|on|off|clear|remove|list  add, trust, turn on or off, empty, remove or list WebAssembly extensions
@@ -104,7 +104,8 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 | Command | What it does |
 |---|---|
 | `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. An allow rule that covers a command that always asks, such as `'git *'` (which covers `git push`) or `'sudo *'`, is saved, and both commands add a `warning:` line on stderr naming what it lets run without asking, under autopilot too: an approval prompt's `a` key never offers such a rule. |
-| `zest permissions remove <allow\|deny\|ask> <rule\|number>` | Remove a rule, named as `add` takes it or by its number in `zest config show`, as `zest config remove` does. A list other than `allow`, `deny` or `ask` is refused with exit code 2. |
+| `zest permissions add mcp <server>__<tool>` | Allow an MCP tool by its name, as `a` at its prompt does: start that server alone, read the tool's [fingerprint](mcp.md#fingerprints) from it, stop it, save both in `permissions.allow_mcp_tools`, and show the tool's description and fingerprint. For a tool you allowed before it changed, it saves the new fingerprint. A name no server offers exits 2, and a server that is off exits 1, with nothing written. |
+| `zest permissions remove <allow\|deny\|ask\|mcp\|extension> <rule\|tool\|number>` | Remove a rule or an allowed MCP or extension tool, named as `add` takes it or by its number in the list, as `zest config remove` does. Another list is refused with exit code 2. |
 
 ## `zest mcp`
 

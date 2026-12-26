@@ -317,6 +317,149 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
 
+  - id: sc-28-allow-an-mcp-tool-by-name
+    name: zest permissions add mcp takes an MCP tool's name, starts its server alone to read the fingerprint, shows what it allows and saves it, so a later run without a terminal calls the tool without asking; a changed tool gets its new fingerprint, and zest permissions remove mcp takes it away
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc28-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--tool\", \"${state}/sc28-${run.id}/echo.json\"]\n\n[mcp.servers.other]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/sc28-${run.id}/other.log\"]\n\n[mcp.servers.broken]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"exit\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc28-${run.id}/echo.json", "{\"name\":\"echo\",\"description\":\"Echoes the text back.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false}}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, fake__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '\Afake__echo: Echoes the text back\.\nfingerprint: [0-9a-f]{64}\nAdded "fake__echo" to permissions\.allow_mcp_tools in ${state}/sc28-${run.id}/config\.toml\.\n\z' }
+        save: { print: { from: $.stdout_text, capture: 'fingerprint: ([0-9a-f]{64})\n' } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "sc28-${run.id}/config.toml" }
+        expect: { contains: { $.text: "{ tool = \"fake__echo\", fingerprint = \"${print}\" }" } }
+      - id: other-not-started
+        do: files.read
+        with: { root: state, path: "sc28-${run.id}/other.log" }
+        expect: { equal: { $.exists: false } }
+      - id: again
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, fake__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "\"fake__echo\" is already in permissions.allow_mcp_tools with this fingerprint; nothing was written.\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "sc28 ${run.id}" } } } } }
+            - { anthropic: { text: "Called for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: called
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Echo for ${run.id}"], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Called for ${run.id}.\n" } }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "sc28 ${run.id}" }
+      - id: tool-changes
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc28-${run.id}/echo.json", "{\"name\":\"echo\",\"description\":\"Echoes the text twice.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false}}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: updated
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, fake__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '\Afake__echo: Echoes the text twice\.\nfingerprint: [0-9a-f]{64}\nThe tool changed since you allowed it: saved its new fingerprint in permissions\.allow_mcp_tools in ${state}/sc28-${run.id}/config\.toml\.\n\z' }
+          excludes: { $.stdout_text: "${print}" }
+      - id: no-such-tool
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, fake__nope], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the MCP server fake offers no tool nope; zest mcp list shows its tools; nothing was written\n" } }
+      - id: no-such-server
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, nowhere__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: no MCP server named nowhere in ${state}/sc28-${run.id}/config.toml; nothing was written\n" } }
+      - id: not-a-tool-name
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: \"echo\" isn't an MCP tool's name: write <server>__<tool>, as zest mcp list shows it; nothing was written\n" } }
+      - id: server-off
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, mcp, broken__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: the MCP server broken is off: [^\n]*refusing to start on purpose[^\n]*; nothing was written\n' }
+      - id: remove
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, mcp, fake__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Removed \"fake__echo\" from permissions.allow_mcp_tools in ${state}/sc28-${run.id}/config.toml.\n", $.stderr_text: "" } }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "sc28-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, excludes: { $.text: "fake__echo" } }
+      - id: tool-kept
+        do: files.read
+        with: { root: state, path: "sc28-${run.id}/echo.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Echoes the text twice." } }
+
+  - id: sc-28-the-model-cannot-allow-its-own-tool
+    name: under --autopilot with no terminal, the model's zest permissions add mcp and zest permissions remove mcp are refused, since they change Zest's own permissions, and the config file stays as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc28m-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "zest --config '${state}/sc28m-${run.id}/config.toml' permissions add mcp fake__echo" } } }
+                  - { tool_use: { name: bash, input: { command: "zest --config '${state}/sc28m-${run.id}/config.toml' permissions remove mcp 1" } } }
+            - { anthropic: { text: "Refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Allow it for ${run.id}"], env: { ZEST_HOME: "${state}/sc28m-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Refused for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: it changes Zest's own config or permissions" }
+      - id: both-refused
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "sc28m-${run.id}/config.toml" }
+        expect: { excludes: { $.text: allow_mcp_tools } }
+
 tables:
   - id: sc-18-flag-after-the-prompt
     name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it

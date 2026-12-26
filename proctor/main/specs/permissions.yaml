@@ -832,7 +832,7 @@ scenarios:
         with: { command: permissions-cmd, args: [add, always, "ls"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'" }
+          contains: { $.stderr_text: "zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *', or mcp and a tool, such as zest permissions add mcp github__search_issues" }
       - id: not-there
         do: zest.run
         with: { command: permissions-cmd, args: [remove, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
