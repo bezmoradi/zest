@@ -33,6 +33,7 @@ type ReviewRow struct {
 	Name         string
 	State        ReviewRowState
 	Doing        string
+	Asking       bool
 	Waiting      RetryWait
 	Started      time.Time
 	Ended        time.Time
@@ -106,6 +107,9 @@ func (r ReviewRow) step(was ReviewRow, now time.Time) string {
 	}
 	if notice, waiting := r.Waiting.Notice(now); waiting && r.Waiting != was.Waiting {
 		return notice
+	}
+	if r.Asking {
+		return ""
 	}
 	switch r.Doing {
 	case was.Doing, DoingThinking, DoingWriting:

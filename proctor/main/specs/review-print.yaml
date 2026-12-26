@@ -117,8 +117,8 @@ scenarios:
         with: { command: git-at, args: ["rvp02-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stdout_text: ["The reviewer reported no finding.\n", "Nobody could approve 1 call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: `touch rvp02-denied`.\n"], $.stderr_text: ["zest: adversarial reviewer: running touch rvp02-allowed\n", "zest: adversarial reviewer: running touch rvp02-denied\nzest: adversarial reviewer: denied (no-approval-channel): ", "no terminal to ask on", "zest: ran without asking: 1 command (allowlist)\n"] }
-          excludes: { $.stderr_text: "turns it on" }
+          contains: { $.stdout_text: ["The reviewer reported no finding.\n", "Nobody could approve 1 call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: `touch rvp02-denied`.\n"], $.stderr_text: ["zest: adversarial reviewer: running touch rvp02-allowed\n", "zest: adversarial reviewer: asked to run touch rvp02-denied: denied (no-approval-channel): ", "no terminal to ask on", "zest: ran without asking: 1 command (allowlist)\n"] }
+          excludes: { $.stderr_text: ["turns it on", "running touch rvp02-denied", "asking to run"] }
       - id: serious
         do: zest.run
         with: { command: git-at, args: ["rvp02-${run.id}", "--print", "--autopilot", "/review"], env: { ZEST_HOME: "${zest}" } }
@@ -904,4 +904,65 @@ scenarios:
       - id: folder-removed-1
         do: zest.run
         with: { command: fixture, args: [remove, "project/rvp12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rvp-13-refused-calls
+    name: "with --print, a reviewer's call that a hook refuses, or a read or search nobody can approve, gives one line that names it and says it was denied, never that it ran"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rvp13-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/sh\", \"-c\", \"! grep -q rvp13-blocked\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/rvp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rvp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rvp13-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rvp13-${run.id}/notes.txt", "Plain notes rvp13 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rvp13-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: 'touch rvp13-blocked' } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: /etc/hosts } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: localhost, path: /etc/hosts } } } }
+            - { anthropic: { text: "Clean rvp13.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["rvp13-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["zest: adversarial reviewer: asked to run touch rvp13-blocked: denied (hook): ", "zest: adversarial reviewer: asked to read /etc/hosts: denied (no-approval-channel): ", "zest: adversarial reviewer: asked to search "], $.stdout_text: "Nobody could approve 2 calls of the reviewer or an adjudicator" }
+          excludes: { $.stderr_text: ["running touch", "reading /etc/hosts", "reviewer: searching", "asking to"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 4 } }
+      - id: blocked-not-run
+        do: files.read
+        with: { root: project, path: "rvp13-${run.id}/rvp13-blocked" }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rvp13-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }

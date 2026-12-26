@@ -686,24 +686,16 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		s.rv.usage(s.id, ev.Usage)
 	case domain.EventActionRequested:
 		s.typing = false
-		doing := reviewDoing(ev.Action)
-		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = doing })
+		asking := "asking to " + reviewRequest(ev.Action)
+		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = asking, true })
 	case domain.EventDecision:
-		if ev.Decision.Allowed && ev.Action.Kind == permission.ActionCommand {
-			s.rv.rn.reviewRan.Store(true)
-		}
-		if ev.Decision.Source == permission.SourceNoChannel {
-			s.rv.refuse(reviewCall(ev.Action))
-			s.rv.update(s.id, func(row *domain.ReviewRow) {
-				row.Doing = "denied (" + string(ev.Decision.Source) + "): " + ev.Decision.Detail
-			})
-		}
+		s.decided(ev.Action, ev.Decision)
 	case domain.EventActionResult:
-		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
+		s.settled(domain.DoingThinking)
 	case domain.EventTextDelta:
 		if !s.typing && ev.Text != "" {
 			s.typing = true
-			s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = domain.DoingWriting })
+			s.settled(domain.DoingWriting)
 		}
 	case domain.EventAssistantText:
 		s.answer = s.findings.report(s.answer, ev.Text)
@@ -711,6 +703,41 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		s.rv.waiting(s.id, ev.Wait)
 	}
 	return nil
+}
+
+func (s *rowSink) decided(a permission.Action, d permission.Decision) {
+	if d.Source == permission.SourceNoChannel {
+		s.rv.refuse(reviewCall(a))
+	}
+	switch {
+	case d.Allowed:
+		if a.Kind == permission.ActionCommand {
+			s.rv.rn.reviewRan.Store(true)
+		}
+		s.settled(reviewDoing(a))
+	case d.Source != permission.SourceCancelled:
+		text := "asked to " + reviewRequest(a) + ": denied (" + string(d.Source) + ")"
+		if d.Detail != "" {
+			text += ": " + d.Detail
+		}
+		s.settled(text)
+	}
+}
+
+func (s *rowSink) settled(doing string) {
+	s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = doing, false })
+}
+
+func reviewRequest(a permission.Action) string {
+	switch a.Kind {
+	case permission.ActionRead:
+		return "read " + a.Read.Shown
+	case permission.ActionSearch:
+		return "search " + a.Search.Describe(a.Read.Shown)
+	case permission.ActionCommand:
+		return "run " + a.Command
+	}
+	return "use " + a.Tool
 }
 
 func reviewCall(a permission.Action) string {

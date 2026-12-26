@@ -3731,6 +3731,8 @@ scenarios:
             $.stdout_json.got.new.result.availableCommands: [{ type: command, name: review }]
             $.stdout_json.messages:
               - { params.update.sessionUpdate: tool_call_update, params.update.toolCallId: review-1-2, params.update.title: "adjudicator: Notes leak rv28" }
+              - { params.update.toolCallId: review-1-1, params.update.content: [{ type: content, content: { type: text, text: "asking to run touch rv28-rev-${run.id}" } }] }
+              - { params.update.toolCallId: review-1-1, params.update.content: [{ type: content, content: { type: text, text: "running touch rv28-rev-${run.id}" } }] }
           contains:
             $.stdout_json.got.perm.params.title: "The adversarial reviewer asks: Run this command?"
             $.stdout_json.got.perm.params.description: "touch rv28-rev-${run.id}"
@@ -3761,6 +3763,236 @@ scenarios:
       - id: folder-removed-1
         do: zest.run
         with: { command: fixture, args: [remove, "project/rv28-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rv-100-asking-is-not-running
+    name: "the panel of /review says a reviewer's command is asking to run while a before_tool hook still decides, never that it is running, and says it is running once it is allowed"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/rv100-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [permissions]
+              allow = [
+                ["sleep", "5"],
+              ]
+
+              [[hooks]]
+              event = "before_tool"
+              command = ["/bin/sh", "-c", "if grep -q rv100-blocked; then sleep 5; exit 1; fi"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv100-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv100-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rv100-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv100-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv100-${run.id}/notes.txt", "Plain notes rv100 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv100-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch rv100-blocked" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 5" } } } }
+            - { anthropic: { text: "Clean rv100.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "360", "50", "rv100-${run.id}", "rv100-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asking
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adversarial reviewer [^\n]*  asking to run touch rv100-blocked\n.*' }
+          excludes: { $.stdout_text: "running touch" }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adversarial reviewer [^\n]*  running sleep 5\n.*' }
+          excludes: { $.stdout_text: "asking to run" }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: blocked-not-run
+        do: files.read
+        with: { root: project, path: "rv100-${run.id}/rv100-blocked" }
+        expect: { equal: { $.exists: false } }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 3 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv100-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: rv-101-acp-asking-is-not-running
+    name: "over ACP, the tool call of a /review reviewer says asking to run while its command waits for the editor's answer, and never that it runs when the answer is no"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv101-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rv101-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv101-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv101-${run.id}/notes.txt", "Plain notes rv101 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv101-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/rv101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch rv101-rev-${run.id}" } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer rv101.", tool_use: { name: report_findings, input: { findings: [{ title: "Notes leak\nrv101", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/rv101-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/review start with notes.txt rv101 ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "prompted", "save": {"mid": "result.messageId"}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "user_message", "params.update.messageId": "{{mid}}"}, "as": "user"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "review-1-1", "params.update.status": "in_progress"}, "as": "adv_running", "within_ms": 20000},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "reject_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "review-1-1", "params.update.status": "completed"}, "as": "adv_done", "within_ms": 20000},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "tool_call_update", "params.update.toolCallId": "review-1-2", "params.update.status": "completed"}, "as": "adj_done", "within_ms": 20000},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "agent_message", "params.update.messageId": "review-1"}, "as": "report", "within_ms": 20000},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle", "within_ms": 20000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "rv101-${run.id}/script.json" }
+        expect: { contains: { $.text: "start with notes.txt rv101 ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/rv101-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/rv101-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          any:
+            $.stdout_json.messages:
+              - { params.update.toolCallId: review-1-1, params.update.content: [{ type: content, content: { type: text, text: "asking to run touch rv101-rev-${run.id}" } }] }
+              - { params.update.toolCallId: review-1-1, params.update.content: [{ type: content, content: { type: text, text: "asked to run touch rv101-rev-${run.id}: denied (user)" } }] }
+          none:
+            $.stdout_json.messages: { params.update.toolCallId: review-1-1, params.update.content: [{ type: content, content: { type: text, text: "running touch rv101-rev-${run.id}" } }] }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 2 }
+      - id: adjudicated
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect:
+          equal: { $.count: 1 }
+      - id: command-not-run
+        do: files.read
+        with: { root: project, path: "rv101-${run.id}/rv101-rev-${run.id}" }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv101-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-29-acp-review-cancel
