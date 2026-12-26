@@ -39,7 +39,7 @@ func ListedDescription(description string) (string, bool) {
 	return string([]rune(flat)[:MaxDescription]), true
 }
 
-func SkillText(s Skill, body string, truncated bool, files FileList) string {
+func SkillText(s Skill, body string, truncated bool, files FileList, started bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, skillTextOpen+"%q folder=%q>\n", s.Name, s.Folder)
 	b.WriteString(body)
@@ -50,6 +50,7 @@ func SkillText(s Skill, body string, truncated bool, files FileList) string {
 		b.WriteString(capNote)
 	}
 	b.WriteString("</skill>\n\n")
+	b.WriteString(noteWhen(started && !s.CommandOnly))
 	fmt.Fprintf(&b, "The skill's folder is %s, and the paths in the skill are relative to it. ", s.Folder)
 	if s.CommandOnly {
 		b.WriteString("Read its files and run its scripts with bash, if you can use it.\n")
@@ -68,8 +69,15 @@ func SkillText(s Skill, body string, truncated bool, files FileList) string {
 	return b.String()
 }
 
-func BuiltInText(s Skill, body string) string {
-	return fmt.Sprintf(skillTextOpen+"%q>\n%s\n</skill>\n\nThis skill is built into Zest: it has no folder and no other files.", s.Name, strings.TrimRight(body, "\n"))
+func BuiltInText(s Skill, body string, started bool) string {
+	return fmt.Sprintf(skillTextOpen+"%q>\n%s\n</skill>\n\n%sThis skill is built into Zest: it has no folder and no other files.", s.Name, strings.TrimRight(body, "\n"), noteWhen(started))
+}
+
+func noteWhen(started bool) string {
+	if !started {
+		return ""
+	}
+	return "The user started this skill, so its instructions are already here: don't load it again. "
 }
 
 func SkillFileText(s Skill, file string, content Content) string {

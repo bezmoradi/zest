@@ -66,7 +66,7 @@ scenarios:
             "$.entries[2].body.tools[4].input_schema.properties.name.enum": [help, lint-rules, write-docs, zest]
           length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1, "$.entries[2].body.messages": 1 }
           matches:
-            "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash, if you can use it\.\nFiles in the folder:\nreferences/style\.md'
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe user started this skill, so its instructions are already here: don''t load it again\. The skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash, if you can use it\.\nFiles in the folder:\nreferences/style\.md'
             "$.entries[1].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="lint-rules" folder="/[^"]*/skc-${run.id}-print/proj/\.agents/skills/lint-rules">\nLint body for skc-${run.id}-print\.\n\nARGUMENTS: src/main\.go\n</skill>\n.*'
             "$.entries[2].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="deploy" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/deploy">\nDeploy body for skc-${run.id}-print to staging\.\n</skill>\n\nThe skill''s folder is /[^\n]*/deploy, and the paths in the skill are relative to it\. Read its files and run its scripts with bash, if you can use it\.\n.*'
             "$.entries[3].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/nope for ${run.id}'
@@ -517,3 +517,34 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
 
+  - id: skc-08-started-skill-is-announced-once
+    name: "a skill started by name with --print tells the model that its instructions are there and needn't be loaded; when the model loads it all the same, stderr still names it once, while one of its files and another skill keep their lines"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: {"command": "skc-fixture", "args": ["basic", "skc-${run.id}-once"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-file
+        do: files.read
+        with: {"root": "hostile", "path": "skc-${run.id}-once/home/.agents/skills/write-docs/SKILL.md"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name: write-docs"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "skill", "input": {"name": "write-docs"}}}}
+            - {"anthropic": {"tool_use": {"name": "skill", "input": {"name": "write-docs", "file": "references/style.md"}}}}
+            - {"anthropic": {"tool_use": {"name": "skill", "input": {"name": "lint-rules"}}}}
+            - {"anthropic": {"text": "Docs ${run.id}."}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "skills-print", "args": ["skc-${run.id}-once", "/write-docs the README ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Docs ${run.id}.\n"}, "contains": {"$.stderr_text": "» loaded skill write-docs\n» skill write-docs references/style.md\n  completed\n» skill lint-rules\n  completed\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[0].text": "</skill>\n\nThe user started this skill, so its instructions are already here: don't load it again. The skill's folder is "}, "excludes": {"$.entries[1].body.messages[2].content[0].content": "The user started this skill"}}

@@ -26,6 +26,8 @@ type Sink struct {
 	root       string
 	final      string
 	edits      map[string]permission.EditChange
+	started    string
+	repeated   map[string]string
 	afterHooks map[string][]string
 	deniedIDs  map[string]bool
 	blocked    map[string]bool
@@ -34,7 +36,7 @@ type Sink struct {
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg, edits: map[string]permission.EditChange{}, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
+	return &Sink{cfg: cfg, edits: map[string]permission.EditChange{}, repeated: map[string]string{}, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
@@ -59,6 +61,7 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	case domain.EventSessionStarted:
 		s.root = ev.Session.Root
 	case domain.EventUserMessage:
+		s.started = ev.Skill
 		if ev.Skill != "" {
 			return progress("» loaded skill " + s.exact(ev.Skill))
 		}
@@ -68,10 +71,17 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		if ev.Action.Kind == permission.ActionEdit {
 			s.edits[ev.CallID] = ev.Action.Edit
 		}
+		if s.loadsAgain(ev) {
+			s.repeated[ev.CallID] = s.requested(ev.Action)
+			return nil
+		}
 		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
 			s.deniedIDs[ev.CallID] = true
+			if err := s.showRepeated(ev.CallID, progress); err != nil {
+				return err
+			}
 			line := s.denied(ev)
 			delete(s.blocked, ev.CallID)
 			return progress(line)
@@ -80,6 +90,13 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && (ev.Outcome.NotRun == domain.NotRunDenied || ev.Outcome.NotRun == domain.NotRunNoChannel) {
 			delete(s.deniedIDs, ev.CallID)
 			return s.flushAfterHooks(ev.CallID, progress)
+		}
+		if _, ok := s.repeated[ev.CallID]; ok && ev.Outcome.Status == domain.StatusCompleted && !ev.Outcome.IsError {
+			delete(s.repeated, ev.CallID)
+			return nil
+		}
+		if err := s.showRepeated(ev.CallID, progress); err != nil {
+			return err
 		}
 		line := s.result(ev.Outcome)
 		if change, ok := s.edits[ev.CallID]; ok {
@@ -98,6 +115,9 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	case domain.EventHookRun:
 		if ev.Hook.NothingToSay() {
 			return nil
+		}
+		if err := s.showRepeated(ev.Hook.CallID, progress); err != nil {
+			return err
 		}
 		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.line(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
 		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
@@ -186,6 +206,20 @@ func (s *Sink) requested(a permission.Action) string {
 		return line
 	}
 	return "» " + s.line(a.Tool)
+}
+
+func (s *Sink) loadsAgain(ev domain.Event) bool {
+	skill := ev.Action.Skill
+	return ev.Kind == domain.EventActionRequested && ev.ParentCallID == "" && ev.Action.Kind == permission.ActionSkill && skill.File == "" && s.started != "" && skill.Name == s.started
+}
+
+func (s *Sink) showRepeated(callID string, progress func(string) error) error {
+	line, ok := s.repeated[callID]
+	if !ok {
+		return nil
+	}
+	delete(s.repeated, callID)
+	return progress(line)
 }
 
 func (s *Sink) editPath(change permission.EditChange) string {

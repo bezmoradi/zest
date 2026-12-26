@@ -12,6 +12,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The question at a `--print` approval fits an 80-column window: `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`. What `s` allows is the same as before: the exact same command, until the run ends.
 - **Breaking:** At a `--print` approval, the word to type instead of the letter `s` is `same`, not `session`.
 - `--print` no longer writes a line for a hook that passes, as in the session's default view. A hook that fails, couldn't run, or printed a decision Zest doesn't read still shows, and `--output jsonl` still records every hook run ([hooks.md](docs/reference/hooks.md#where-you-see-hook-runs)).
+- A skill you start by name, as in `zest --print "/write-docs"`, tells the model that its instructions are already there, so it doesn't load them a second time; if it does all the same, `--print` still names the skill once ([skills.md](docs/reference/skills.md#starting-a-skill-yourself)).
 
 ## 0.6.0 (2026-12-26)
 
