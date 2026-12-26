@@ -38,18 +38,14 @@ func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 	if p == nil {
 		return end.RunEnd
 	}
-	saved := p.Summary
-	if p.Path != "" {
-		saved += " to " + p.Path
-	}
 	switch p.Outcome {
 	case agentdomain.ReviewFinished:
 		s.notice("info", p.Summary)
 		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
 	case agentdomain.ReviewAtLimit:
-		end.Message = saved
+		end.Message = p.SavedSummary()
 	case agentdomain.ReviewStopped:
-		s.notice("warning", saved)
+		s.notice("warning", p.SavedSummary())
 	}
 	return end.RunEnd
 }

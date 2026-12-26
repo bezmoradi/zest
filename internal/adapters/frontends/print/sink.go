@@ -26,6 +26,7 @@ type Sink struct {
 	afterHooks map[string][]string
 	deniedIDs  map[string]bool
 	blocked    map[string]bool
+	reviewed   domain.ReviewProgress
 }
 
 var _ ports.EventSink = (*Sink)(nil)
@@ -112,6 +113,8 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:
 		return progress(s.web(ev))
+	case domain.EventReview:
+		return s.review(ev.Review)
 	case domain.EventRunEnd:
 		for _, id := range slices.Sorted(maps.Keys(s.afterHooks)) {
 			if err := s.flushAfterHooks(id, progress); err != nil {

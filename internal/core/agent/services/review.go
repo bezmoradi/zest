@@ -37,6 +37,8 @@ type reviewRun struct {
 	limit    domain.LimitKind
 	err      error
 	report   *domain.ReviewReport
+	denied   []string
+	ran      []domain.Unasked
 
 	emitMu  sync.Mutex
 	emitted int
@@ -106,7 +108,7 @@ func (r *Runner) attachReview(text string) {
 	r.pendingReview = text
 }
 
-func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
+func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
 	started := time.Now()
 	change, err := rn.deps.Changes.Find(rn.ctx, rn.cfg.SessionRoot)
 	if err != nil {
@@ -141,6 +143,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	}
 	rn.setReview(rv)
 	defer rn.setReview(nil)
+	defer func() { rv.tally(&end) }()
 
 	if err := rn.reviewNotices(change, req.Focus); err != nil {
 		return domain.ReviewEnd{RunEnd: outputError(err)}
@@ -168,7 +171,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		return end
 	}
 	if row.State != domain.RowDone {
-		return rv.failed(row.Why)
+		return rv.failed(row.Why, res.end)
 	}
 	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Found.Findings)
 	if err != nil {
@@ -187,7 +190,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	} else {
 		report.HeadMoved = domain.ReviewHeadMoved(change.Head, head)
 	}
-	return rv.finish()
+	return rv.finish(res.end)
 }
 
 func (rn *run) reviewNotices(change domain.ReviewChange, focus string) error {
@@ -231,7 +234,7 @@ func (rn *run) saveReviewOutput(name string, at time.Time, text string) (string,
 func (rv *reviewRun) addRow(kind domain.ReviewRowKind, name string) int {
 	rv.mu.Lock()
 	id := len(rv.progress.Rows) + 1
-	rv.progress.Rows = append(rv.progress.Rows, domain.ReviewRow{ID: id, Kind: kind, Name: name, State: domain.RowRunning, Doing: "thinking", Started: time.Now(), Findings: -1})
+	rv.progress.Rows = append(rv.progress.Rows, domain.ReviewRow{ID: id, Kind: kind, Name: name, State: domain.RowRunning, Doing: domain.DoingThinking, Started: time.Now(), Findings: -1})
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
 	rv.emit(snap)
@@ -387,10 +390,12 @@ func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findin
 	})
 	rv.await(ctx, id, turn)
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
+	rv.countUnasked(end)
 	if end.Reason == domain.EndFinished && findings.missing() {
 		findings.reminded = true
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
 		findings.reminderEnd = inner.Run(ctx, domain.Prompt{Text: domain.FindingsMissingPrompt()})
+		rv.countUnasked(findings.reminderEnd)
 	}
 	return agentResult{text: sink.answer, end: end, limits: limits}
 }
@@ -406,7 +411,7 @@ func (rv *reviewRun) await(ctx context.Context, id int, turn agentTurn) {
 	}
 	select {
 	case <-turn.after:
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
 	case <-ctx.Done():
 	}
 }
@@ -485,6 +490,7 @@ func (rv *reviewRun) rows() []domain.ReviewRow {
 func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domain.ReviewEnd {
 	path := ""
 	if rv.report != nil {
+		rv.report.Unapproved = rv.unapproved()
 		sanitizer := rv.rn.deps.Sanitizer
 		heading := "# Review stopped by you\n"
 		if outcome == domain.ReviewAtLimit {
@@ -512,7 +518,31 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 	return domain.ReviewEnd{RunEnd: end}
 }
 
-func (rv *reviewRun) failed(why string) domain.ReviewEnd {
+func (rv *reviewRun) countUnasked(end domain.RunEnd) {
+	rv.mu.Lock()
+	defer rv.mu.Unlock()
+	rv.ran = domain.MergeUnasked(rv.ran, end.Unasked)
+}
+
+func (rv *reviewRun) refuse(call string) {
+	rv.mu.Lock()
+	defer rv.mu.Unlock()
+	rv.denied = append(rv.denied, call)
+}
+
+func (rv *reviewRun) unapproved() []string {
+	rv.mu.Lock()
+	defer rv.mu.Unlock()
+	return slices.Clone(rv.denied)
+}
+
+func (rv *reviewRun) tally(end *domain.ReviewEnd) {
+	rv.mu.Lock()
+	defer rv.mu.Unlock()
+	end.Denied, end.Ran = len(rv.denied), rv.ran
+}
+
+func (rv *reviewRun) failed(why string, reviewer domain.RunEnd) domain.ReviewEnd {
 	end := domain.RunEnd{Reason: domain.EndError, Message: "the " + reviewerName + " failed: " + why}
 	rv.mu.Lock()
 	rv.progress.Outcome, rv.progress.Summary = domain.ReviewFailed, "review failed: "+end.Message
@@ -522,7 +552,12 @@ func (rv *reviewRun) failed(why string) domain.ReviewEnd {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
-	return domain.ReviewEnd{RunEnd: end}
+	short := domain.ReviewShortfall{}
+	switch reviewer.Reason {
+	case domain.EndRefused, domain.EndContextLimit, domain.EndLimit:
+		short = domain.ReviewShortfall{Reason: reviewer.Reason, Limit: reviewer.Limit, Why: end.Message}
+	}
+	return domain.ReviewEnd{RunEnd: end, Shortfall: short}
 }
 
 func (rv *reviewRun) save(text string) (string, error) {
@@ -534,13 +569,14 @@ func (rv *reviewRun) save(text string) (string, error) {
 	return path, errors.Join(werr, w.Close())
 }
 
-func (rv *reviewRun) finish() domain.ReviewEnd {
+func (rv *reviewRun) finish(reviewer domain.RunEnd) domain.ReviewEnd {
 	rn, report := rv.rn, rv.report
 	w, path, err := rn.deps.Reviews.CreateReview(rn.cfg.SessionID)
 	if err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
 	}
-	report.Path = path
+	report.Path, report.Unapproved = path, rv.unapproved()
+	serious, _ := report.Serious()
 	sanitizer := rn.deps.Sanitizer
 	text := sanitizer.Prose(report.Text(sanitizer.RevealLine))
 	full := text + sanitizer.Prose(rv.appendix())
@@ -559,7 +595,7 @@ func (rv *reviewRun) finish() domain.ReviewEnd {
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
 	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
-	rv.progress.Partial = report.NoList != ""
+	rv.progress.Partial, rv.progress.Serious = report.NoList != "", serious
 	rv.progress.Summary = report.Summary(time.Since(rv.progress.Started), cost)
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
@@ -567,7 +603,18 @@ func (rv *reviewRun) finish() domain.ReviewEnd {
 	if end, over := rv.interrupted(); over && end.Reason == domain.EndError {
 		return end
 	}
-	return domain.ReviewEnd{Reason: domain.EndFinished}
+	return domain.ReviewEnd{Reason: domain.EndFinished, Shortfall: shortfall(report, reviewer), Serious: serious}
+}
+
+func shortfall(report *domain.ReviewReport, reviewer domain.RunEnd) domain.ReviewShortfall {
+	gap := report.Gap()
+	switch {
+	case gap == "":
+		return domain.ReviewShortfall{}
+	case report.NoList != "" && reviewer.Reason == domain.EndLimit:
+		return domain.ReviewShortfall{Reason: domain.EndLimit, Limit: reviewer.Limit, Why: gap}
+	}
+	return domain.ReviewShortfall{Reason: domain.EndError, Why: gap}
 }
 
 func (rv *reviewRun) record(text string, outcome domain.ReviewOutcome, path string) error {
@@ -588,7 +635,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
 		if len(serious) > 1 {
-			rv.update(serious[i], func(row *domain.ReviewRow) { row.Doing = "waiting for the first adjudicator" })
+			rv.update(serious[i], func(row *domain.ReviewRow) { row.Doing = domain.DoingWaiting })
 		}
 	}
 	begun := make(chan struct{})
@@ -645,12 +692,18 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		if ev.Decision.Allowed && ev.Action.Kind == permission.ActionCommand {
 			s.rv.rn.reviewRan.Store(true)
 		}
+		if ev.Decision.Source == permission.SourceNoChannel {
+			s.rv.refuse(reviewCall(ev.Action))
+			s.rv.update(s.id, func(row *domain.ReviewRow) {
+				row.Doing = "denied (" + string(ev.Decision.Source) + "): " + ev.Decision.Detail
+			})
+		}
 	case domain.EventActionResult:
-		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
+		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
 	case domain.EventTextDelta:
 		if !s.typing && ev.Text != "" {
 			s.typing = true
-			s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = "writing" })
+			s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = domain.DoingWriting })
 		}
 	case domain.EventAssistantText:
 		s.answer = s.findings.report(s.answer, ev.Text)
@@ -658,6 +711,13 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		s.rv.waiting(s.id, ev.Wait)
 	}
 	return nil
+}
+
+func reviewCall(a permission.Action) string {
+	if a.Kind == permission.ActionCommand {
+		return a.Command
+	}
+	return reviewDoing(a)
 }
 
 func reviewDoing(a permission.Action) string {

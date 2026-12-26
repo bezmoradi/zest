@@ -102,6 +102,7 @@ type ReviewReport struct {
 	Found         ReviewFindings
 	NoList        string
 	OwnText       string
+	Unapproved    []string
 	Nowhere       map[int]string
 	Judged        map[int]Adjudication
 	HeadMoved     string
@@ -147,6 +148,48 @@ func (r ReviewReport) Counts() (fixNow, decision, wontFix int) {
 	return len(g[GroupFixNow]), len(g[GroupDecision]), len(g[GroupWontFix])
 }
 
+func (r ReviewReport) Serious() (confirmed, unchecked int) {
+	for i, f := range r.Found.Findings {
+		if !f.Serious() {
+			continue
+		}
+		switch r.Judged[i].Verdict {
+		case "":
+			unchecked++
+		case VerdictRefuted:
+		default:
+			confirmed++
+		}
+	}
+	return confirmed, unchecked
+}
+
+func (r ReviewReport) Gap() string {
+	_, unchecked := r.Serious()
+	switch {
+	case r.NoList != "":
+		return "the review isn't complete: the reviewer handed in no list of findings that Zest can use (" + r.NoList + ")"
+	case unchecked > 0:
+		return "the review isn't complete: " + CountOf(unchecked, "serious finding wasn't checked", "serious findings weren't checked")
+	}
+	return ""
+}
+
+func (r ReviewReport) unapprovedLine(show func(string) string) string {
+	if len(r.Unapproved) == 0 {
+		return ""
+	}
+	named := make([]string, 0, len(r.Unapproved))
+	for _, call := range r.Unapproved {
+		named = append(named, asCode(show)(OneLine(call)))
+	}
+	calls := "call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: "
+	if len(named) > 1 {
+		calls = "calls of the reviewer or an adjudicator, so they didn't run, and the review may have missed what they would have shown: "
+	}
+	return fmt.Sprintf("\nNobody could approve %d %s%s.\n", len(named), calls, FirstNamed(named, maxLeftOutNamed))
+}
+
 func (r ReviewReport) Text(show func(string) string) string {
 	var s strings.Builder
 	s.WriteString("# Review report\n")
@@ -178,6 +221,10 @@ func (r ReviewReport) Text(show func(string) string) string {
 }
 
 func (r ReviewReport) Body(show func(string) string) string {
+	return r.findings(show) + r.unapprovedLine(show)
+}
+
+func (r ReviewReport) findings(show func(string) string) string {
 	var s strings.Builder
 	if r.NoList != "" {
 		fmt.Fprintf(&s, "\nThe reviewer handed in no list of findings that Zest can use (%s), so its own report follows as it wrote it. Nothing in it is numbered, sorted or checked by an adjudicator.\n\n%s\n\n---\n", proseLine(r.NoList), withFenceClosed(strings.TrimRight(r.OwnText, "\n")))

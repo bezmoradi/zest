@@ -424,7 +424,7 @@ scenarios:
           excludes: { "$.entries[0].body": the file text }
 
   - id: skc-07-project-skill-named-review
-    name: "a project skill named review takes nothing over: a notice at the start says /review stays Zest's own, --print /review sends nothing, and the model can still load the skill"
+    name: "a project skill named review takes nothing over: a notice at the start says /review stays Zest's own, --print /review starts Zest's review and not the skill, and the model can still load the skill"
     steps:
       - id: skill
         do: zest.run
@@ -449,7 +449,7 @@ scenarios:
         with: { command: skills-print, args: ["skc07-${run.id}", "/review ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /review is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+          contains: { $.stderr_text: "zest: /review needs a git repository, and this folder isn't in one\n" }
       - id: run
         do: zest.run
         with: { command: skills-print, args: ["skc07-${run.id}", "Load it for ${run.id}"] }

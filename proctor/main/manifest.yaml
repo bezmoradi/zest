@@ -249,6 +249,8 @@ specifications:
     path: specs/no-limits.yaml
   - id: review
     path: specs/review.yaml
+  - id: review-print
+    path: specs/review-print.yaml
   - id: journal-recovery
     path: specs/journal-recovery.yaml
   - id: read-only

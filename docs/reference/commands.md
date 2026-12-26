@@ -42,6 +42,8 @@ With `--print`, it runs one request and exits. Where the request comes from:
 - **Standard input only:** all of it, up to 1 MiB. Zest waits for it without a limit.
 - **Both,** as in `git diff | zest --print "write a commit message"`: the arguments, a blank line, then standard input to its end (up to 1 MiB, UTF-8 text). Zest says how much on stderr (`zest: added 45 bytes from stdin to the prompt`). Input that holds only blank lines adds nothing. When no byte arrives within 3 seconds, Zest says `zest: no input arrived on stdin within 3 s; sending the prompt alone` and sends the arguments alone. Once input starts, it waits for its end, however slowly it comes.
 
+A prompt that starts with one of Zest's own commands is refused with exit code 2, except [`/review`](review.md#with---print), which runs a review: `zest --print "/review"`.
+
 Flags count only before the first prompt word; everything from it on is prompt text. So `zest -p explain what --model does` asks about `--model`, and `zest "fix it" --print` opens the session with `fix it --print` as its prompt. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
 A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A slip in a subcommand's name is refused with the subcommands there are and the one it almost spells: `zest: zest sessions takes list or rm <id>; did you mean "zest sessions list"?`. A mistyped flag or help topic is refused with the one it almost spells.
@@ -232,7 +234,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/undo yes`, `/undo overwrite` | Undo the task `/undo` just showed; `overwrite` also puts back the files under Leave alone. |
 | `/fork`, `/fork <n>`, `/fork <n> undo`, `/fork <n> keep` | Start a new session from one of your earlier prompts in this one. See [Fork](#fork). |
 | `/retry` | Send the request whose answer was discarded again: after the output limit, a broken stream, or an API that stayed overloaded, rate-limited, unreachable or in conflict (HTTP 409) through every retry. It is a run of its own. When there is nothing to resend, it says why. |
-| `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself ([`/review`](review.md)). |
+| `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself. It works [with `--print`](review.md#with---print) too ([`/review`](review.md)). |
 | `/review <focus>` | The same, with the reviewer asked to start where the text says. The focus doesn't limit what is reviewed. At most 10,000 characters. |
 | `/export [<file>]` | Write the conversation as Markdown. See [Exporting the conversation](#exporting-the-conversation). |
 | `/allowlist-defaults` | Offer `ls *`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
@@ -923,14 +925,15 @@ The first message of a session that starts read-only, and the first prompt after
 | Code | Meaning |
 |---|---|
 | 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed. |
-| 1 | A runtime or provider error, a broken response, a failed write to stdout, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or finish, or a third reply cut off at the output limit in one run. |
-| 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
+| 1 | A runtime or provider error, a broken response, a failed write to stdout, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or finish, a third reply cut off at the output limit in one run, or a `--print` [`/review`](review.md#with---print) that isn't complete. |
+| 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)), or a `--print` [`/review`](review.md#with---print) that can't start, such as with nothing to review. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or [the same call again and again](#when-a-run-stops-at-a-limit). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
+| 6 | A [`/review`](review.md#with---print) with `--print` finished, and at least one Critical or High finding wasn't refuted. |
 | 130 | Interrupted, with Ctrl+C or a signal: a `--print` run, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening. In the terminal UI, one signal while no run is in progress quits with code 0. |
 
-When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
+When several apply, the first in this order wins: 130, 2, 1, 5, 4, 6, 3, 0.
 
 ### When a run stops at a limit
 

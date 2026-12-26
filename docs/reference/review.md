@@ -1,6 +1,6 @@
 # `/review`
 
-`/review` reviews your uncommitted work, or, when everything is committed, what your branch has that main doesn't, with one adversarial reviewer that tries to break the change, then has each serious finding checked by an agent that hasn't seen the reviewer's reasoning, and shows one numbered report. Zest never fixes anything by itself: ask for the fixes you want by number, such as "fix 1 and 3". It works in the terminal UI and over [ACP](acp.md), not under `--print`.
+`/review` reviews your uncommitted work, or, when everything is committed, what your branch has that main doesn't, with one adversarial reviewer that tries to break the change, then has each serious finding checked by an agent that hasn't seen the reviewer's reasoning, and shows one numbered report. Zest never fixes anything by itself: ask for the fixes you want by number, such as "fix 1 and 3". It works in the terminal UI, over [ACP](acp.md) and with [`--print`](#with---print), such as in a pipeline.
 
 `/review <focus>` adds where the reviewer should start, such as `/review the new retry loop in stream.go`. It starts there, then covers the rest of the change; the focus doesn't limit what is reviewed, and the report repeats it and says so. `/review` opens no pull request, link or commit range: when the focus is only that, such as `123`, a link or `main..feature`, a notice at the start and the report say what is reviewed instead. Control characters are removed, and it can be at most 10,000 characters. The adjudicators don't get it.
 
@@ -60,6 +60,33 @@ When it ends, the panel becomes one line in the conversation, such as `✓ revie
 - **The file:** each report is also saved, with an appendix holding the reviewer's and each adjudicator's full text, to `reviews/<session-id>/<UTC time>.md` in Zest's [state folder](files.md) (folders mode 0700, the file 0600). The report names it. It is deleted with its session, by `zest sessions rm` and by `sessions.retention_days`. A `/review` counts as a session's first action, so a session whose only action was a review is kept, with its report, when you quit; `zest sessions list` lists it, and an editor's `session/list` titles it `/review` and its focus, such as `/review the tests` ([journal.md](journal.md#file)). A finished review's full text is also copied to `review-<UTC time>-<run ID>.txt` in the session's [saved outputs](read.md#saved-full-output), which `read` opens without asking, so the model can read the reviewer's own report again, after a compaction for instance, without asking you; Zest's own state folder always asks. A control character in a file's name, such as the start of an escape sequence, is written as a visible escape there, so showing the file in a terminal is safe.
 - **The next prompt:** a finished review's report goes to the model in front of the next prompt you send, inside a `<review-report>` block, as the `AGENTS.md` block does, ending with the path of that copy, except when a resumed session sends it. The screen shows only what you typed. A newer finished review's report replaces one that wasn't sent yet, while a review that is stopped, fails or reaches the spending limit leaves it in place; a resumed session still sends the one it hadn't sent.
 - **The journal:** each reply's usage as a `usage` record, then one `review` record with the report, how it ended and the file ([The journal](journal.md)). Their conversations aren't recorded, but each tool call of the reviewer or an adjudicator is, as the session's own are, tagged with `parent_call_id` `review-<n>`, 1 for the reviewer: a command of theirs still running when Zest stops is found on the next resume, which offers to wait for it, stop it or carry on.
+
+## With `--print`
+
+`zest --print "/review"`, or `zest --print "/review <focus>"`, runs the same review once, without the terminal UI, such as in a pipeline:
+
+- **Output:** the report goes to stdout and nothing else does. Notices, what each agent is doing and the closing line with the counts, the time and the cost go to stderr. With `--output jsonl` the report is in a [`review` record](jsonl.md#review), and stderr gets the same lines.
+- **Input:** text piped on standard input becomes part of the focus, as it becomes part of any [prompt](commands.md#zest). `--image` is refused.
+- **Approvals:** as [elsewhere with `--print`](commands.md#approvals-with---print), a command that isn't on your [allowlist](config.md#the-allowlist) asks on the terminal and is denied without one. `--autopilot` doesn't change that. The report then names the calls nobody could approve, since the review may have missed what they would have shown. Add the commands a review needs, such as `go test ./...`, to the allowlist, or use [`--isolate`](isolation.md), which runs commands in a container without asking. In a pipeline that reviews other people's changes, a command such as `go test` runs their code.
+- **The session:** it is saved like any other. With `--continue` or `--resume <id>` the reviewer also gets that session's prompts, and `zest --print --continue "fix 1 and 3"` afterwards sends the report to the model with your prompt.
+
+The exit code says how it ended ([all exit codes](commands.md#exit-codes)); the first that applies wins:
+
+| Code | Meaning |
+|---|---|
+| 130 | You or a signal stopped it. |
+| 2 | It couldn't start: no git repository, no main branch, a shallow clone without the split-off commit, nothing to review, or a focus that is too long. |
+| 1 | It isn't complete: the reviewer failed or handed in no usable list of findings, or a Critical or High finding is marked `not checked`. A report there is still goes to stdout. |
+| 5 | The model refused to review, or the change doesn't fit its context window. |
+| 4 | It stopped at a limit. `agent.max_run_cost_usd` covers the reviewer and the adjudicators together; stderr names the file with what was found until then. |
+| 6 | It is complete, and at least one Critical or High finding wasn't refuted: its adjudicator said `HOLDS`, `HOLDS ONLY IF` or `UNRESOLVED`, whichever group the report puts it in. |
+| 3 | It is complete without such a finding, but nobody could approve a call of the reviewer or an adjudicator. |
+| 0 | It is complete, found nothing serious that wasn't refuted, and no call was denied for lack of someone to ask. |
+
+### In a pipeline
+
+- **Fetch main and the history.** A pipeline often checks out one commit and no main branch. With GitHub's `actions/checkout`, set `fetch-depth: 0`. Elsewhere, run `git fetch --unshallow origin main:refs/remotes/origin/main` first; leave `--unshallow` out when the clone isn't shallow. A detached HEAD is fine.
+- **Review before you build.** Uncommitted work comes first here too: a new file that an earlier step left and git doesn't ignore makes `/review` review only that file, not the branch. The report's first line and stderr say what was reviewed.
 
 ## Over ACP
 

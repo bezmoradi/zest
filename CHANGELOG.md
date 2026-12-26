@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** `zest --print "/review"` runs [`/review`](docs/reference/review.md#with---print), such as in a pipeline; before, it exited 2 and sent nothing. The report goes to stdout, or into the new [`review` record](docs/reference/jsonl.md#review) with `--output jsonl`, and the progress to stderr. A new exit code 6 says that a Critical or High finding wasn't refuted; a review that isn't complete exits 1, 4 or 5, never 0 or 6.
 - `/review` in a shallow clone that lacks the commit where the branch split off main refuses and names the `git fetch --unshallow` that gets it; before, it reviewed the whole repository as new. When it finds no main branch, the `git fetch` it names now works in a clone of a single branch too.
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 

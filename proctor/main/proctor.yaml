@@ -2981,10 +2981,10 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-print-start:
           program: /bin/sh
-          args: [-c, "zest --print --autopilot \"$1\"; echo zest-exit=$?", sh]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; trap : TERM; zest --print --autopilot "$1"; echo "zest-exit=$?"', sh]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           grace: 5s

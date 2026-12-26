@@ -162,7 +162,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.SetInterspersed(false)
-	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout")
+	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout; the prompt \"/review\" reviews your change")
 	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
 	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
