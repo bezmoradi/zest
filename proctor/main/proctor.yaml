@@ -3799,7 +3799,7 @@ drivers:
       commands:
         home:
           program: /bin/sh
-          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; GOOGLE_GEMINI_BASE_URL="$${TESTED_BASE_URL-$GOOGLE_GEMINI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export GOOGLE_GEMINI_BASE_URL ANTHROPIC_BASE_URL OPENAI_BASE_URL HTTPS_PROXY; exec "$@"', gemini-home]
+          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; GOOGLE_GEMINI_BASE_URL="$${TESTED_BASE_URL-$GOOGLE_GEMINI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; NO_PROXY=anthropic-sim; export GOOGLE_GEMINI_BASE_URL ANTHROPIC_BASE_URL OPENAI_BASE_URL HTTPS_PROXY NO_PROXY; exec "$@"', gemini-home]
           kind: act
           targets: [model]
           extra_args: 8

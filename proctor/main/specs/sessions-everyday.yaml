@@ -1057,7 +1057,7 @@ scenarios:
             - { anthropic: { tool_use: { name: edit, input: {"path": "hello.sh", "old_text": "", "new_text": "echo hello\n"} } } }
             - { anthropic: { tool_use: { name: bash, input: {"command": "sh hello.sh"} } } }
             - { anthropic: { text: "It says hello for ${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "git init -q . && git add hello.sh && git -c user.name=P -c user.email=p@example.invalid commit -qm hello && git log --format=%s"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "git init -q . && git add hello.sh && git -c maintenance.auto=false -c user.name=P -c user.email=p@example.invalid commit -qm hello && git log --format=%s"} } } }
             - { anthropic: { text: "Committed for ${run.id}." } }
             - { anthropic: { tool_use: { name: edit, input: {"path": "hello.sh", "old_text": "hello", "new_text": "goodbye"} } } }
             - { anthropic: { tool_use: { name: bash, input: {"command": "sh hello.sh; git status --short"} } } }

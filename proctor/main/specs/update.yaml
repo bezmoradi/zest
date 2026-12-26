@@ -536,7 +536,7 @@ scenarios:
         with:
           route: asset_sums
           answers:
-            - { status: 500, text: broken }
+            - { delay: 2s, status: 500, text: broken }
             - { delay: 40s, text: late }
         expect: { equal: { $.active: true } }
       - id: copy

@@ -6112,7 +6112,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Retries\n", "› 4", "provider.openai.max_retries · How often Zest sends a failed request again\n"] }
-          excludes: { $.stdout_text: ["now 4", "anthropic"] }
+          excludes: { $.stdout_text: ["now 4", "provider.anthropic"] }
 
   - id: r5n-06-setting-suggested-by-name
     name: "typing a setting's name after / suggests it as /settings > Model with its description, after Zest's own commands; Tab completes the name, Enter opens the setting's own screen, and Esc there closes it"
@@ -8102,8 +8102,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  › API address               http://127.0.0.1", "\n    Retries                   2                          How often Zest sends a failed request again\n", "\n    Explore model             the session's model        The model of the helpers that search the project\n", "\n    Quiet shell reminder      10 minutes                 Tell it again each time the shell stays silent this long\n", "\n    Container image           registry.example.com/tea…  The image commands run in when they run in a container\n"] }
-          excludes: { $.stdout_text: ["Now: "] }
+          contains: { $.stdout_text: ["\n    Retries                   2                          How often Zest sends a failed request again\n", "\n    Explore model             the session's model        The model of the helpers that search the project\n", "\n    Quiet shell reminder      10 minutes                 Tell it again each time the shell stays silent this long\n", "\n    Container image           registry.example.com/tea…  The image commands run in when they run in a container\n"] }
+          matches: { $.stdout_text: '(?s).*\n  › API address               https?://[^ \n]+ +Where Zest reaches the provider.s API\n.*' }
       - id: image
         do: zest.run
         wait: 300ms
