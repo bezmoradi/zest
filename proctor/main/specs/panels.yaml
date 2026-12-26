@@ -136,6 +136,83 @@ scenarios:
         with: { command: tmux-screen, args: ["pan01-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› /help\n", "\n  Commands\n    /help                Show this list\n", "\n    Shift+Tab            Turn autopilot on or off\n", "cursor-row=› Describe a task or hit / for commands\n"] }, excludes: { $.stdout_text: ["to scroll"] } }
 
+  - id: pan-02-help-says-what-commands-do
+    name: "/help and the / list say that /hooks and /permissions also change what they show; /help names the commands that start a skill, but not under --clean, which has none, and says that quitting with Ctrl+C takes two presses"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan02-${run.id}", "120", "60", "pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: help-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helped
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    /hooks               The hooks your config file sets; add or remove one\n", "\n    /permissions         Why Zest asks; add or remove a rule\n", "\n    /<skill>             Start a skill, such as /zest to ask about Zest itself\n", "\n    Ctrl+C               Stop the run, clear the input, or, pressed twice, quit\n"] } }
+      - id: hooks
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/hoo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/hooks               The hooks your config file sets; add or remove one\n", "cursor-row=› /hoo\n"] } }
+      - id: clean
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan02-${run.id}", "120", "60", "pan02-${run.id}", "--clean"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: clean-help-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-help-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: clean-help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: without-skills
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    /hooks ", "\n    Shift+Tab "] }, excludes: { $.stdout_text: ["/<skill>"] } }
+
   - id: pan-03-settings-name-the-file-only
     name: "the line under /settings names only the file it saves in, and a search that finds no setting names the command that has what you typed, if there is one"
     steps:

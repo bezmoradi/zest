@@ -261,6 +261,7 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 | Ctrl+D | Quit when the input is empty. While a session opens, Zest quits once it has, except for `/fork`. |
 | Ctrl+Z | Suspend Zest; `fg` brings it back with your draft. A run in progress pauses, while a command it started keeps running. Without a shell that does job control, Zest says it can't be suspended. |
 | Left | In the input, move the cursor. In a list of choices in `/settings`, go back. |
+| Ctrl+K | In the input, delete everything after the cursor on its line, or, at the end of a line, the line break. |
 | Right, Home, End, Delete, Ctrl+U, Ctrl+W | In the input and every one-line field: move the cursor, delete the character under it, everything before it, or the word before it. The key field takes only Ctrl+U and Ctrl+W. |
 
 ### The list of commands

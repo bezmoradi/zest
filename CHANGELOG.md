@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The line under [`/settings`](docs/reference/commands.md#settings) says only which file it saves in, and a search there that finds no setting names the command to use, such as `nothing matches · hooks are in /hooks`.
 - The columns of [`/settings`](docs/reference/commands.md#settings) stand three spaces after the longest name and the longest value, instead of at fixed places with uneven gaps.
 - [`/help`](docs/reference/commands.md#in-the-session) starts at its first command: in a window too low for the whole list it opens in the scrolling view that Ctrl+O uses, and Esc closes it. Before, the terminal showed only the end of the list.
+- `/help` and the `/` list say that `/hooks` and `/permissions` also change what they show, `/help` names the commands that start a [skill](docs/reference/skills.md#starting-a-skill-yourself), and says that quitting with Ctrl+C takes two presses. The [reference](docs/reference/commands.md#in-the-session) now lists Ctrl+K, which deletes to the end of the line.
 
 ## 0.6.0 (2026-12-26)
 
