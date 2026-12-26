@@ -356,6 +356,104 @@ scenarios:
         with: { command: fixture, args: [remove, "project/rv04-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
+  - id: rv-99-shallow-clone
+    name: "/review in a shallow clone that holds main's newest commit but not the one the branch split off refuses and names the git fetch that gets it, instead of reviewing the whole repository as new"
+    steps:
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "rv99r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv99s-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-old
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv99s-${run.id}", old] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv99s-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "rv99s-${run.id}", "rv99r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-feature
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv99s-${run.id}", feature] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: push
+        do: zest.run
+        with: { command: git-repo, args: [push, "rv99s-${run.id}", feature] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checkout
+        do: zest.run
+        with: { command: git-repo, args: [pipeline-checkout, "rv99-${run.id}", "rv99r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fetch
+        do: zest.run
+        with: { command: git-repo, args: [fetch, "rv99-${run.id}", "--depth=1 origin main:refs/remotes/origin/main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv99-${run.id}/.git/refs/remotes/origin/main" }
+        expect: { equal: { $.exists: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "300", "40", "rv99-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/review can't find where this branch split off origin/main, since this clone is shallow: it holds only the newest commits. Run git fetch --unshallow origin, then run /review again" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv99r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv99s-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-3
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv99-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
   - id: rv-05-git-filter-refused
     name: /review refuses in a repository whose .git/config sets a filter program other than Git LFS, naming the key and the program, since git would run it on the change's files
     steps:
