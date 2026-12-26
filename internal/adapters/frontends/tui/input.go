@@ -230,6 +230,9 @@ func (m *model) onHistory(msg historyMsg) {
 		return
 	}
 	loaded := msg.prompts
+	for i := range loaded {
+		loaded[i].Text = m.cfg.HideKeys(loaded[i].Text)
+	}
 	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1].Text == m.history[0].text {
 		m.history[0].addPlaces(loaded[n-1].Places)
 		loaded = loaded[:n-1]

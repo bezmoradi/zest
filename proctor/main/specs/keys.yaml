@@ -2208,3 +2208,174 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/r4q13-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
+
+  - id: k83-key-in-a-session-title-over-acp
+    name: "over ACP, the title of a session in session/list, of one the editor resumes and of a new one hides Zest's API key and the ChatGPT token in the first prompt, and hides them before it cuts the title at 100 characters, so no part of a key is left there"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/k83-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: early
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-key-not-a-secret for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cut
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxproctor-dummy-key-not-a-secret at the cut\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: token
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260103-000001-00000003.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260103-000001-00000003\",\"created\":\"2026-01-03T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-plan-token-${run.id} for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/chatgpt-login.json", "{\"schema_version\": 1, \"host_id\": \"proctor-host\", \"issuer\": \"https://auth.openai.com\", \"client_id\": \"proctor-client\", \"subject\": \"proctor-user\", \"access_token\": \"proctor-dummy-plan-token-${run.id}\", \"refresh_token\": \"proctor-dummy-renewal-${run.id}\", \"expires\": \"2099-01-01T00:00:00Z\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/k83-${run.id}/chatgpt-login.json", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Checked k83 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/list\", \"params\": {}}},\n{\"wait\": {\"id\": 2}, \"as\": \"list\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"20260102-000001-00000002\", \"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 3}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 4}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyproctor-dummy-key-not-a-secret k83 ${run.id}\"}]}}},\n{\"wait\": {\"id\": 5}, \"as\": \"asked\"},\n{\"wait\": {\"method\": \"session/update\", \"params.sessionId\": \"{{sid}}\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"after\": \"asked\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-written
+        do: files.read
+        with: {"root": "state", "path": "k83-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "k83 ${run.id}"}}
+      - id: talk
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/k83-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/k83-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.list.result.sessions[0].title": "Check [Zest's API key, hidden] for me", "$.stdout_json.got.list.result.sessions[1].title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx[Zest's API key...", "$.stdout_json.got.list.result.sessions[2].title": "Check [Zest's API key, hidden] for me"}, "any": {"$.stdout_json.messages": [{"params.update.sessionUpdate": "session_info_update", "params.update.title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx[Zest's API key..."}, {"params.update.sessionUpdate": "session_info_update", "params.update.title": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy[Zest's API key..."}]}, "count": {"$.stdout_json.messages": {"where": {"params.update.sessionUpdate": "session_info_update"}, "is": 2}}, "absent": ["$.stdout_json.error"]}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[-1].text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy[Zest's API key, hidden] k83 ${run.id}"}}
+
+  - id: k84-short-value-in-the-session-list
+    name: "zest sessions list hides Zest's API key in a first prompt, but leaves a word that is also a key value of under 16 characters, as everywhere outside a tool's result"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/k84-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: journal
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k84-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Count the basket with proctor-dummy-key-not-a-secret in it\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: short-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k84-${run.id}/gemini-api-key", "basket\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: short-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/k84-${run.id}/gemini-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list
+        do: zest.run
+        with: {"command": "sessions-list-home", "env": {"ZEST_HOME": "${state}/k84-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "  Count the basket with [Zest's API key, hidden] in it\n"}, "excludes": {"$.stdout_text": "proctor-dummy-key-not-a-secret"}}
+      - id: journal-kept
+        do: files.read
+        with: {"root": "state", "path": "k84-${run.id}/sessions/20260101-000001-00000001.jsonl"}
+        expect: {"contains": {"$.text": "Count the basket"}}
+
+  - id: k85-key-in-an-earlier-prompt
+    name: "a prompt that an earlier session saved with Zest's API key or the ChatGPT token in it shows the placeholder when Up brings it back and when the session is resumed"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/k85-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: key-journal
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Earlier proctor-dummy-key-not-a-secret k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: token-journal
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Later proctor-dummy-plan-token-${run.id} k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/chatgpt-login.json", "{\"schema_version\": 1, \"host_id\": \"proctor-host\", \"issuer\": \"https://auth.openai.com\", \"client_id\": \"proctor-client\", \"subject\": \"proctor-user\", \"access_token\": \"proctor-dummy-plan-token-${run.id}\", \"refresh_token\": \"proctor-dummy-renewal-${run.id}\", \"expires\": \"2099-01-01T00:00:00Z\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/k85-${run.id}/chatgpt-login.json", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "resumed-${run.id}", "120", "40", "k85-${run.id}", "k85-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed-ready
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["resumed-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands", "\nbusy=no\n"]}}
+      - id: transcript
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["resumed-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Later [Zest's API key, hidden] k85"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "new-${run.id}", "120", "40", "k85-${run.id}", "k85-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-ready
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["new-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands", "\nbusy=no\n"]}}
+      - id: up
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "new-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-shown
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["new-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Later [Zest's API key, hidden] k85"]}}
+      - id: up-again
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "new-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-again-shown
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["new-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Earlier [Zest's API key, hidden] k85"]}}
+      - id: journal-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/k85-${run.id}/sessions/20260102-000001-00000002.jsonl"}
+        expect: {"contains": {"$.text": "Later proctor-dummy-plan-token-${run.id}"}}

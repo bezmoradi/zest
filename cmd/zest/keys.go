@@ -173,10 +173,12 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) func() []string {
 	if err != nil {
 		return keysRead.all
 	}
-	return func() []string {
+	withTokens := func() []string {
 		if tokens, err := account.Tokens(); err == nil {
 			keysRead.add(tokens...)
 		}
 		return keysRead.all()
 	}
+	withTokens()
+	return withTokens
 }
