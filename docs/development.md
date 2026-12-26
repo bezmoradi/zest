@@ -23,6 +23,7 @@ make proctor      build, then run the main Proctor suite on this machine
 make proctor-container  run the main suite in containers, as CI does
 make proctor-macos  run the suite of what only a Mac can show; needs macOS
 make proctor-docker  run the Docker suite in containers
+make discover-undo  search for faults in /undo with generated tasks
 
 sh scripts/verify.sh              every check below and the suites, with PASS, FAIL or NOT RUN for each
 sh scripts/lint.sh NAME           one static check; without a name it lists them
@@ -83,7 +84,7 @@ Each check runs to its end and then names everything that failed. `scripts/verif
 - **CODEOWNERS covers the gates themselves**, the same files the workflow guard below protects: `Makefile`, `.golangci.yml`, `.go-arch-lint.yml`, `.gitleaks.toml`, `.gitmodules`, `.lfsconfig`, a `CODEOWNERS` at the root or in `docs/`, `tools/`, `scripts/` and `.githooks/`, the three Proctor suites and `.github/`, and in any folder a markdownlint, typos or lychee config, `.gitattributes`, `.shellcheckrc`, `.gitleaksignore` or `.lycheeignore`, so GitHub asks the owner to review a change that weakens a gate. The `main` ruleset doesn't require code-owner review, so CODEOWNERS alone doesn't force it: the workflow guard and its `review-override` label do. The label is only as strong as the owner's account: an agent or tool holding the owner's token can add it too, so keep the label out of agents' instructions.
 - **The workflow guard** (`.github/workflows/workflow-guard.yml`, a required check) fails a pull request that changes one of those files, until the owner adds the `review-override` label. It judges the state of the pull request, not the event that started it: the owner's label must be there, and newer than the push of the head commit and than the last change of the base branch. So another label or an edited description leaves an approval standing, and a push, a force-push back to an older commit or a new base ends it; removing the label and adding it again approves the new state. GitHub's API doesn't give the time of a push, so the guard takes the start of its own first run for that commit. `scripts/lint.sh secrets` runs gitleaks with `--ignore-gitleaks-allow`, so a `gitleaks:allow` marker can't silence it. It runs on `pull_request_target`, so it always runs `main`'s copy of itself, reads only the pull request's file list and labels through the API, and never checks out the pull request's code; `.github/zizmor.yml` tells zizmor that this trigger is intended here ([Claude review](#claude-review) has the other file it allows). A pull request that adds the guard isn't checked by it, since `main` doesn't have it yet, and one that changes `GUARDED` is checked against `main`'s list. GitHub blocks `pull_request_target` on public repositories unless an Actions policy allows it, so the repository has one (Settings, Actions, Policies), named "Workflow guard may run on pull_request_target": active, allowing only the `pull_request_target` event, and only for `.github/workflows/workflow-guard.yml`. Without it the guard ends in `startup_failure` and never reports, which blocks every pull request.
 - **Every pull request links an issue and says whether it breaks users.** `.github/workflows/pull-requests.yml` runs two required checks on the pull request's own copy: `Linked issue` fails until the description closes an issue (`Closes #<number>`), and `Breaking label` fails until the pull request has exactly one of the labels `breaking` and `not-breaking`. A change is breaking when users must act after it: a flag, config key, exit code, the JSON Lines output or the journal format they rely on changes. Dependabot's pull requests need no issue and count as not-breaking unless labelled `breaking`. Both checks run again when the description or the labels change.
-- **Proctor protects `proctor/docker/` and `proctor/macos/` as well** (`protected_paths` in `proctor/main/proctor.yaml`), so a change to either is a protected change in `proctor diff` and needs the owner's approval in the `approval` job, like a change to `proctor/`.
+- **Proctor protects `proctor/docker/`, `proctor/macos/` and `proctor/undo/` as well** (`protected_paths` in `proctor/main/proctor.yaml`), so a change to any of them is a protected change in `proctor diff` and needs the owner's approval in the `approval` job, like a change to `proctor/`.
 - **`scripts/lint.sh pins`** fails when an action SHA, a SHA-256, a `*_version` or an image digest in a script or workflow, or a digest in the test image's Dockerfile, the simulators' Compose file or `configs/configs.go` isn't listed in this page. A bump that forgets this page fails CI.
 - **Dependabot** (`.github/dependabot.yml`) opens one grouped pull request every three months, on the first day of January, April, July and October, for each of: the workflow actions, the three Go modules with dependencies (Zest, `tools/repocheck`, `proctor/main/tools/jsonlcheck`), the test image's base image and the simulators' image in the Compose file, each waiting 7 days after a release. It doesn't bump the versions and images in `scripts/`. The simulators' digest is in `scripts/proctor-vm.sh` too, so change both together. Each of its pull requests needs this page updated (`scripts/lint.sh pins` fails until it is) and, when it touches a guarded path, the owner's label.
 - **The rulesets are saved** in `.github/rulesets/` (`main.json`, `tags.json`), in the shape GitHub's rulesets API returns them. GitHub doesn't read these files: they record the live settings for review, and a change to either is made in both places.
@@ -218,7 +219,7 @@ This relies on Bubble Tea writing each frame in one call, so no sequence is spli
 | gitleaks | v8.30.1 | `scripts/lint.sh` (image below) |
 | markdownlint-cli2 | v0.24.2 | `scripts/lint.sh` (image below) |
 | typos | 1.53.0 | `scripts/lint.sh`, with the SHA-256 of each download: `x86_64-unknown-linux-musl` `e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681`, `aarch64-unknown-linux-musl` `836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6`, `x86_64-apple-darwin` `5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2`, `aarch64-apple-darwin` `a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717` |
-| Proctor | 0.28 (`requires.proctor` in all three suites; CI installs the newest 0.28 release) | `proctor/main/proctor.yaml`, `proctor/docker/proctor.yaml`, `proctor/macos/proctor.yaml`, `.github/workflows/proctor.yml`, `.github/workflows/claude-code-review.yml` |
+| Proctor | 0.28 (`requires.proctor` in all four suites; CI installs the newest 0.28 release) | `proctor/main/proctor.yaml`, `proctor/docker/proctor.yaml`, `proctor/macos/proctor.yaml`, `proctor/undo/proctor.yaml`, `.github/workflows/proctor.yml`, `.github/workflows/claude-code-review.yml` |
 
 Workflow actions are pinned by commit SHA:
 
@@ -261,11 +262,12 @@ Container images are pinned by digest:
 
 ## Running the specs
 
-Zest has three Proctor suites:
+Zest has three Proctor suites, and a fourth that only searches:
 
 - **The main suite** (`proctor/main/`) holds every spec except the isolation family. `make proctor` builds Zest and runs it on this machine, with the simulator on loopback over http. `make proctor-container` runs it the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host. That job sets `TMPDIR` to `/private/var/folders/zz/a-folder-named-just-like-macos/T`, since the runner's default is `/tmp`: Proctor's instance folders hold the specs' projects and home folders, and autopilot lets a command delete under `/tmp`, so a spec that expects Zest to ask before such a delete would fail there. The path has its length and its slashes as a Mac's own temporary folder has them, since any other path wraps Zest's lines elsewhere and a check of the screen then fails; `up.sh` refuses an instance's folder of another shape. On Linux, create that folder and set `TMPDIR` to it before you run the main suite. Both simulators speak https there, each with its own CA, since Zest refuses plain http to a release source that isn't loopback. This run is what the `verdict` check stands for.
-- **The Mac suite** (`proctor/macos/`) holds the scenarios that only macOS can show, such as a disk that ignores letter case or `find -x`. `make proctor-macos` runs it on loopback with the main suite's environment scripts (`ZEST_MACOS_SUITE=1`). It is a suite of its own because an authoritative run must run every listed scenario: with one scenario limited to macOS in the main suite, CI's Linux run ends as an error although every other scenario passed. So no scenario in `proctor/` may leave `linux` out of its `os`.
+- **The Mac suite** (`proctor/macos/`) holds the scenarios that only macOS can show, such as a disk that ignores letter case or `find -x`. `make proctor-macos` runs it on loopback with the main suite's environment scripts (`ZEST_SMALL_SUITE=macos`). It is a suite of its own because an authoritative run must run every listed scenario: with one scenario limited to macOS in the main suite, CI's Linux run ends as an error although every other scenario passed. So no scenario in `proctor/` may leave `linux` out of its `os`.
 - **The Docker suite** (`proctor/docker/`) holds the scenarios that need Docker (the isolation specs) or Linux itself (`leftovers-linux`, `proc-linux`). Its zest container gets the daemon's socket (`/var/run/docker.sock`, added by `proctor/main/environments/compose.docker.yaml`) and the test image has the Docker CLI. `make proctor-docker` runs it locally in the container topology. Its environment scripts set `ZEST_DOCKER_SOCKET=1` and run the main suite's scripts, so both suites start the same containers, except that this one has no GitHub simulator and no OpenTelemetry receiver, which its specs don't use; only this suite's zest container can reach Docker.
+- **The undo suite** (`proctor/undo/`) holds the tables that `proctor discover` fills with generated tasks ([Searching for faults in /undo](#searching-for-faults-in-undo)). It is a suite of its own because discover checks the whole suite again for each batch of cases, which takes two minutes for the main one, and because a search takes too long for a pull request.
 
 Why the Docker suite is apart: whoever controls Docker is root on the machine Docker runs on, so a program that can reach a Docker socket could rewrite the files and simulators Proctor reads its results from. Proctor therefore refuses an authoritative run whose cli container mounts a Docker socket (MODE-06), and an authoritative run runs every listed spec. The main suite stays authoritative and tamper-proof; the Docker suite runs in its own CI job, `Proctor Docker suite (VM, not authoritative)`, which is a required check but not part of the verdict: it shows the isolation specs pass, not that the pull request's code couldn't change the result.
 
@@ -299,6 +301,32 @@ make proctor-container PROCTOR_FLAGS="--only SCENARIO-ID"
 On Linux, `make proctor-container` can run the whole suite. On a Mac it can't pass: Docker Desktop's file sharing lets a container write to a folder with mode `0555` and read a file with mode `0000`, so scenarios that expect Zest to be refused fail, and it is slow with many or large files, so others run out of time. `scripts/verify.sh` therefore leaves it out on a Mac, and CI is what decides.
 
 On a Mac, `make proctor-docker` runs the Docker suite with Docker Desktop, whose file sharing shows a folder a container set to `0311` as `0711`, so `ish-10` fails there; it passes where the modes are real.
+
+### Searching for faults in /undo
+
+The specs cover the cases someone thought of. `make discover-undo` tries sequences nobody wrote down: `proctor discover` fills the two tables of `proctor/undo/specs/undo-sequences.yaml` with values from `proctor/undo/discovery.yaml`. A row is three tasks, each with an edit, which may fail, and a command that adds, changes, deletes, renames, ignores or closes files, or stops half-way, in a folder with or without a git repository.
+
+Each row runs in two sessions side by side, one that stays open and one that is closed and resumed before every `/undo`. After each undo, both must have the same files, modes and folders, and say the same.
+
+- `uq-01-undo-each-task` also checks that each `/undo yes` puts back exactly what was there before its task, and names the ignored file a task edited as not covered.
+- `uq-02-undo-around-your-changes` changes files between the tasks and after them, and undoes with `/undo yes` or `/undo overwrite`. It also checks that the first `/undo yes` leaves your last change alone, that every content there before the undos is still in the project or in the kept folder, and that the model hears the same.
+
+```sh
+make discover-undo PROCTOR_FLAGS="--report /tmp/undo.json"
+make discover-undo PROCTOR_FLAGS="--replay /tmp/undo.json --promote /tmp/undo-found"
+```
+
+Run it on this machine only, after a change to undo, the snapshots or the way a session is resumed, and before a release. It isn't in CI: it takes about 25 minutes on a quiet machine, and longer when it finds something, since it then looks for the shortest sequence that still fails.
+
+- The same seeds give the same rows. To search further, put other numbers in `seeds` for a run and don't commit them.
+- The report names each failing row, its shortest form and the step that failed. The second command runs those rows again and writes them to a new folder.
+- Write a fault as an ordinary scenario in the main suite's undo specs, see it fail, then fix Zest. Never change a table's expectation to make a row pass.
+- The domains leave out what Zest rightly treats differently from what a table claims:
+  - No command deletes the file another one adds to `.gitignore`, since autopilot asks first.
+  - In `uq-01`, no task stops git ignoring `ignored.txt`, since undo then covers it.
+  - In `uq-01`, only the last task closes a file with `chmod 000`. Zest can't read such a file, so once a later task opens it, `/undo yes` names it under `Leave alone`.
+  - In `uq-01`, a `git stash` also writes a line of its own, since `/undo` passes over a task that left every file as it was.
+- `INCONCLUSIVE` isn't a pass: some rows gave no answer, or the time ran out.
 
 ### Helper programs
 
@@ -374,6 +402,7 @@ Only the owner (`bezmoradi`) can release. `.github/workflows/release.yml` refuse
 
 1. Run the release checklist first:
    - The main suite passed on a Mac for the commit ([Running the specs](#running-the-specs)).
+   - `make discover-undo` found nothing on the commit ([Searching for faults in /undo](#searching-for-faults-in-undo)).
    - Every hand check in `docs/hand-checks.md` is recorded for the commit on macOS, Linux and WSL 2.
    - **Mechanism register review (MEC-05).** Go through each row of the [mechanism register](mechanisms.md), even when the default model hasn't changed: an API version, an OS release or a container runtime can change a *world* row. Check that every mechanism in the code has a row and every row still matches the code, and update the "Last reviewed" line.
    - **Journal format (SES-09).** Compare the journal's encoder and decoder (`internal/adapters/journals/jsonl/codec.go`, `wire.go`) with the last release's. If anything written changed, `SchemaVersion` in `internal/core/session/domain/header.go` must already be one above the last release's, since the change that first altered the format raised it ([journal.md](reference/journal.md), Versions, gives the rule), and journal.md's section for that version must list every change; an older Zest must refuse the new files as newer, not report them as damaged.
