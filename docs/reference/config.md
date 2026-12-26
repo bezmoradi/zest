@@ -446,8 +446,9 @@ The harmless keys, from git's documentation (`git help config`). Each holds data
 | `branch.<name>.remote` | which remote a branch pulls from |
 | `branch.<name>.merge` | which remote branch a branch pulls |
 | `user.name`, `user.email` | the name and email written into commits |
+| `gc.auto` | a number: how many loose objects git lets pile up before it tidies up by itself, `0` for never. The hook git runs before that, `pre-auto-gc`, is off like every other. No other `gc` key is on the list |
 
-`git init` and `git clone` write the `core` keys, a clone also writes the `remote` and `branch` keys, and `user.email` is often set per repository. Everything else asks, `include.path` and `includeIf` too, though the keys an included file sets are checked as well.
+`git init` and `git clone` write the `core` keys, a clone also writes the `remote` and `branch` keys, `user.email` is often set per repository, and GitHub's `actions/checkout` sets `gc.auto` to 0. Everything else asks, `include.path` and `includeIf` too, though the keys an included file sets are checked as well.
 
 ## Compaction
 

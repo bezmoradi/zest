@@ -744,3 +744,131 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "project/gs10-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: gs-11-gc-auto-harmless
+    name: an allowlisted git command runs without asking, also without a terminal, when the repository's own config sets gc.auto, as actions/checkout does
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gc-auto
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs11-${run.id}", "gc.auto=0"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs11-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"config\", \"--list\", \"--show-scope\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: keys-written
+        do: files.read
+        with: { root: project, path: "gs11-${run.id}/.git/config" }
+        expect: { contains: { $.text: "[gc]\n\tauto = 0\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git config --list --show-scope" } } } }
+            - { anthropic: { text: "Ran beside gc.auto for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs11-${run.id}", --print, "List the git settings for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs11-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran beside gc.auto for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0", "gc.auto=0", "core.hookspath=/dev/null"] }
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: gs-12-other-gc-keys-ask
+    name: beside gc.auto, any other gc key in the repository's own config, such as gc.pruneExpire or gc.auto with a subsection, still makes an allowlisted git command ask first, so without a terminal it is denied, and only those keys are named
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "gs12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gc-auto
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs12-${run.id}", "gc.auto=0"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gc-prune-expire
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs12-${run.id}", "gc.pruneExpire=now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gc-subsection-auto
+        do: zest.run
+        with: { command: git-repo, args: [config, "gs12-${run.id}", "gc.x.auto=0"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gs12-${run.id}/config.toml"
+            - "schema_version = 1\n\n[permissions]\nallow = [\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: keys-written
+        do: files.read
+        with: { root: project, path: "gs12-${run.id}/.git/config" }
+        expect: { contains: { $.text: ["[gc]\n\tauto = 0\n\tpruneExpire = now\n", "[gc \"x\"]\n\tauto = 0\n"] } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git status --porcelain" } } } }
+            - { anthropic: { text: "Other gc keys held back for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with:
+          command: git-at
+          args: ["gs12-${run.id}", --print, "Check the status for ${run.id}"]
+          env: { ZEST_HOME: "${state}/gs12-${run.id}", GIT_CONFIG_GLOBAL: /dev/null }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Other gc keys held back for ${run.id}.\n" }
+          contains: { $.stderr_text: ["denied (no-approval-channel)", "the repository's git config sets gc.pruneexpire, gc.x.auto, which", "asks first"] }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

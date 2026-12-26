@@ -109,7 +109,7 @@ allow = [
 
 **Autopilot is a guard against mistakes, not a sandbox.** It still stops at [a short list](../reference/commands.md#what-autopilot-still-asks-for), such as `git push` or `sudo`, and in a pipeline such a call is denied. But it judges a command by its text, not by what the programs it starts do. Use it only on code and prompts you control. With `--isolate --autopilot`, commands stay in the container and edits run too.
 
-**Allowlisted `git` commands and `actions/checkout`.** Zest runs an allowlisted `git` command only when the repository's git config holds [nothing but harmless keys](../reference/config.md#allowlisted-git-commands). `actions/checkout` sets `gc.auto`, which isn't one of them, so the command is denied. Run `git config --local --unset gc.auto` first, and keep `persist-credentials: false`.
+**Allowlisted `git` commands and `actions/checkout`.** Zest runs an allowlisted `git` command only when the repository's git config holds [nothing but harmless keys](../reference/config.md#allowlisted-git-commands). So keep `persist-credentials: false`, as in the workflow above: without it, `actions/checkout` leaves settings there that lead to its token, and the command is denied.
 
 ## Limits
 

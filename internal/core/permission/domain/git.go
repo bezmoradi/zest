@@ -33,6 +33,7 @@ var harmlessGitKeys = []gitKey{
 	{section: "branch", subsection: true, name: "merge"},
 	{section: "user", name: "name"},
 	{section: "user", name: "email"},
+	{section: "gc", name: "auto"},
 }
 
 func GitCommand(words []string) bool {
