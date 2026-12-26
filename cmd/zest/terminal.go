@@ -80,6 +80,11 @@ func openTerminal(what, otherwise string) (*os.File, error) {
 	return tty, err
 }
 
+func terminalAtHand() bool {
+	tty, err := prompter.Open()
+	return err == nil && tty.Close() == nil
+}
+
 func isTerminal(stream any) bool {
 	f, ok := stream.(*os.File)
 	return ok && term.IsTerminal(f.Fd())

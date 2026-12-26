@@ -230,6 +230,46 @@ scenarios:
         with: { root: state, path: "wx/sc-23-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "sc23-${run.id}-denied" } }
 
+  - id: sc-24-no-key-without-a-terminal
+    name: without a terminal, the message that no API key was found names the variable first, then zest key set in a terminal, and not the welcome screen, which can't open there; with key_source = "file", which reads no variable, it names zest key set alone
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["sc24-${run.id}", "Never sent ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run zest key set in a terminal\n' }
+          excludes: { $.stderr_text: "welcome screen" }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc24-file-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: print-home, args: ["Never sent ${run.id}"], env: { ZEST_HOME: "${state}/sc24-file-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run zest key set in a terminal\n' }
+          excludes: { $.stderr_text: ["welcome screen", ANTHROPIC_API_KEY] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "sc24-file-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "key_source = \"file\"" } }
+
 tables:
   - id: sc-18-flag-after-the-prompt
     name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it

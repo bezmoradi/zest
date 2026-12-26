@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - **Breaking:** `zest sessions list` shows the start of each session's first prompt as its last column, `FIRST PROMPT`, cut to the window in a terminal, and a folder in your home folder as `~/…`. A script that reads the `ROOT` column expands the `~`, and no longer takes the folder for the end of the line.
 - **Breaking:** one of Zest's own flags after the prompt, as in `zest --print "fix it" --effort high`, is refused with exit code 2 before anything is sent. Before, it was sent to the model as text and had no effect. Put the flag before the prompt; a prompt about a flag is quoted as one argument, or has `--` before it.
 - With `--print`, a notice about an MCP server that is off says `off for this run`, and one about a server that changed its tools says that the run keeps the list it started with. Before, they told you to start Zest again, which means nothing in a run that ends by itself.
+- Without a terminal, the message that no API key was found names the variable to set first, and no longer the welcome screen, which can't open there.
 
 ## 0.6.0 (2026-12-26)
 

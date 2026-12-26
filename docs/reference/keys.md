@@ -18,7 +18,7 @@ The other providers' key files, variables and keychain accounts:
 
 A provider reads only its own key file and its own variable, so no provider ever gets another one's key. When no source is configured, Zest never looks in the keychain: it uses the provider's key file if it exists, else the variable. A key file that exists but can't be used stops Zest with an error; Zest never falls back to the variable past a key file it refused, so a broken or public key file is always noticed.
 
-When there is no key, `zest --print`, `zest key status` and the other commands that need one stop with `no API key found`, the reason, and how to add one: run plain `zest`, which opens the [welcome screen](commands.md#the-welcome-screen), or `zest key set`, or set the variable. With `key_source = "env"` it names only the variable.
+When there is no key, `zest --print`, `zest key status` and the other commands that need one stop with `no API key found`, the reason, and how to add one: run plain `zest`, which opens the [welcome screen](commands.md#the-welcome-screen), or `zest key set`, or set the variable. Without a terminal, as in a pipeline, it names the variable first, then `zest key set` in a terminal, and leaves the welcome screen out. With `key_source = "env"` it names only the variable.
 
 ## Choosing the source: `key_source` and `api_key_env`
 

@@ -101,9 +101,15 @@ func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keypor
 	case k.account != nil:
 		return nil, err
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == "":
-		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set, or set %s to your %s API key", err, cfg.APIKeyEnv, providerLabel(cfg.Provider))
+		variable := fmt.Sprintf("set %s to your %s API key", cfg.APIKeyEnv, providerLabel(cfg.Provider))
+		if !terminalAtHand() {
+			return nil, fmt.Errorf("%w; to add one, %s, or run zest key set in a terminal", err, variable)
+		}
+		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set, or %s", err, variable)
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == k.env.Source():
 		return nil, fmt.Errorf("%w; set %s to your %s API key", err, cfg.APIKeyEnv, providerLabel(cfg.Provider))
+	case errors.Is(err, keydomain.ErrKeyMissing) && !terminalAtHand():
+		return nil, fmt.Errorf("%w; to add one, run zest key set in a terminal", err)
 	case errors.Is(err, keydomain.ErrKeyMissing):
 		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set", err)
 	case errors.Is(err, keydomain.ErrKeyRefused):
