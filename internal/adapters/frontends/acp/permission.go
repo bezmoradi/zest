@@ -235,5 +235,8 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 		severity = "warning"
 	}
 	s.notice(severity, text)
+	if effect.Warning != "" {
+		s.notice("warning", effect.Warning)
+	}
 	return nil
 }

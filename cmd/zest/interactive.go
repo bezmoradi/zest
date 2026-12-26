@@ -770,7 +770,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
 		return tui.Session{}, err
 	}
-	policy := services.NewPolicy(policyConfig(s.allowlist, rootHoldsHome(started.Header.Root), s.config()), s.prompter)
+	policy := newPolicy(s.prompter, s.allowlist, s.config(), rootHoldsHome(started.Header.Root))
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	settings.Asker = s.asker
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))

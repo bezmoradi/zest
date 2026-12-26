@@ -1157,6 +1157,223 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
+  - id: al-190-defaults-added-beside-a-wrong-key
+    name: "/allowlist-defaults, with explore.model no longer a model of the provider since Zest started, adds the entries and warns that something else in the config file is still wrong, once, as zest config add does; when it adds nothing, it warns about nothing"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/al190-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "al190-${run.id}", "250", "60", "al190-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["al190-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/al190-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "keys/al190-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "gpt-6.2-sol" }
+      - id: command
+        do: zest.run
+        with: { command: tmux, args: ["type", "al190-${run.id}", "/allowlist-defaults"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: command-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "al190-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["al190-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Add these to the allowlist?" }
+      - id: add
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "al190-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["al190-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ added 3 entries to the allowlist in [^\\n]*\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+[^✗!]*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;[^✗!]*" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/al190-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["\"pwd\"", "model = \"gpt-6.2-sol\""] }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "al190-${run.id}", "/allowlist-defaults"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "al190-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["al190-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ added 3 entries to the allowlist.*nothing to add: the allowlist already has [^!]*" }
+
+  - id: al-191-always-allow-beside-a-wrong-key
+    name: "always allow at a command's prompt in the terminal UI, with explore.model no longer a model of the provider since Zest started, adds the entry, warns that something else in the config file is still wrong, once, and the run goes on; allowing the command for the session saves nothing and warns about nothing"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/al191-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a191s-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a191-${run.id}" } } } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "al191-${run.id}", "250", "60", "al191-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "al191-${run.id}", "Touch both for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "al191-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "┃ ▶ touch a191s-${run.id}\n" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/al191-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "keys/al191-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "gpt-6.2-sol" }
+      - id: session
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "al191-${run.id}", "s"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: session-question
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Enter run it · n or Esc back" }
+      - id: session-yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "al191-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ touch a191-${run.id}\n", "for the rest of this session"] }
+          excludes: { $.stdout_text: "still wrong" }
+      - id: always
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "al191-${run.id}", "a"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: entry
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "adds  touch a191-${run.id}\n" }
+      - id: add
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "al191-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["al191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ added touch a191\\-${run.id} to the allowlist in\\s+\\S+/config\\.toml; /permissions removes it\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+[^✗!]*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;[^✗!]*Went on for ${run.id}\\.[^✗!]*" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/al191-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["[\"touch\", \"a191-${run.id}\"]", "model = \"gpt-6.2-sol\""] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
 tables:
   - id: al-02-corpus
     name: the classifier's corpus, commands that start with an allowlisted prefix or equal an exact entry but must still ask, so without a terminal each is denied and runs nothing while a plain allowlisted call in the same reply runs, and zest exits 3

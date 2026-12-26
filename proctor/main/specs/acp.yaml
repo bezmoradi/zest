@@ -5573,3 +5573,84 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
         expect: {"equal": {"$.count": 1}}
+
+  - id: acp-121-always-allow-beside-a-wrong-key
+    name: "always allow in an editor, with explore.model no longer a model of the provider since zest acp started, adds the command to the allowlist and sends a warning that something else in the config file is still wrong, once, and the run goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a121-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a121-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken-copy
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a121-${run.id}/broken.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cp ${state}/a121-${run.id}/broken.toml ${state}/a121-${run.id}/config.toml" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo always-${run.id}" } } } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a121-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "copy"},
+              {"answer": {"method": "session/request_permission"}, "after": "copy", "choose": "allow_always", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a121-${run.id}/script.json" }
+        expect: { contains: { $.text: "Echo for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a121-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a121-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          count:
+            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.severity: warning }, is: 1 }
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: 'added echo always-${run.id} to the allowlist in ' }
+            "$.stdout_json.messages[?@.params.update.severity=='warning'].params.update.title": { some: 'something else in the config file is still wrong, and Zest doesn''t start until you correct it: explore.model "gpt-6.2-sol" isn''t a model of the anthropic provider' }
+          absent: [$.stdout_json.error]
+      - id: written
+        do: files.read
+        with: { root: state, path: "a121-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["[\"echo\", \"always-${run.id}\"]", "gpt-6.2-sol"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }

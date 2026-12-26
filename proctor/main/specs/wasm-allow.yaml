@@ -336,3 +336,74 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ext-290-always-allow-beside-a-wrong-key
+    name: "a at the prompt of an extension's tool, with explore.model no longer a model of the provider since Zest started, saves the tool and warns that something else in the config file is still wrong, once, and the tool runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e290-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-290-${run.id}", "x", "wasm:door-tool-exec", "pin", "grants = [\"exec\"]\ntool = {}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Run and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-290-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
+      - id: break
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-290-${run.id}", "x", "wasm:door-tool-exec", "pin", "grants = [\"exec\"]\ntool = {}\n\n[explore]\nmodel = \"gpt-6.2-sol\""] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "wx/ext-290-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "gpt-6.2-sol" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["explore.model", "isn't a model of the anthropic", "Saved for ${run.id}.", "zest-exit=0"] }
+          matches: { $.stdout_text: "(?s).*added\\s+x_x__run\\s+to\\s+permissions\\.allow_extension_tools\\s+in\\s[^!]*takes\\s+it\\s+back\\s+warning:\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+(?:[^s]|s[^t]|st[^i]|sti[^l])*" }
+      - id: made
+        do: files.read
+        with: { root: project, path: "e290-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/ext-290-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["x_x__run", "gpt-6.2-sol"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

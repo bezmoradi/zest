@@ -28,12 +28,13 @@ const (
 )
 
 type Effect struct {
-	Kind  EffectKind
-	Entry Entry
-	Tool  string
-	List  ToolList
-	Path  string
-	Err   error
+	Kind    EffectKind
+	Entry   Entry
+	Tool    string
+	List    ToolList
+	Path    string
+	Err     error
+	Warning string
 }
 
 type ToolList struct {
@@ -51,9 +52,13 @@ var (
 	ExtensionToolList = ToolList{Key: ExtensionAllowKey, Digest: "SHA-256"}
 )
 
+func (e Effect) Saved() bool {
+	return e.Kind == EffectAllowlistAdded || e.Kind == EffectAllowlistUpdated
+}
+
 func (e Effect) TakenBackWith() string {
 	switch {
-	case e.Kind != EffectAllowlistAdded && e.Kind != EffectAllowlistUpdated:
+	case !e.Saved():
 		return ""
 	case e.Tool != "":
 		return "zest config remove " + e.List.Key + " takes it back"

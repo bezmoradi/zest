@@ -21,7 +21,23 @@ import (
 )
 
 func newApprover(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
-	return services.NewPolicy(policyConfig(store, home, cfg), openPrompter{prompter})
+	return newPolicy(openPrompter{prompter}, store, cfg, home)
+}
+
+func newPolicy(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
+	return services.NewPolicy(policyConfig(store, home, cfg), fileCheckingPrompter{Prompter: prompter, src: configSources(cfg.Paths.File)})
+}
+
+type fileCheckingPrompter struct {
+	permissionports.Prompter
+	src configs.Sources
+}
+
+func (p fileCheckingPrompter) Report(ctx context.Context, effect permission.Effect) error {
+	if effect.Saved() {
+		effect.Warning, _ = savedWarnings(p.src, "")
+	}
+	return p.Prompter.Report(ctx, effect)
 }
 
 func newLinePrompter(sanitizer contracts.Sanitizer, stderr io.Writer) *terminal.Prompter {

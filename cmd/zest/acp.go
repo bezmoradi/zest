@@ -24,7 +24,6 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/services"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
@@ -565,7 +564,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		return acp.Session{}, err
 	}
 	w.saved.set(folder, w.Header.SessionID)
-	policy := services.NewPolicy(policyConfig(h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
+	policy := newPolicy(setup.Prompter, h.allowlist, h.cfg, rootHoldsHome(w.Header.Root))
 	settings.ExploreApprover = exploreApprover(w.Header.Root)
 	settings.Asker = setup.Asker
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))

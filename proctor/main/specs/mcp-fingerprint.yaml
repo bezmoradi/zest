@@ -1027,3 +1027,68 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "echo: editor ${run.id}"
             "$.entries[5].body.messages[2].content[0].content": "echo: saved ${run.id}"
             "$.entries[7].body.messages[2].content[0].content": "echo: configured ${run.id}"
+
+  - id: mcpfp-10-always-allow-beside-a-wrong-key
+    name: "always allow on an MCP prompt, with explore.model no longer a model of the provider since Zest started, saves the tool and warns that something else in the config file is still wrong, once, and the call goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp10-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp10-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "went fp10-${run.id}" } } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Echo and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/fp10-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp10-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/fp10-${run.id}/fake.log"]\n\n[explore]\nmodel = "gpt-6.2-sol"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "fp10-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "gpt-6.2-sol" }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["explore.model", "isn't a model of the anthropic", "Saved for ${run.id}.", "zest-exit=0"] }
+          matches: { $.stdout_text: "(?s).*added\\s+fake__echo\\s+to\\s+permissions\\.allow_mcp_tools\\s+in\\s[^!]*takes\\s+it\\s+back\\s+warning:\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+(?:[^s]|s[^t]|st[^i]|sti[^l])*" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "fp10-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["fake__echo", "gpt-6.2-sol"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
