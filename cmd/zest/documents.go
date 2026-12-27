@@ -32,11 +32,10 @@ func guideDocuments() ([]instructions.Document, error) {
 		if err != nil {
 			return err
 		}
-		d := instructions.Document{Path: path, About: about[path], Text: string(text)}
-		if d.About == "" {
-			d.About = d.Title()
+		if about[path] == "" {
+			return fmt.Errorf("docs/%s has no line for docs/%s", documentsIndex, path)
 		}
-		documents = append(documents, d)
+		documents = append(documents, instructions.Document{Path: path, About: about[path], Text: string(text)})
 		return nil
 	})
 	if err != nil {

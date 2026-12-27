@@ -29,13 +29,6 @@ var (
 	markdownLink = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 )
 
-func (d Document) Title() string {
-	if found := headingsOf(strings.Split(d.Text, "\n")); len(found) > 0 {
-		return found[0].title
-	}
-	return d.Path
-}
-
 func readDocument(documents []Document, file string) (string, error) {
 	name, anchor, _ := strings.Cut(file, "#")
 	name, err := domain.SkillFile(name)
