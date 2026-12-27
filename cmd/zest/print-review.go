@@ -33,7 +33,7 @@ type printPanel struct {
 	records bool
 }
 
-func (p printPanel) run(ctx context.Context, what string, work func(context.Context) agentdomain.ReviewEnd) (int, error) {
+func (p printPanel) run(ctx context.Context, what string, work func(context.Context) agentdomain.PanelEnd) (int, error) {
 	p.logger.Info(ctx, what+" started", "session", p.session)
 	ended := work(ctx)
 	end := ended.AsRun()

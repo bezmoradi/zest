@@ -7,5 +7,5 @@ import (
 )
 
 type AgentRunner interface {
-	RunAgent(ctx context.Context, req domain.AgentRequest) domain.ReviewEnd
+	RunAgent(ctx context.Context, req domain.AgentRequest) domain.PanelEnd
 }

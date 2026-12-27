@@ -22,7 +22,7 @@ const (
 	EventRunEnd
 	EventHookRun
 	EventOutputLimitContinue
-	EventReview
+	EventPanel
 	EventRecovery
 	EventWeb
 	EventExtensionRun
@@ -98,7 +98,7 @@ type Event struct {
 	Seq             int64
 	Steer           bool
 	Continue        OutputLimitContinue
-	Review          ReviewProgress
+	Panel           PanelProgress
 	Recovery        RecoveredCall
 	Web             conversation.WebCall
 	Extension       ExtensionRun

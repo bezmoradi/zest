@@ -12,35 +12,35 @@ const (
 	DoingWaiting  = "waiting for the first adjudicator"
 )
 
-type ReviewRowKind int
+type PanelRowKind int
 
 const (
-	ReviewerRow ReviewRowKind = iota + 1
+	ReviewerRow PanelRowKind = iota + 1
 	AdjudicatorRow
 	AgentRow
 )
 
-func (k ReviewRowKind) Writes() string {
+func (k PanelRowKind) Writes() string {
 	if k == AgentRow {
 		return "answer"
 	}
 	return "report"
 }
 
-type ReviewRowState int
+type PanelRowState int
 
 const (
-	RowRunning ReviewRowState = iota + 1
+	RowRunning PanelRowState = iota + 1
 	RowDone
 	RowStopped
 	RowFailed
 )
 
-type ReviewRow struct {
+type PanelRow struct {
 	ID           int
-	Kind         ReviewRowKind
+	Kind         PanelRowKind
 	Name         string
-	State        ReviewRowState
+	State        PanelRowState
 	Doing        string
 	Asking       bool
 	Waiting      RetryWait
@@ -52,39 +52,43 @@ type ReviewRow struct {
 	Why          string
 }
 
-type ReviewOutcome string
+type PanelOutcome string
 
 const (
-	ReviewRunning  ReviewOutcome = ""
-	ReviewFinished ReviewOutcome = "finished"
-	ReviewStopped  ReviewOutcome = "stopped"
-	ReviewFailed   ReviewOutcome = "failed"
-	ReviewAtLimit  ReviewOutcome = "limit"
+	PanelRunning  PanelOutcome = ""
+	PanelFinished PanelOutcome = "finished"
+	PanelStopped  PanelOutcome = "stopped"
+	PanelFailed   PanelOutcome = "failed"
+	PanelAtLimit  PanelOutcome = "limit"
 )
 
-type ReviewProgress struct {
+type PanelProgress struct {
 	Agent   string
+	Started time.Time
+	Rows    []PanelRow
+	Outcome PanelOutcome
+	Summary string
+	Report  string
+	Review  ReviewProgress
+}
+
+type ReviewProgress struct {
 	What    string
 	Base    string
-	Started time.Time
-	Rows    []ReviewRow
-	Outcome ReviewOutcome
-	Summary string
 	Partial bool
 	Serious int
-	Report  string
 	Path    string
 }
 
-func (p ReviewProgress) Clone() ReviewProgress {
+func (p PanelProgress) Clone() PanelProgress {
 	p.Rows = slices.Clone(p.Rows)
 	return p
 }
 
-func (p ReviewProgress) Steps(before ReviewProgress, now time.Time) []string {
+func (p PanelProgress) Steps(before PanelProgress, now time.Time) []string {
 	var steps []string
 	for i, row := range p.Rows {
-		var was ReviewRow
+		var was PanelRow
 		if i < len(before.Rows) {
 			was = before.Rows[i]
 		}
@@ -93,22 +97,22 @@ func (p ReviewProgress) Steps(before ReviewProgress, now time.Time) []string {
 		}
 	}
 	switch p.Outcome {
-	case ReviewFinished:
+	case PanelFinished:
 		steps = append(steps, p.Summary)
-	case ReviewStopped, ReviewAtLimit:
+	case PanelStopped, PanelAtLimit:
 		steps = append(steps, p.SavedSummary())
 	}
 	return steps
 }
 
-func (p ReviewProgress) SavedSummary() string {
-	if p.Path == "" {
+func (p PanelProgress) SavedSummary() string {
+	if p.Review.Path == "" {
 		return p.Summary
 	}
-	return p.Summary + " to " + p.Path
+	return p.Summary + " to " + p.Review.Path
 }
 
-func (r ReviewRow) step(was ReviewRow, now time.Time) string {
+func (r PanelRow) step(was PanelRow, now time.Time) string {
 	if r.Finished() {
 		if was.Finished() || r.Kind == AgentRow {
 			return ""
@@ -128,18 +132,18 @@ func (r ReviewRow) step(was ReviewRow, now time.Time) string {
 	return r.Doing
 }
 
-func (r ReviewRow) Finished() bool {
+func (r PanelRow) Finished() bool {
 	return r.State != RowRunning
 }
 
-func (r ReviewRow) Elapsed(now time.Time) time.Duration {
+func (r PanelRow) Elapsed(now time.Time) time.Duration {
 	if r.Finished() {
 		return r.Ended.Sub(r.Started)
 	}
 	return now.Sub(r.Started)
 }
 
-func (r ReviewRow) Shown(now time.Time) string {
+func (r PanelRow) Shown(now time.Time) string {
 	if !r.Finished() {
 		if notice, waiting := r.Waiting.Notice(now); waiting {
 			return notice
@@ -148,7 +152,7 @@ func (r ReviewRow) Shown(now time.Time) string {
 	return r.Result()
 }
 
-func (r ReviewRow) Result() string {
+func (r PanelRow) Result() string {
 	switch r.State {
 	case RowStopped:
 		if r.Why != "" {
@@ -180,6 +184,27 @@ func (r ReviewRow) Result() string {
 		return result
 	}
 	return r.Doing
+}
+
+type PanelEnd struct {
+	RunEnd
+	Refused string
+	Denied  int
+	Ran     []Unasked
+	Review  ReviewResult
+}
+
+func (e PanelEnd) AsRun() RunEnd {
+	if e.Refused != "" {
+		return RunEnd{Reason: EndError, Message: e.Refused, ExitCode: ExitUsage}
+	}
+	end := e.RunEnd
+	if short := e.Review.Shortfall; short.Reason != 0 {
+		end.Reason, end.Limit, end.Message = short.Reason, short.Limit, short.Why
+	}
+	end.SeriousFindings, end.NoChannelDenials, end.Unasked = e.Review.Serious, e.Denied, e.Ran
+	end.ExitCode = ExitCodeFor(end)
+	return end
 }
 
 func ReviewStoppedSummary(why string, reported bool) string {

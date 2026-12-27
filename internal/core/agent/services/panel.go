@@ -25,7 +25,7 @@ type agentPanel struct {
 	commandRan func()
 
 	mu       sync.Mutex
-	progress domain.ReviewProgress
+	progress domain.PanelProgress
 	seq      int
 	cancels  map[int]context.CancelFunc
 	stopped  map[int]bool
@@ -39,27 +39,27 @@ type agentPanel struct {
 	emitted int
 }
 
-func (rn *run) newPanel(ctx context.Context, stopAll context.CancelFunc, progress domain.ReviewProgress) *agentPanel {
+func (rn *run) newPanel(ctx context.Context, stopAll context.CancelFunc, progress domain.PanelProgress) *agentPanel {
 	return &agentPanel{rn: rn, ctx: ctx, stopAll: stopAll, progress: progress, cancels: map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{}}
 }
 
-func (p *agentPanel) addRow(kind domain.ReviewRowKind, name string) int {
+func (p *agentPanel) addRow(kind domain.PanelRowKind, name string) int {
 	p.mu.Lock()
 	id := len(p.progress.Rows) + 1
-	p.progress.Rows = append(p.progress.Rows, domain.ReviewRow{ID: id, Kind: kind, Name: name, State: domain.RowRunning, Doing: domain.DoingThinking, Started: time.Now(), Findings: -1})
+	p.progress.Rows = append(p.progress.Rows, domain.PanelRow{ID: id, Kind: kind, Name: name, State: domain.RowRunning, Doing: domain.DoingThinking, Started: time.Now(), Findings: -1})
 	snap := p.snapshotLocked()
 	p.mu.Unlock()
 	p.emit(snap)
 	return id
 }
 
-func (p *agentPanel) row(id int) domain.ReviewRow {
+func (p *agentPanel) row(id int) domain.PanelRow {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.progress.Rows[id-1]
 }
 
-func (p *agentPanel) update(id int, change func(*domain.ReviewRow)) {
+func (p *agentPanel) update(id int, change func(*domain.PanelRow)) {
 	p.mu.Lock()
 	row := &p.progress.Rows[id-1]
 	before := *row
@@ -75,7 +75,7 @@ func (p *agentPanel) update(id int, change func(*domain.ReviewRow)) {
 
 func (p *agentPanel) waiting(id int, w conversation.Wait) {
 	if domain.ShowsWait(w) {
-		p.update(id, func(row *domain.ReviewRow) { row.Waiting = domain.NewRetryWait(w) })
+		p.update(id, func(row *domain.PanelRow) { row.Waiting = domain.NewRetryWait(w) })
 	}
 }
 
@@ -86,7 +86,7 @@ func (p *agentPanel) snapshotLocked() panelSnapshot {
 
 type panelSnapshot struct {
 	seq      int
-	progress domain.ReviewProgress
+	progress domain.PanelProgress
 }
 
 func (p *agentPanel) emit(s panelSnapshot) {
@@ -96,7 +96,7 @@ func (p *agentPanel) emit(s panelSnapshot) {
 		return
 	}
 	p.emitted = s.seq
-	if err := p.rn.emit(domain.Event{Kind: domain.EventReview, Review: s.progress}); err != nil {
+	if err := p.rn.emit(domain.Event{Kind: domain.EventPanel, Panel: s.progress}); err != nil {
 		p.fail(fmt.Errorf("writing output: %w", err))
 	}
 }
@@ -180,7 +180,7 @@ func (p *agentPanel) agent(id int, asker, system, brief string, findings *findin
 	p.countUnasked(end)
 	if end.Reason == domain.EndFinished && findings.missing() {
 		findings.reminded = true
-		p.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
+		p.update(id, func(row *domain.PanelRow) { row.Doing = domain.DoingThinking })
 		findings.reminderEnd = inner.Run(ctx, domain.Prompt{Text: domain.FindingsMissingPrompt()})
 		p.countUnasked(findings.reminderEnd)
 	}
@@ -198,7 +198,7 @@ func (p *agentPanel) await(ctx context.Context, id int, turn agentTurn) {
 	}
 	select {
 	case <-turn.after:
-		p.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
+		p.update(id, func(row *domain.PanelRow) { row.Doing = domain.DoingThinking })
 	case <-ctx.Done():
 	}
 }
@@ -209,13 +209,13 @@ type agentResult struct {
 	limits domain.Limits
 }
 
-func (p *agentPanel) finishAgent(id int, res agentResult, done func(*domain.ReviewRow)) {
+func (p *agentPanel) finishAgent(id int, res agentResult, done func(*domain.PanelRow)) {
 	p.mu.Lock()
 	p.texts[id] = res.text
 	stopped := p.stopped[id]
 	limited := p.limit != domain.LimitNone
 	p.mu.Unlock()
-	p.update(id, func(row *domain.ReviewRow) {
+	p.update(id, func(row *domain.PanelRow) {
 		row.Ended, row.Doing = time.Now(), ""
 		switch {
 		case stopped:
@@ -238,7 +238,7 @@ func (p *agentPanel) finishAgent(id int, res agentResult, done func(*domain.Revi
 	})
 }
 
-func (p *agentPanel) rows() []domain.ReviewRow {
+func (p *agentPanel) rows() []domain.PanelRow {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.progress.Rows)
@@ -262,7 +262,7 @@ func (p *agentPanel) unapproved() []string {
 	return slices.Clone(p.denied)
 }
 
-func (p *agentPanel) tally(end *domain.ReviewEnd) {
+func (p *agentPanel) tally(end *domain.PanelEnd) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	end.Denied, end.Ran = len(p.denied), p.ran
@@ -283,7 +283,7 @@ func (s *rowSink) Emit(ev domain.Event) error {
 	case domain.EventActionRequested:
 		s.typing = false
 		asking := "asking to " + requestedCall(ev.Action)
-		s.p.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = asking, true })
+		s.p.update(s.id, func(row *domain.PanelRow) { row.Doing, row.Asking = asking, true })
 	case domain.EventDecision:
 		s.decided(ev.Action, ev.Decision)
 	case domain.EventActionResult:
@@ -321,7 +321,7 @@ func (s *rowSink) decided(a permission.Action, d permission.Decision) {
 }
 
 func (s *rowSink) settled(doing string) {
-	s.p.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = doing, false })
+	s.p.update(s.id, func(row *domain.PanelRow) { row.Doing, row.Asking = doing, false })
 }
 
 func requestedCall(a permission.Action) string {

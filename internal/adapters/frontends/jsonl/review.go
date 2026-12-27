@@ -23,7 +23,7 @@ type agentRecord struct {
 	Answer  string `json:"answer,omitempty"`
 }
 
-func (s *Sink) review(p domain.ReviewProgress) error {
+func (s *Sink) review(p domain.PanelProgress) error {
 	steps := p.Steps(s.reviewed, time.Now())
 	s.reviewed = p
 	for _, step := range steps {
@@ -31,7 +31,7 @@ func (s *Sink) review(p domain.ReviewProgress) error {
 			return err
 		}
 	}
-	if p.Outcome == domain.ReviewRunning {
+	if p.Outcome == domain.PanelRunning {
 		return nil
 	}
 	if p.Agent != "" {
@@ -47,8 +47,8 @@ func (s *Sink) review(p domain.ReviewProgress) error {
 		header:          head("review"),
 		Outcome:         string(p.Outcome),
 		Summary:         s.clean(p.Summary),
-		SeriousFindings: p.Serious,
+		SeriousFindings: p.Review.Serious,
 		Report:          s.clean(p.Report),
-		Path:            s.exact(p.Path),
+		Path:            s.exact(p.Review.Path),
 	})
 }

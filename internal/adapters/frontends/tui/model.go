@@ -194,7 +194,7 @@ type model struct {
 
 	usage     conversation.Usage
 	run       *activeRun
-	review    *agentdomain.ReviewProgress
+	review    *agentdomain.PanelProgress
 	undoPlan  *session.UndoPlan
 	undoing   string
 	stopUndo  context.CancelFunc

@@ -394,12 +394,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	panel := printPanel{sink: sink, stderr: stderr, logger: logger, session: info.ID, records: opts.output == "jsonl"}
 	if reviewing {
-		return panel.run(ctx, reviewCommand, func(ctx context.Context) agentdomain.ReviewEnd {
+		return panel.run(ctx, reviewCommand, func(ctx context.Context) agentdomain.PanelEnd {
 			return runner.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
 		})
 	}
 	if asking {
-		return panel.run(ctx, agentdomain.AgentCommand, func(ctx context.Context) agentdomain.ReviewEnd {
+		return panel.run(ctx, agentdomain.AgentCommand, func(ctx context.Context) agentdomain.PanelEnd {
 			return runner.RunAgent(ctx, agentRequest)
 		})
 	}

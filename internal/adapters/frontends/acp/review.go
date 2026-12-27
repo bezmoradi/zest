@@ -21,12 +21,12 @@ func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 		s.notice("error", noReviewHere)
 		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 	}
-	return s.runPanel(func() agentdomain.ReviewEnd {
+	return s.runPanel(func() agentdomain.PanelEnd {
 		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
 	})
 }
 
-func (s *sess) runPanel(work func() agentdomain.ReviewEnd) agentdomain.RunEnd {
+func (s *sess) runPanel(work func() agentdomain.PanelEnd) agentdomain.RunEnd {
 	s.mu.Lock()
 	s.reviews++
 	n := s.reviews
@@ -48,12 +48,12 @@ func (s *sess) runPanel(work func() agentdomain.ReviewEnd) agentdomain.RunEnd {
 		return end.RunEnd
 	}
 	switch p.Outcome {
-	case agentdomain.ReviewFinished:
+	case agentdomain.PanelFinished:
 		s.notice("info", p.Summary)
 		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(p.Agent != "", n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
-	case agentdomain.ReviewAtLimit:
+	case agentdomain.PanelAtLimit:
 		end.Message = p.SavedSummary()
-	case agentdomain.ReviewStopped:
+	case agentdomain.PanelStopped:
 		s.notice("warning", p.SavedSummary())
 	}
 	return end.RunEnd
@@ -73,7 +73,7 @@ func panelName(agent bool) string {
 	return commandReview
 }
 
-func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
+func (s *sess) reviewProgress(p agentdomain.PanelProgress) {
 	s.endMessage()
 	s.mu.Lock()
 	if s.rows == nil {
@@ -110,7 +110,7 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 	}
 }
 
-func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
+func (s *sess) reviewRow(n int, r agentdomain.PanelRow) toolCallUpdate {
 	agent := r.Kind == agentdomain.AgentRow
 	status := statusInProgress
 	switch r.State {

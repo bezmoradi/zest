@@ -66,8 +66,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 			level = "warning"
 		}
 		s.notice(level, "⚑ "+ev.Door.Text)
-	case agentdomain.EventReview:
-		s.reviewProgress(ev.Review)
+	case agentdomain.EventPanel:
+		s.reviewProgress(ev.Panel)
 	case agentdomain.EventWeb:
 		s.endMessage()
 		s.send(s.webUpdate(ev))

@@ -63,26 +63,9 @@ type ReviewShortfall struct {
 	Why    string
 }
 
-type ReviewEnd struct {
-	RunEnd
-	Refused   string
+type ReviewResult struct {
 	Shortfall ReviewShortfall
 	Serious   int
-	Denied    int
-	Ran       []Unasked
-}
-
-func (e ReviewEnd) AsRun() RunEnd {
-	if e.Refused != "" {
-		return RunEnd{Reason: EndError, Message: e.Refused, ExitCode: ExitUsage}
-	}
-	end := e.RunEnd
-	if e.Shortfall.Reason != 0 {
-		end.Reason, end.Limit, end.Message = e.Shortfall.Reason, e.Shortfall.Limit, e.Shortfall.Why
-	}
-	end.SeriousFindings, end.NoChannelDenials, end.Unasked = e.Serious, e.Denied, e.Ran
-	end.ExitCode = ExitCodeFor(end)
-	return end
 }
 
 func SeriousFindings(n int) string {

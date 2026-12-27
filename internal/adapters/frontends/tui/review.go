@@ -32,7 +32,7 @@ var reviewPickKeys = []string{
 }
 
 type reviewDoneMsg struct {
-	end agentdomain.ReviewEnd
+	end agentdomain.PanelEnd
 	use string
 }
 
@@ -55,7 +55,7 @@ func (m *model) reviewCommand(text string) tea.Cmd {
 	})
 }
 
-func (m *model) onReviewProgress(p agentdomain.ReviewProgress) {
+func (m *model) onReviewProgress(p agentdomain.PanelProgress) {
 	m.review = &p
 }
 
@@ -63,7 +63,7 @@ func (m *model) onReviewDone(msg reviewDoneMsg) tea.Cmd {
 	return m.onPanelDone(msg.end, msg.use, m.commitReview)
 }
 
-func (m *model) onPanelDone(end agentdomain.ReviewEnd, use string, show func(*agentdomain.ReviewProgress, agentdomain.RunEnd)) tea.Cmd {
+func (m *model) onPanelDone(end agentdomain.PanelEnd, use string, show func(*agentdomain.PanelProgress, agentdomain.RunEnd)) tea.Cmd {
 	if end.Refused == "" {
 		m.countUse(use)
 	}
@@ -80,19 +80,19 @@ func (m *model) onPanelDone(end agentdomain.ReviewEnd, use string, show func(*ag
 	return tea.Batch(cmd, next)
 }
 
-func (m *model) commitReview(p *agentdomain.ReviewProgress, end agentdomain.RunEnd) {
+func (m *model) commitReview(p *agentdomain.PanelProgress, end agentdomain.RunEnd) {
 	switch {
-	case p != nil && p.Outcome == agentdomain.ReviewFinished:
-		if p.Partial {
+	case p != nil && p.Outcome == agentdomain.PanelFinished:
+		if p.Review.Partial {
 			m.commitNotice(m.sanitize(p.Summary))
 		} else {
 			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
 		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
-	case p != nil && (p.Outcome == agentdomain.ReviewStopped || p.Outcome == agentdomain.ReviewAtLimit):
+	case p != nil && (p.Outcome == agentdomain.PanelStopped || p.Outcome == agentdomain.PanelAtLimit):
 		m.commitNotice(m.sanitize(p.Summary))
-		if p.Path != "" {
-			m.commitInfo([]span{{"Saved to ", m.th.muted}, {m.sanitize(p.Path), m.th.plain}})
+		if p.Review.Path != "" {
+			m.commitInfo([]span{{"Saved to ", m.th.muted}, {m.sanitize(p.Review.Path), m.th.plain}})
 		}
 	default:
 		m.commitEnd(end)
@@ -104,7 +104,7 @@ type reviewColumns struct {
 	name, cost, elapsed int
 }
 
-func (m *model) reviewColumnsOf(rows []agentdomain.ReviewRow, now time.Time) reviewColumns {
+func (m *model) reviewColumnsOf(rows []agentdomain.PanelRow, now time.Time) reviewColumns {
 	var c reviewColumns
 	for _, r := range rows {
 		c.name = max(c.name, cellWidth(m.sanitize(r.Name)))
@@ -115,7 +115,7 @@ func (m *model) reviewColumnsOf(rows []agentdomain.ReviewRow, now time.Time) rev
 	return c
 }
 
-func rowElapsed(r agentdomain.ReviewRow, now time.Time) string {
+func rowElapsed(r agentdomain.PanelRow, now time.Time) string {
 	at := now
 	if at.IsZero() {
 		at = r.Ended
@@ -127,7 +127,7 @@ func padLeft(text string, width int) string {
 	return strings.Repeat(" ", max(width-cellWidth(text), 0)) + text
 }
 
-func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols reviewColumns) []span {
+func (m *model) reviewRowSpans(r agentdomain.PanelRow, now time.Time, cols reviewColumns) []span {
 	th := m.th
 	mark, style := span{glyphRunning + " ", th.accent}, th.plain
 	switch r.State {
@@ -163,12 +163,12 @@ func (m *model) reviewLines(frame string) []string {
 	title, what, base, stopping := reviewTitle, "the change", "", "stopping the review"
 	started := m.run.started
 	if p != nil {
-		what = m.sanitize(p.What)
+		what = m.sanitize(p.Review.What)
 		if p.Agent != "" {
 			title, what, stopping = agentPrefix, m.reveal(p.Agent), "stopping the agent"
 		}
-		if p.Base != "" {
-			base = "(base " + m.sanitize(p.Base) + ") "
+		if p.Review.Base != "" {
+			base = "(base " + m.sanitize(p.Review.Base) + ") "
 		}
 		if !p.Started.IsZero() {
 			started = p.Started
@@ -208,7 +208,7 @@ func (m *model) reviewRoom() int {
 	return max(m.height/2-1, 1)
 }
 
-func pickable(p agentdomain.ReviewProgress, room int) (rows []agentdomain.ReviewRow, folded int) {
+func pickable(p agentdomain.PanelProgress, room int) (rows []agentdomain.PanelRow, folded int) {
 	if len(p.Rows) <= room {
 		return p.Rows, 0
 	}
@@ -222,7 +222,7 @@ func pickable(p agentdomain.ReviewProgress, room int) (rows []agentdomain.Review
 	return rows, folded
 }
 
-func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
+func (m *model) reviewRows(p agentdomain.PanelProgress, room int) []string {
 	now := time.Now()
 	shown, folded := pickable(p, room)
 	limit := room
@@ -233,7 +233,7 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 	if len(shown) > limit {
 		keep := max(limit-1, 0)
 		start := 0
-		if at := slices.IndexFunc(shown, func(r agentdomain.ReviewRow) bool { return m.picking && r.ID == m.picked }); at >= keep {
+		if at := slices.IndexFunc(shown, func(r agentdomain.PanelRow) bool { return m.picking && r.ID == m.picked }); at >= keep {
 			start = at - keep + 1
 		}
 		more = len(shown) - keep
@@ -253,7 +253,7 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 	return out
 }
 
-func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols reviewColumns) string {
+func (m *model) reviewRowLine(r agentdomain.PanelRow, now time.Time, cols reviewColumns) string {
 	lead := span{"  ", m.th.plain}
 	if m.picking && r.ID == m.picked {
 		lead = span{glyphUser + " ", m.th.accentRegular}
@@ -262,7 +262,7 @@ func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols revie
 }
 
 func (m *model) canPick() bool {
-	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && slices.ContainsFunc(m.review.Rows, func(r agentdomain.ReviewRow) bool { return r.Kind == agentdomain.AdjudicatorRow })
+	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && slices.ContainsFunc(m.review.Rows, func(r agentdomain.PanelRow) bool { return r.Kind == agentdomain.AdjudicatorRow })
 }
 
 func (m *model) startPicking() {
@@ -271,7 +271,7 @@ func (m *model) startPicking() {
 		return
 	}
 	m.picking, m.picked = true, rows[0].ID
-	if at := slices.IndexFunc(rows, func(r agentdomain.ReviewRow) bool { return !r.Finished() }); at >= 0 {
+	if at := slices.IndexFunc(rows, func(r agentdomain.PanelRow) bool { return !r.Finished() }); at >= 0 {
 		m.picked = rows[at].ID
 	}
 }
@@ -282,7 +282,7 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 		return nil
 	}
 	rows, _ := pickable(*m.review, m.reviewRoom())
-	at := slices.IndexFunc(rows, func(r agentdomain.ReviewRow) bool { return r.ID == m.picked })
+	at := slices.IndexFunc(rows, func(r agentdomain.PanelRow) bool { return r.ID == m.picked })
 	switch stroke {
 	case "ctrl+c":
 		m.picking = false

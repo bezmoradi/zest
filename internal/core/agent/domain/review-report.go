@@ -375,7 +375,7 @@ func PastTheEnd(lines int) string {
 	return "which is past the file's current end: the file has " + CountOf(lines, "line", "lines")
 }
 
-func ReviewRowsList(rows []ReviewRow) string {
+func ReviewRowsList(rows []PanelRow) string {
 	var s strings.Builder
 	s.WriteString("\nWhen it stopped:\n\n")
 	for _, row := range rows {

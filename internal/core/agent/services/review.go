@@ -24,13 +24,13 @@ type reviewRun struct {
 	report *domain.ReviewReport
 }
 
-func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd {
+func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.PanelEnd {
 	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.FindingsTool == nil || r.deps.ReviewInstructions == nil {
-		return domain.ReviewEnd{Refused: errNoReview.Error()}
+		return domain.PanelEnd{Refused: errNoReview.Error()}
 	}
 	rn, err := r.newRun(ctx)
 	if err != nil {
-		return domain.ReviewEnd{Refused: err.Error()}
+		return domain.PanelEnd{Refused: err.Error()}
 	}
 	defer r.endActiveRun()
 	r.mu.Lock()
@@ -88,35 +88,35 @@ func (r *Runner) attachReview(text string) {
 	r.pendingReview = text
 }
 
-func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
+func (rn *run) review(req domain.ReviewRequest) (end domain.PanelEnd) {
 	started := time.Now()
 	change, err := rn.deps.Changes.Find(rn.ctx, rn.cfg.SessionRoot)
 	if err != nil {
 		if refusal, ok := errors.AsType[*domain.ReviewRefusal](err); ok {
-			return domain.ReviewEnd{Refused: refusal.Text}
+			return domain.PanelEnd{Refused: refusal.Text}
 		}
 		if rn.ctx.Err() != nil {
-			return domain.ReviewEnd{RunEnd: domain.CancelledEnd()}
+			return domain.PanelEnd{RunEnd: domain.CancelledEnd()}
 		}
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
+		return domain.PanelEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
 	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys())
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {
 		if diffFile, err = rn.saveReviewOutput("review-diff", started, change.Diff); err != nil {
-			return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't save the change's diff: " + err.Error()}
+			return domain.PanelEnd{Reason: domain.EndError, Message: "/review couldn't save the change's diff: " + err.Error()}
 		}
 	}
 	instructions := rn.deps.ReviewInstructions.Load(rn.ctx, rn.cfg.SessionRoot)
 	for _, notice := range instructions.Notices {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
-			return domain.ReviewEnd{RunEnd: outputError(err)}
+			return domain.PanelEnd{RunEnd: outputError(err)}
 		}
 	}
 	brief := domain.ReviewBrief{Change: change, Prompts: req.Prompts, Focus: req.Focus, DiffFile: diffFile, Now: started}.Text()
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
-	p := rn.newPanel(ctx, cancel, domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started})
+	p := rn.newPanel(ctx, cancel, domain.PanelProgress{Started: started, Review: domain.ReviewProgress{What: change.What(), Base: baseName(change)}})
 	p.helper = helperRun{tools: rn.deps.ReviewTools, instructions: rn.deps.ReviewInstructions, loaded: instructions}
 	p.calls = "review-"
 	p.label = func(req *permission.ApprovalRequest, asker string) { req.Asker = asker }
@@ -127,14 +127,14 @@ func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
 	defer func() { rv.tally(&end) }()
 
 	if err := rn.reviewNotices(change, req.Focus); err != nil {
-		return domain.ReviewEnd{RunEnd: outputError(err)}
+		return domain.PanelEnd{RunEnd: outputError(err)}
 	}
 
 	id := rv.addRow(domain.ReviewerRow, reviewerName)
 	intake := &findingsIntake{tool: rn.deps.FindingsTool}
 	res := rv.guardedAgent(id, reviewerName, domain.ReviewerSystem(rn.deps.ReviewPrompts.Reviewer), brief, intake, agentTurn{})
 	res.text = intake.ownText(res.text)
-	rv.finishAgent(id, res, func(row *domain.ReviewRow) {
+	rv.finishAgent(id, res, func(row *domain.PanelRow) {
 		switch {
 		case intake.received:
 			row.Findings = len(intake.findings.Findings)
@@ -157,7 +157,7 @@ func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
 	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Found.Findings)
 	if err != nil {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
-			return domain.ReviewEnd{RunEnd: outputError(err)}
+			return domain.PanelEnd{RunEnd: outputError(err)}
 		}
 	}
 	rv.adjudicate(change, report.Found.Findings, report.Judged)
@@ -229,19 +229,19 @@ func (rv *reviewRun) stop(id int) bool {
 	return true
 }
 
-func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
+func (rv *reviewRun) interrupted() (domain.PanelEnd, bool) {
 	rv.mu.Lock()
 	err, limit := rv.err, rv.limit
 	rv.mu.Unlock()
 	switch {
 	case err != nil:
-		return domain.ReviewEnd{Reason: domain.EndError, Message: err.Error()}, true
+		return domain.PanelEnd{Reason: domain.EndError, Message: err.Error()}, true
 	case limit != domain.LimitNone:
-		return rv.halt(domain.ReviewAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
+		return rv.halt(domain.PanelAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
 	case rv.rn.ctx.Err() != nil:
-		return rv.halt(domain.ReviewStopped, domain.CancelledEnd()), true
+		return rv.halt(domain.PanelStopped, domain.CancelledEnd()), true
 	}
-	return domain.ReviewEnd{}, false
+	return domain.PanelEnd{}, false
 }
 
 func (rv *reviewRun) appendix() string {
@@ -259,45 +259,45 @@ func (rv *reviewRun) appendix() string {
 	return domain.ReviewAppendix(texts)
 }
 
-func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domain.ReviewEnd {
+func (rv *reviewRun) halt(outcome domain.PanelOutcome, end domain.RunEnd) domain.PanelEnd {
 	path := ""
 	if rv.report != nil {
 		rv.report.Unapproved = rv.unapproved()
 		sanitizer := rv.rn.deps.Sanitizer
 		heading := "# Review stopped by you\n"
-		if outcome == domain.ReviewAtLimit {
+		if outcome == domain.PanelAtLimit {
 			heading = "# Review stopped at the run's spending limit\n"
 		}
 		p, err := rv.save(heading + rv.change.LeftOutLine(sanitizer.RevealLine) + sanitizer.Prose(domain.ReviewRowsList(rv.rows())+rv.report.Body(sanitizer.RevealLine)+rv.appendix()))
 		if err != nil {
-			return domain.ReviewEnd{Reason: domain.EndError, Message: "saving what the review had found: " + err.Error()}
+			return domain.PanelEnd{Reason: domain.EndError, Message: "saving what the review had found: " + err.Error()}
 		}
 		path = p
 	}
 	why := "stopped by you"
-	if outcome == domain.ReviewAtLimit {
+	if outcome == domain.PanelAtLimit {
 		why = strings.TrimPrefix(end.Message, "the run ")
 	}
 	summary := domain.ReviewStoppedSummary(why, rv.report != nil)
 	rv.mu.Lock()
-	rv.progress.Outcome, rv.progress.Summary, rv.progress.Path = outcome, summary, path
+	rv.progress.Outcome, rv.progress.Summary, rv.progress.Review.Path = outcome, summary, path
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
 	if err := rv.record("", outcome, path); err != nil {
-		return domain.ReviewEnd{RunEnd: journalEnd(err)}
+		return domain.PanelEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
-	return domain.ReviewEnd{RunEnd: end}
+	return domain.PanelEnd{RunEnd: end}
 }
 
-func (rv *reviewRun) failed(why string, reviewer domain.RunEnd) domain.ReviewEnd {
+func (rv *reviewRun) failed(why string, reviewer domain.RunEnd) domain.PanelEnd {
 	end := domain.RunEnd{Reason: domain.EndError, Message: "the " + reviewerName + " failed: " + why}
 	rv.mu.Lock()
-	rv.progress.Outcome, rv.progress.Summary = domain.ReviewFailed, "review failed: "+end.Message
+	rv.progress.Outcome, rv.progress.Summary = domain.PanelFailed, "review failed: "+end.Message
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
-	if err := rv.record("", domain.ReviewFailed, ""); err != nil {
-		return domain.ReviewEnd{RunEnd: journalEnd(err)}
+	if err := rv.record("", domain.PanelFailed, ""); err != nil {
+		return domain.PanelEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
 	short := domain.ReviewShortfall{}
@@ -305,7 +305,7 @@ func (rv *reviewRun) failed(why string, reviewer domain.RunEnd) domain.ReviewEnd
 	case domain.EndRefused, domain.EndContextLimit, domain.EndLimit:
 		short = domain.ReviewShortfall{Reason: reviewer.Reason, Limit: reviewer.Limit, Why: end.Message}
 	}
-	return domain.ReviewEnd{RunEnd: end, Shortfall: short}
+	return domain.PanelEnd{RunEnd: end, Review: domain.ReviewResult{Shortfall: short}}
 }
 
 func (rv *reviewRun) save(text string) (string, error) {
@@ -317,11 +317,11 @@ func (rv *reviewRun) save(text string) (string, error) {
 	return path, errors.Join(werr, w.Close())
 }
 
-func (rv *reviewRun) finish(reviewer domain.RunEnd) domain.ReviewEnd {
+func (rv *reviewRun) finish(reviewer domain.RunEnd) domain.PanelEnd {
 	rn, report := rv.rn, rv.report
 	w, path, err := rn.deps.Reviews.CreateReview(rn.cfg.SessionID)
 	if err != nil {
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
+		return domain.PanelEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
 	}
 	report.Path, report.Unapproved = path, rv.unapproved()
 	serious, _ := report.Serious()
@@ -330,20 +330,20 @@ func (rv *reviewRun) finish(reviewer domain.RunEnd) domain.ReviewEnd {
 	full := text + sanitizer.Prose(rv.appendix())
 	_, werr := w.Write([]byte(full))
 	if err := errors.Join(werr, w.Close()); err != nil {
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
+		return domain.PanelEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
 	}
 	copyPath, err := rn.saveReviewOutput("review", rv.progress.Started, full)
 	if err != nil {
-		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
+		return domain.PanelEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
 	}
-	if err := rv.record(text, domain.ReviewFinished, path); err != nil {
-		return domain.ReviewEnd{RunEnd: journalEnd(err)}
+	if err := rv.record(text, domain.PanelFinished, path); err != nil {
+		return domain.PanelEnd{RunEnd: journalEnd(err)}
 	}
 	rn.attachReview(domain.ReviewAttachment(text, copyPath))
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
-	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
-	rv.progress.Partial, rv.progress.Serious = report.NoList != "", serious
+	rv.progress.Outcome, rv.progress.Report, rv.progress.Review.Path = domain.PanelFinished, text, path
+	rv.progress.Review.Partial, rv.progress.Review.Serious = report.NoList != "", serious
 	rv.progress.Summary = report.Summary(time.Since(rv.progress.Started), cost)
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
@@ -351,7 +351,7 @@ func (rv *reviewRun) finish(reviewer domain.RunEnd) domain.ReviewEnd {
 	if end, over := rv.interrupted(); over && end.Reason == domain.EndError {
 		return end
 	}
-	return domain.ReviewEnd{Reason: domain.EndFinished, Shortfall: shortfall(report, reviewer), Serious: serious}
+	return domain.PanelEnd{Reason: domain.EndFinished, Review: domain.ReviewResult{Shortfall: shortfall(report, reviewer), Serious: serious}}
 }
 
 func shortfall(report *domain.ReviewReport, reviewer domain.RunEnd) domain.ReviewShortfall {
@@ -365,7 +365,7 @@ func shortfall(report *domain.ReviewReport, reviewer domain.RunEnd) domain.Revie
 	return domain.ReviewShortfall{Reason: domain.EndError, Why: gap}
 }
 
-func (rv *reviewRun) record(text string, outcome domain.ReviewOutcome, path string) error {
+func (rv *reviewRun) record(text string, outcome domain.PanelOutcome, path string) error {
 	return rv.rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path, Focus: rv.focus}})
 }
 
@@ -383,7 +383,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
 		if len(serious) > 1 {
-			rv.update(serious[i], func(row *domain.ReviewRow) { row.Doing = domain.DoingWaiting })
+			rv.update(serious[i], func(row *domain.PanelRow) { row.Doing = domain.DoingWaiting })
 		}
 	}
 	begun := make(chan struct{})
@@ -401,7 +401,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 			}
 			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(rv.rn.deps.ReviewPrompts.Adjudicator), domain.AdjudicatorBrief(change, f, time.Now()), nil, mine)
 			a := domain.Adjudication{}
-			rv.finishAgent(id, res, func(row *domain.ReviewRow) {
+			rv.finishAgent(id, res, func(row *domain.PanelRow) {
 				a.Verdict, a.Fix = domain.AdjudicatorVerdict(res.text)
 				row.Verdict = a.Verdict
 			})

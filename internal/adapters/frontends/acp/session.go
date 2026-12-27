@@ -88,7 +88,7 @@ type sess struct {
 	reviews    int
 	commands   int
 	commandIDs string
-	review     *agentdomain.ReviewProgress
+	review     *agentdomain.PanelProgress
 	rows       map[int]sentRow
 }
 

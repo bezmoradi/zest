@@ -18,7 +18,7 @@ const (
 )
 
 type agentDoneMsg struct {
-	end agentdomain.ReviewEnd
+	end agentdomain.PanelEnd
 	use string
 }
 
@@ -41,7 +41,7 @@ func (m *model) agentCommand(input string) tea.Cmd {
 		m.commitUsage(noAgentsHere)
 		return nil
 	}
-	m.review = &agentdomain.ReviewProgress{Agent: req.Name, Started: time.Now()}
+	m.review = &agentdomain.PanelProgress{Agent: req.Name, Started: time.Now()}
 	use := m.takeUse()
 	return m.startWork(agentLabel, func(ctx context.Context) tea.Msg {
 		return agentDoneMsg{end: runner.RunAgent(ctx, req), use: use}
@@ -52,16 +52,16 @@ func (m *model) onAgentDone(msg agentDoneMsg) tea.Cmd {
 	return m.onPanelDone(msg.end, msg.use, m.commitAnswer)
 }
 
-func (m *model) commitAnswer(p *agentdomain.ReviewProgress, end agentdomain.RunEnd) {
+func (m *model) commitAnswer(p *agentdomain.PanelProgress, end agentdomain.RunEnd) {
 	switch p.Outcome {
-	case agentdomain.ReviewFinished:
+	case agentdomain.PanelFinished:
 		if end.Reason == agentdomain.EndFinished {
 			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
 		} else {
 			m.commitNotice(m.sanitize(p.Summary))
 		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
-	case agentdomain.ReviewStopped, agentdomain.ReviewAtLimit:
+	case agentdomain.PanelStopped, agentdomain.PanelAtLimit:
 		m.commitNotice(m.sanitize(p.Summary))
 	default:
 		m.commitEnd(end)

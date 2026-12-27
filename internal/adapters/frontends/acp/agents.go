@@ -24,7 +24,7 @@ func (s *sess) runAgent(ctx context.Context, input string) agentdomain.RunEnd {
 		s.notice("error", err.Error())
 		return finished
 	}
-	return s.runPanel(func() agentdomain.ReviewEnd { return s.host.AgentRunner.RunAgent(ctx, req) })
+	return s.runPanel(func() agentdomain.PanelEnd { return s.host.AgentRunner.RunAgent(ctx, req) })
 }
 
 func (s *sess) agentsText() string {

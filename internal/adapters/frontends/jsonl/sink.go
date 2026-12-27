@@ -21,7 +21,7 @@ type Config struct {
 type Sink struct {
 	cfg       Config
 	stdoutErr error
-	reviewed  domain.ReviewProgress
+	reviewed  domain.PanelProgress
 }
 
 var _ ports.EventSink = (*Sink)(nil)
@@ -96,8 +96,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.recovery(ev.Recovery)
 	case domain.EventWeb:
 		return s.web(ev)
-	case domain.EventReview:
-		return s.review(ev.Review)
+	case domain.EventPanel:
+		return s.review(ev.Panel)
 	case domain.EventNotice:
 		return s.notice(s.clean(ev.Text))
 	case domain.EventWaiting:

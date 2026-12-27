@@ -6,7 +6,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-func (s *Sink) review(p domain.ReviewProgress) error {
+func (s *Sink) review(p domain.PanelProgress) error {
 	steps := p.Steps(s.reviewed, time.Now())
 	s.reviewed = p
 	for _, step := range steps {

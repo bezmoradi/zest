@@ -76,15 +76,15 @@ type reviewerAndAgents interface {
 	agentports.AgentRunner
 }
 
-func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewRequest) agentdomain.ReviewEnd {
-	return r.logged(ctx, "review", func() agentdomain.ReviewEnd { return r.reviewer.Review(ctx, req) })
+func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewRequest) agentdomain.PanelEnd {
+	return r.logged(ctx, "review", func() agentdomain.PanelEnd { return r.reviewer.Review(ctx, req) })
 }
 
-func (r loggedReviewer) RunAgent(ctx context.Context, req agentdomain.AgentRequest) agentdomain.ReviewEnd {
-	return r.logged(ctx, "agent", func() agentdomain.ReviewEnd { return r.reviewer.RunAgent(ctx, req) })
+func (r loggedReviewer) RunAgent(ctx context.Context, req agentdomain.AgentRequest) agentdomain.PanelEnd {
+	return r.logged(ctx, "agent", func() agentdomain.PanelEnd { return r.reviewer.RunAgent(ctx, req) })
 }
 
-func (r loggedReviewer) logged(ctx context.Context, what string, work func() agentdomain.ReviewEnd) agentdomain.ReviewEnd {
+func (r loggedReviewer) logged(ctx context.Context, what string, work func() agentdomain.PanelEnd) agentdomain.PanelEnd {
 	r.logger.Info(ctx, what+" started", "session", r.session)
 	end := work()
 	if end.Refused != "" {

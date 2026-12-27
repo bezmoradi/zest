@@ -183,8 +183,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		}
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
-	case agentdomain.EventReview:
-		m.onReviewProgress(ev.Review)
+	case agentdomain.EventPanel:
+		m.onReviewProgress(ev.Panel)
 	case agentdomain.EventRunEnd:
 		for _, id := range slices.Sorted(maps.Keys(m.afterHooks)) {
 			m.commitAfterHooks(id)
