@@ -1,0 +1,948 @@
+tables:
+  - id: uq-01-undo-each-task
+    name: after three tasks of any edits and commands, each /undo yes puts the files, their modes and their folders back as they were before its task, names the ignored file the first task edited as not covered and leaves it, and does and says the same in a session closed and resumed before each undo
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: pair, args: [shell, "${uuid.pair}", "printf 'start\\n' > a.txt; printf 'start b\\n' > b.txt; chmod 600 b.txt; mkdir dir; printf 'start c\\n' > dir/c.txt; printf 'x\\n' > dir/run.sh; chmod 755 dir/run.sh; printf 'ignored.txt\\n' > .gitignore; printf 'start i\\n' > ignored.txt; echo 0 > log.txt; ${row.begin}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-live
+        do: anthropic.respond
+        as: answers_live
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: ignored.txt, old_text: "start", new_text: "touched start" } } }
+                  - { tool_use: { name: edit, input: { path: "${row.path1}", old_text: "${row.old1}", new_text: "edit1 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 1 >> log.txt; ${row.command1}" } } }
+            - { anthropic: { text: "Finished task 1." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 2 >> log.txt; ${row.command2}" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path2}", old_text: "${row.old2}", new_text: "edit2 start\n" } } }
+            - { anthropic: { text: "Finished task 2." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path3}", old_text: "${row.old3}", new_text: "edit3 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 3 >> log.txt; ${row.command3}" } } }
+            - { anthropic: { text: "Finished task 3." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_live: $.last_seq }
+      - id: answers-back
+        do: anthropic.respond
+        as: answers_back
+        with:
+          route: resumed
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: ignored.txt, old_text: "start", new_text: "touched start" } } }
+                  - { tool_use: { name: edit, input: { path: "${row.path1}", old_text: "${row.old1}", new_text: "edit1 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 1 >> log.txt; ${row.command1}" } } }
+            - { anthropic: { text: "Finished task 1." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 2 >> log.txt; ${row.command2}" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path2}", old_text: "${row.old2}", new_text: "edit2 start\n" } } }
+            - { anthropic: { text: "Finished task 2." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path3}", old_text: "${row.old3}", new_text: "edit3 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 3 >> log.txt; ${row.command3}" } } }
+            - { anthropic: { text: "Finished task 3." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_back: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: pair, args: [start, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ready-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: before1-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "./.gitignore = " }
+        save: { before1: $.stdout_text }
+      - id: before1-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before1}" } }
+      - id: ask-task1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 1\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 1\..*\n› Describe a task or hit / for commands.*' }
+      - id: before2-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "./.gitignore = " }
+        save: { before2: $.stdout_text }
+      - id: before2-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before2}" } }
+      - id: ask-task2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 2\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 2\..*\n› Describe a task or hit / for commands.*' }
+      - id: before3-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "./.gitignore = " }
+        save: { before3: $.stdout_text }
+      - id: before3-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before3}" } }
+      - id: ask-task3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 3"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 3\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 3\..*\n› Describe a task or hit / for commands.*' }
+      - id: requests-live
+        do: anthropic.received
+        with: { after: "${mark_live}", where: { $.route: messages } }
+        expect: { equal: { $.count: 7, $.unmatched: 0 } }
+      - id: requests-back
+        do: anthropic.received
+        with: { after: "${mark_back}", where: { $.route: resumed } }
+        expect: { equal: { $.count: 7, $.unmatched: 0 } }
+      - id: edited-live
+        do: files.read
+        with: { root: project, path: "undo-live-${uuid.pair}/ignored.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: touched } }
+        save: { ignored_live: $.text }
+      - id: edited-back
+        do: files.read
+        with: { root: project, path: "undo-back-${uuid.pair}/ignored.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: touched } }
+        save: { ignored_back: $.text }
+      - id: close1
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed1
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume1
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo yes] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: after-undo1-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before3}" } }
+      - id: after-undo1-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before3}" } }
+      - id: said1-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /undo\n", "undid the task \"Do task 3\""] }
+        save: { said1: $.stdout_text }
+      - id: said1-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said1}" } }
+      - id: close2
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed2
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume2
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo yes] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: after-undo2-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before2}" } }
+      - id: after-undo2-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before2}" } }
+      - id: said2-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /undo\n", "undid the task \"Do task 2\""] }
+        save: { said2: $.stdout_text }
+      - id: said2-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said2}" } }
+      - id: close3
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed3
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume3
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo yes] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: after-undo3-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before1}" } }
+      - id: after-undo3-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${before1}" } }
+      - id: said3-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /undo\n", "undid the task \"Do task 1\"", "\n    Not covered  ", "not covered, left as it is: ignored.txt"] }
+        save: { said3: $.stdout_text }
+      - id: said3-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said3}" } }
+      - id: left-live
+        do: files.read
+        with: { root: project, path: "undo-live-${uuid.pair}/ignored.txt" }
+        expect: { equal: { $.type: file, $.text: "${ignored_live}" } }
+      - id: left-back
+        do: files.read
+        with: { root: project, path: "undo-back-${uuid.pair}/ignored.txt" }
+        expect: { equal: { $.type: file, $.text: "${ignored_back}" } }
+    cleanup:
+      - id: removed
+        do: zest.run
+        with: { command: pair, args: [remove, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-live
+        do: files.read
+        with: { root: project, path: "undo-live-${uuid.pair}/a.txt" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+      - id: gone-back
+        do: files.read
+        with: { root: project, path: "undo-back-${uuid.pair}/a.txt" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+    columns: [case, begin, path1, old1, command1, path2, old2, command2, path3, old3, command3]
+    rows:
+      - [uq-01-plain, ":", a.txt, start, "printf 'new\n' > new.txt", b.txt, start, "rm -rf dir", missing.txt, start, "chmod 755 b.txt"]
+      - [uq-01-repository, "git init -q .", dir/c.txt, start, "mv dir other", new.txt, "", "printf 'half\n' > b.txt; rm -f other/c.txt; exit 3", ignored.txt, start, "mkdir -p made/deep; printf 'deep\n' > made/deep/n.txt"]
+
+  - id: uq-02-undo-around-your-changes
+    name: when you change files between tasks and after them, /undo yes leaves your last change alone, no content is lost by any undo, and each undo leaves the same files, says the same and tells the model the same in a session closed and resumed before it as in the one that did the tasks
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: pair, args: [shell, "${uuid.pair}", "printf 'start\\n' > a.txt; printf 'start b\\n' > b.txt; chmod 600 b.txt; mkdir dir; printf 'start c\\n' > dir/c.txt; printf 'x\\n' > dir/run.sh; chmod 755 dir/run.sh; printf 'ignored.txt\\n' > .gitignore; printf 'start i\\n' > ignored.txt; echo 0 > log.txt; ${row.begin}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-live
+        do: anthropic.respond
+        as: answers_live
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path1}", old_text: "${row.old1}", new_text: "edit1 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "${row.command1}" } } }
+            - { anthropic: { text: "Finished task 1." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "${row.command2}" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path2}", old_text: "${row.old2}", new_text: "edit2 start\n" } } }
+            - { anthropic: { text: "Finished task 2." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path3}", old_text: "${row.old3}", new_text: "edit3 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "${row.command3}" } } }
+            - { anthropic: { text: "Finished task 3." } }
+            - { anthropic: { text: "Heard about the undo." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_live: $.last_seq }
+      - id: answers-back
+        do: anthropic.respond
+        as: answers_back
+        with:
+          route: resumed
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path1}", old_text: "${row.old1}", new_text: "edit1 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "${row.command1}" } } }
+            - { anthropic: { text: "Finished task 1." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "${row.command2}" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path2}", old_text: "${row.old2}", new_text: "edit2 start\n" } } }
+            - { anthropic: { text: "Finished task 2." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${row.path3}", old_text: "${row.old3}", new_text: "edit3 start\n" } } }
+                  - { tool_use: { name: bash, input: { command: "${row.command3}" } } }
+            - { anthropic: { text: "Finished task 3." } }
+            - { anthropic: { text: "Heard about the undo." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_back: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: pair, args: [start, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ready-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-task1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 1\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 1\..*\n› Describe a task or hit / for commands.*' }
+      - id: yours1
+        do: zest.run
+        with: { command: pair, args: [shell, "${uuid.pair}", "${row.yours1}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-task2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 2\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 2\..*\n› Describe a task or hit / for commands.*' }
+      - id: yours2
+        do: zest.run
+        with: { command: pair, args: [shell, "${uuid.pair}", "${row.yours2}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-task3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "Do task 3"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 3\..*\n› Describe a task or hit / for commands.*' }
+      - id: finished3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Finished task 3\..*\n› Describe a task or hit / for commands.*' }
+      - id: last
+        do: zest.run
+        with: { command: pair, args: [shell, "${uuid.pair}", "p=${row.last}; d=$(dirname $p); [ -d $d ] || rm -f $d; mkdir -p $d; chmod u+w $d; rm -rf $p; printf 'my own words\\n' > $p"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: requests-live
+        do: anthropic.received
+        with: { after: "${mark_live}", where: { $.route: messages } }
+        expect: { equal: { $.count: 7, $.unmatched: 0 } }
+      - id: requests-back
+        do: anthropic.received
+        with: { after: "${mark_back}", where: { $.route: resumed } }
+        expect: { equal: { $.count: 7, $.unmatched: 0 } }
+      - id: tasks-done-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "./.gitignore = " }
+        save: { files0: $.stdout_text }
+      - id: tasks-done-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${files0}" } }
+      - id: contents-live
+        do: zest.run
+        with: { command: pair-look, args: [contents, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "my own words|\n" }
+        save: { contents_live: $.stdout_text }
+      - id: contents-back
+        do: zest.run
+        with: { command: pair-look, args: [contents, "${uuid.pair}", back] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "my own words|\n" }
+        save: { contents_back: $.stdout_text }
+      - id: close1
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed1
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume1
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo1
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo yes] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone1-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone1-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: yours-left-live
+        do: files.read
+        with: { root: project, path: "undo-live-${uuid.pair}/${row.last}" }
+        expect: { equal: { $.type: file, $.text: "my own words\n" } }
+      - id: yours-left-back
+        do: files.read
+        with: { root: project, path: "undo-back-${uuid.pair}/${row.last}" }
+        expect: { equal: { $.type: file, $.text: "my own words\n" } }
+      - id: nothing-lost1-live
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", live, "${contents_live}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: nothing-lost1-back
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", back, "${contents_back}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: after-undo1-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s)d.* \\./\n.*" }
+        save: { files1: $.stdout_text }
+      - id: after-undo1-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${files1}" } }
+      - id: said1-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› /undo\n" }
+        save: { said1: $.stdout_text }
+      - id: said1-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said1}" } }
+      - id: close2
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed2
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume2
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo2
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "/undo ${row.word2}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone2-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone2-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: nothing-lost2-live
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", live, "${contents_live}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: nothing-lost2-back
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", back, "${contents_back}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: after-undo2-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s)d.* \\./\n.*" }
+        save: { files2: $.stdout_text }
+      - id: after-undo2-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${files2}" } }
+      - id: said2-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› /undo\n" }
+        save: { said2: $.stdout_text }
+      - id: said2-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said2}" } }
+      - id: close3
+        do: zest.run
+        with: { command: tmux, args: [keys, "u-back-${uuid.pair}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed3
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nexited=1\nexit-code=0\n.*' }
+      - id: resume3
+        do: zest.run
+        with: { command: pair, args: [resume, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*\nbusy=no\n.*' }
+      - id: ask-plan3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: planned3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo\n.*\n› Describe a task or hit / for commands.*' }
+      - id: ask-undo3
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "/undo ${row.word3}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone3-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: undone3-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› /undo (yes|overwrite)\n.*\n› Describe a task or hit / for commands.*' }
+      - id: nothing-lost3-live
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", live, "${contents_live}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: nothing-lost3-back
+        do: zest.run
+        with: { command: pair-look, args: [lost, "${uuid.pair}", back, "${contents_back}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "compared\n" } }
+      - id: after-undo3-live
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s)d.* \\./\n.*" }
+        save: { files3: $.stdout_text }
+      - id: after-undo3-back
+        do: zest.run
+        with: { command: pair-look, args: [files, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${files3}" } }
+      - id: said3-live
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", live] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› /undo\n" }
+        save: { said3: $.stdout_text }
+      - id: said3-back
+        do: zest.run
+        with: { command: pair-look, args: [said, "${uuid.pair}", back] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${said3}" } }
+      - id: ask-next
+        do: zest.run
+        with: { command: pair, args: [ask, "${uuid.pair}", "What now"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered-next-live
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-live-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Heard about the undo\..*\n› Describe a task or hit / for commands.*' }
+      - id: answered-next-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["u-back-${uuid.pair}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Heard about the undo\..*\n› Describe a task or hit / for commands.*' }
+      - id: told-live
+        do: anthropic.received
+        with: { after: "${mark_live}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 8, $.unmatched: 0 }
+          contains: { "$.entries[7].body.messages[-1].content[-1].text": "What now" }
+        save: { told: "$.entries[7].body.messages[-1].content" }
+      - id: told-back
+        do: anthropic.received
+        with: { after: "${mark_back}", where: { $.route: resumed } }
+        expect: { equal: { $.count: 8, $.unmatched: 0, "$.entries[7].body.messages[-1].content": "${told}" } }
+    cleanup:
+      - id: removed
+        do: zest.run
+        with: { command: pair, args: [remove, "${uuid.pair}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-live
+        do: files.read
+        with: { root: project, path: "undo-live-${uuid.pair}/a.txt" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+      - id: gone-back
+        do: files.read
+        with: { root: project, path: "undo-back-${uuid.pair}/a.txt" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+    columns: [case, begin, path1, old1, command1, yours1, path2, old2, command2, yours2, path3, old3, command3, last, word2, word3]
+    rows:
+      - [uq-02-plain, ":", a.txt, start, "printf 'new\n' > new.txt", "printf 'mine\n' > b.txt", b.txt, start, "rm -rf dir", "printf 'mine\n' >> a.txt", dir/c.txt, "", "chmod 755 a.txt", new.txt, "yes", overwrite]
+      - [uq-02-repository, "git init -q .", ignored.txt, start, "mv dir other", "rm -f a.txt", missing.txt, start, "printf 'half\n' > b.txt; rm -f other/c.txt; exit 3", ":", new.txt, "", ":", b.txt, overwrite, "yes"]

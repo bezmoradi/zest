@@ -26,6 +26,9 @@ const (
 	optMakes
 	optPacks
 	optSources
+	optAdds
+	optNamed
+	optNamesFile
 	optExtras
 	optWholePaths
 	optCode
@@ -63,7 +66,7 @@ const (
 	optPair
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites, optAdds, optNamesFile}
 
 type options struct {
 	short map[byte]option
@@ -78,6 +81,7 @@ type options struct {
 type given struct {
 	kind  option
 	value string
+	after int
 }
 
 type arguments struct {
@@ -106,13 +110,13 @@ func (o options) read(words []string, i int) ([]given, int) {
 		kind := o.named(name)
 		switch {
 		case kind == optReplace && value == "":
-			return []given{{kind, foundPath}}, 1
+			return []given{{kind: kind, value: foundPath}}, 1
 		case attached && kind == optUnknown:
 			return []given{{kind: optFlag}}, 1
 		case attached:
-			return []given{{kind, value}}, 1
+			return []given{{kind: kind, value: value}}, 1
 		case slices.Contains(valueOptions, kind):
-			return []given{{kind, wordAt(words, i+1)}}, 2
+			return []given{{kind: kind, value: wordAt(words, i+1)}}, 2
 		case kind == optPair:
 			return []given{{kind: kind}}, 3
 		}
@@ -123,15 +127,15 @@ func (o options) read(words []string, i int) ([]given, int) {
 		kind, rest := o.short[word[j]], word[j+1:]
 		switch {
 		case kind == optAttached && word[j] == replaceLetter:
-			return append(found, given{optReplace, cmp.Or(rest, foundPath)}), 1
+			return append(found, given{kind: optReplace, value: cmp.Or(rest, foundPath)}), 1
 		case kind == optAttached:
 			return append(found, given{kind: optFlag}), 1
 		case !slices.Contains(valueOptions, kind):
 			found = append(found, given{kind: kind})
 		case rest == "", kind == optCode && o.onlyCode(rest):
-			return append(found, given{kind, wordAt(words, i+1)}), 2
+			return append(found, given{kind: kind, value: wordAt(words, i+1)}), 2
 		default:
-			return append(found, given{kind, rest}), 1
+			return append(found, given{kind: kind, value: rest}), 1
 		}
 	}
 	return found, 1
@@ -209,7 +213,10 @@ func (o options) arguments(words []string) arguments {
 			continue
 		}
 		found, width := o.read(words, i)
-		out.options = append(out.options, found...)
+		for _, option := range found {
+			option.after = len(out.operands)
+			out.options = append(out.options, option)
+		}
 		i += width
 	}
 	return out

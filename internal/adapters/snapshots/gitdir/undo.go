@@ -37,6 +37,16 @@ func (c change) onlyMode() bool {
 	return c.oldMode == modeChanged || c.oldID != "" && c.oldID == c.newID && (c.oldMode == linkEntry) == (c.newMode == linkEntry) && c.newMode != unread
 }
 
+func (c change) how() domain.FileChange {
+	switch absent {
+	case c.oldMode:
+		return domain.FileCreated
+	case c.newMode:
+		return domain.FileDeleted
+	}
+	return domain.FileChanged
+}
+
 func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]change, error) {
 	out, err := g.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--raw", from.tree, to.tree)
 	if err != nil {

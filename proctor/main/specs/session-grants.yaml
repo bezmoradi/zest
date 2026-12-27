@@ -637,7 +637,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
       - id: session
         do: zest.stdin
         on: tty
@@ -649,7 +649,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["allowed touch sg04-${run.id}-marker for the rest of this session", "Allowed for the session on the line for ${run.id}.", "ran without asking: 1 command (session grant)", "zest-exit=0"] }
+          contains: { $.stdout_text: ["allowed touch sg04-${run.id}-marker for the rest of this run", "Allowed for the session on the line for ${run.id}.", "ran without asking: 1 command (session grant)", "zest-exit=0"] }
       - id: marker
         do: files.read
         with: { root: project, path: "sg04-${run.id}-marker" }

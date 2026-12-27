@@ -78,7 +78,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: off-quit
         do: releases.stdin
         on: off
@@ -120,7 +120,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: quit
         do: releases.stdin
         on: zest
@@ -365,7 +365,7 @@ scenarios:
           equal: { $.count: 1, "$.entries[0].body.model": claude-sonnet-5-5 }
 
   - id: cli-08-flags-only-before-prompt
-    name: a flag-shaped word after the first prompt word is prompt text, not a flag, so it neither turns the flag on nor drops the word from the question
+    name: with -- before the prompt, a flag of Zest's in it is prompt text, so it neither turns the flag on nor drops the word from the question
     steps:
       - id: answer
         do: anthropic.respond
@@ -378,7 +378,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: ["Explain what", "--model", "claude-haiku-5-5 does ${run.id}"] }
+        with: { command: print, args: [--, "Explain what", "--model", "claude-haiku-5-5 does ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Flag answer for ${run.id}.\n" }
       - id: request
@@ -614,7 +614,7 @@ tables:
       - [r9m-05-sessions, [sessions, lst], "zest sessions takes list or rm <id>; did you mean \"zest sessions list\"?"]
       - [r9m-05-key, [key, statsu], "zest key takes set, login, logout, status or rm; did you mean \"zest key status\"?"]
       - [r9m-05-mcp, [mcp, lgoin, one], "zest mcp takes list, login <server> or logout <server>; did you mean \"zest mcp login\"?"]
-      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes add or remove; did you mean \"zest permissions add\"?"]
+      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes list, add or remove; did you mean \"zest permissions add\"?"]
       - [r9m-05-extension, [extension, clearr], "zest extension takes add, pin, on, off, clear, remove or list; did you mean \"zest extension clear\"?"]
       - [r9m-05-acp, [acp, setpu], "zest acp takes no arguments other than setup; did you mean \"zest acp setup\"?"]
       - [r9m-05-two-fit, [extension, of], "zest extension takes add, pin, on, off, clear, remove or list"]
@@ -814,7 +814,7 @@ tables:
           args:
             - write
             - "zest-home/sessions/${row.home}-${run.id}.jsonl"
-            - "{\"schema_version\":6,\"type\":\"header\",\"web_access\":true,\"session_id\":\"${row.home}-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"${row.header_model}\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ${row.home}.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ${row.home}.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for ${row.home}.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n${row.tail}"
+            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"${row.home}-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"${row.header_model}\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ${row.home}.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ${row.home}.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for ${row.home}.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n${row.tail}"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run

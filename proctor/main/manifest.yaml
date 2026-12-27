@@ -31,6 +31,8 @@ specifications:
     path: specs/smoke.yaml
   - id: print
     path: specs/print.yaml
+  - id: shell-commands
+    path: specs/shell-commands.yaml
   - id: tools
     path: specs/tools.yaml
   - id: decoding
@@ -233,6 +235,8 @@ specifications:
     path: specs/autopilot-list.yaml
   - id: autopilot-paths
     path: specs/autopilot-paths.yaml
+  - id: autopilot-writes
+    path: specs/autopilot-writes.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start
@@ -243,12 +247,18 @@ specifications:
     path: specs/acp.yaml
   - id: input-screen
     path: specs/input-screen.yaml
+  - id: input-lists
+    path: specs/input-lists.yaml
   - id: input-text
     path: specs/input-text.yaml
   - id: no-limits
     path: specs/no-limits.yaml
   - id: review
     path: specs/review.yaml
+  - id: review-print
+    path: specs/review-print.yaml
+  - id: agents
+    path: specs/agents.yaml
   - id: journal-recovery
     path: specs/journal-recovery.yaml
   - id: read-only
@@ -297,3 +307,7 @@ specifications:
     path: specs/most-used.yaml
   - id: commands-key
     path: specs/commands-key.yaml
+  - id: panels
+    path: specs/panels.yaml
+  - id: pipeline
+    path: specs/pipeline.yaml

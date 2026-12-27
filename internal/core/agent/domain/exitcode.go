@@ -9,6 +9,9 @@ func ExitCodeFor(end RunEnd) int {
 	case EndLimit:
 		return ExitLimit
 	case EndFinished:
+		if end.SeriousFindings > 0 {
+			return ExitSerious
+		}
 		if end.NoChannelDenials > 0 {
 			return ExitNoApproval
 		}

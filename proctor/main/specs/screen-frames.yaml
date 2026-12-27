@@ -95,7 +95,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› /notes\n"] }
-          excludes: { $.stdout_text: ["› /\n", "› /n\n", "› /no\n", "› /not\n", "› /note\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowli…\n"] }
+          excludes: { $.stdout_text: ["› /\n", "› /n\n", "› /no\n", "› /not\n", "› /note\n", "▸ /agent  "] }
   - id: scr-100-clear-keeps-the-cursor-in-the-input
     name: after /clear the cursor is in the input row, not on the rule below it, and stays there while you type and after a resize
     steps:
@@ -294,7 +294,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Update check              on\n"] }
+          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Update check        on\n"] }
           excludes: { $.stdout_text: ["› API address"] }
       - id: close
         do: zest.run
@@ -929,7 +929,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /\n  Commands\n  ▸ /"] }
+          contains: { $.stdout_text: ["› /\n\n  Commands\n  ▸ /"] }
       - id: resize-slash-5
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "5"] }
@@ -941,7 +941,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /allowlist-defaults +[^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /agent +[^\n]+\n.*' }
       - id: resize-slash-4
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "4"] }
@@ -953,7 +953,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /allowlist-defaults +[^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /agent +[^\n]+\n.*' }
       - id: resize-slash-3
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "3"] }
@@ -965,7 +965,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /allowlist-defaults +[^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=3,[0-9]\ncursor-row=› /\n.*\nscreen:\n.*› /\n  ▸ /agent +[^\n]+\n.*' }
       - id: resize-back
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "24"] }
@@ -994,7 +994,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› @\n▸ "] }
+          contains: { $.stdout_text: ["› @\n\n▸ "] }
       - id: resize-file-5
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "5"] }
@@ -1101,7 +1101,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=35,5\ncursor-row=  word081 word082 word083 word084 @\n.*\nscreen:\n\n─{80}\n(  word0[^\n]*\n){3}  word081 word082 word083 word084 @\n▸ alpha\.txt\n  2 more · Tab completes · Esc closes\n─{80}\n[^\n]+\n' }
+          matches: { $.stdout_text: '(?s)cursor=35,5\ncursor-row=  word081 word082 word083 word084 @\n.*\nscreen:\n\n─{80}\n(  word0[^\n]*\n){3}  word081 word082 word083 word084 @\n▸ alpha\.txt\n  ↓ 2 more · Tab or Enter completes · Esc closes\n─{80}\n[^\n]+\n' }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1275,7 +1275,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=3,[0-9]+\ncursor-row=› /\n.*\n  [•·]{3} [^\n]*Ctrl\+C to stop\n  queued: message 1 end\n  queued: message 2 end\n  and 3 more waiting\n─{80}\n› /\n  available when the model finishes, except /permissions, /prompts and /queue\n  ▸ /allowlist-defaults [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=3,[0-9]+\ncursor-row=› /\n.*\n  [•·]{3} [^\n]*Ctrl\+C to stop\n  queued: message 1 end\n  queued: message 2 end\n  and 3 more waiting\n─{80}\n› /\n  available when the model finishes, except /permissions, /prompts and /queue\n  ▸ /agent [^\n]+\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace, C-c] }

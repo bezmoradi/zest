@@ -20,11 +20,14 @@ type helperRun struct {
 	neverAsks    string
 	savedOutput  bool
 	toolRecords  bool
+	recordedAs   string
 	instructions ports.ProjectInstructions
 	loaded       domain.Instructions
 	filters      bool
 	findings     *findingsIntake
 	answerBegun  func()
+	beforeChange func() error
+	followsMain  bool
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -73,13 +76,14 @@ func (rn *run) helper(h helperRun) *Runner {
 		Brief:                 true,
 		AnswerBegun:           h.answerBegun,
 		ChangesClosed:         true,
+		BeforeChange:          h.beforeChange,
 	}
 	if rn.readOnlyRun {
 		cfg.LeftReadOnly, cfg.ToldBefore = true, conversation.Told{ReadOnly: true}
 		cfg.System += "\n\n" + domain.ReadOnlyFromStart(domain.ToolNames(tools, nil))
 	}
 	if h.toolRecords && rn.deps.Journal != nil {
-		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
+		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID, agent: h.recordedAs}
 	}
 	if h.filters {
 		deps.Outputs = rn.deps.Outputs
@@ -89,6 +93,9 @@ func (rn *run) helper(h helperRun) *Runner {
 	}
 	helper := NewRunner(deps, cfg)
 	helper.findings = h.findings
+	if h.followsMain {
+		helper.parent, helper.changedTools = rn.Runner, rn.changedTools
+	}
 	return helper
 }
 

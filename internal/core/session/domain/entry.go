@@ -38,6 +38,7 @@ const (
 	RecordUsage               RecordType = "usage"
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
+	RecordAgent               RecordType = "agent"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
 	RecordBuilderChanged      RecordType = "builder_changed"
 	RecordUndo                RecordType = "undo"
@@ -110,8 +111,10 @@ type Entry struct {
 	Hook         HookRecord
 	Usage        conversation.Usage
 	Review       Review
+	AgentRun     AgentRun
 	Snapshot     string
 	Repository   string
+	NothingRan   bool
 	Undo         UndoRecord
 	Extension    ExtensionRecord
 	Door         DoorRecord
@@ -124,7 +127,10 @@ type Entry struct {
 	Tools    []conversation.ToolSpec
 }
 
-const AgentBuilder = "builder"
+const (
+	AgentBuilder = "builder"
+	AgentOfUser  = "agent"
+)
 
 type Assistant struct {
 	Message conversation.Message
@@ -186,6 +192,12 @@ type Review struct {
 	Focus   string
 }
 
+type AgentRun struct {
+	Name    string
+	Task    string
+	Outcome string
+}
+
 type EditHashes struct {
 	Before string
 	After  string
@@ -237,6 +249,8 @@ type BuildReport struct {
 	Received       bool
 	SentBack       bool
 	Unchanged      bool
+	ChangedCount   int
+	ChangedFiles   []ChangedFile
 	EditedOutside  []string
 	Tasks          []ReportedTask
 	Missing        []string

@@ -101,6 +101,9 @@ func (m *model) view() tea.View {
 	v.SetContent(strings.Join(lines, "\n"))
 	if c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
+		if m.run != nil || m.opening != nil {
+			m.cursor.style(c)
+		}
 		v.Cursor = c
 	}
 	return v
@@ -201,9 +204,9 @@ func (m *model) bottomLines() ([]string, int) {
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
 	} else if items := m.fileItems(); len(items) > 0 {
-		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-4)...)
+		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-3)...)
 	} else {
-		lines = append(lines, m.noFileLines()...)
+		lines = append(lines, m.noFileLines(m.frameRows()-len(lines)-3)...)
 	}
 	lines = append(lines, rule, m.statusLine(m.run != nil))
 	return lines, inputAt
@@ -262,7 +265,7 @@ func (m *model) hintLines() []string {
 
 func (m *model) activityLines() []string {
 	switch {
-	case m.run != nil && m.run.label == reviewLabel:
+	case m.run != nil && (m.run.label == reviewLabel || m.run.label == agentLabel):
 		return m.reviewLines(m.activityDots())
 	case m.run != nil || m.opening != nil:
 		return m.runLines()

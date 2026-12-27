@@ -20,7 +20,6 @@ import (
 
 const (
 	compileDeadline = 10 * time.Second
-	modTimeLayout   = "2006-01-02 15:04"
 	instancesAtOnce = 4
 )
 
@@ -110,7 +109,7 @@ func (l *Loader) readPinned(name, module, pin string) (moduleFile, string, error
 	sum := sha256.Sum256(file.data)
 	hash := hex.EncodeToString(sum[:])
 	if pin != "" && pin != hash {
-		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned (pinned %s, now %s, modified %s). If you rebuilt it, run zest extension pin %s; if you didn't, something else changed it", module, pin, hash, file.modTime.Local().Format(modTimeLayout), name)
+		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned; if you rebuilt it, run zest extension pin %s", module, name)
 	}
 	return file, hash, nil
 }

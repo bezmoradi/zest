@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,7 +22,8 @@ var detailKeys = []string{
 
 type detailView struct {
 	title string
-	lines []string
+	count int
+	draw  func() []detailRow
 	rows  []detailRow
 	width int
 	top   int
@@ -53,8 +55,12 @@ func (m *model) openDetail() tea.Cmd {
 	if m.last == nil {
 		return m.setHint(detailEmpty, true)
 	}
-	text := m.sanitize(m.last.content)
-	m.detail = &detailView{title: m.revealLine(m.last.title), lines: strings.Split(text, "\n")}
+	lines := strings.Split(m.sanitize(m.last.content), "\n")
+	m.detail = &detailView{
+		title: m.revealLine(m.last.title),
+		count: len(lines),
+		draw:  func() []detailRow { return m.outputRows(lines) },
+	}
 	return nil
 }
 
@@ -102,12 +108,14 @@ func (m *model) layOutDetail() {
 	if d.top < len(d.rows) {
 		topLine = d.rows[d.top].line
 	}
-	d.rows, d.width = nil, m.width
+	d.rows, d.width = d.draw(), m.width
+	d.top = max(slices.IndexFunc(d.rows, func(row detailRow) bool { return row.line == topLine }), 0)
+}
+
+func (m *model) outputRows(lines []string) []detailRow {
+	var rows []detailRow
 	inner := m.width - len(sideMargin)
-	for i, line := range d.lines {
-		if i == topLine {
-			d.top = len(d.rows)
-		}
+	for i, line := range lines {
 		spaced := spacedText(line)
 		spaced.marks = nil
 		pieces := exactRows(spaced.text, inner, inner)
@@ -120,9 +128,10 @@ func (m *model) layOutDetail() {
 			if n > 0 {
 				lead = span{glyphWrap + " ", m.th.muted}
 			}
-			d.rows = append(d.rows, detailRow{line: i, text: spans(append([]span{lead}, parts...)...)})
+			rows = append(rows, detailRow{line: i, text: spans(append([]span{lead}, parts...)...)})
 		}
 	}
+	return rows
 }
 
 func (m *model) detailLines() []string {
@@ -132,7 +141,7 @@ func (m *model) detailLines() []string {
 	d.top = min(d.top, max(len(d.rows)-rows, 0))
 	end := min(d.top+rows, len(d.rows))
 	th := m.th
-	at := fmt.Sprintf("lines %d-%d of %d", d.rows[d.top].line+1, d.rows[end-1].line+1, len(d.lines))
+	at := fmt.Sprintf("lines %d-%d of %d", d.rows[d.top].line+1, d.rows[end-1].line+1, d.count)
 	title := fit(d.title, max(m.width-cellWidth(separator+at), 1))
 	lines := []string{fit(spans(span{title, th.strong}, span{separator + at, th.muted}), m.width)}
 	for _, row := range d.rows[d.top:end] {

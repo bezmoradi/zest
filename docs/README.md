@@ -10,6 +10,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 
 - [Installation](guides/install.md): install a release or build from source, check a release's attestation, store the API key, the first run, updates and the release check, and uninstalling.
 - [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, autopilot, sessions and resuming, `--print`, and isolated commands.
+- [Zest in a pipeline](guides/pipeline.md): a script and a GitHub Actions workflow to start from, what may run without a person, limits, exit codes, `/review` on a pull request, and pull requests from people you don't trust.
 
 ## Reference
 
@@ -34,13 +35,14 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [`/review`](reference/review.md): one adversarial reviewer that tries to break your uncommitted work or your branch, how its serious findings are checked, and the numbered report.
 - [The explore tool](reference/explore.md): the read-only helper the model can ask one question about the project, what it can and can't do, its limits, and where it shows.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, the built-in guide `/zest`, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
+- [Agents](reference/agent.md): files of instructions that `/agent <name> <task>` runs in a conversation of their own: where Zest finds them, how to write one, what one may do, `zest agents list`, and `--print`.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
 - [Extensions](reference/extensions.md): WebAssembly modules you install to filter tool results, check commands and edits, or add tools: installing and confirming their doors, `zest extension`, the config entry, what a session checks at start, and writing one.
 - [Editors over ACP](reference/acp.md): `zest acp`, the Agent Client Protocol agent an editor such as Zed runs: sign-in, sessions, prompts, approvals, options and what isn't supported.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
-- [Web search and page reading](reference/web.md): the providers' web search and Anthropic's page reading, what you see, what they cost and how to turn them off.
+- [Web search and page reading](reference/web.md): the providers' web search and page reading, what you see, what they cost and how to turn them off.
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
 - [Telemetry](reference/telemetry.md): OpenTelemetry traces and metrics of each run, model request and tool call, sent to a collector you name.
@@ -54,4 +56,4 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Mechanism register](mechanisms.md): every check and limit Zest adds around the model, and why.
 - [Hand checks](hand-checks.md): what the Proctor specifications can't reach, checked by hand before each release.
 
-The rules for changing the code, for people and coding agents alike, are in [CLAUDE.md](../CLAUDE.md) and the rule files it links in [`.claude/rules/`](../.claude/rules/).
+The rules for changing the code, for people and coding agents alike, are in [AGENTS.md](../AGENTS.md) and the files its table lists: an `AGENTS.md` in each folder with rules of its own, and [`docs/rules/`](rules/) for what holds in several.

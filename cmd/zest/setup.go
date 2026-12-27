@@ -92,16 +92,12 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 	if err != nil {
 		return nil, agentdomain.ExitUsage, err
 	}
-	providers, err := welcomeProviders(ctx, cfg, src)
-	if err != nil {
-		return nil, agentdomain.ExitUsage, err
-	}
 	welcomeConfig := tui.WelcomeConfig{
 		In:        in,
 		Out:       out,
 		Sanitizer: newSanitizer(),
 		Theme:     theme,
-		Providers: providers,
+		Providers: welcomeProviders(ctx, cfg, src),
 		Provider:  cfg.Provider,
 		SaveProvider: func(ctx context.Context, name string) error {
 			return saveWelcomeProvider(ctx, src, name)
@@ -127,7 +123,7 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 	return welcomed, agentdomain.ExitSuccess, nil
 }
 
-func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sources) ([]tui.WelcomeProvider, error) {
+func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sources) []tui.WelcomeProvider {
 	var providers []tui.WelcomeProvider
 	for _, choice := range uiProviders() {
 		pc := cfg
@@ -169,7 +165,7 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 	slices.SortStableFunc(providers, func(a, b tui.WelcomeProvider) int {
 		return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
 	})
-	return providers, nil
+	return providers
 }
 
 func welcomeModels(cfg configs.Config) []tui.ModelChoice {

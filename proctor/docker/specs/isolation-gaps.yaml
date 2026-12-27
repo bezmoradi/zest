@@ -583,6 +583,43 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: isg-15-review-with-print
+    name: "zest --print --isolate /review runs the reviewer's commands in the container without asking, so none is denied for lack of a terminal, and the review exits 0 when it finds nothing"
+    steps:
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/isg15-${run.id}/notes.txt", "Notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-there
+        do: files.read
+        with: { root: hostile, path: "isg15-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "test -e /.dockerenv && touch isg15-in-container" } } } }
+            - { anthropic: { text: "Report isg15.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: isolate-at, args: ["isg15-${run.id}", repo, "/review"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "The reviewer reported no finding.\n", $.stderr_text: ["zest: adversarial reviewer: running test -e /.dockerenv && touch isg15-in-container\n", "zest: ran without asking: 1 command (--isolate)\n"] }
+          excludes: { $.stdout_text: "Nobody could approve" }
+      - id: ran-in-the-container
+        do: files.read
+        with: { root: hostile, path: "isg15-${run.id}/isg15-in-container" }
+        expect: { equal: { $.exists: true } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
 tables:
   - id: isg-04-shared-or-private-root-refused
     name: under --isolate a session root that is or holds a temporary or runtime folder, or sits inside Zest's own folder or a git folder or bare repository, stops Zest at startup with a message, and nothing is sent or run
@@ -610,4 +647,3 @@ tables:
       - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
       - [isg-04-root-in-git-folder, in-git, "in-git-${run.id}/.git is a git folder, which commands must not change"]
       - [isg-04-root-is-bare-repository, bare, "bare-${run.id} is a folder git treats as a repository (it holds HEAD, objects and refs)"]
-

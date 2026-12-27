@@ -88,12 +88,19 @@ func userPrompt(e session.Entry) bool {
 	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(e.Prompt(instructions.StripBlocks)) != "")
 }
 
+func countsAsReply(e session.Entry) bool {
+	return e.Type == session.RecordAssistantMessage || e.Type == session.RecordCompaction || e.Type == session.RecordUsage
+}
+
 func (s *sess) replay(entries []session.Entry) {
 	sanitize := s.a.cfg.Sanitizer.Sanitize
 	users, responses, reviews := 0, 0, 0
 	calls := map[string]conversation.ToolCall{}
 	requested := map[string]toolCallUpdate{}
 	for _, e := range entries {
+		if countsAsReply(e) {
+			responses++
+		}
 		if e.ParentCallID != "" {
 			continue
 		}
@@ -112,7 +119,6 @@ func (s *sess) replay(entries []session.Entry) {
 			}
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
-			responses++
 			for _, call := range e.Assistant.Web {
 				s.sendNow(s.webUpdate(agentdomain.Event{Web: agentdomain.HideKeysInWebCall(call, s.a.cfg.HiddenKeys())}))
 			}
@@ -127,13 +133,12 @@ func (s *sess) replay(entries []session.Entry) {
 			requested[e.CallID] = u
 			u.SessionUpdate, u.Status = "tool_call_update", statusPending
 			s.sendNow(u)
-		case session.RecordReview:
+		case session.RecordReview, session.RecordAgent:
 			reviews++
 			if e.Text != "" {
-				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(e.Type == session.RecordAgent, reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
 			}
 		case session.RecordCompaction:
-			responses++
 			status := "completed"
 			if e.Assistant.Discard != "" {
 				status = "failed"

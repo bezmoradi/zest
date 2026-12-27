@@ -13,10 +13,10 @@ Extensions come only from your [config file](config.md) or the file `--config` n
 ## Installing one
 
 ```sh
-zest extension add ./go-tools.wasm --filter bash,read --command-check bash
+zest extension add ./go-tools.wasm --output-filter bash,read --command-check bash
 ```
 
-`zest extension add <path>` loads the module, asks it to describe itself, and checks the answer against what you set it up for: one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`, each a kind the module must declare. It then lists the doors the module asks for, in plain words, and asks once for all of them:
+`zest extension add <path>` loads the module, asks it to describe itself, and checks the answer against what you set it up for: one or more of `--output-filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`, each a kind the module must declare. It then lists the doors the module asks for, in plain words, and asks once for all of them:
 
 ```text
 go-tools asks for:
@@ -245,10 +245,10 @@ Zest loads every extension that is on, in this order, each step only after the o
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
 5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the folders and variables of the declared doors.
 
-A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so with both hashes and its modification time:
+A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. Under `zest acp`, `session/new` fails with `-32602` and the same message instead, and `zest acp` keeps running. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so, and `zest extension pin <name>` shows both hashes and its modification time before it asks:
 
 ```text
-zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned (pinned 9f2c…, now 41ab…, modified 2026-12-19 10:14). If you rebuilt it, run zest extension pin go-tools; if you didn't, something else changed it. To start without it, run zest extension off go-tools, or start once with --clean
+zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned; if you rebuilt it, run zest extension pin go-tools. To start without it, run zest extension off go-tools, or start once with --clean
 ```
 
 A module that takes longer than 10 seconds to compile, or whose `describe` traps, runs out of memory, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why. An unavailable extension is still respected: its filters withhold every result they cover and its checks block every call they cover, with the reason `not_started`, and its tools aren't offered, until you fix it and start a new session.
@@ -261,7 +261,7 @@ Zest compiles each module once per process and starts a fresh instance for every
 
 ### `output_filter`
 
-A filter runs right after the call of a tool its entry names, before anything else reads the result: before the `after_tool` hooks, the journal and the model. It covers the main conversation, the builder and the explore helpers, never `/review`'s reviewer and adjudicators, which get raw output. It runs only for a call that ran and produced a result; a `read` of an image passes unchanged. It never covers `edit`, `web_search`, `web_fetch`, `notes`, `shell_watch`, the toolbox's `list`, `search` and `open`, or extension tools; an entry that names one is refused at load.
+A filter runs right after the call of a tool its entry names, before anything else reads the result: before the `after_tool` hooks, the journal and the model. It covers the main conversation, the builder and the explore helpers, never an [agent](agent.md) or `/review`'s reviewer and adjudicators, which get raw output. It runs only for a call that ran and produced a result; a `read` of an image passes unchanged. It never covers `edit`, `web_search`, `web_fetch`, `notes`, `shell_watch`, the toolbox's `list`, `search` and `open`, or extension tools; an entry that names one is refused at load.
 
 It reads the tool's own text before Zest's sanitizer, with every configured API key replaced and invalid UTF-8 replaced as Go's `strings.ToValidUTF8` does, and nothing else changed: for `bash` and command tools every byte the command printed, as `stdout` and `stderr` streams; for `read` the lines it selected, without line numbers or footer, or a folder's entries; for `shell_output` and `shell_stop` the shell's new output; for `search` each match's path, line and text, or the files a name search found; for `skill` the file's text; for an MCP tool its text, and each content block apart; for `explore` the helper's answer. A stream longer than the filter's share of its `max_input_bytes` (shared evenly between the request's streams, 4 MiB at most) comes as its head and tail with the number of bytes left out; for it, Zest captures up to that much of each command stream, more than the tool's own cap.
 
@@ -291,7 +291,7 @@ A check that fails in any way blocks the call: `Not run (denied): the check go-g
 
 ### `tool`
 
-Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers or `/review`'s reviewer and adjudicators. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again even under autopilot, also after the session is resumed.
+Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers, [agents](agent.md) or `/review`'s reviewer and adjudicators. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again even under autopilot, also after the session is resumed.
 
 **When a tool asks:**
 

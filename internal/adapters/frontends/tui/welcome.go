@@ -680,8 +680,9 @@ func (w *welcome) modelChoices() []settingChoice {
 }
 
 func (w *welcome) indentedChoices(choices []settingChoice, pick, room int) []string {
-	shown, top := choiceRows(w.th, choices, pick, w.width-2).window(pick, w.top, room)
+	shown, hidden, top := choiceRows(w.th, choices, pick, w.width-2).marked(pick, w.top, room)
 	w.top = top
+	shown = append(shown, hidden.lines(w.th, w.width-2)...)
 	for i, line := range shown {
 		shown[i] = "  " + line
 	}

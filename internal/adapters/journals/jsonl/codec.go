@@ -59,6 +59,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordUsage:           true,
 	domain.RecordHookStarted:     true,
 	domain.RecordReview:          true,
+	domain.RecordAgent:           true,
 	domain.RecordReadOnlyChanged: true,
 	domain.RecordBuilderChanged:  true,
 	domain.RecordUndo:            true,
@@ -389,7 +390,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Snapshot = e.CallID, e.Snapshot
 	case domain.RecordSnapshotBefore:
 		text := e.Text
-		w.Text, w.Snapshot, w.Repository = &text, e.Snapshot, e.Repository
+		w.Text, w.Snapshot, w.Repository, w.NothingRan = &text, e.Snapshot, e.Repository, e.NothingRan
 	case domain.RecordSnapshotAfter:
 		w.Snapshot = e.Snapshot
 		if e.Text != "" {
@@ -465,6 +466,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 		text := e.Text
 		w.Text, w.Outcome, w.Path, w.Focus = &text, e.Review.Outcome, e.Review.Path, e.Review.Focus
+	case domain.RecordAgent:
+		if !reviewOutcomes[e.AgentRun.Outcome] || e.AgentRun.Name == "" || e.AgentRun.Task == "" {
+			return nil, fmt.Errorf("an agent record without a name, a task or a known outcome (%q)", e.AgentRun.Outcome)
+		}
+		text := e.Text
+		w.Text, w.Outcome, w.Name, w.Task = &text, e.AgentRun.Outcome, e.AgentRun.Name, e.AgentRun.Task
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -737,9 +744,12 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		w.ExitCode = &code
 	}
 	if rep := r.Report; rep != nil {
-		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Unchanged: rep.Unchanged, EditedOutside: rep.EditedOutside, Tasks: []wireReportedTask{},
+		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Unchanged: rep.Unchanged, ChangedCount: rep.ChangedCount, EditedOutside: rep.EditedOutside, Tasks: []wireReportedTask{},
 			Missing: nonNil(rep.Missing), Unknown: nonNil(rep.Unknown), Repeated: nonNil(rep.Repeated), NoEvidence: nonNil(rep.NoEvidence),
 			Decisions: nonNil(rep.Decisions), Found: nonNil(rep.Found), OutsideChanges: nonNil(rep.OutsideChanges)}
+		for _, f := range rep.ChangedFiles {
+			w.Report.ChangedFiles = append(w.Report.ChangedFiles, wireChangedFile{Path: f.Path, Change: string(f.Change)})
+		}
 		for _, t := range rep.Tasks {
 			w.Report.Tasks = append(w.Report.Tasks, wireReportedTask{ID: t.ID, Status: t.Status, Evidence: t.Evidence})
 		}
@@ -761,8 +771,18 @@ func decodeReport(w *wireReport) (*domain.BuildReport, error) {
 	if w.Outcome != "complete" && w.Outcome != "incomplete" {
 		return nil, fmt.Errorf("a build report with the unknown outcome %q", w.Outcome)
 	}
-	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Unchanged: w.Unchanged, EditedOutside: w.EditedOutside, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
+	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Unchanged: w.Unchanged, ChangedCount: w.ChangedCount, EditedOutside: w.EditedOutside, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
 		NoEvidence: w.NoEvidence, Decisions: w.Decisions, Found: w.Found, OutsideChanges: w.OutsideChanges}
+	if w.ChangedCount < len(w.ChangedFiles) || w.ChangedCount > 0 && len(w.ChangedFiles) == 0 {
+		return nil, fmt.Errorf("a build report with %d changed files that names %d", w.ChangedCount, len(w.ChangedFiles))
+	}
+	for _, f := range w.ChangedFiles {
+		change := domain.FileChange(f.Change)
+		if f.Path == "" || change != domain.FileCreated && change != domain.FileChanged && change != domain.FileDeleted {
+			return nil, fmt.Errorf("a build report's changed file with the path %q and the change %q", f.Path, f.Change)
+		}
+		r.ChangedFiles = append(r.ChangedFiles, domain.ChangedFile{Path: f.Path, Change: change})
+	}
 	for _, t := range w.Tasks {
 		if t.ID == "" || (t.Status != "done" && t.Status != "not_done" && t.Status != "blocked") {
 			return nil, fmt.Errorf("a build report entry with the id %q and the status %q", t.ID, t.Status)
@@ -868,6 +888,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.ParentCall == "" {
 			return domain.Entry{}, fmt.Errorf("a builder's %s record without the parent_call_id of its build call", e.Type)
 		}
+	case domain.AgentOfUser:
+		if w.ParentCall == "" || !e.Type.NestedCallRecord() {
+			return domain.Entry{}, fmt.Errorf("an agent's %s record without a parent_call_id, or of a type that can't have one", e.Type)
+		}
 	default:
 		return domain.Entry{}, fmt.Errorf("a %s record of unknown agent %q", e.Type, w.Agent)
 	}
@@ -928,13 +952,13 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		e.CallID, e.Snapshot = w.CallID, w.Snapshot
 	case domain.RecordSnapshotBefore, domain.RecordSnapshotAfter:
 		before := e.Type == domain.RecordSnapshotBefore
-		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
+		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.NothingRan) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
 			return domain.Entry{}, fmt.Errorf("a %s record without its run_id, with a call_id, or with text it can't have", e.Type)
 		}
 		if w.Text != nil {
 			e.Text = *w.Text
 		}
-		e.Snapshot, e.Repository = w.Snapshot, w.Repository
+		e.Snapshot, e.Repository, e.NothingRan = w.Snapshot, w.Repository, w.NothingRan
 	case domain.RecordUndo:
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
@@ -1053,6 +1077,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
 		}
 		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path, Focus: w.Focus}
+	case domain.RecordAgent:
+		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.Name == "" || w.Task == "" || w.CallID != "" {
+			return domain.Entry{}, errors.New("an agent record without its text, a name, a task or a known outcome, or that names a tool call")
+		}
+		e.Text, e.AgentRun = *w.Text, domain.AgentRun{Name: w.Name, Task: w.Task, Outcome: w.Outcome}
 	}
 	return e, nil
 }
@@ -1173,12 +1202,12 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 func decodeWeb(w wireWeb) (conversation.WebCall, error) {
 	c := conversation.WebCall{ID: w.ID, Error: w.Error, CostMicroUSD: w.CostMicroUSD}
 	switch {
-	case w.Kind == conversation.WebSearch.String() && w.Query != "" && w.URL == "":
+	case w.Kind == conversation.WebSearch.String() && w.URL == "":
 		c.Kind, c.Target = conversation.WebSearch, w.Query
-	case w.Kind == conversation.WebFetch.String() && w.URL != "" && w.Query == "":
+	case w.Kind == conversation.WebFetch.String() && w.Query == "":
 		c.Kind, c.Target = conversation.WebFetch, w.URL
 	default:
-		return c, fmt.Errorf("a web call of kind %q needs a query for a search or a URL for a fetch", w.Kind)
+		return c, fmt.Errorf("a web call of kind %q must be a search without a URL or a fetch without a query", w.Kind)
 	}
 	if c.CostMicroUSD < 0 {
 		return c, fmt.Errorf("a web call has a negative cost %d", c.CostMicroUSD)

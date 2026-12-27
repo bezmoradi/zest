@@ -138,7 +138,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <list-key> <entry|name|number>",
 		Short: "Remove one entry from a list in the config file",
-		Long:  "zest config remove removes one entry from a list key, keeping every other byte\nof the file. Name the entry as zest config add takes it for the permissions\nlists, by its name for tools, permissions.allow_mcp_tools and mcp.servers, or\nby its number as zest config show lists it, counting from 1. The new file must\npass the same checks as loading, or nothing is written.",
+		Long:  "zest config remove removes one entry from a list key, keeping every other byte\nof the file. Name the entry as zest config add takes it for the permissions\nlists, by its name for tools, permissions.allow_mcp_tools,\npermissions.allow_extension_tools and mcp.servers, or by its number as zest\nconfig show lists it, counting from 1. The new file must pass the same checks\nas loading, or nothing is written.",
 		Args:  exactArgs(2, "zest config remove takes a list key and an entry, such as zest config remove permissions.allow 'npm test' or zest config remove hooks 1"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return removeConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])

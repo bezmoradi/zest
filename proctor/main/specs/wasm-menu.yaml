@@ -453,7 +453,7 @@ scenarios:
         expect: { equal: { $.text: "${seed}" } }
       - id: wx-78
         do: zest.run
-        with: { command: wx, args: ["ext-88-${run.id}", "add", "wasm:exec-state", "--copy", "--filter", "bash", "--grant", "exec", "--grant", "state"] }
+        with: { command: wx, args: ["ext-88-${run.id}", "add", "wasm:exec-state", "--copy", "--output-filter", "bash", "--grant", "exec", "--grant", "state"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: read-79
         do: files.read
@@ -771,7 +771,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: wx-136
         do: zest.run
-        with: { command: wx, args: ["ext-88-${run.id}", "add", "wasm:exec", "--filter", "bash", "--grant", "exec"] }
+        with: { command: wx, args: ["ext-88-${run.id}", "add", "wasm:exec", "--output-filter", "bash", "--grant", "exec"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: read-137
         do: files.read
@@ -945,7 +945,7 @@ scenarios:
           contains: { $.stdout_text: ["check-block asks for:\n    no doors\n  Add it? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n"] }
       - id: command-line
         do: zest.run
-        with: { command: wx, args: ["ext-197-${run.id}", "add", "wasm:exec-state", "--filter", "bash,bash"] }
+        with: { command: wx, args: ["ext-197-${run.id}", "add", "wasm:exec-state", "--output-filter", "bash,bash"] }
         expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: output_filter.tools names \"bash\" twice; nothing was written\n" } }
       - id: unchanged
         do: files.read

@@ -32,9 +32,11 @@ type Session struct {
 	ExploreModel  string
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
+	Agents        agentdomain.Agents
 	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
 	Reviewer      agentports.Reviewer
+	AgentRunner   agentports.AgentRunner
 	Autopilot     permissionports.AutopilotSwitch
 	ReadOnly      agentports.ReadOnlySwitch
 	Builder       agentports.BuilderSwitch
@@ -131,7 +133,7 @@ type Config struct {
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
 	Extensions    Extensions
-	ProjectFiles  func(context.Context) (files []string, cut bool, err error)
+	ProjectFiles  func(ctx context.Context, found func(path string)) (cut bool, err error)
 	SymbolWidth   int
 
 	MaxProjectFiles int
@@ -201,7 +203,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithInput(m.typedInput), tea.WithFilter(fromTypedInput))
 	}
 	if u.cfg.Out != nil {
-		opts = append(opts, tea.WithOutput(u.cfg.Out))
+		opts = append(opts, tea.WithOutput(&cursorOutput{terminalFile: u.cfg.Out}))
 	}
 	p := tea.NewProgram(m, opts...)
 	m.holdTerminal(p)

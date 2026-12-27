@@ -34,7 +34,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
       - id: always
         do: zest.stdin
         on: tty
@@ -162,7 +162,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch r1001-${run.id}-marker", "Allow? [y]es once / [a]lways allow / "] }
+          contains: { $.stdout_text: ["touch r1001-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / "] }
       - id: always
         do: zest.stdin
         on: tty
@@ -234,7 +234,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: mode-on
         do: zest.stdin
         on: zest
@@ -352,7 +352,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: mode-on
         do: zest.stdin
         on: zest

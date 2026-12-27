@@ -24,10 +24,9 @@ import (
 )
 
 const (
-	journalSuffix   = ".jsonl"
-	lockSuffix      = ".lock"
-	outputSuffix    = ".output"
-	firstPromptRune = 80
+	journalSuffix = ".jsonl"
+	lockSuffix    = ".lock"
+	outputSuffix  = ".output"
 )
 
 type Store struct {
@@ -433,6 +432,8 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 				sum.FirstPrompt = longPromptLabel(l.size)
 			case domain.RecordReview:
 				sum.FirstPrompt = reviewCommand
+			case domain.RecordAgent:
+				sum.FirstPrompt = agentCommand
 			}
 			break
 		}
@@ -588,16 +589,21 @@ func inspect(path, id string) (sum domain.Summary) {
 	return sum
 }
 
-const reviewCommand = "/review"
+const (
+	reviewCommand = "/review"
+	agentCommand  = "/agent"
+)
 
 func firstAction(e domain.Entry) string {
 	switch {
 	case e.Type == domain.RecordUserMessage:
-		return domain.FirstLine(e.Prompt(instructionsdomain.StripBlocks), firstPromptRune)
+		return domain.FirstLine(e.Prompt(instructionsdomain.StripBlocks), 0)
 	case e.Type == domain.RecordReview && e.Review.Focus != "":
-		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, firstPromptRune)
+		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, 0)
 	case e.Type == domain.RecordReview:
 		return reviewCommand
+	case e.Type == domain.RecordAgent:
+		return domain.FirstLine(agentCommand+" "+e.AgentRun.Name+" "+e.AgentRun.Task, 0)
 	}
 	return ""
 }

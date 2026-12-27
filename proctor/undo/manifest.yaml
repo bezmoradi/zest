@@ -1,0 +1,3 @@
+specifications:
+  - id: undo-sequences
+    path: specs/undo-sequences.yaml

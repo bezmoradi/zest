@@ -2,6 +2,8 @@
 
 A skill is a folder of instructions, and sometimes scripts and other files, that teaches the model one task, in the [Agent Skills](https://agentskills.io/specification) format other coding agents read too. Zest tells the model each installed skill's name and description; the model loads a skill's instructions only when a task calls for it.
 
+To run instructions in a conversation of their own instead, write an [agent](agent.md).
+
 ## Where Zest looks
 
 Zest brings one skill of its own, [`zest`](#the-built-in-skill). It looks for others in two folders, and nowhere else:
@@ -57,9 +59,11 @@ When `~/.agents/skills` and the project both hold a skill with the same name, **
 
 ## The built-in skill
 
-`zest` is a guide to Zest itself: the commands of the session, its keys, every setting with its default, and the `zest` command with its flags. The model loads it when you ask about Zest, such as "how do I change the theme?", and you can start it yourself: `/zest which key adds a line?`. Zest writes the guide from its own help when it is loaded, so it always fits the version you run. For what the help doesn't say, the guide names this documentation.
+`zest` is a guide to Zest itself: the commands of the session, its keys, every setting with its default, and the `zest` command with its flags. The model loads it when you ask about Zest, such as "how do I change the theme?", and you can start it yourself: `/zest which key adds a line?`. Zest writes the guide from its own help when it is loaded, so it always fits the version you run.
 
-Only its name and description go with each request, in the `skill` tool's description. It isn't in the `<skills>` block, has no folder and no other files, and `/skills` lists it under "Built into Zest". A skill of yours named `zest` replaces it. A project's skill of that name doesn't: Zest ignores the project's and says so in a notice.
+For how something works, the guide lists this documentation: the guides, the reference pages and the security model of your version, which are part of the program. The model opens one with the `skill` tool, such as `reference/hooks.md`, or only a section of it, such as `reference/commands.md#undo`, without the network and without asking. A document over 64 KiB gives its opening and the list of its sections instead.
+
+Only its name and description go with each request, in the `skill` tool's description. It isn't in the `<skills>` block, has no folder, and `/skills` lists it under "Built into Zest". A skill of yours named `zest` replaces it. A project's skill of that name doesn't: Zest ignores the project's and says so in a notice.
 
 ## What the model sees
 
@@ -70,24 +74,24 @@ The model loads a skill with the `skill` tool:
 - With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
 - With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
 
-The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`, or `↳ loaded skill deploy (yours; the project's is ignored)` when the project has a skill of the same name. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`, or `↳ loaded skill deploy (yours; the project's is ignored)` when the project has a skill of the same name. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of an installed skill's file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
 
 ## Starting a skill yourself
 
-Type `/<name>` with any arguments after it to start a skill yourself, in the session or with `--print`: `/write-docs the README`, or `zest --print "/write-docs the README"`. Zest reads the skill's `SKILL.md` then and sends its instructions, in the form the skill tool gives them, as your message, so the model follows them without a tool call:
+Type `/<name>` with any arguments after it to start a skill yourself, in the session or with `--print`: `/write-docs the README`, or `zest --print "/write-docs the README"`. Zest reads the skill's `SKILL.md` then and sends its instructions, in the form the skill tool gives them, as your message, with a line that says they needn't be loaded again, so the model follows them without a tool call:
 
 - `$ARGUMENTS` in the instructions is replaced by the arguments, everywhere it appears.
 - Without `$ARGUMENTS`, a line `ARGUMENTS: <arguments>` is added at the end; with no arguments, nothing is.
 
 An [image](images.md) attached to the line, as a chip or a path among the arguments, is sent with the skill's instructions, as it would be with a prompt.
 
-The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends the model the same text again.
+The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, once, also when the model loads the skill again all the same, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends the model the same text again.
 
 Typing `/` lists the skill commands under the heading Skills, after Zest's own commands, and those you use often [at the top](commands.md#the-list-of-commands) too, each with a short form of its description: the first sentence, without when to use the skill, up to 80 characters. A longer one ends at a comma, or between words with `…`. `/skills` shows the whole text. During a run, a skill command waits in the queue like a prompt.
 
-A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. The same holds for `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity`. Any other [setting](commands.md#settings), such as Shell, gives way to a skill of its name: `/shell` starts the skill, also in `--print` and in an editor, and the `/` list shows the setting beside it as `/settings > Shell`, which you can choose there or type. A skill whose name breaks the naming rule can't be started this way either. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
+A skill whose `name` is one of Zest's own commands, such as `help` or `agent`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. The same holds for `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity`. Any other [setting](commands.md#settings), such as Shell, gives way to a skill of its name: `/shell` starts the skill, also in `--print` and in an editor, and the `/` list shows the setting beside it as `/settings > Shell`, which you can choose there or type. A skill whose name breaks the naming rule can't be started this way either. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 
 A skill with `disable-model-invocation: true` is a command only: Zest leaves it out of the list the model sees and of the skill tool, so only you can start it, and its instructions tell the model to read its files and run its scripts with `bash`, which asks as usual. `/skills` marks it `command only`.
 

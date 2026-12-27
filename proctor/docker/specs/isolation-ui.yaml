@@ -170,7 +170,7 @@ scenarios:
             "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
 
   - id: iui-21-start-line-says-secrets-are-read
-    name: "the line a start under --isolate shows says that commands read every file in the folder, .env included, and that what they print goes to the model"
+    name: "the line a start under --isolate shows is short: no network, only this folder, which commands can change, .env can be read, and what /undo can't bring back"
     steps:
       - id: answer
         do: anthropic.respond
@@ -183,7 +183,7 @@ scenarios:
         with: { command: print-isolate, args: ["Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Warned ${run.id}.\n" }
-          contains: { $.stderr_text: "it can read, change or delete any file here, secrets such as .env included, and what it prints goes to the model" }
+          contains: { $.stderr_text: "zest: --isolate is on: commands run without asking in a Docker container, with no network and only this folder; they can change files here and read .env; /undo can't bring back files git ignores\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

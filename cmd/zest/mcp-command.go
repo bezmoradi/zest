@@ -88,8 +88,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 		}
 		fmt.Fprintf(&b, "%s: connected, %s\n", name, agentdomain.CountOf(len(state.Tools), "tool", "tools"))
 		for _, tool := range state.Tools {
-			line, _, _ := strings.Cut(tool.Description(), "\n")
-			fmt.Fprintf(&b, "  %s  %s  fingerprint %s\n", tool.Name(), fit(sanitizer.Sanitize(line), descriptionWidth), tool.Fingerprint())
+			fmt.Fprintf(&b, "  %s  %s  fingerprint %s\n", tool.Name(), firstLine(sanitizer.Sanitize(tool.Description()), descriptionWidth), tool.Fingerprint())
 		}
 		for _, skipped := range state.Skipped {
 			fmt.Fprintf(&b, "  %s\n", sanitizer.Sanitize(skipped))
@@ -114,7 +113,11 @@ func stopListed(ctx context.Context, client *mcp.Client) error {
 	return nil
 }
 
-func fit(text string, width int) string {
+func firstLine(text string, width int) string {
+	text, _, more := strings.Cut(text, "\n")
+	if more {
+		text += " …"
+	}
 	if len([]rune(text)) <= width {
 		return text
 	}

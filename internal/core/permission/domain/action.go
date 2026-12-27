@@ -43,6 +43,8 @@ type EditChange struct {
 	OldText  string
 	NewText  string
 	Change   string
+	Added    int
+	Removed  int
 }
 
 type SkillRead struct {

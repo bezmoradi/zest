@@ -13,7 +13,7 @@ var (
 
 	otherChangers = []string{
 		"sftp", "ssh", "nc", "ncat", "netcat", "socat", "ftp", "lftp", "rclone", "gsutil", "telnet",
-		"chmod", "chown", "chgrp", "trash", "srm", "zip", "emacs",
+		"chmod", "chown", "chgrp", "trash", "srm", "emacs",
 		"npx", "pnpx", "bunx", "uvx", "java", "lua", "luajit",
 	}
 )

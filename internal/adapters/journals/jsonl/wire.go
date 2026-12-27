@@ -99,7 +99,10 @@ type wireEntry struct {
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`
 	Focus       string         `json:"focus,omitzero"`
+	Name        string         `json:"name,omitzero"`
+	Task        string         `json:"task,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
+	NothingRan  bool           `json:"nothing_ran,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
 	Repository  string         `json:"repository,omitzero"`
 	Began       string         `json:"began,omitzero"`
@@ -225,6 +228,8 @@ type wireReport struct {
 	Received       bool               `json:"received"`
 	SentBack       bool               `json:"sent_back"`
 	Unchanged      bool               `json:"unchanged,omitzero"`
+	ChangedCount   int                `json:"changed_count,omitzero"`
+	ChangedFiles   []wireChangedFile  `json:"changed_files,omitzero"`
 	EditedOutside  []string           `json:"edited_outside,omitzero"`
 	Tasks          []wireReportedTask `json:"tasks"`
 	Missing        []string           `json:"missing"`
@@ -234,6 +239,11 @@ type wireReport struct {
 	Decisions      []string           `json:"decisions"`
 	Found          []string           `json:"found"`
 	OutsideChanges []string           `json:"outside_changes"`
+}
+
+type wireChangedFile struct {
+	Path   string `json:"path"`
+	Change string `json:"change"`
 }
 
 type wireReportedTask struct {

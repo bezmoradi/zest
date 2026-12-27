@@ -6,7 +6,7 @@ To run a command without asking although it is on the list, put it on [the allow
 
 ## Deleting outside the project
 
-These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-delete` or one whose `-exec` or `-execdir` runs any of these, the source of `mv`, the sources of `rsync --remove-source-files` and the destination of `rsync --delete`. For a `mv`, the prompt says that it moves the path: `autopilot asks: it moves a path Zest can't read: "$f"`.
+These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-delete` or one whose `-exec` or `-execdir` runs any of these, the source of `mv`, the sources of `rsync --remove-source-files`, the files that `tar --remove-files` and `zip -m` pack, and the destination of `rsync --delete`. For a `mv`, the prompt says that it moves the path: `autopilot asks: it moves a path Zest can't read: "$f"`.
 
 | Asks | Runs |
 |---|---|
@@ -16,7 +16,7 @@ These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-de
 | `rm -rf link/x`, when `link` leads outside the project | `rm link`, which deletes only the link |
 | `ln -s ~/old l && rm -rf l/x`: a link the same command makes counts | |
 | A deleting `find` with `-L` or `-follow`, and one with `-files0-from` that deletes or runs something | A `find` without them whose starting paths are in the project |
-| Paths `xargs` reads from its input, also in `xargs -I% sh -c 'rm %'` | [A list `find` hands straight to `mv`](#moving-files-a-find-lists) |
+| Paths `xargs` reads from its input, also in `xargs -I% sh -c 'rm %'`, and the names that `zip -m -@` or `tar --remove-files -T` reads from its input or a list | [A list `find` hands straight to `mv`](#moving-files-a-find-lists) |
 
 - A path is judged where it leads, after Zest follows the links in the folders above it. A path that ends in `/` is followed itself too.
 - Each path a pattern such as `app/*/x` matches is judged as if it were written out.
@@ -47,7 +47,7 @@ The variable must stand in double quotes. After a folder from `mktemp -d` a plai
 
 It still asks when:
 
-- the command moved something into the file or folder from outside it, with `mv`, `git mv`, `rsync --remove-source-files` or `tar --remove-files`, since what was moved would be gone for good: `trap 'rm -rf "$tmp"' EXIT; mv .env "$tmp/"; npm test`. The place of the move in the command doesn't matter, nor does a function, a loop, a shell string or a `cd` that hides the name. Copying in or moving out changes nothing, except that a delete deeper in a copied folder asks when a copied link could lead it elsewhere;
+- the command moved something into the file or folder from outside it, with `mv`, `git mv`, `rsync --remove-source-files`, `tar --remove-files` or `zip -m`, since what was moved would be gone for good: `trap 'rm -rf "$tmp"' EXIT; mv .env "$tmp/"; npm test`. The place of the move in the command doesn't matter, nor does a function, a loop, a shell string or a `cd` that hides the name. Copying in or moving out changes nothing, except that a delete deeper in a copied folder asks when a copied link could lead it elsewhere;
 - something else in the command can set the variable: another assignment, `read`, a loop, `eval`, a sourced file, a `local -n` whose target Zest can't read, or the shell itself, as for `PWD`, `OPTARG` or `_`;
 - the assignment may not have run, as after `test -e a &&`, or the `trap` is set before the `mktemp`;
 - an option comes with the declaration, as in `local -r tmp=$(mktemp)`, or `local` stands outside a function;
@@ -188,7 +188,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 |---|---|
 | Redirections | the file after `>`, `>>`, `&>` or `>&` |
 | Copying and linking | the destination of `cp`, `mv`, `install`, `ln`, `link`, `rsync` and `scp`, when it is on this computer, also given with `-t` or `--target-directory`, and every folder `install -d` makes |
-| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to, also with `-O`, `-I`, `-B` or `-T`; the `-o` file of `strace` and `time` |
+| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `shuf -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to, also with `-O`, `-I`, `-B` or `-T`; the `-o` file of `strace` and `time` |
 | Databases | the file `sqlite3` opens, also as a `file:` address, unless `-readonly` or statements that only read come with it, such as `select …` or `.schema`; the file that `.backup`, `.save`, `.clone`, `.output`, `.once`, `.log` or `.excel` names |
 | Editors | the files of `sed -i`, macOS `sed -I`, `perl -i`, `ruby -i`, `gawk -i inplace`, `ed` and `ex`, and of `vim`, `nvim` or `vi` with commands to run (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-es`) |
 | Formatters and converters | the files `black`, `shfmt -w` and the like rewrite, the `--output-file` of `ruff`, and the files `dos2unix` converts, with `-n` the second of each pair, not the one it only reads |
@@ -197,6 +197,8 @@ A write asks when it goes to a file or folder in your home folder whose name the
 | Downloads | what `curl` saves with `-o`, `-O`, `--output` or `--output-dir`, and `wget`, also with `-O`, `--output-document` or `-P`; their cookie, header and log files (`curl -c`, `-D`, `--trace`, `--stderr`, `wget -o`, `-a`, `--save-cookies` and the like) |
 | Copying and archiving on macOS | the destination of `ditto` and of `pax -rw`, the folder `ditto -x` unpacks into, the archive `ditto -c` writes, and the folder `cpio -p` copies into |
 | Archives | the folder `tar` or `bsdtar` unpacks into, also with `-C`, `--directory` or `--one-top-level`, and `unzip`, also with `-d`; the folder `pax -r` and `cpio -i` unpack in and the members they name, and the archive `pax -w -f` and `cpio -o -O` write |
+| Zip archives | the archive `zip` makes, or the `-O` or `--output-file` one instead, and its `-lf` log, with the `.zip` or `.log` that `zip` adds to a name without a dot |
+| Encryption | the `-o` or `--output` file of `gpg`, and its `--log-file`, `--logger-file`, `--status-file` and `--attribute-file` |
 | Property lists | the `-o` file of `plutil`, or else the file that `-convert`, `-insert`, `-replace`, `-remove`, `-create` or `-extract` rewrites |
 | Clones | the folder `git clone`, `git worktree add` or `move`, `git submodule add`, `gh repo clone` or `gh gist clone` fills, also with `--separate-git-dir`, `git --work-tree` or `GIT_WORK_TREE`. Without a named folder it is the one git names after the repository |
 | Compressors | [the file they write](#compressors) |
@@ -222,7 +224,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 - A `cd` to a relative folder counts from each folder before it. A relative write after more folder changes than Zest can follow asks: `it changes folder too many times to follow`.
 - Each file a pattern matches is judged as if it were written out. For the sources of `cp`, `mv`, `install`, `ln`, `link` or `rsync` that happens when the pattern itself would ask: `cp template/.* .` runs when `template` holds no `.git`, and asks when nothing matches or when `-r` could take the folder above along.
 - Copying what a folder holds, as in `cp -r template/. .`, `cp -r template/ .`, `cp -rT template .`, `rsync -a template/ .`, `ditto template .` or `cd template && pax -rw . ..`, is judged by the names at the top of that folder that start with a dot, except those `rsync` is told to exclude. When Zest can't look into the folder, as when the same command makes it, it asks as `template/.*` would. So does `cpio -p` or `pax -rw` with names from its input: `find template | cpio -pdm ~` asks.
-- Listing or checking writes nothing: `pax -f`, `cpio -it`, `plutil -p`, `-lint`, `-extract … raw` and `-o -` run.
+- Listing or checking writes nothing: `pax -f`, `cpio -it`, `plutil -p`, `-lint`, `-extract … raw` and `-o -`, `gpg -o -`, `zip -sf` and `zip -` run.
 
 ### Compressors
 
@@ -271,7 +273,7 @@ A command that changes the files a search finds can break a repository, and [`/u
 | `python3 -c "$(curl …)"`, `code=$(curl …); python3 -c "$code"`, `curl … \| python3 -c "$(cat)"` | A program that is all in the command: `python3 -c '…'`, `python3 - <<'EOF'`, `cat <<'EOF' \| python3 -` |
 | A here-document or here-string that runs `$(…)` or backticks, or uses a variable set from them or from input Zest can't see | A program in the command that reads a pipe as its data: `curl … \| python3 -c '…'` |
 | `deno run`, `deno serve`, `uv run` or `pipx run` given a web address: `deno run "https://example.com/$V"` | A module: `python3 -m json.tool` |
-| `perl -c`, which runs `BEGIN` blocks | Checking a script or printing a version or help: `node --check`, `php -l`, `ruby -c`, `bash -n`, `sh -n`, `zsh -n`, `--version`, `--help`, `node -v`, `python3 -V`, `perl -v` |
+| `curl … \| perl -c`, which runs `BEGIN` blocks | Checking a script or printing a version or help: `node --check`, `php -l`, `ruby -c`, `bash -n`, `sh -n`, `zsh -n`, `--version`, `--help`, `node -v`, `python3 -V`, `perl -v` |
 
 - A variable counts as downloaded when any way the command sets it is: an assignment, `read`, `mapfile`, `printf -v`, `for`, `set --`, `${x:=…}`, `env NAME=…`, another name from `declare -n`, or the arguments of a function or of `bash -c`. One the command never sets has the value from your environment and doesn't ask.
 - A program after a pipe reads the pipe, unless Zest can prove that it doesn't. A `$(…)` in the program is ruled out when it holds only programs that read no input, such as `date`, `pwd` or `git rev-parse`, a here-document, or `cat`, `cut`, `grep`, `head`, `jq`, `sed`, `sort`, `tail` or `wc` with short options Zest knows and files whose names are written out. So `curl … | python3 -c "$(cat x.py)"` runs, while `"$(cat $F)"`, `"$(cat *.py)"` and `"$(sed 'r x' x.py)"` ask.

@@ -36,6 +36,7 @@ type Resumed struct {
 	ContextFrom                  int
 	Effort                       conversation.Effort
 	PendingReview                string
+	PendingAgents                []AgentAnswer
 	PendingUndo                  string
 	Undoable                     []Undoable
 	Unfinished                   []string
@@ -58,6 +59,12 @@ const (
 	contextLimitReason = "context_limit"
 	finishedReason     = "finished"
 )
+
+type AgentAnswer struct {
+	Name string
+	Task string
+	Text string
+}
 
 type ZestMessage struct {
 	Type  RecordType
@@ -196,7 +203,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
 			}
-			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched
+			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched && e.Agent != AgentOfUser
 			continue
 		}
 		undo.apply(e)
@@ -228,7 +235,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.ShellEnded {
 				r.Worked = true
 			}
-			r.PendingReview = ""
+			r.PendingReview, r.PendingAgents = "", nil
 			r.PendingUndo = ""
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
@@ -296,12 +303,16 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
+		case RecordAgent:
+			if e.Text != "" {
+				r.PendingAgents = append(r.PendingAgents, AgentAnswer{Name: e.AgentRun.Name, Task: e.AgentRun.Task, Text: e.Text})
+			}
 		case RecordPolicyChanged:
 			policy := e.Policy
 			r.Policy = &policy
 		case RecordForked:
 			undo = newTaskLog()
-			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
+			r.Usage, r.Context, r.PendingReview, r.PendingAgents, r.PendingUndo = conversation.Usage{}, 0, "", nil, e.Text
 		case RecordUndo:
 			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
 			if len(builder) > 0 {
@@ -493,7 +504,7 @@ func (n *nestedCalls) apply(e Entry) error {
 		return nil
 	}
 	if !seen {
-		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
+		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, Agent: e.Agent, State: StateNone}
 		n.calls[key] = p
 		n.runs[key] = e.RunID
 		n.order = append(n.order, key)
@@ -540,14 +551,14 @@ type taskLog struct {
 	undone     bool
 	passed     bool
 	open       map[string]bool
-	ran        map[string]bool
+	idle       map[string]bool
 	background map[string]string
 	runs       map[string]string
 	edits      map[string]string
 }
 
 func newTaskLog() taskLog {
-	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
+	return taskLog{open: map[string]bool{}, idle: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
 }
 
 func (u *taskLog) find(runID string) *Undoable {
@@ -564,13 +575,12 @@ func (u *taskLog) apply(e Entry) {
 	case RecordSnapshotBefore:
 		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot, Repository: e.Repository})
 		u.open[e.RunID] = true
+		u.idle[e.RunID] = e.NothingRan
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
 			t.After, t.Failure, t.Ended = e.Snapshot, e.Text, e.Time
 			delete(u.open, e.RunID)
 		}
-	case RecordHookStarted:
-		u.ran[e.RunID] = true
 	case RecordBackgroundEnded:
 		runID, ok := u.background[e.CallID]
 		t := u.find(runID)
@@ -612,9 +622,6 @@ func (e Entry) completes() bool {
 
 func (u *taskLog) started(e Entry) {
 	u.runs[e.CallID] = e.RunID
-	if u.find(e.RunID) != nil {
-		u.ran[e.RunID] = true
-	}
 }
 
 func (u *taskLog) launched(e Entry, a Action) {
@@ -633,7 +640,7 @@ func (u *taskLog) result() ([]Undoable, []string) {
 	var tasks []Undoable
 	var unfinished []string
 	for _, t := range u.tasks {
-		if t.Before == "" && !u.ran[t.ID] {
+		if t.Before == "" && u.idle[t.ID] {
 			continue
 		}
 		tasks = append(tasks, t)

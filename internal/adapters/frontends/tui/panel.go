@@ -1137,7 +1137,14 @@ func (m *model) panelFoot(used int) []string {
 }
 
 func (m *model) visibleChoices(rows rowList, head int) []string {
-	return m.visibleRows(rows, m.panel.pick, head+len(m.panelFoot(head+min(len(rows.drawn), fewestRows))))
+	p := m.panel
+	reserved := head + len(m.panelFoot(head+min(len(rows.drawn), fewestRows)))
+	if p.problem != "" {
+		reserved += len(problemRows(m.th, p.problem, m.width))
+	}
+	shown, hidden, top := rows.marked(p.pick, p.top, m.approvalRoom()-reserved)
+	p.top = top
+	return append(shown, hidden.lines(m.th, m.width)...)
 }
 
 type rowList struct {
@@ -1183,17 +1190,41 @@ func (l rowList) endsWithin(room, first int) bool {
 	return true
 }
 
-func (m *model) visibleRows(rows rowList, pick, reserved int) []string {
-	p := m.panel
-	if p.problem != "" {
-		reserved += len(problemRows(m.th, p.problem, m.width))
-	}
-	shown, top := rows.window(pick, p.top, m.approvalRoom()-reserved)
-	p.top = top
-	return shown
+type hiddenRows struct {
+	above, below int
 }
 
-func (l rowList) window(pick, top, room int) ([]string, int) {
+func (h hiddenRows) marks() []string {
+	var marks []string
+	if h.above > 0 {
+		marks = append(marks, "↑ "+conversation.GroupDigits(int64(h.above))+" more")
+	}
+	if h.below > 0 {
+		marks = append(marks, "↓ "+conversation.GroupDigits(int64(h.below))+" more")
+	}
+	return marks
+}
+
+func (h hiddenRows) lines(th theme, width int) []string {
+	marks := h.marks()
+	if len(marks) == 0 {
+		return nil
+	}
+	return []string{fit(spans(span{sideMargin, th.plain}, span{strings.Join(marks, separator), th.muted}), width)}
+}
+
+func (l rowList) marked(pick, top, room int) ([]string, hiddenRows, int) {
+	if room > 1 && !l.endsWithin(room, 0) {
+		shown, hidden, first := l.window(pick, top, room-1)
+		if len(shown) < room {
+			return shown, hidden, first
+		}
+	}
+	shown, _, first := l.window(pick, top, room)
+	return shown, hiddenRows{}, first
+}
+
+func (l rowList) window(pick, top, room int) ([]string, hiddenRows, int) {
 	room = max(room, 1)
 	last := len(l.drawn) - 1
 	pick = min(max(pick, 0), last)
@@ -1202,25 +1233,25 @@ func (l rowList) window(pick, top, room int) ([]string, int) {
 		top = l.firstWithin(room, last, 0)
 	}
 	var out []string
-	for i := top; i <= last; i++ {
-		row := l.row(i)
+	next := top
+	for ; next <= last; next++ {
+		row := l.row(next)
 		if len(out) > 0 && len(out)+len(row) > room {
 			break
 		}
 		out = append(out, row...)
 	}
-	return out, top
+	return out, hiddenRows{above: top, below: len(l.drawn) - next}, top
 }
 
-func (l rowList) steady(pick, top, room int) ([]string, int) {
-	shown, first := l.window(pick, top, room)
+func (l rowList) settled(shown []string, room int) []string {
 	if len(shown) > 0 && shown[0] == "" {
 		shown = shown[1:]
 	}
 	for !l.endsWithin(room, 0) && len(shown) < room {
 		shown = append(shown, "")
 	}
-	return shown, first
+	return shown
 }
 
 const (

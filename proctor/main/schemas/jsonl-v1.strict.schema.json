@@ -721,6 +721,34 @@
             "unchanged": {
               "type": "boolean"
             },
+            "changed_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "changed_files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "change": {
+                    "enum": [
+                      "created",
+                      "changed",
+                      "deleted"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "change"
+                ],
+                "additionalProperties": false
+              }
+            },
             "edited_outside": {
               "type": "array",
               "items": {
@@ -1332,6 +1360,81 @@
         "kind",
         "cost_usd"
       ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "agent"
+        },
+        "outcome": {
+          "enum": [
+            "finished",
+            "stopped",
+            "failed",
+            "limit"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "name",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "review"
+        },
+        "outcome": {
+          "enum": [
+            "finished",
+            "stopped",
+            "failed",
+            "limit"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "serious_findings": {
+          "type": "integer"
+        },
+        "report": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "summary",
+        "serious_findings"
+      ],
+      "additionalProperties": false
     },
     {
       "type": "object",

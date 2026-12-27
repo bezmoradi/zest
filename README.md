@@ -21,17 +21,18 @@ Zest is a small, open-source coding agent for the terminal, written in Go. It wo
 - `edit` changes or creates a file.
 - `read` and `search` look through the project's files, and `explore` hands a question about the project to a read-only helper.
 - `skill` loads a [skill](docs/reference/skills.md), a folder of instructions for one task.
-- The provider's own tools [search the web, except with Google Gemini and Ollama, and, with Anthropic, read a web page](docs/reference/web.md).
+- The provider's own tools [search the web, except with Google Gemini and Ollama, and, with Anthropic, OpenAI and Grok, read a web page](docs/reference/web.md).
 - [MCP servers](docs/reference/mcp.md), [command tools](docs/reference/command-tools.md) and [extensions](docs/reference/extensions.md) add more.
 
 It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.
 
 - **You approve commands and edits.** Each one is shown exactly as it will run and waits for your answer, unless it is on your allowlist or you turn on autopilot, which still asks for risky ones. Reading and searching files inside the project doesn't ask, except for names that look like secrets, such as `.env`; nor does web search ([Getting started](docs/guides/getting-started.md)).
 - **Sessions survive a crash.** A journal records every action, so `zest --continue` or `zest --resume <id>` picks a session up without running anything twice ([Getting started](docs/guides/getting-started.md#sessions-and-resuming)).
-- **Scriptable.** `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a stable, versioned event stream ([JSONL output](docs/reference/jsonl.md)).
+- **Scriptable.** `zest --print` runs once without the full-screen UI, and `--output jsonl` prints a stable, versioned event stream ([JSONL output](docs/reference/jsonl.md)). `zest --print "/review"` reviews a change in a pipeline ([`/review`](docs/reference/review.md#with---print)).
 - **In your editor.** `zest acp` is an Agent Client Protocol (version 2) agent, so an editor that speaks ACP, such as Zed, can run Zest and ask you to approve its actions there ([Editors over ACP](docs/reference/acp.md)).
 - **Optional container isolation.** `zest --isolate` runs each `bash` command without asking, in a new Docker or Podman container that sees only the project folder and has no network. A command can still change any file in the project, and edits still ask ([Container isolation](docs/reference/isolation.md)).
 - **Review.** `/review` has one adversarial reviewer try to break your uncommitted work or your branch, and shows a numbered report ([Review](docs/reference/review.md)).
+- **Agents.** `/agent <name> <task>` runs an agent you wrote, such as one that checks logs, in a conversation of its own and brings back its answer ([Agents](docs/reference/agent.md)).
 - **Saved prompts.** `/prompts` puts a prompt you use often into the input, ready to send ([Commands](docs/reference/commands.md#your-saved-prompts)).
 - **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 
@@ -83,6 +84,7 @@ zest --print "summarize what this project does"
 - [The security model](docs/security.md): what Zest can do as you, and what counts as a security bug.
 - [Installation](docs/guides/install.md): install or build Zest, check a release, store the key, update.
 - [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist and resuming.
+- [Zest in a pipeline](docs/guides/pipeline.md): run Zest in CI, with a script to copy.
 - [Commands](docs/reference/commands.md): every command, flag, slash command, exit code and variable.
 - [The config file](docs/reference/config.md): every key in `config.toml`, and the allowlist's caveats.
 - [Where Zest keeps its files](docs/reference/files.md): its folders, their modes, and what a session holds.

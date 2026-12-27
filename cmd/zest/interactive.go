@@ -191,7 +191,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, firstRun)
 	}
 	if opts.auto {
-		notices = append(notices, autopilotNotice(opts.autoSet, opts.readOnly))
+		sessions.autopilotNotice = autopilotNotice(opts.autoSet)
 	}
 	switch {
 	case homeNotice != "":
@@ -280,8 +280,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Web:           cfg.Web,
 		Display:       displayOf(cfg),
 		PromptHistory: cfg.PromptHistory,
-		ProjectFiles: func(ctx context.Context) ([]string, bool, error) {
-			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
+		ProjectFiles: func(ctx context.Context, found func(string)) (bool, error) {
+			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths), found)
 		},
 		MaxProjectFiles: read.MaxProjectFiles,
 
@@ -418,6 +418,7 @@ type uiSessions struct {
 	root             string
 	shells           map[string]shell
 	stoppedAtQuit    int
+	autopilotNotice  string
 	stopErr          error
 	retired          []shell
 	savedOutput      savedOutputFolder
@@ -577,6 +578,11 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if ws, err = withReview(ctx, ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
+	if !s.clean {
+		if ws, err = withAgents(ctx, ws, root, cfg.Paths, hiddenKeys(ctx, cfg), s.sink); err != nil {
+			return agentports.Workspace{}, err
+		}
+	}
 	if ws, err = withShells(ws, cfg, sh, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -628,6 +634,9 @@ func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, err
 	if err := sh.checkLeftovers(ctx, nil); err != nil {
 		return tui.Session{}, err
 	}
+	if err := s.sayAutopilot(settings, settings.ReadOnly); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Create(ctx, s.cwd, settings)
 	if err != nil {
 		return tui.Session{}, err
@@ -638,6 +647,15 @@ func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, err
 		return tui.Session{}, withJournalClosed(started.Journal, err)
 	}
 	return sess, nil
+}
+
+func (s *uiSessions) sayAutopilot(settings agentservices.SessionSettings, readOnly bool) error {
+	notice := s.autopilotNotice
+	s.autopilotNotice = ""
+	if notice == "" || !settings.Autopilot || readOnly {
+		return nil
+	}
+	return emitNotice(s.sink, notice)
 }
 
 func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag string) (tui.Session, error) {
@@ -734,6 +752,10 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	if err := own.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
 		return tui.Session{}, err
 	}
+	settings, homeNotices := s.settingsFor(s.config(), s.currentProvider(), h.Root)
+	if err := s.sayAutopilot(settings, settings.ReadOnly || opened.Loaded.ReadOnly()); err != nil {
+		return tui.Session{}, err
+	}
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err
@@ -748,7 +770,6 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	}
 	notices = append(notices, recoveredNotes(opened, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	settings, homeNotices := s.settingsFor(s.config(), s.currentProvider(), h.Root)
 	resumed, err := s.session(started, settings, true, !fork, append(notices, homeNotices...))
 	resumed.Interrupted = opened.Loaded.LastRunInterrupted()
 	return resumed, err
@@ -793,14 +814,17 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Unlock()
 	s.mcp.closeReplaced(s.ctx)
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
+	reviewer := loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted}
 	return tui.Session{
 		Info:          started.Info,
 		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
+		Agents:        started.Agents,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
+		Reviewer:      reviewer,
+		AgentRunner:   reviewer,
 		Autopilot:     policy,
 		ReadOnly:      runner,
 		Builder:       runner,

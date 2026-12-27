@@ -539,7 +539,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "u4-${run.id}", "200", "50", "un04-${run.id}"] }
+        with: { command: tmux, args: [start-home, "u4-${run.id}", "200", "60", "un04-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -2871,7 +2871,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -4031,7 +4031,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*\n$' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

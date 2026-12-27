@@ -7,6 +7,6 @@ import (
 )
 
 type Reviewer interface {
-	Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd
+	Review(ctx context.Context, req domain.ReviewRequest) domain.PanelEnd
 	StopReviewRow(id int) bool
 }

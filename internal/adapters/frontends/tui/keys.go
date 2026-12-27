@@ -156,8 +156,15 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
-	if items := m.fileItems(); len(items) > 0 && m.fileKey(stroke, items) {
-		return m.listFiles()
+	if items := m.fileItems(); len(items) > 0 {
+		if stroke == "enter" {
+			if cmd, done := m.enterBreaksLine(); done {
+				return cmd
+			}
+		}
+		if m.fileKey(stroke, items) {
+			return m.listFiles()
+		}
 	}
 	if stroke == "tab" && m.takeSuggestion() {
 		return nil

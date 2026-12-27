@@ -160,6 +160,10 @@ func (r HookRun) IgnoredDecision() string {
 	return fmt.Sprintf("warning: %s printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, and any but 0 blocks the call", r.Hook)
 }
 
+func (r HookRun) NothingToSay() bool {
+	return r.Status == HookPassed && r.IgnoredDecision() == ""
+}
+
 func (r HookRun) Detail() string {
 	return r.Hook.String() + " " + r.Describe()
 }

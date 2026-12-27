@@ -105,21 +105,32 @@ var (
 			},
 		}),
 	}
+	tarLong = table(map[option][]string{
+		optCheck:     {"to-stdout"},
+		optMakes:     {"extract", "get"},
+		optFolder:    {"cd", "directory"},
+		optPacks:     {"append", "create", "update"},
+		optSources:   {"remove-files"},
+		optAdds:      {"add-file"},
+		optNamesFile: {"files-from"},
+		optTarget:    {"file"},
+		optTopFolder: {"one-top-level"},
+		optValue: {
+			"after-date", "block-size", "blocking-factor", "checkpoint-action", "exclude", "exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag",
+			"exclude-tag-all", "exclude-tag-under", "format", "gid", "gname", "group", "group-map", "hole-detection", "include", "index-file", "info-script", "label", "level",
+			"listed-incremental", "mode", "mtime", "new-volume-script", "newer", "newer-mtime", "newer-mtime-than", "newer-than", "no-quote-chars", "older", "older-mtime",
+			"older-mtime-than", "older-than", "options", "owner", "owner-map", "passphrase", "pax-option", "quote-chars", "quoting-style", "record-size", "rmt-command", "rsh-command",
+			"sort", "sparse-version", "starting-file", "strip-components", "suffix", "tape-length", "to-command", "transform", "uid", "uname", "use-compress-program", "volno-file",
+			"warning", "xattrs-exclude", "xattrs-include", "xform",
+		},
+	})
 	tarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("bgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
-		long: table(map[option][]string{
-			optCheck:     {"to-stdout"},
-			optMakes:     {"extract", "get"},
-			optFolder:    {"cd", "directory"},
-			optPacks:     {"append", "create", "update"},
-			optSources:   {"remove-files"},
-			optTarget:    {"file"},
-			optTopFolder: {"one-top-level"},
-			optValue: {
-				"blocking-factor", "exclude", "exclude-from", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
-				"suffix", "transform", "use-compress-program", "xform",
-			},
-		}),
+		short: table(map[option][]byte{optValue: []byte("FHIKLNVXbg"), optNamesFile: []byte("T"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		long:  tarLong,
+	}
+	bsdTarOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Xbs"), optNamesFile: []byte("IT"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		long:  tarLong,
 	}
 	sortOptions = options{
 		short: table(map[option][]byte{optValue: []byte("kStT"), optTarget: []byte("o")}),
@@ -189,7 +200,19 @@ var (
 		dashed: true,
 		long:   table(map[option][]string{optTarget: {"keyout", "out"}}),
 	}
-	scpOptions        = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
+	scpOptions = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
+	gpgOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("FNRfruz")}),
+		long: table(map[option][]string{
+			optTarget:  {"output"},
+			optRecords: {"attribute-file", "log-file", "logger-file", "status-file"},
+			optValue:   {"default-key", "homedir", "local-user", "passphrase", "passphrase-file", "recipient", "recipient-file"},
+		}),
+	}
+	shufOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("in")}),
+		long:  table(map[option][]string{optTarget: {"output"}, optValue: {"head-count", "input-range", "random-source"}}),
+	}
 	straceOptions     = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("EIOPSUXabepsu")}), long: map[string]option{"output": optTarget}}
 	timeOptions       = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("f")}), long: table(map[option][]string{optTarget: {"output"}, optValue: {"format"}})}
 	typescriptOptions = options{
@@ -229,11 +252,13 @@ var (
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"base64":   {base64Options},
-		"bsdtar":   {tarOptions},
+		"bsdtar":   {bsdTarOptions},
 		"cp":       {copyOptions, moveOptions},
 		"cpio":     {cpioOptions},
 		"curl":     {curlOptions},
 		"ditto":    {dittoOptions},
+		"gpg":      {gpgOptions},
+		"gpg2":     {gpgOptions},
 		"install":  {installOptions, installSuffixOptions},
 		"link":     {{}},
 		"ln":       {moveOptions},
@@ -245,10 +270,11 @@ var (
 		"rsync":    {rsyncOptions},
 		"scp":      {scpOptions},
 		"script":   {typescriptOptions},
+		"shuf":     {shufOptions},
 		"sort":     {sortOptions},
 		"sqlite3":  {sqliteOptions},
 		"strace":   {straceOptions},
-		"tar":      {tarOptions},
+		"tar":      {tarOptions, bsdTarOptions},
 		"tee":      {{}},
 		"time":     {timeOptions},
 		"touch":    {touchOptions},
@@ -257,13 +283,15 @@ var (
 		"unzip":    {unzipOptions},
 		"wget":     {wgetOptions},
 		"xxd":      {xxdOptions},
+		zipProgram: {zipOptions},
 	}
 )
 
 const shortestDotCommand = 3
 
 var (
-	targetWriters      = []string{"base64", "openssl", "sort", "strace", "time"}
+	targetWriters      = []string{"base64", "openssl", "shuf", "sort", "strace", "time"}
+	gpgPrograms        = []string{"gpg", "gpg2"}
 	sqliteFileCommands = []string{"backup", "clone", "excel", "log", "once", "output", "save"}
 )
 
@@ -287,16 +315,73 @@ func (a arguments) destination() (string, []string) {
 	return a.operands[last], a.operands[:last]
 }
 
-func (s Spot) deletedBy(name string, args []string, call Call) ([]string, bool) {
+func (s Spot) deletedBy(name string, args []string, call Call) deletion {
 	switch name {
 	case "mv":
 		_, sources := moveOptions.joinedArguments(args).destination()
-		return sources, true
+		return deletion{files: sources, any: true}
 	case "rsync":
 		given := rsyncOptions.joinedArguments(args)
-		return s.synced(args, call).deletes(), given.has(optSources) || given.has(optExtras)
+		return deletion{files: s.synced(args, call).deletes(), any: given.has(optSources) || given.has(optExtras)}
 	}
-	return nil, false
+	if given, removes := archivedAway(name, args); removes {
+		return deletion{files: packedFiles(name, given), any: true, listed: given.has(optNamed) || given.has(optNamesFile)}
+	}
+	return deletion{}
+}
+
+type deletion struct {
+	files  []string
+	any    bool
+	listed bool
+}
+
+func archivedAway(name string, args []string) (given arguments, removes bool) {
+	switch {
+	case name == zipProgram:
+		given = zipOptions.joinedArguments(zipSpelledOut(args))
+		return given, given.has(optSources)
+	case slices.Contains(tarPrograms, name):
+		given = tarOptions.joinedArguments(tarOptions.withDashes(args))
+		return given, given.has(optSources) && given.has(optPacks)
+	}
+	return arguments{}, false
+}
+
+func packedFiles(name string, given arguments) []string {
+	if name == zipProgram {
+		return given.operands[min(1, len(given.operands)):]
+	}
+	return given.packed()
+}
+
+func (a arguments) packed() []string {
+	var files []string
+	folder, taken := "", 0
+	take := func(operands []string) {
+		for _, file := range operands {
+			files = append(files, packedFrom(folder, file))
+		}
+	}
+	for _, option := range a.options {
+		take(a.operands[taken:option.after])
+		taken = option.after
+		switch option.kind {
+		case optFolder:
+			folder = packedFrom(folder, option.value)
+		case optAdds:
+			take([]string{option.value})
+		}
+	}
+	take(a.operands[taken:])
+	return files
+}
+
+func packedFrom(folder, name string) string {
+	if climbs(name) {
+		return name
+	}
+	return entered(folder, name)
 }
 
 func syncPreviews(args []string) bool {
@@ -397,8 +482,8 @@ func writtenPaths(name string, args []string) []writtenPath {
 	if name == "dd" {
 		return pathsBelow("", ddTargets(args))
 	}
-	if slices.Contains(tarPrograms, name) {
-		args = tarOptions.withDashes(args)
+	if name == zipProgram {
+		args = zipSpelledOut(args)
 	}
 	readings := writerReadings[name]
 	if name == "unzip" && slices.ContainsFunc(args, takesBackLetter) {
@@ -406,7 +491,11 @@ func writtenPaths(name string, args []string) []writtenPath {
 	}
 	var paths []writtenPath
 	for _, reading := range readings {
-		paths = append(paths, writtenBy(name, reading.joinedArguments(args))...)
+		words := args
+		if slices.Contains(tarPrograms, name) {
+			words = reading.withDashes(args)
+		}
+		paths = append(paths, writtenBy(name, reading.joinedArguments(words))...)
 	}
 	return paths
 }
@@ -484,6 +573,10 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return propertyListsBy(given)
 	case slices.Contains(targetWriters, name):
 		return pathsBelow("", given.values(optTarget))
+	case slices.Contains(gpgPrograms, name):
+		return slices.DeleteFunc(pathsBelow("", append(given.values(optTarget), given.values(optRecords)...)), toScreen)
+	case name == zipProgram:
+		return zippedTo(given)
 	case name == "script":
 		return pathsBelow("", append(given.values(optTarget), given.operands[:min(1, len(given.operands))]...))
 	case name == "sqlite3":

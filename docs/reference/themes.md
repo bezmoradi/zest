@@ -79,7 +79,7 @@ A theme is one JSON object with exactly these keys:
 
 | Color | Used for |
 |---|---|
-| `accent` | The `zest` header, the model and a chosen effort in the status line, command names in `/help`, the selected row of a list, the activity indicator, headings and keywords in code in the model's answers |
+| `accent` | The `Zest` header, the model and a chosen effort in the status line, command names in `/help`, the selected row of a list, the activity indicator, headings and keywords in code in the model's answers |
 | `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
 | `command` | Commands and edits waiting for approval or shown as they run (`▶`), allowlist entries, inline code and code blocks in the model's answers |
@@ -133,4 +133,4 @@ The system prompt and the tools of a session never change during it: the shell's
 
 A theme, notification setting, verbosity, spending limit or model you chose for this session only stays, and when the file now names another one, `/reload` says so under `kept for this session only:`, such as `theme probe (the file says ocean)`, instead of `nothing changed`.
 
-`/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.
+`/reload` isn't accepted while a run is active: like every command of Zest but `/permissions`, `/prompts` and `/queue`, it stays in the input box with a hint until the run ends.

@@ -8,8 +8,6 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-const noReviewHere = "/review isn't available here"
-
 type sentRow struct {
 	status  string
 	text    string
@@ -17,48 +15,59 @@ type sentRow struct {
 }
 
 func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
-	if s.host.Reviewer == nil {
-		s.notice("error", noReviewHere)
-		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
-	}
+	return s.runPanel(func() agentdomain.PanelEnd {
+		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+	})
+}
+
+func (s *sess) runPanel(work func() agentdomain.PanelEnd) agentdomain.RunEnd {
 	s.mu.Lock()
 	s.reviews++
 	n := s.reviews
 	s.review, s.rows = nil, map[int]sentRow{}
 	s.mu.Unlock()
-	end := s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+	end := work()
 	s.mu.Lock()
 	p := s.review
 	s.review, s.rows = nil, nil
 	s.mu.Unlock()
 	if end.Refused != "" {
+		s.mu.Lock()
+		s.reviews--
+		s.mu.Unlock()
 		s.notice("error", end.Refused)
 		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 	}
 	if p == nil {
 		return end.RunEnd
 	}
-	saved := p.Summary
-	if p.Path != "" {
-		saved += " to " + p.Path
-	}
 	switch p.Outcome {
-	case agentdomain.ReviewFinished:
+	case agentdomain.PanelFinished:
 		s.notice("info", p.Summary)
-		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
-	case agentdomain.ReviewAtLimit:
-		end.Message = saved
-	case agentdomain.ReviewStopped:
-		s.notice("warning", saved)
+		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(p.Agent != "", n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
+	case agentdomain.PanelAtLimit:
+		end.Message = p.SavedSummary()
+	case agentdomain.PanelStopped:
+		s.notice("warning", p.SavedSummary())
 	}
 	return end.RunEnd
 }
 
-func reviewMessageID(n int) string {
+func panelMessageID(agent bool, n int) string {
+	if agent {
+		return "agent-run-" + strconv.Itoa(n)
+	}
 	return "review-" + strconv.Itoa(n)
 }
 
-func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
+func panelName(agent bool) string {
+	if agent {
+		return commandAgent
+	}
+	return commandReview
+}
+
+func (s *sess) reviewProgress(p agentdomain.PanelProgress) {
 	s.endMessage()
 	s.mu.Lock()
 	if s.rows == nil {
@@ -95,7 +104,8 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 	}
 }
 
-func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
+func (s *sess) reviewRow(n int, r agentdomain.PanelRow) toolCallUpdate {
+	agent := r.Kind == agentdomain.AgentRow
 	status := statusInProgress
 	switch r.State {
 	case agentdomain.RowDone:
@@ -107,8 +117,8 @@ func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
 	}
 	return toolCallUpdate{
 		SessionUpdate: "tool_call_update",
-		ToolCallID:    "review-" + strconv.Itoa(n) + "-" + strconv.Itoa(r.ID),
-		Name:          "review",
+		ToolCallID:    panelMessageID(agent, n) + "-" + strconv.Itoa(r.ID),
+		Name:          panelName(agent),
 		Title:         s.a.cfg.Sanitizer.Sanitize(r.Name),
 		Kind:          "other",
 		Status:        status,

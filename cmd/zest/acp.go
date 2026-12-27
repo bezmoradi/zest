@@ -395,10 +395,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	notices = append(notices, extensions.notices...)
 	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
-	switch {
-	case auto:
-		notices = append(notices, autopilotNotice(false, h.readOnly))
-	case homeNotice != "":
+	if homeNotice != "" {
 		notices = append(notices, homeNotice)
 	}
 	sh, err := h.shellFor(ctx, root)
@@ -427,7 +424,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	var client *mcp.Client
 	if len(servers) > 0 {
 		config := mcpConfig(ctx, cfg, servers, h.sanitizer, nil, h.kills)
-		config.PerSession = true
+		config.Life = mcp.LifeOfSession
 		config = tellToolsChanged(config, func(text string) error { return emitNotice(setup.Sink, text) }, h.logger)
 		if client, err = startServers(ctx, config); err != nil {
 			return acpWorkspace{}, err
@@ -451,6 +448,10 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	if ws, err = withReview(ctx, ws, cfg, root, sh, h.sanitizer, saved); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acpWorkspace{}, err
+	}
+	if ws, err = withAgents(ctx, ws, root, cfg.Paths, secrets, setup.Sink); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -585,8 +586,11 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	info := w.Info
 	info.ReadOnly = runner.ReadOnly()
-	if info.ReadOnly {
+	switch {
+	case info.ReadOnly:
 		w.notices = append(w.notices, readOnlyNotice(h.readOnly && h.readOnlySet, h.readOnly))
+	case w.auto:
+		w.notices = append(w.notices, autopilotNotice(false))
 	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
@@ -617,12 +621,15 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
 	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
+	reviewer := loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
+		Agents:        w.Agents,
 		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Reviewer:      reviewer,
+		AgentRunner:   reviewer,
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        w.provider,

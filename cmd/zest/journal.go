@@ -68,6 +68,8 @@ func whose(parentCallID, agent string) string {
 	switch {
 	case agent == session.AgentBuilder:
 		return "the builder: "
+	case agent == session.AgentOfUser:
+		return "an agent of /agent: "
 	case parentCallID != "":
 		return "a /review reviewer: "
 	}

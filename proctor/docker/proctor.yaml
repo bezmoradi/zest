@@ -261,6 +261,7 @@ drivers:
               in-zest-home) ZEST_HOME=$base;;
               in-git) mkdir -p .git; cd .git; here=$PWD;;
               sub) mkdir -p sub; cd sub; here=$PWD;;
+              repo) git init -q .;;
               separate-git) git init -q --separate-git-dir "$base/$name.separate" .;;
               separate-git-inside) git init -q --separate-git-dir "$here/separate" .;;
               bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;

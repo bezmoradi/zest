@@ -65,8 +65,16 @@ type Config struct {
 	Tracer         contracts.Tracer
 	Started        func(position int, server string, kill func() error) Watch
 	Changed        func(server string)
-	PerSession     bool
+	Life           Life
 }
+
+type Life int
+
+const (
+	LifeOfZest Life = iota
+	LifeOfSession
+	LifeOfRun
+)
 
 type Watch struct {
 	Stopping func()
@@ -78,8 +86,11 @@ func (c Config) hiding(secrets func() []string) hide.Keys {
 }
 
 func (c Config) OffFor() string {
-	if c.PerSession {
+	switch c.Life {
+	case LifeOfSession:
 		return "for this session"
+	case LifeOfRun:
+		return "for this run"
 	}
 	return "until you start Zest again"
 }

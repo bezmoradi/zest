@@ -18,8 +18,12 @@ func CountOf(n int, one, many string) string {
 }
 
 func FirstNamed(names []string, most int) string {
+	return firstOf(names, most, len(names))
+}
+
+func firstOf(names []string, most, total int) string {
 	named := strings.Join(names[:min(len(names), most)], ", ")
-	if more := len(names) - most; more > 0 {
+	if more := total - most; more > 0 {
 		named += " and " + strconv.Itoa(more) + " more"
 	}
 	return named

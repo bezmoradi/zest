@@ -101,25 +101,32 @@ func (m *model) skillRow(e agentdomain.SkillEntry, scopeFolder string) reportRow
 }
 
 func (m *model) skillWarnings(skills agentdomain.Skills) []reportRow {
-	var rows []reportRow
-	warn := func(text string) {
+	rows := m.warningRows(m.skillProblems())
+	shorten := foldersShortened(skills.UserFolder, skills.ProjectFolder, instructions.SkillsFolder(""), m.home)
+	return append(rows, m.warningRows(m.shortened(skills.Notices, shorten))...)
+}
+
+func (m *model) shortened(notices []string, shorten *strings.Replacer) []string {
+	out := make([]string, 0, len(notices))
+	for _, notice := range notices {
+		out = append(out, m.sanitize(shorten.Replace(notice)))
+	}
+	return out
+}
+
+func (m *model) warningRows(texts []string) []reportRow {
+	rows := make([]reportRow, 0, len(texts))
+	for _, text := range texts {
 		rows = append(rows, reportRow{mark: span{glyphNotice + " ", m.th.warning.Bold(true)}, value: []span{{text, m.th.warning}}})
-	}
-	for _, problem := range m.skillProblems() {
-		warn(problem)
-	}
-	shorten := skillFolders(skills, m.home)
-	for _, notice := range skills.Notices {
-		warn(m.sanitize(shorten.Replace(notice)))
 	}
 	return rows
 }
 
-func skillFolders(skills agentdomain.Skills, home string) *strings.Replacer {
+func foldersShortened(user, project, inProject, home string) *strings.Replacer {
 	var pairs []string
 	for _, folder := range [][2]string{
-		{skills.UserFolder, shortPath(skills.UserFolder, home)},
-		{skills.ProjectFolder, instructions.SkillsFolder("")},
+		{user, shortPath(user, home)},
+		{project, inProject},
 	} {
 		if folder[0] != "" {
 			pairs = append(pairs, folder[0]+string(filepath.Separator), folder[1]+string(filepath.Separator))

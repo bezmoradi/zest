@@ -1,0 +1,93 @@
+project: zest-undo
+manifest: manifest.yaml
+discovery: discovery.yaml
+protected_owners: ["@bezmoradi"]
+requires:
+  proctor: "0.28"
+environment:
+  prepare: env/prepare.sh
+  up: env/up.sh
+  down: env/down.sh
+time_limits: { max_call: 180s }
+drivers:
+  zest:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        pair:
+          program: "${instance.dir}/run/bin/undo-pair"
+          args: []
+          kind: act
+          targets: [screen, fixtures]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        pair-look:
+          program: "${instance.dir}/run/bin/undo-pair"
+          args: []
+          kind: observe
+          targets: [screen, fixtures]
+          extra_args: 4
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        tmux-server:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [server]
+          kind: act
+          targets: [screen]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 180s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        tmux:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: []
+          kind: act
+          targets: [screen]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+        tmux-screen:
+          program: "${instance.dir}/run/bin/zest-tmux"
+          args: [screen]
+          kind: observe
+          targets: [screen]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 20s
+          fixed_env:
+            PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+            ZEST_TMUX_ID: "${instance.dir}"
+  anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
+  files: { official: fs, policy: { roots: [project] } }
+relations:
+  - act: { driver: zest, target: fixtures }
+    shows:
+      - { driver: files, target: root/project }

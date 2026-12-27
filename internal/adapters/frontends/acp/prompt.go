@@ -25,12 +25,14 @@ const (
 	commandCompact = "compact"
 	commandRetry   = "retry"
 	commandReview  = "review"
+	commandAgent   = agentdomain.AgentCommand
 )
 
 var localCommands = []availableCommand{
 	{Type: "command", Name: commandCompact, Description: "Summarize the conversation so far to free context, keeping what the optional focus names.", Input: &commandInput{Hint: "what the summary should keep (optional)"}},
 	{Type: "command", Name: commandRetry, Description: "Send the request whose answer was discarded again."},
 	{Type: "command", Name: commandReview, Description: "One adversarial reviewer tries to break your uncommitted work or branch.", Input: &commandInput{Hint: "where the reviewer should start (optional)"}},
+	{Type: "command", Name: commandAgent, Description: "Run one of your agents in a conversation of its own, or list them.", Input: &commandInput{Hint: "an agent's name and its task"}},
 }
 
 const (
@@ -52,7 +54,7 @@ var commandAdvice = map[string]string{
 	"effort":             optionAdvice,
 	"exit":               exitAdvice,
 	"extensions":         configAdvice,
-	"help":               "The commands that work here are /compact, /retry, /review and the skills that start with a slash.",
+	"help":               "The commands that work here are /agent, /compact, /retry, /review and the skills that start with a slash.",
 	"hooks":              configAdvice,
 	"model":              optionAdvice,
 	"new":                "To start a new session, start one in the editor.",
@@ -261,6 +263,9 @@ func (s *sess) command(j *job) error {
 			return invalidParams("Invalid params: %v", err)
 		}
 		j.kind, j.focus = jobReview, focus
+		return nil
+	case name == commandAgent:
+		j.kind, j.focus = jobAgent, input
 		return nil
 	}
 	focus, err := agentdomain.CompactFocus(input)

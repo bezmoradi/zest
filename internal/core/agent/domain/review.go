@@ -57,9 +57,19 @@ type ReviewRequest struct {
 	Prompts []string
 }
 
-type ReviewEnd struct {
-	RunEnd
-	Refused string
+type ReviewShortfall struct {
+	Reason EndReason
+	Limit  LimitKind
+	Why    string
+}
+
+type ReviewResult struct {
+	Shortfall ReviewShortfall
+	Serious   int
+}
+
+func SeriousFindings(n int) string {
+	return CountOf(n, "serious finding wasn't refuted", "serious findings weren't refuted")
 }
 
 func ReviewFocus(text string) (string, error) {

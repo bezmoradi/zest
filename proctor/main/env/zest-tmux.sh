@@ -402,8 +402,8 @@ type-stalled | type-after-stall)
 	kill -CONT "$pid"
 	[ "$op" = type-stalled ] || t send-keys -t "$pane" -l -- "$4"
 	;;
-tap)
-	[ $# -eq 3 ] || fail "usage: tap SESSION MILLISECONDS COUNT KEY"
+tap | tap-cursor)
+	[ $# -eq 3 ] || fail "usage: $op SESSION MILLISECONDS COUNT KEY"
 	number "$1" milliseconds
 	number "$2" count
 	pause=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
@@ -412,6 +412,7 @@ tap)
 	set --
 	while [ "$left" -gt 0 ]; do
 		set -- "$@" send-keys -t "$pane" -- "$key" ";" run-shell -d "$pause" ";"
+		[ "$op" = tap ] || set -- "$@" display-message -p -t "$pane" 'cursor-visible=#{cursor_flag}' ";"
 		left=$((left - 1))
 	done
 	t "$@"
@@ -510,8 +511,8 @@ resize)
 	;;
 screen)
 	[ $# -eq 0 ] || fail "usage: screen SESSION"
-	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag}')
-	IFS=, read -r x y dead status visible <<STATE
+	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag},#{cursor_blinking}')
+	IFS=, read -r x y dead status visible blinking <<STATE
 $state
 STATE
 	shown=$(t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand)
@@ -521,6 +522,7 @@ STATE
 	printf 'exited=%s\n' "$dead"
 	printf 'exit-code=%s\n' "$status"
 	printf 'cursor-visible=%s\n' "$visible"
+	printf 'cursor-blinking=%s\n' "$blinking"
 	printf 'busy=%s\n' "$(busy "$row" "$shown")"
 	printf 'screen:\n%s\n' "$shown"
 	;;
@@ -533,6 +535,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | tap-cursor SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

@@ -296,7 +296,7 @@ func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...strin
 				return d.err("unknown key %q%s; keys are case-sensitive: did you mean %q?", k, where, a)
 			}
 		}
-		return d.err("unknown key %q%s; it takes %s", k, where, PlainList(allowed))
+		return d.err("unknown key %q%s; %s", k, where, meantKey(k, "it takes "+PlainList(allowed), allowed...))
 	}
 	return nil
 }
@@ -465,7 +465,7 @@ func (d *userDecoder) provider(doc map[string]any) error {
 			if strings.EqualFold(k, "name") {
 				return d.err("unknown key %q in [provider]; keys are case-sensitive: did you mean \"name\"?", k)
 			}
-			return d.err("unknown key %q in [provider]; it takes name and a [provider.<name>] table per provider", k)
+			return d.err("unknown key %q in [provider]; %s", k, meantKey(k, "it takes name and a [provider.<name>] table per provider", "name"))
 		}
 		if d.user.Providers == nil {
 			d.user.Providers = map[string]map[string]any{}
@@ -850,6 +850,13 @@ func unknownKey(table map[string]any, allowed ...string) (string, bool) {
 	return "", false
 }
 
+func meantKey(typed, otherwise string, allowed ...string) string {
+	if near, ok := conversation.Closest(typed, allowed); ok {
+		return fmt.Sprintf("did you mean %q?", near)
+	}
+	return otherwise
+}
+
 func decodeEntry(item any) (permission.Entry, error) {
 	switch v := item.(type) {
 	case []any:
@@ -861,7 +868,7 @@ func decodeEntry(item any) (permission.Entry, error) {
 		return entry, entry.Validate()
 	case map[string]any:
 		if key, ok := unknownKey(v, "prefix"); ok {
-			return permission.Entry{}, fmt.Errorf("unknown key %q; a table entry holds only prefix", key)
+			return permission.Entry{}, fmt.Errorf("unknown key %q; %s", key, meantKey(key, "a table entry holds only prefix", "prefix"))
 		}
 		raw, ok := v["prefix"]
 		if !ok {

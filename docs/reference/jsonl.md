@@ -18,7 +18,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 
 A stream with no `run_end` record means Zest was killed, such as by `SIGKILL` or for lack of memory: the run didn't finish, and a command it had started can still be running. Don't run a `command` field again from a script: it shows invisible characters as visible escapes, so it isn't always the exact text that ran.
 
-- The output starts with one `session` record and ends with a `run_end` record, whose `exit_code` is the process exit code. There is one `run_end`, unless the model watches a [background shell](background-shells.md): then each turn the shell's news starts ends with one of its own, and so does a wait that a signal stops, with reason `cancelled`. A run refused before it starts, such as one with an unknown flag, a prompt too large for the context window or more than 1 MiB on stdin, writes nothing to stdout: it exits with code 2 and says why on stderr. A resumed session's `recovery` records, if any, come right after `session`.
+- The output starts with one `session` record and ends with a `run_end` record, whose `exit_code` is the process exit code. There is one `run_end`, unless the model watches a [background shell](background-shells.md): then each turn the shell's news starts ends with one of its own, and so does a wait that a signal stops, with reason `cancelled`. A run refused before it starts, such as one with an unknown flag, a prompt too large for the context window or more than 1 MiB on stdin, writes nothing to stdout: it exits with code 2 and says why on stderr. A `/review` that can't start writes `session` and a `run_end` with reason `error` and exit code 2. A resumed session's `recovery` records, if any, come right after `session`.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. When a run stops before some of a reply's calls start (Ctrl+C at an approval, a limit, a journal error), each of those calls still gets `action_requested` with its action, then, with no `decision`, an `action_result` with status `not_run` and its `not_run_reason`, such as `cancelled`; one whose input is invalid gets only the `action_result`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has a call its tool refuses before approval: an edit inside the project that fails its checks (no match, several matches, a file that exists or doesn't, a link, a large or binary file), whose `output` starts `edit failed, nothing written:` and a space, then the reason; a read or search of a path that doesn't exist, that isn't a file or folder they read, or that Zest never reads, such as its own folders, whose `output` starts `read refused:` or `search refused:`; a `shell_output`, `shell_stop` or `shell_watch` call naming no background shell of the session; and a call to an [MCP server](mcp.md) whose connection broke earlier, whose `output` starts `not sent:`.
 - A `usage` record follows each model reply.
 - In [builder mode](builder.md), the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records come between the `build` call's `decision` and `action_result`, each with `parent_action_id` naming the `build` call. The builder's `assistant_text` is its closing line, not an answer to you, and its report comes as a `build_report` action and as `report` on the `build` call's `action_result`; the run's own answer is the last `assistant_text` without `parent_action_id`.
@@ -59,7 +59,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
+| `parent_action_id` | string, optional | for a command of a `/review` reviewer or adjudicator, `review-<n>`, its row in the review's panel, where 1 is the reviewer; for one of an [agent](agent.md), `agent-1`; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -155,7 +155,7 @@ What happened to the action. Every action the model asked for gets exactly one.
 | `exit_code` | integer, optional | the command's exit code, when it has one |
 | `truncated` | boolean | `true` if the output was cut: for `bash`, a command tool or an MCP tool, to the output cap, keeping its start and end, and the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed or an [`output_filter`](extensions.md#output_filter) ran on the call, whose `extension_run` record names the original instead; for `read` and `search`, when the result shows only part of what was asked: a page of a file or lines cut to `read.max_line_chars`, the first entries of a large folder, or the first matches; the footer says what was left out, such as `[lines 1-2000 of 3000, …]`, and nothing is saved, since the files themselves hold the rest |
 | `output` | string | what the model was given: the command's output, or an error message |
-| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `unchanged` (optional: true when the build changed no file in the project, as far as [`/undo`](commands.md#undo) covers it; absent when it changed one, and when Zest couldn't compare its two snapshots), `edited_outside` (optional: the files outside the project that the build's `edit` calls changed, each once, in the order edited; what a command wrote there isn't known), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
+| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `unchanged` (optional: true when the build changed no file in the project, as far as [`/undo`](commands.md#undo) covers it; absent when it changed one, and when Zest couldn't compare its two snapshots), `changed_count` (optional: how many files in the project changed during the build, as far as `/undo` covers them; absent when none did, and when Zest couldn't compare) and `changed_files` (optional, beside it: the first 100 of them, deleted ones first and then by name, each with `path` and `change`, which is `created`, `changed` or `deleted`), `edited_outside` (optional: the files outside the project that the build's `edit` calls changed, each once, in the order edited; what a command wrote there isn't known), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
 
 A command that exits nonzero still has status `completed`; check `exit_code`.
 
@@ -256,8 +256,8 @@ A web search or page read the provider ran while it wrote a reply ([Web search a
 | Field | Type | Meaning |
 |---|---|---|
 | `kind` | string | `search` or `fetch` |
-| `query` | string, optional | for a search, the query, shown as `command` is |
-| `url` | string, optional | for a fetch, the URL, shown as `command` is |
+| `query` | string, optional | for a search, the query, shown as `command` is; absent when the provider doesn't give it |
+| `url` | string, optional | for a fetch, the URL, shown as `command` is; absent when the provider doesn't give it |
 | `error` | string, optional | the provider's error code when it failed, such as `max_uses_exceeded` or `url_not_accessible` |
 | `cost_usd` | number | what the provider charges for it beyond tokens: 0.01 for a search that ran, 0 otherwise; the reply's `usage` includes it |
 
@@ -288,6 +288,39 @@ Costs are Zest's estimate from list prices, not the bill.
 
 ```json
 {"schema_version":1,"type":"usage","input_tokens":1200,"output_tokens":40,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0,"cost_usd":0.0056,"run_cost_usd":0.0056,"estimated":false,"price_assumed":false}
+```
+
+### `agent`
+
+How an [`/agent`](agent.md#with---print) run ended, right before `run_end`. Each of its replies has a `usage` record; their texts and tool calls aren't written. stderr says what it does, such as each command it runs and each denied call.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | `finished`, also when it stopped at its limit of replies or tool calls and answered from what it had; `limit` (it stopped at the spending limit), `stopped` (interrupted) or `failed` |
+| `name` | string | the agent's name |
+| `summary` | string | the closing line, with the time and the cost, or why there is no answer |
+| `answer` | string, optional | the answer, as Markdown; left out unless the outcome is `finished` |
+
+```json
+{"schema_version":1,"type":"agent","outcome":"finished","name":"log-check","summary":"log-check answered in 42s, $0.08","answer":"Two errors:\n…"}
+```
+
+### `review`
+
+How a [`/review`](review.md#with---print) ended, right before `run_end`. The reviewer's and the adjudicators' replies each have a `usage` record; their texts and tool calls aren't written.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | `finished`, `limit` (it stopped at the spending limit), `stopped` (interrupted) or `failed` |
+| `summary` | string | the closing line, with the counts, the time and the cost |
+| `serious_findings` | integer | how many Critical and High findings their adjudicators didn't refute; 0 unless the outcome is `finished` |
+| `report` | string, optional | the report, as Markdown; left out unless the outcome is `finished` |
+| `path` | string, optional | the saved file; left out when nothing was saved |
+
+A finished review can still be incomplete, such as when an adjudicator failed: then `run_end` has reason `error` and says what is missing.
+
+```json
+{"schema_version":1,"type":"review","outcome":"finished","summary":"review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix) in 42s, $0.31","serious_findings":1,"report":"# Review report\n…","path":"/home/me/.local/state/zest/reviews/20261226-101500-1a2b3c4d/20261226-101542.md"}
 ```
 
 ### `run_end`
@@ -321,7 +354,7 @@ These are the values version 1 writes. Expect new ones.
 | `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
-| `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
+| `read-only` | a call that changes nothing, so it never asks: a `skill` call, which only reads files inside a skill's folder, an `explore` call, whose helper only reads and searches inside the project, a `toolbox` lookup, or the builder's `build_diff` and `build_report` ([skills.md](skills.md), [explore.md](explore.md), [mcp.md](mcp.md), [builder.md](builder.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
@@ -329,7 +362,7 @@ These are the values version 1 writes. Expect new ones.
 | `builder` | a `build` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `extension` | an extension's [`command_check` or `edit_check`](extensions.md#command_check-and-edit_check) blocked the call or failed; `detail` names the extension and its reason |
-| `extension-tool` | a call of an extension's tool, whose extension holds no door, so it never asks |
+| `extension-tool` | a call of an extension's tool, whose extension holds [no door that asks](extensions.md#tool) and no `files` grant that reaches outside the project, so it never asks |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks, or `a command too long or too nested to check` |
 
 A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.
@@ -371,14 +404,14 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 
 | Value | Exit code | Meaning |
 |---|---|---|
-| `finished` | 0, or 3 if an action was denied because nobody could approve it | the model gave its final answer |
+| `finished` | 0, or 3 if an action was denied because nobody could approve it, or 6 if a [`/review`](review.md#with---print) has a serious finding that wasn't refuted | the model or the [agent](agent.md) gave its final answer, or the review is complete |
 | `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks the model for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
 | `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks the model to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
 | `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large (`message` holds its error and points at `/compact`), or the reply filled the window and was discarded, and none of its actions ran; `message` says which |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
-| `error` | 1 | any other failure; `message` says what |
+| `error` | 1, or 2 if a `/review` or an agent can't start | any other failure, or a `/review` that isn't complete; `message` says what |
 | `cancelled` | 130 | the run was interrupted, for example with Ctrl+C |
 | `compaction_failed` | 5 | compaction asked for on demand came back without a summary; `message` says why. Only the interactive session's `/compact` asks for it today, so `--print` doesn't write it yet |
 

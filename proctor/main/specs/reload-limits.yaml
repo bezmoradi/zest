@@ -33,7 +33,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: config-changed
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/rl05-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-rl05-model\"\n\n[agent]\nmax_tool_calls = 1\n\n[shell]\ntimeout_seconds = 30\n\n[permissions]\nallow = [[\"echo\", \"rl05-a-${run.id}\"], [\"echo\", \"rl05-b-${run.id}\"]]\n"] }
@@ -166,7 +166,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: config-changed
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/rl07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl07-${run.id}\"]]\n\n[[tools]]\nname = \"rl07_tool\"\ndescription = \"A command tool for rl07-${run.id}.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"/bin/sh\", \"-c\", \"cat >> rl07-${run.id}-hook-runs\"]\n"] }
@@ -312,7 +312,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: checked-once
         do: files.read
         with: { root: state, path: "rl08-${run.id}/probes" }
@@ -519,7 +519,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            $3 per run\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      $3 per run\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -714,7 +714,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            "] }
+          contains: { $.stdout_text: ["  › Spending limit      "] }
       - id: limit-open
         do: zest.run
         wait: 300ms

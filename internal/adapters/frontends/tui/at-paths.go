@@ -28,9 +28,8 @@ func foldCase(s string) string {
 	return strings.Map(unicode.ToLower, s)
 }
 
-func withFolders(files []string) []projectPath {
+func withFolders(files []string, listed map[string]bool) []projectPath {
 	paths := make([]projectPath, 0, len(files))
-	listed := map[string]bool{}
 	for _, f := range files {
 		for i, r := range f {
 			if r != '/' || listed[f[:i+1]] {

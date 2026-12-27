@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 6
+const SchemaVersion = 7
 
 const maxSessionIDLength = 128
 
@@ -151,6 +151,10 @@ func (s Summary) Note() string {
 		return "fork of " + s.ForkedFrom
 	}
 	return ""
+}
+
+func (s Summary) OpeningWords(clean func(string) string) string {
+	return strings.Join(strings.Fields(clean(FirstLine(s.FirstPrompt, 0))), " ")
 }
 
 func ValidSessionID(id string) bool {

@@ -150,7 +150,7 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 		if m.approval != nil {
 			return nil, false
 		}
-	case clipboardMsg, runDoneMsg, compactDoneMsg, reviewDoneMsg, sessionMsg, watchReadyMsg:
+	case clipboardMsg, runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg, sessionMsg, watchReadyMsg:
 	default:
 		return nil, false
 	}

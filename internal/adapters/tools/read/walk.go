@@ -44,8 +44,7 @@ type searchRun struct {
 	start         string
 	inside        bool
 	keys          hide.Keys
-	listing       bool
-	listed        []string
+	found         func(string)
 	shown         []string
 	matches       []domain.SearchMatch
 	shownFiles    []string
@@ -271,14 +270,15 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 			return nil
 		}
 	}
-	if r.listing {
+	if r.found != nil {
 		if permission.SecretToRead(p) {
 			return nil
 		}
-		if len(r.listed) == MaxProjectFiles {
+		if r.files == MaxProjectFiles {
 			return errWalkStopped
 		}
-		r.listed = append(r.listed, p)
+		r.found(p)
+		r.files++
 		return nil
 	}
 	if r.re == nil {

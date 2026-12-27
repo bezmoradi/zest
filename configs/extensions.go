@@ -217,7 +217,7 @@ func (d *userDecoder) kindTools(where string, table map[string]any, kind string)
 		return nil, false, d.err("%s: %s must be a table, %s = { tools = [\"bash\"] }", where, kind, kind)
 	}
 	if k, unknown := unknownKey(t, "tools"); unknown {
-		return nil, false, d.err("%s: unknown key %q in %s; it takes tools", where, k, kind)
+		return nil, false, d.err("%s: unknown key %q in %s; %s", where, k, kind, meantKey(k, "it takes tools", "tools"))
 	}
 	list, ok := t["tools"].([]any)
 	if !ok || len(list) == 0 {

@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 	"strings"
+
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -41,12 +43,45 @@ func (m *model) commitReport(reports ...report) {
 	})
 }
 
-func (m *model) reportLines(r report) []string {
-	th := m.th
-	out := []string{""}
-	for _, line := range wrapSpans([]span{{r.heading, th.strong}}, m.width-len(reportLead)) {
-		out = append(out, reportLead+line)
+func (m *model) showLongReport(title string, reports func() []report) {
+	items := func() [][]string {
+		var items [][]string
+		for _, r := range reports() {
+			items = append(items, m.reportItems(r)...)
+		}
+		return items[1:]
 	}
+	bottom, _ := m.bottomLines()
+	if len(slices.Concat(items()...)) < m.height-len(bottom) {
+		m.commitReport(reports()...)
+		return
+	}
+	m.detail = &detailView{
+		title: sideMargin + title,
+		count: len(items()),
+		draw: func() []detailRow {
+			var rows []detailRow
+			for i, item := range items() {
+				for _, line := range item {
+					rows = append(rows, detailRow{line: i, text: line})
+				}
+			}
+			return rows
+		},
+	}
+}
+
+func (m *model) reportLines(r report) []string {
+	return slices.Concat(m.reportItems(r)...)
+}
+
+func (m *model) reportItems(r report) [][]string {
+	th := m.th
+	var heading []string
+	for _, line := range wrapSpans([]span{{r.heading, th.strong}}, m.width-len(reportLead)) {
+		heading = append(heading, reportLead+line)
+	}
+	out := [][]string{{""}, heading}
 	widths := columnWidths(slices.Concat(r.groups, [][]reportRow{r.alignTo}))
 	first := true
 	for i, group := range r.groups {
@@ -54,28 +89,30 @@ func (m *model) reportLines(r report) []string {
 			continue
 		}
 		if !first {
-			out = append(out, "")
+			out = append(out, []string{""})
 		}
 		first = false
 		if i < len(r.titles) && r.titles[i] != "" {
-			for _, line := range wrapLines(r.titles[i], m.width-len(reportIndent)) {
-				out = append(out, spans(span{reportIndent, th.plain}, span{line, th.warning}))
-			}
+			out = append(out, m.reportText(r.titles[i], th.warning))
 		}
 		right := rightWidth(group)
 		for _, row := range group {
-			out = append(out, m.rowLines(row, widths, right, r.oneLine)...)
+			out = append(out, m.rowLines(row, widths, right, r.oneLine))
 		}
 	}
 	if r.closing != "" {
-		for _, line := range wrapLines(r.closing, m.width-len(reportIndent)) {
-			out = append(out, spans(span{reportIndent, th.plain}, span{line, th.muted}))
-		}
+		out = append(out, m.reportText(r.closing, th.muted))
 	}
 	if r.last != "" {
-		for _, line := range wrapLines(r.last, m.width-len(reportIndent)) {
-			out = append(out, spans(span{reportIndent, th.plain}, span{line, th.warning}))
-		}
+		out = append(out, m.reportText(r.last, th.warning))
+	}
+	return out
+}
+
+func (m *model) reportText(text string, style lipgloss.Style) []string {
+	var out []string
+	for _, line := range wrapLines(text, m.width-len(reportIndent)) {
+		out = append(out, spans(span{reportIndent, m.th.plain}, span{line, style}))
 	}
 	return out
 }

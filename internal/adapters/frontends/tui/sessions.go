@@ -47,6 +47,7 @@ func (m *model) openSession(purpose openPurpose, target string, open func(contex
 	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now(), use: m.takeUse()}
 	m.opening = o
 	m.frameGen++
+	m.cursor.show()
 	work := func() tea.Msg {
 		s, err := open(ctx)
 		if err == nil {
@@ -327,6 +328,8 @@ func recoveredWhose(call session.RunningCall) string {
 	switch {
 	case call.Agent == session.AgentBuilder:
 		return "a builder's command"
+	case call.Agent == session.AgentOfUser:
+		return "an agent's command"
 	case call.ParentCallID != "":
 		return "a /review reviewer's command"
 	}
@@ -408,15 +411,11 @@ func (m *model) sessionCols(s session.Summary) []string {
 
 const sessionListCols = 3
 
-func (m *model) openingWords(s session.Summary) string {
-	return strings.Join(strings.Fields(m.sanitize(session.FirstLine(s.FirstPrompt, 0))), " ")
-}
-
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
 	choices := make([]settingChoice, 0, len(mine))
 	for _, s := range mine {
 		cols := m.sessionCols(s)
-		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)], opening: m.openingWords(s)}
+		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)], opening: s.OpeningWords(m.sanitize)}
 		if len(cols) > sessionListCols {
 			c.note = cols[sessionListCols]
 		}
@@ -444,6 +443,14 @@ type pastText struct {
 	facts []string
 }
 
+func recordedChanges(b session.BuildReport) agentdomain.BuildChanges {
+	c := agentdomain.BuildChanges{Unchanged: b.Unchanged, ChangedCount: b.ChangedCount, EditedOutside: b.EditedOutside}
+	for _, f := range b.ChangedFiles {
+		c.ChangedFiles = append(c.ChangedFiles, agentdomain.ChangedFile{Path: f.Path, How: string(f.Change)})
+	}
+	return c
+}
+
 func resumedTexts(s Session, shown int) ([]pastText, int) {
 	var all []pastText
 	for i, msg := range s.History {
@@ -457,7 +464,7 @@ func resumedTexts(s Session, shown int) ([]pastText, int) {
 			all = append(all, pastText{kind: pastWeb, web: call})
 		}
 		for _, b := range s.Builds[i] {
-			if facts := agentdomain.BuildFacts(b.Unchanged, b.EditedOutside); len(facts) > 0 {
+			if facts := recordedChanges(b).Facts(); len(facts) > 0 {
 				all = append(all, pastText{kind: pastBuild, facts: facts})
 			}
 		}

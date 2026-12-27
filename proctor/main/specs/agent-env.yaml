@@ -117,7 +117,7 @@ scenarios:
         with: { command: ext-print-other-agent, args: ["ae03-${run.id}", "Finish for ${run.id}"], env: { ZEST_HOME: "${state}/ae03-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
-          contains: { $.stderr_text: "  passed\n" }
+          excludes: { $.stderr_text: ["⚑ hook", "  passed\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

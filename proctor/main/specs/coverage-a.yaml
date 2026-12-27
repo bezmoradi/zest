@@ -1228,7 +1228,7 @@ scenarios:
       - id: list
         do: zest.run
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/ta17-${run.id}" } }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "\\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\\n${id} [^\\n]*\\n\\z" } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "\\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\\n${id} [^\\n]*\\n\\z" } }
       - id: second
         do: zest.run
         with: { command: mcp-print, args: ["ta17-${run.id}", "--continue", "Second question ta17 ${run.id}"], env: { ZEST_HOME: "${state}/ta17-${run.id}" } }

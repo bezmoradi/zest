@@ -478,7 +478,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":6,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":7,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received

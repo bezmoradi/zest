@@ -70,6 +70,7 @@ type Session struct {
 	Info          domain.SessionInfo
 	Skills        domain.Skills
 	SkillCommands ports.SkillCommands
+	Agents        domain.Agents
 	Hooks         []domain.Hook
 	Journal       sessionports.Journal
 	State         session.Resumed
@@ -199,6 +200,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ReviewInstructions: s.deps.ReviewInstructions,
 		FindingsTool:       s.deps.FindingsTool,
 		Reviews:            s.deps.Reviews,
+		AgentTools:         sess.workspace.AgentTools,
+		AgentFiles:         sess.workspace.AgentFiles,
 		Notes:              s.deps.Notes,
 		Watch:              sess.workspace.Watch,
 		Snapshots:          s.snapshots(sess.Header),
@@ -244,6 +247,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ContextFrom:           sess.State.ContextFrom,
 		Effort:                sess.State.Effort,
 		PendingReview:         pendingReview(sess.State.PendingReview),
+		PendingAgents:         agentAnswers(sess.State.PendingAgents),
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
@@ -314,6 +318,7 @@ func (s *Sessions) session(h session.Header, model string, ws ports.Workspace, j
 		},
 		Skills:        ws.Skills,
 		SkillCommands: ws.SkillCommands,
+		Agents:        ws.Agents,
 		Hooks:         ws.Hooks,
 		Journal:       journal,
 		State:         state,
@@ -326,6 +331,14 @@ func pendingReview(report string) string {
 		return ""
 	}
 	return domain.ReviewAttachment(report, "")
+}
+
+func agentAnswers(saved []session.AgentAnswer) []domain.AgentAnswer {
+	answers := make([]domain.AgentAnswer, 0, len(saved))
+	for _, a := range saved {
+		answers = append(answers, domain.AgentAnswer(a))
+	}
+	return answers
 }
 
 func NewSessionID(now time.Time) string {

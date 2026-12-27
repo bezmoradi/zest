@@ -118,11 +118,18 @@ type reportedTask struct {
 	Evidence string `json:"evidence"`
 }
 
+type changedFile struct {
+	Path   string `json:"path"`
+	Change string `json:"change"`
+}
+
 type buildReport struct {
 	Outcome        string         `json:"outcome"`
 	Received       bool           `json:"received"`
 	SentBack       bool           `json:"sent_back"`
 	Unchanged      bool           `json:"unchanged,omitzero"`
+	ChangedCount   int            `json:"changed_count,omitzero"`
+	ChangedFiles   []changedFile  `json:"changed_files,omitzero"`
 	EditedOutside  []string       `json:"edited_outside,omitzero"`
 	Tasks          []reportedTask `json:"tasks"`
 	Missing        []string       `json:"missing"`

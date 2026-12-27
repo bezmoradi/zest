@@ -38,7 +38,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 
 A prompt takes an answer only after a 400 ms pause in typing, so a sentence you are typing, or text you paste, never answers it. The text goes to your input and the prompt shows it as `your text`: Enter sends it to the model, and Esc goes back to the answers.
 
-On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too.
+On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too, but only once no background command is running.
 
 Commands run with no terminal and an empty stdin, so nobody could type into an editor they open. Zest sets `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR` to `false` for every command it runs, on your machine and under `--isolate`, replacing yours, so `git commit` without `-m` or `git rebase -i` fails at once with git's own error instead of waiting for the timeout.
 
@@ -158,13 +158,13 @@ done < files.txt
 
 Approvals in `--print`:
 
-- With a terminal, Zest asks on it: `Allow? [y]es once / [n]o or Enter`. Enter alone means no.
+- With a terminal, Zest asks on it: `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`. `s` also runs the exact same command without asking until this run ends, and `a` adds it to your allowlist, for every later run too. A call that can't be allowed for longer, such as an edit, offers only `y` and `n`. Enter alone means no ([every answer](../reference/commands.md#at-a---print-prompt)).
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run.
 - `--autopilot` runs every call except the few autopilot still asks for, which are denied and make Zest exit with code 3. Never use it on input you don't control, such as issue or pull request text: it is close to running that text as a script, with your key readable.
 
-When anything ran without asking, the run ends with a line that counts it by kind and reason, such as `zest: ran without asking: 3 commands (allowlist), 2 edits (autopilot)`, on stderr in `--print` and at the end of the run in the session. The reasons are the allowlist, autopilot and `--isolate`; reads that never ask, such as loading a skill or reading a file inside the project, aren't counted, while a read outside the project that autopilot ran is.
+When anything ran without asking, the run ends with a line that counts it by kind and reason, such as `zest: ran without asking: 3 commands (allowlist), 2 edits (autopilot)`, on stderr in `--print` and at the end of the run in the session. With `--output jsonl` the line is left out, and each such call has a `decision` record with its `source` instead. The reasons are the allowlist, a command you allowed for the session (`session grant`), autopilot, `--isolate` and `an extension with no asking door`; reads that never ask, such as loading a skill or reading a file inside the project, aren't counted, while a read outside the project that autopilot ran is.
 
-`--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
+`--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. [Zest in a pipeline](pipeline.md) covers CI. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
 
 ## Isolated commands
 

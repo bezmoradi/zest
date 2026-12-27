@@ -82,13 +82,14 @@ func (rn *run) recordSync(e session.Entry) error {
 type toolJournal struct {
 	inner      sessionports.Journal
 	parentCall string
+	agent      string
 }
 
 func (j *toolJournal) Append(e session.Entry) (int64, error) {
 	if !e.Type.NestedCallRecord() {
 		return 0, nil
 	}
-	e.ParentCallID = j.parentCall
+	e.ParentCallID, e.Agent = j.parentCall, j.agent
 	return j.inner.Append(e)
 }
 
@@ -96,7 +97,7 @@ func (j *toolJournal) AppendSync(e session.Entry) error {
 	if !e.Type.NestedCallRecord() {
 		return nil
 	}
-	e.ParentCallID = j.parentCall
+	e.ParentCallID, e.Agent = j.parentCall, j.agent
 	return j.inner.AppendSync(e)
 }
 
@@ -178,7 +179,10 @@ func recordedReport(h *domain.HandoffReport) *session.BuildReport {
 	if h == nil {
 		return nil
 	}
-	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, EditedOutside: h.EditedOutside}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, EditedOutside: h.EditedOutside}
+	for _, f := range h.ChangedFiles {
+		r.ChangedFiles = append(r.ChangedFiles, session.ChangedFile{Path: f.Path, Change: session.FileChange(f.How)})
+	}
 	if h.Report == nil {
 		for _, t := range h.Tasks {
 			r.Missing = append(r.Missing, t.ID)

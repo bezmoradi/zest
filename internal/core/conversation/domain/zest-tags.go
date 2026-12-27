@@ -16,6 +16,10 @@ const (
 	TagBuilder        = "builder"
 	TagBuilderReport  = "builder-report"
 	TagReviewReport   = "review-report"
+	TagAgentAnswer    = "agent-answer"
+
+	TagAgentInstructions = "agent-instructions"
+
 	TagEditorResource = "editor-resource"
 	TagInstructions   = "project-instructions"
 	TagSkills         = "skills"
@@ -32,6 +36,7 @@ var (
 	zestTags = []string{
 		TagNotice, TagCurrentRequest, TagSessionNotes, TagWebAccess, TagReadOnlyMode, TagBuilderMode, TagBuilder,
 		TagBuilderReport, TagReviewReport, TagEditorResource, TagInstructions, TagSkills, TagSkill, TagSkillFile,
+		TagAgentAnswer, TagAgentInstructions,
 	}
 	tagStart   = regexp.MustCompile(`<[ \t]*/?[ \t]*((?:` + notZest + `)*)([A-Za-z-]+)`)
 	skillFrame = []string{TagSkill, TagSkillFile}

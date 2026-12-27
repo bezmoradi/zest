@@ -1,7 +1,7 @@
 project: zest
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
-protected_paths: [proctor/docker/, proctor/macos/]
+protected_paths: [proctor/docker/, proctor/macos/, proctor/undo/]
 requires:
   proctor: "0.28"
 environment:
@@ -48,7 +48,7 @@ drivers:
           args: [--print]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -129,7 +129,7 @@ drivers:
           args: [-c, '{ sleep 1; zest "$@" 2>&3; echo "zest exited $?" >&3; } 3>&2 | true', closed-stdout]
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 30s
           fixed_env:
@@ -239,7 +239,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-stopped-when-full:
           program: /bin/bash
-          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 44; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
           kind: act
           targets: [model]
           extra_args: 2
@@ -279,7 +279,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-stdin-file:
           program: /bin/sh
-          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; f=$1; shift; case $f in ""| /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
           kind: act
           targets: [model]
           extra_args: 4
@@ -444,15 +444,20 @@ drivers:
             - >-
               set -eu; umask 077;
               case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "scratch-home: not a plain name: $2" >&2; exit 64;; esac;
-              guide="$PWD/../docs/install.md"; HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
+              guides="$PWD/../docs"; HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
               z="$HOME/.local/bin/zest"; config="$HOME/.config/zest"; if [ "$(uname -s)" = Darwin ]; then config="$HOME/.zest"; fi;
               case $1 in
               use) cp "$(command -v zest)" "$z"; chmod 700 "$z"; mkdir -p "$config"; echo proctor-dummy-key-not-a-secret >"$config/api-key"; exec "$z" --print --autopilot "$3";;
               list) find "$HOME" -type f;;
               uninstall) os=3; if [ "$(uname -s)" = Darwin ]; then os=2; fi;
-              steps=$(awk -v os="$os" '/^## /{on=($0=="## Uninstall")} !on{next} /^```sh$/{n++; code=1; next} /^```$/{code=0; next} code && (n==1 || n==os)' "$guide");
+              steps=$(awk -v os="$os" '/^## /{on=($0=="## Uninstall")} !on{next} /^```sh$/{n++; code=1; next} /^```$/{code=0; next} code && (n==1 || n==os)' "$guides/install.md");
               case $steps in *"rm ~/.local/bin/zest"*"rm -r ~/"*) ;; *) echo "scratch-home: the guide's Uninstall section doesn't hold the commands: $steps" >&2; exit 65;; esac;
               PATH="$HOME/.local/bin:$PATH" sh -euc "$steps";;
+              pipeline) awk '/^```sh$/{n++; code=(n==1); next} /^```$/{code=0} code' "$guides/pipeline.md" >"$HOME/zest.sh";
+              grep -q '^zest --config .* --print' "$HOME/zest.sh" || { echo "scratch-home: the first example of the pipeline guide doesn't run zest" >&2; exit 65; };
+              rc=0; ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret sh "$HOME/zest.sh" 2>"$HOME/stderr" || rc=$?; cat "$HOME/stderr" >&2;
+              used=$(sed -n 's|^\(/.*\)/zest\.toml is valid\.$|\1|p' "$HOME/stderr"); [ -n "$used" ] || { echo "scratch-home: the script named no config file" >&2; exit 65; };
+              if [ -e "$used" ]; then echo "work folder: left behind" >&2; else echo "work folder: gone" >&2; fi; exit "$rc";;
               *) echo "scratch-home: unknown operation $1" >&2; exit 64;;
               esac
             - scratch-home
@@ -718,7 +723,7 @@ drivers:
           program: zest
           args: [sessions, list]
           kind: observe
-          extra_args: 0
+          extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -868,7 +873,7 @@ drivers:
           args: []
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -1455,10 +1460,12 @@ drivers:
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
               while [ "$i" -le "$v" ]; do
               t=$(printf '2026-01-01T%02d:%02d:%02dZ' $((i / 3600)) $((i / 60 % 60)) $((i % 60)));
-              printf '{"schema_version":6,"type":"header","web_access":true,"session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
+              printf '{"schema_version":7,"type":"header","web_access":true,"session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              slow-folders) case $v in '' | *[!0-9]*) echo "fixture: slow-folders takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; cd "$p"; for d in $(awk -v n="$v" 'BEGIN { for (i = 1; i <= n; i++) printf "d%03d\n", i }'); do mkdir "$d"; echo x >"$d/main.txt"; done; echo x >main-last.txt; awk 'BEGIN { for (i = 1; i <= 25000; i++) print "*[x]*[y]*" i }' >.gitignore;;
               decomposed) case $v in '' | *[!0-9]*) echo "fixture: decomposed takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | sed "s/^/$(printf 'cafe\314\201-')/" | xargs touch;;
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
@@ -2309,6 +2316,7 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         setup-cmd:
           program: /bin/sh
           args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest acp setup "$@"', setup-cmd]
@@ -2391,7 +2399,7 @@ drivers:
           args: []
           kind: act
           targets: [screen]
-          extra_args: 7
+          extra_args: 8
           dir: "${instance.dir}/run/project"
           timeout: 20s
           env: [ZEST_RELEASES_URL]
@@ -2803,6 +2811,9 @@ drivers:
               if g merge -q -m merged - >/dev/null 2>&1; then echo "git-repo: the merge found no conflict" >&2; exit 65; fi;;
               orphan) g checkout -q --orphan "$v"; g rm -rq --cached .;;
               origin) g remote add origin "../$v"; g push -q origin HEAD:refs/heads/main; g fetch -q origin; g remote set-head origin main;;
+              push) g push -q origin "HEAD:refs/heads/$v";;
+              pipeline-checkout) git init -q "$name"; g remote add origin "file://$PWD/$v"; g fetch -q --depth=1 origin +refs/heads/feature:refs/remotes/pull/1/merge; g checkout -q --detach refs/remotes/pull/1/merge;;
+              fetch) g fetch -q $v;;
               fetched-ago) case $v in '' | *[!0-9]*) echo "git-repo: not a number of seconds: $v" >&2; exit 64;; esac;
               c=$(GIT_COMMITTER_DATE="$(( $(date +%s) - v )) +0000" g commit-tree 'refs/remotes/origin/main^{tree}' -p refs/remotes/origin/main -m fetched);
               g update-ref -m fetched refs/remotes/origin/main "$c"; rm -f "$name/.git/FETCH_HEAD";;
@@ -2978,10 +2989,10 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-print-start:
           program: /bin/sh
-          args: [-c, "zest --print --autopilot \"$1\"; echo zest-exit=$?", sh]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; trap : INT TERM; zest --print --autopilot "$1"; echo "zest-exit=$?"', sh]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           grace: 5s
@@ -3449,18 +3460,19 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        clean-sessions:
-          program: zest
-          args: [sessions, list, --clean]
+        agents-cmd:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; HOME="$PWD/$d/home"; export HOME; cd "$d/proj" && exec zest agents "$@"', agents-cmd]
           kind: observe
-          extra_args: 0
-          dir: "${instance.dir}/run/project"
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
           timeout: 30s
           env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp:
           program: zest-acp-client
           kind: act

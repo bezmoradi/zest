@@ -23,6 +23,9 @@ const (
 	snapshotBeforeBuild = "the project before the build"
 	snapshotAfterBuild  = "the project after the build"
 	snapshotAfterChecks = "the project after the checks"
+	comparisonOfBuild   = "the files the build changed"
+
+	maxRecordedFiles = 100
 )
 
 type builder struct {
@@ -93,8 +96,8 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		end = outputError(b.sink.err)
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
-	result.Handoff.Unchanged = before != "" && rn.projectNow(snapshotAfterBuild) == before
-	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged, "edited_outside", len(result.Handoff.EditedOutside))
+	rn.noteBuildChanges(&result.Handoff.BuildChanges, before)
+	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged, "changed_files", result.Handoff.ChangedCount, "edited_outside", len(result.Handoff.EditedOutside))
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -172,7 +175,41 @@ func (rn *run) noteOutsideEdit(edit permission.EditChange) {
 	if edit.Target != "" {
 		path = edit.Target
 	}
-	h.editedOutside(rn.deps.Sanitizer.RevealLine(rn.hideAsShown(path)))
+	h.editedOutside(rn.shownPath(path))
+}
+
+func (rn *run) shownPath(path string) string {
+	return rn.deps.Sanitizer.RevealLine(rn.hideAsShown(path))
+}
+
+func (rn *run) noteBuildChanges(c *domain.BuildChanges, before string) {
+	if before == "" {
+		return
+	}
+	after := rn.projectNow(snapshotAfterBuild)
+	if c.Unchanged = after == before; c.Unchanged || after == "" {
+		return
+	}
+	started := time.Now()
+	changed, err := rn.deps.Snapshots.Changed(rn.ctx, before, after)
+	if err != nil {
+		rn.trace("snapshot", "of", comparisonOfBuild, "ok", false, "duration_ms", since(started), "error", domain.HideKeysInError(err, rn.cfg.HiddenKeys()).Error())
+		return
+	}
+	slices.SortStableFunc(changed, func(a, b session.ChangedFile) int {
+		return deletedFirst(a) - deletedFirst(b)
+	})
+	c.ChangedCount = len(changed)
+	for _, f := range changed[:min(len(changed), maxRecordedFiles)] {
+		c.ChangedFiles = append(c.ChangedFiles, domain.ChangedFile{Path: rn.shownPath(f.Path), How: string(f.Change)})
+	}
+}
+
+func deletedFirst(f session.ChangedFile) int {
+	if f.Change == session.FileDeleted {
+		return 0
+	}
+	return 1
 }
 
 func (rn *run) projectNow(moment string) string {

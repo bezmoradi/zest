@@ -1,4 +1,4 @@
-.PHONY: build run fix proctor proctor-container proctor-macos proctor-docker
+.PHONY: build run fix proctor proctor-container proctor-macos proctor-docker discover-undo
 
 build:
 	@go build -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o zest ./cmd/zest
@@ -21,3 +21,6 @@ proctor-macos:
 
 proctor-docker:
 	@proctor run --config proctor/docker/proctor.yaml
+
+discover-undo:
+	@proctor discover --config proctor/undo/proctor.yaml $(PROCTOR_FLAGS)

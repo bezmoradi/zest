@@ -183,8 +183,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		}
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
-	case agentdomain.EventReview:
-		m.onReviewProgress(ev.Review)
+	case agentdomain.EventPanel:
+		m.onReviewProgress(ev.Panel)
 	case agentdomain.EventRunEnd:
 		for _, id := range slices.Sorted(maps.Keys(m.afterHooks)) {
 			m.commitAfterHooks(id)
@@ -316,7 +316,7 @@ func (m *model) commitHeader() {
 	version := m.reveal(m.session.Info.ZestVersion)
 	notices := append([]string(nil), m.cfg.Notices...)
 	m.commit(func() string {
-		return strings.Join(inMargin([]span{{"zest", m.th.accent}, {" " + version, m.th.muted}}, m.width), "\n")
+		return strings.Join(inMargin([]span{{"Zest", m.th.accent}, {" " + version, m.th.muted}}, m.width), "\n")
 	})
 	for _, notice := range notices {
 		m.commitNotice(notice)
@@ -453,8 +453,9 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 }
 
 func (m *model) shortFolders(text string) string {
-	known := agentdomain.Skills{UserFolder: instructions.SkillsFolder(m.home), ProjectFolder: instructions.SkillsFolder(m.cfg.Root)}
-	return skillFolders(known, m.home).Replace(text)
+	skills := foldersShortened(instructions.SkillsFolder(m.home), instructions.SkillsFolder(m.cfg.Root), instructions.SkillsFolder(""), m.home)
+	agents := foldersShortened(instructions.AgentsFolder(m.home), instructions.AgentsFolder(m.cfg.Root), instructions.AgentsFolder(""), m.home)
+	return agents.Replace(skills.Replace(text))
 }
 
 func (m *model) commitNotice(text string) {

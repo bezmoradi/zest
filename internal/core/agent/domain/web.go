@@ -1,15 +1,30 @@
 package domain
 
-import conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+import (
+	"strings"
 
-func WebLabel(c conversation.WebCall) string {
-	return "web " + c.Kind.String()
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const failedWebCall = "failed"
+
+func WebLine(c conversation.WebCall, reveal func(string) string) string {
+	label := "web " + c.Kind.String() + " "
+	switch {
+	case c.Target != "":
+		return label + strings.ReplaceAll(reveal(c.Target), "\n", " ")
+	case IsWebSearch(c):
+		return label + "(no query given)"
+	}
+	return label + "(no address given)"
 }
 
 func WebOutcome(c conversation.WebCall) string {
 	switch {
+	case c.Error == failedWebCall:
+		return failedWebCall
 	case c.Error != "":
-		return "failed: " + c.Error
+		return failedWebCall + ": " + c.Error
 	case c.CostMicroUSD > 0:
 		return FormatRoundedDollars(c.CostMicroUSD)
 	}

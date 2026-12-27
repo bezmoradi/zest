@@ -40,7 +40,7 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 	}
 	switch name {
 	case "/help":
-		m.commitHelp()
+		m.showHelp()
 	case "/exit", "/quit", exitWord, quitWord:
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
@@ -73,6 +73,8 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 		return m.undoCommand(args)
 	case "/fork":
 		return m.forkCommand(args)
+	case "/agent":
+		return m.agentCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case promptsCommandName:
@@ -120,6 +122,7 @@ type slashCommand struct {
 	fill    string
 	setting *setting
 	skill   bool
+	agent   bool
 	used    bool
 }
 
@@ -164,9 +167,9 @@ var slashCommands = []slashCommand{
 	{key: "/status", about: "Session, model, tokens and cost", fill: "/status"},
 	{key: "/context", about: "How full the context window is, and an estimate of what fills it", fill: "/context"},
 	{key: "/skills", about: "The skills this session found, and any problem with them", fill: "/skills"},
-	{key: "/hooks", about: "The hooks your config file sets", fill: "/hooks"},
+	{key: "/hooks", about: "The hooks your config file sets; add or remove one", fill: "/hooks"},
 	{key: "/extensions", about: "Add, turn on or off, re-pin, clear or remove Wasm extensions", fill: "/extensions"},
-	{key: "/permissions", about: "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", fill: "/permissions"},
+	{key: "/permissions", about: "Why Zest asks; add or remove a rule", fill: "/permissions"},
 	{key: "/shells [stop <id>]", about: "The background shells the model started, and stop one", fill: "/shells"},
 	{key: "/notes", about: "The notes the model keeps for this session, resent after each compaction", fill: "/notes"},
 	{key: "/prompts [add <text>|edit <name>]", about: "Put a prompt you saved into the input; save, change or remove one", fill: promptsCommandName},
@@ -174,6 +177,7 @@ var slashCommands = []slashCommand{
 	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact"},
 	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry"},
 	{key: "/review [<focus>]", about: "One adversarial reviewer tries to break your uncommitted work or branch", fill: "/review"},
+	{key: "/agent [<name> <task>]", about: "Run one of your agents in a conversation of its own, or list them", fill: "/agent"},
 	{key: "/undo [yes|overwrite]", about: "Show what undoing the last task does; /undo yes undoes it", fill: "/undo"},
 	{key: "/fork [<n> [undo|keep]]", about: "Start a new session from an earlier prompt of this one", fill: "/fork"},
 	{key: "/export [<file>]", about: "Save the conversation as Markdown, by default in Zest's exports/ folder", fill: "/export"},
@@ -184,6 +188,8 @@ var slashCommands = []slashCommand{
 	{key: "/exit", about: "Quit, as exit and quit alone do", fill: "/exit"},
 	{key: "/quit", about: "Quit, as /exit does", fill: "/quit"},
 }
+
+var skillHelp = [2]string{"/<skill>", "Start a skill, such as /zest to ask about Zest itself"}
 
 var listedCommands = func() []slashCommand {
 	sorted := slices.Clone(slashCommands)
@@ -210,7 +216,7 @@ func CommandHelp() [][2]string {
 	for _, c := range slashCommands {
 		rows = append(rows, [2]string{c.key, c.about})
 	}
-	return rows
+	return append(rows, skillHelp)
 }
 
 func KeyHelp() [][2]string {
@@ -224,9 +230,9 @@ func keyHelp(newLine string) [][2]string {
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes; a space after one shows what it takes"},
-		{"@", "List the project's files: Tab fills in the path, Esc closes"},
+		{"@", "List the project's files: Tab or Enter fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
-		{"Ctrl+C", "Stop the run, clear the input, or quit"},
+		{"Ctrl+C", "Stop the run, clear the input, or, pressed twice, quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
 		{"Ctrl+V", "Attach the clipboard's image"},
 		{"Ctrl+O", "Show the last tool output in full; Esc closes it"},
@@ -295,19 +301,24 @@ func (m *model) settingUsage(kind settingKind, rest string) string {
 	return "usage: " + m.commandKey(m.settingItem(settingOfKind(kind))) + rest
 }
 
-func (m *model) commitHelp() {
-	commands := make([]reportRow, 0, len(slashCommands))
-	for _, c := range slashCommands {
-		commands = append(commands, m.helpRow(c.name(), c.about))
-	}
-	keys := make([]reportRow, 0, len(m.keyRows()))
-	for _, k := range m.keyRows() {
-		keys = append(keys, m.helpRow(k[0], k[1]))
-	}
-	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
-		report{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
-	)
+func (m *model) showHelp() {
+	m.showLongReport("Help", func() []report {
+		commands := make([]reportRow, 0, len(slashCommands))
+		for _, c := range slashCommands {
+			commands = append(commands, m.helpRow(c.name(), c.about))
+		}
+		if !m.cfg.Clean {
+			commands = append(commands, m.helpRow(skillHelp[0], skillHelp[1]))
+		}
+		keys := make([]reportRow, 0, len(m.keyRows()))
+		for _, k := range m.keyRows() {
+			keys = append(keys, m.helpRow(k[0], k[1]))
+		}
+		return []report{
+			{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
+			{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
+		}
+	})
 }
 
 func (m *model) helpRow(key, about string) reportRow {

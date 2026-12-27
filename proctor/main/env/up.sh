@@ -26,10 +26,11 @@ name=${PROCTOR_INSTANCE_NAME:?PROCTOR_INSTANCE_NAME is not set}
 index=${PROCTOR_INSTANCE:?PROCTOR_INSTANCE is not set}
 checkout=$(cd "${PROCTOR_CHECKOUT:?PROCTOR_CHECKOUT is not set}" && pwd -P)
 suite=${ZEST_SUITE_DIR:-$here/..}
-case ${ZEST_MACOS_SUITE:-} in
-1) first_port=38480 ;;
+case ${ZEST_SMALL_SUITE:-} in
+macos) first_port=38480 ;;
+undo) first_port=38490 ;;
 '') first_port=38400 ;;
-*) fail "ZEST_MACOS_SUITE is '$ZEST_MACOS_SUITE'; it must be 1 or unset" ;;
+*) fail "ZEST_SMALL_SUITE is '$ZEST_SMALL_SUITE'; it must be macos, undo or unset" ;;
 esac
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 
@@ -60,7 +61,7 @@ if [ -n "${ZEST_SLOW_GIT:-}" ]; then
 	chmod 755 "$home/bin/git"
 fi
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
-cp "$checkout/docs/guides/install.md" "$home/run/docs/"
+cp "$checkout/docs/guides/install.md" "$checkout/docs/guides/pipeline.md" "$home/run/docs/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 rm -rf "$home/run/wasm"
@@ -109,7 +110,7 @@ api_and_releases="$api, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/r
 driver() {
 	printf '  %s:\n    values: { %s }\n' "$1" "$2"
 }
-if [ -n "${ZEST_MACOS_SUITE:-}" ]; then
+if [ -n "${ZEST_SMALL_SUITE:-}" ]; then
 	drivers=$(driver zest "$api_and_releases")
 else
 	drivers=$(
@@ -122,13 +123,15 @@ else
 		printf '  github: { endpoint: %s }\n  otel: { endpoint: %s }\n' "$(q "$releases")" "$(q "$otel")"
 	)
 fi
+roots="project: $(q "$home/run/project")"
+[ "${ZEST_SMALL_SUITE:-}" = undo ] || roots="$roots, state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile")"
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
 $drivers
   anthropic: { endpoint: $(q "$endpoint") }
   files:
-    roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
+    roots: { $roots }
 programs:$program_bindings
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"

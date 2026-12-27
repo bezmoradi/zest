@@ -22,6 +22,7 @@ const (
 	goroutineDumpExit   = 2
 	uiStopWait          = 2 * time.Second
 	insistedStopWait    = 2 * time.Second
+	exitReaderGone      = 128 + int(syscall.SIGPIPE)
 	firstStackBytes     = 1 << 20
 	dumpPieceBytes      = 4 << 10
 )
@@ -323,13 +324,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	help := &failureRecorder{to: stdout}
 	root.SetOut(help)
 	root.SetArgs(args)
-	if err := root.ExecuteContext(ctx); err != nil {
+	if cmd, err := root.ExecuteContextC(ctx); err != nil {
 		if exitCode != agentdomain.ExitInterrupted && ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			interrupted := "interrupted"
-			if other := besidesInterrupt(err); other != nil {
+			if other := besides(err, wasCanceled); other != nil {
 				interrupted += "\n" + newSanitizer().Reveal(other.Error())
 			}
 			return exitWith(agentdomain.ExitInterrupted, stderr, interrupted)
+		}
+		if onlyShows(cmd) && readerGone(err) {
+			if err = besides(err, readerGone); err == nil {
+				return exitReaderGone
+			}
 		}
 		failed := exitCode
 		switch {
@@ -341,24 +347,31 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		}
 		return exitWith(failed, stderr, newSanitizer().Reveal(err.Error()))
 	}
+	if readerGone(help.err) {
+		return exitReaderGone
+	}
 	if help.err != nil {
 		return exitWith(agentdomain.ExitError, stderr, help.err.Error())
 	}
 	return exitCode
 }
 
-func besidesInterrupt(err error) error {
+func besides(err error, known func(error) bool) error {
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		var others []error
 		for _, part := range joined.Unwrap() {
-			others = append(others, besidesInterrupt(part))
+			others = append(others, besides(part, known))
 		}
 		return errors.Join(others...)
 	}
-	if errors.Is(err, context.Canceled) {
+	if known(err) {
 		return nil
 	}
 	return err
+}
+
+func wasCanceled(err error) bool {
+	return errors.Is(err, context.Canceled)
 }
 
 func exitRestored(stderr io.Writer, code int, text string) {
