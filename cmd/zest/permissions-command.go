@@ -22,6 +22,8 @@ import (
 const (
 	mcpList       = "mcp"
 	extensionList = "extension"
+
+	descriptionIndent = "  "
 )
 
 var (
@@ -160,6 +162,11 @@ func failedStop(exitCode *int, err error) error {
 }
 
 func saveMCPTool(stdout, stderr io.Writer, exitCode *int, cfg configs.Config, src configs.Sources, tool *mcp.Tool, sanitizer contracts.Sanitizer) error {
+	description := strings.ReplaceAll(sanitizer.Reveal(tool.Description()), "\n", "\n"+descriptionIndent)
+	if _, err := fmt.Fprintf(stdout, "%s: %s\nfingerprint: %s\n", tool.Name(), description, tool.Fingerprint()); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
 	path := cfg.Paths.UserConfig()
 	_, kind, err := configs.AddMCPTool(path, permission.MCPAllowEntry{Tool: tool.Name(), Fingerprint: tool.Fingerprint()})
 	if err != nil {
@@ -174,8 +181,7 @@ func saveMCPTool(stdout, stderr io.Writer, exitCode *int, cfg configs.Config, sr
 	case permission.EffectAllowlistHad:
 		saved = fmt.Sprintf("%s is already in %s with this fingerprint; nothing was written.", entry, permission.MCPAllowKey)
 	}
-	about, _, _ := strings.Cut(tool.Description(), "\n")
-	if _, err := fmt.Fprintf(stdout, "%s: %s\nfingerprint: %s\n%s\n", tool.Name(), sanitizer.Sanitize(about), tool.Fingerprint(), saved); err != nil {
+	if _, err := fmt.Fprintln(stdout, saved); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
 	}

@@ -217,7 +217,7 @@ When the access token expires, Zest reads the token file again under its lock. I
 
 ## `zest mcp list`
 
-Starts each server, as a session would, prints its list and then stops the servers. The list says whether each connected, its tools under the names the model sees, each with its first description line and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. A process of a server that Zest couldn't stop is named on stderr, also when you stopped the list. It exits 1 when a server is off, 130 when Ctrl+C or a signal stops it, and 0 otherwise; stopped before every server has started or failed, it prints no list; with no server in the config file it says so, naming the file, and exits 0. In the interactive session, the notices at its start say the same for each server.
+Starts each server, as a session would, prints its list and then stops the servers. The list says whether each connected, its tools under the names the model sees, each with its first description line, which ends in `…` when text was left out, and its [fingerprint](#fingerprints), the tools it left out and, for a server that is off, why. A process of a server that Zest couldn't stop is named on stderr, also when you stopped the list. It exits 1 when a server is off, 130 when Ctrl+C or a signal stops it, and 0 otherwise; stopped before every server has started or failed, it prints no list; with no server in the config file it says so, naming the file, and exits 0. In the interactive session, the notices at its start say the same for each server.
 
 ## The journal and JSON Lines
 
