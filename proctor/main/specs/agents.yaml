@@ -377,7 +377,7 @@ scenarios:
           contains:
             "$.stdout_json.records[?@.type=='agent'].summary": "log-check answered in "
             $.stderr_text: "zest: log-check: asked to run touch agt03-ran: denied (no-approval-channel)"
-          none: { $.stdout_json.records: { type: decision } }
+          none: { $.stdout_json.records: [{ type: decision }, { type: review }] }
       - id: denied-not-run
         do: files.read
         with: { root: hostile, path: "agt03-${run.id}/proj/agt03-ran" }
