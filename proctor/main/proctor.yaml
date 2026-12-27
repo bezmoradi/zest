@@ -1465,7 +1465,7 @@ drivers:
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
               slow-folders) case $v in '' | *[!0-9]*) echo "fixture: slow-folders takes a count, not $v" >&2; exit 2;; esac;
-              mkdir -p "$p"; cd "$p"; for d in $(seq -f 'd%03.0f' 1 "$v"); do mkdir "$d"; echo x >"$d/main.txt"; done; echo x >main-last.txt; seq -f '*[x]*[y]*%.0f' 1 25000 >.gitignore;;
+              mkdir -p "$p"; cd "$p"; for d in $(awk -v n="$v" 'BEGIN { for (i = 1; i <= n; i++) printf "d%03d\n", i }'); do mkdir "$d"; echo x >"$d/main.txt"; done; echo x >main-last.txt; awk 'BEGIN { for (i = 1; i <= 25000; i++) print "*[x]*[y]*" i }' >.gitignore;;
               decomposed) case $v in '' | *[!0-9]*) echo "fixture: decomposed takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | sed "s/^/$(printf 'cafe\314\201-')/" | xargs touch;;
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
@@ -2989,7 +2989,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-print-start:
           program: /bin/sh
-          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; trap : TERM; zest --print --autopilot "$1"; echo "zest-exit=$?"', sh]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; trap : INT TERM; zest --print --autopilot "$1"; echo "zest-exit=$?"', sh]
           kind: act
           targets: [model]
           extra_args: 2
