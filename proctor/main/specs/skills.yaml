@@ -1322,3 +1322,38 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": ["development.md", "hand-checks.md", "mechanisms.md"]
             "$.entries[3].body.messages[2].content[1].content": "#### Limits of undo"
             "$.entries[3].body.messages[2].content[2].content": "### Autopilot"
+
+  - id: id-10-guide-links-outside-it-are-web-addresses
+    name: a document the built-in skill zest opens names a page or file that isn't part of the guide by its web address, and one that is by its path
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: skill, input: { name: zest, file: "guides/install.md#build-from-source" } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: "reference/background-shells.md#reading-a-shells-output" } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: "reference/release.md#zest-update" } } }
+            - { anthropic: { text: "Links read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: documents
+        do: zest.run
+        with: { command: print, args: ["How do I build Zest for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Links read for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["](https://github.com/bezmoradi/zest/blob/v", "/docs/development.md)"]
+            "$.entries[1].body.messages[2].content[1].content": ["](https://github.com/bezmoradi/zest/blob/v", "/docs/mechanisms.md)", "](commands.md#in-the-session)"]
+            "$.entries[1].body.messages[2].content[2].content": ["](https://github.com/bezmoradi/zest/blob/v", "/scripts/install.sh)", "](../guides/install.md)"]
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": "](../development.md"
+            "$.entries[1].body.messages[2].content[1].content": "](../mechanisms.md"
+            "$.entries[1].body.messages[2].content[2].content": ["](../../", "/docs/scripts/"]
