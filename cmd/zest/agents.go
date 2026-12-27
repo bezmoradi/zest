@@ -95,7 +95,7 @@ func findAgents(ctx context.Context, root string, rules instructionRules) instru
 func agentList(found instructions.Agents) agentdomain.Agents {
 	out := agentdomain.Agents{Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
 	for _, a := range found.List {
-		out.Entries = append(out.Entries, agentdomain.AgentEntry{Name: a.Name, Scope: a.Scope.String(), File: a.Found, Description: a.Description, Shadows: a.Shadows})
+		out.Entries = append(out.Entries, agentdomain.AgentEntry{Name: a.Name, Scope: a.Scope.String(), Description: a.Description})
 	}
 	return out
 }

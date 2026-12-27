@@ -7,14 +7,8 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-const noAgentsHere = "/agent isn't available here"
-
 func (s *sess) runAgent(ctx context.Context, input string) agentdomain.RunEnd {
 	finished := agentdomain.RunEnd{Reason: agentdomain.EndFinished}
-	if s.host.AgentRunner == nil {
-		s.notice("error", noAgentsHere)
-		return finished
-	}
 	if strings.TrimSpace(input) == "" {
 		s.notice("info", s.agentsText())
 		return finished

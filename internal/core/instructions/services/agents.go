@@ -30,7 +30,7 @@ func FindAgents(ctx context.Context, src ports.AgentSource, rules ports.FileRule
 	if out.ProjectFolder != out.UserFolder {
 		proj = out.scan(ctx, src, domain.ScopeProject, out.ProjectFolder, project)
 	}
-	list, notices := merge(agentKind, user, proj)
+	list, _, notices := merge(agentKind, user, proj)
 	out.List = list
 	out.Notices = append(out.Notices, notices...)
 	return out

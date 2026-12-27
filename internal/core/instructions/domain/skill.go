@@ -113,11 +113,6 @@ func (s Skill) Listing() Listing {
 	return Listing{Name: s.Name, Scope: s.Scope, Found: s.Found}
 }
 
-func (s Skill) Shadowing() Skill {
-	s.Shadows = true
-	return s
-}
-
 func NameProblem(name string) string {
 	if utf8.RuneCountInString(name) > MaxSkillName {
 		return fmt.Sprintf("its name is longer than %d characters", MaxSkillName)

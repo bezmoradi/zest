@@ -3,7 +3,6 @@ package services
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,12 +12,7 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-var errNoAgents = errors.New("/agent isn't available here")
-
 func (r *Runner) RunAgent(ctx context.Context, req domain.AgentRequest) domain.PanelEnd {
-	if r.deps.AgentFiles == nil || r.deps.AgentTools == nil || r.deps.Instructions == nil {
-		return domain.PanelEnd{Refused: errNoAgents.Error()}
-	}
 	file, err := r.deps.AgentFiles.Load(ctx, req.Name)
 	if err != nil {
 		return domain.PanelEnd{Refused: err.Error()}

@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	agentLabel   = "running an agent"
-	noAgentsHere = "/agent isn't available here"
-	agentPrefix  = "/" + agentdomain.AgentCommand + " "
+	agentLabel  = "running an agent"
+	agentPrefix = "/" + agentdomain.AgentCommand + " "
 )
 
 type agentDoneMsg struct {
@@ -37,10 +36,6 @@ func (m *model) agentCommand(input string) tea.Cmd {
 		return nil
 	}
 	runner := m.session.AgentRunner
-	if runner == nil {
-		m.commitUsage(noAgentsHere)
-		return nil
-	}
 	m.review = &agentdomain.PanelProgress{Agent: req.Name, Started: time.Now()}
 	use := m.takeUse()
 	return m.startWork(agentLabel, func(ctx context.Context) tea.Msg {

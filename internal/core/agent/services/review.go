@@ -15,8 +15,6 @@ import (
 
 const reviewerName = "adversarial reviewer"
 
-var errNoReview = errors.New("/review isn't available here")
-
 type reviewRun struct {
 	*agentPanel
 	change domain.ReviewChange
@@ -25,9 +23,6 @@ type reviewRun struct {
 }
 
 func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.PanelEnd {
-	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.FindingsTool == nil || r.deps.ReviewInstructions == nil {
-		return domain.PanelEnd{Refused: errNoReview.Error()}
-	}
 	rn, err := r.newRun(ctx)
 	if err != nil {
 		return domain.PanelEnd{Refused: err.Error()}
@@ -237,7 +232,7 @@ func (rv *reviewRun) interrupted() (domain.PanelEnd, bool) {
 	case err != nil:
 		return domain.PanelEnd{Reason: domain.EndError, Message: err.Error()}, true
 	case limit != domain.LimitNone:
-		return rv.halt(domain.PanelAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
+		return rv.halt(domain.PanelAtLimit, rv.rn.limitEnd(limit)), true
 	case rv.rn.ctx.Err() != nil:
 		return rv.halt(domain.PanelStopped, domain.CancelledEnd()), true
 	}

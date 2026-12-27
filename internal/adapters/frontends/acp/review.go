@@ -8,8 +8,6 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-const noReviewHere = "/review isn't available here"
-
 type sentRow struct {
 	status  string
 	text    string
@@ -17,10 +15,6 @@ type sentRow struct {
 }
 
 func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
-	if s.host.Reviewer == nil {
-		s.notice("error", noReviewHere)
-		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
-	}
 	return s.runPanel(func() agentdomain.PanelEnd {
 		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
 	})

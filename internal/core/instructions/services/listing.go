@@ -10,24 +10,22 @@ import (
 )
 
 type kind struct {
-	one  string
 	many string
 	most int
 }
 
 var (
-	skillKind = kind{one: "skill", many: "skills", most: domain.MaxSkills}
-	agentKind = kind{one: "agent", many: "agents", most: domain.MaxAgents}
+	skillKind = kind{many: "skills", most: domain.MaxSkills}
+	agentKind = kind{many: "agents", most: domain.MaxAgents}
 )
 
-type listed[T any] interface {
+type listed interface {
 	Listing() domain.Listing
-	Shadowing() T
 }
 
-func merge[T listed[T]](k kind, user, project []T) ([]T, []string) {
-	var notices []string
-	all := slices.Clone(user)
+func merge[T listed](k kind, user, project []T) (all []T, shadowing map[string]bool, notices []string) {
+	shadowing = map[string]bool{}
+	all = slices.Clone(user)
 	at := map[string]int{}
 	for i, item := range user {
 		at[item.Listing().Name] = i
@@ -39,7 +37,7 @@ func merge[T listed[T]](k kind, user, project []T) ([]T, []string) {
 			all = append(all, item)
 			continue
 		}
-		all[i] = all[i].Shadowing()
+		shadowing[l.Name] = true
 		notices = append(notices, fmt.Sprintf("%s: two %s have this name: Zest uses yours in %s and ignores the project's in %s", l.Name, k.many, all[i].Listing().Found, l.Found))
 	}
 	slices.SortFunc(all, func(a, b T) int {
@@ -51,10 +49,10 @@ func merge[T listed[T]](k kind, user, project []T) ([]T, []string) {
 		all = all[:k.most]
 	}
 	slices.SortFunc(all, func(a, b T) int { return cmp.Compare(a.Listing().Name, b.Listing().Name) })
-	return all, notices
+	return all, shadowing, notices
 }
 
-func firstOfEach[T listed[T]](k kind, dir string, items []T) ([]T, []string) {
+func firstOfEach[T listed](k kind, dir string, items []T) ([]T, []string) {
 	seen := map[string]string{}
 	var kept []T
 	var notices []string

@@ -25,9 +25,7 @@ const (
 type AgentEntry struct {
 	Name        string
 	Scope       string
-	File        string
 	Description string
-	Shadows     bool
 }
 
 type Agents struct {

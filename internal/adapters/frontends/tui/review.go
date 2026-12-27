@@ -15,7 +15,6 @@ import (
 const (
 	glyphRunning  = "•"
 	reviewLabel   = "reviewing"
-	noReviewHere  = "/review isn't available here"
 	reviewStop    = "Ctrl+C to stop"
 	reviewStopAll = reviewStop + " all"
 	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
@@ -43,10 +42,6 @@ func (m *model) reviewCommand(text string) tea.Cmd {
 		return nil
 	}
 	reviewer := m.session.Reviewer
-	if reviewer == nil {
-		m.commitUsage(noReviewHere)
-		return nil
-	}
 	req := agentdomain.ReviewRequest{Focus: focus}
 	m.review = nil
 	use := m.takeUse()

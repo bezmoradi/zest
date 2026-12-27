@@ -86,9 +86,11 @@ func FindSkills(ctx context.Context, src ports.SkillSource, rules ports.FileRule
 	if out.ProjectFolder != out.UserFolder {
 		proj = out.scan(ctx, src, domain.ScopeProject, out.ProjectFolder, project)
 	}
-	var notices []string
-	out.List, notices = merge(skillKind, user, proj)
-	out.Notices = append(out.Notices, notices...)
+	list, shadowing, notices := merge(skillKind, user, proj)
+	for i := range list {
+		list[i].Shadows = shadowing[list[i].Name]
+	}
+	out.List, out.Notices = list, append(out.Notices, notices...)
 	return out
 }
 

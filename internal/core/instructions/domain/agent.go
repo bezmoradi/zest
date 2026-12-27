@@ -20,16 +20,10 @@ type Agent struct {
 	Scope       SkillScope
 	Found       string
 	Real        string
-	Shadows     bool
 }
 
 func (a Agent) Listing() Listing {
 	return Listing{Name: a.Name, Scope: a.Scope, Found: a.Found}
-}
-
-func (a Agent) Shadowing() Agent {
-	a.Shadows = true
-	return a
 }
 
 type AgentFile struct {
