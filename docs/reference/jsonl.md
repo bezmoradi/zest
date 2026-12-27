@@ -292,7 +292,7 @@ Costs are Zest's estimate from list prices, not the bill.
 
 ### `agent`
 
-How an [`/agent`](agent.md#with---print) run ended, right before `run_end`. Each of its replies has a `usage` record; their texts aren't written.
+How an [`/agent`](agent.md#with---print) run ended, right before `run_end`. Each of its replies has a `usage` record; their texts and tool calls aren't written. stderr says what it does, such as each command it runs and each denied call.
 
 | Field | Type | Meaning |
 |---|---|---|

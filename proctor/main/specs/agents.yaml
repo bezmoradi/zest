@@ -341,7 +341,7 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: agt-03-jsonl
-    name: "with --output jsonl, /agent writes one agent record with the outcome, the name, the summary and the answer, its progress as notices, and exits 3 when nobody could approve a command it asked for"
+    name: "with --output jsonl, /agent writes one agent record with the outcome, the name, the summary and the answer, no record of a call, its progress and a denied call on stderr, and exits 3 when nobody could approve a command it asked for"
     steps:
       - id: agent-file
         do: zest.run
@@ -374,8 +374,10 @@ scenarios:
             "$.stdout_json.records[?@.type=='agent'].name": log-check
             "$.stdout_json.records[?@.type=='agent'].answer": "Denied, so no answer for ${run.id}."
             "$.stdout_json.records[-1].reason": finished
-          contains: { "$.stdout_json.records[?@.type=='agent'].summary": "log-check answered in " }
-          none: { $.stdout_json.records: { type: review } }
+          contains:
+            "$.stdout_json.records[?@.type=='agent'].summary": "log-check answered in "
+            $.stderr_text: "zest: log-check: asked to run touch agt03-ran: denied (no-approval-channel)"
+          none: { $.stdout_json.records: { type: decision } }
       - id: denied-not-run
         do: files.read
         with: { root: hostile, path: "agt03-${run.id}/proj/agt03-ran" }

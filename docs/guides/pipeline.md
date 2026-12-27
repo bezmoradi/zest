@@ -123,12 +123,14 @@ A run has no limit unless you set one:
 
 The answer goes to stdout. Everything else goes to stderr: notices, each action with its result, and why a call was denied. So `zest … >answer.md` holds only the answer.
 
-`--output jsonl` writes the whole run to stdout instead, one JSON object per line, in [a stable format](../reference/jsonl.md). For example, a call that your [deny list](../reference/config.md#the-deny-list) or a [hook](../reference/hooks.md) blocked doesn't change the exit code. This lists every blocked call:
+`--output jsonl` writes the whole run to stdout instead, one JSON object per line, in [a stable format](../reference/jsonl.md). For example, a call that your [deny list](../reference/config.md#the-deny-list) or a [hook](../reference/hooks.md) blocked doesn't change the exit code. For a prompt, this lists every blocked call:
 
 ```sh
 zest --config "$work/zest.toml" --output jsonl --print "Fix the failing test" </dev/null >"$work/run.jsonl"
 jq -r 'select(.type == "decision" and .allowed == false) | "\(.source): \(.detail)"' "$work/run.jsonl"
 ```
+
+A [`/review`](../reference/review.md#with---print) or an [`/agent`](../reference/agent.md#with---print) run writes no `decision` records: there, stderr names each blocked call, and a call that nobody could approve makes the exit code 3.
 
 Under `set -e` the script ends at the first line when Zest exits with another code than 0. [The next section](#exit-codes) shows how to go on.
 
