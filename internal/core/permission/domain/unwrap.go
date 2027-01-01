@@ -70,6 +70,7 @@ func (r Reached) Words() [][]string {
 type span struct {
 	wrapper  string
 	awaits   bool
+	operands int
 	start    int
 	end      int
 	place    string
@@ -90,12 +91,12 @@ func LeavesCommandOpen(words []string) bool {
 	return u.open
 }
 
-func (u *unwrapper) first(wrapper string, awaits bool, call Call, start, i int) bool {
+func (u *unwrapper) first(wrapper string, awaits bool, operands int, call Call, start, i int) bool {
 	if !u.effort.Spend(1 + len(call.Folders) + len(call.Replaced)) {
 		return false
 	}
 	s := span{
-		wrapper: wrapper, awaits: awaits, start: start + i, end: start + len(call.Words),
+		wrapper: wrapper, awaits: awaits, operands: operands, start: start + i, end: start + len(call.Words),
 		place: call.Key(), fed: call.Args.Kind != InputNone, replaced: strings.Join(call.Replaced, "\n"),
 	}
 	if u.seen[s] {
@@ -217,7 +218,7 @@ func (c Call) withSettledProgram() Call {
 
 func (u *unwrapper) command(call Call, start int) {
 	call = call.withSettledProgram()
-	if len(call.Words) == 0 || !u.first("", false, call, start, 0) {
+	if len(call.Words) == 0 || !u.first("", false, 0, call, start, 0) {
 		return
 	}
 	at := len(u.out.Commands)
@@ -328,7 +329,7 @@ func (u *unwrapper) script(s Script) {
 
 func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awaitsVerb bool) bool {
 	words, asWritten := call.Words, false
-	if !u.first(name, awaitsVerb, call, start, i) {
+	if !u.first(name, awaitsVerb, w.operands, call, start, i) {
 		return false
 	}
 	for i < len(words) {
@@ -428,6 +429,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		u.mayBeOption(name, w, call, start, i)
 	}
 	i += w.operands
+	if w.startsShell && i >= len(words) {
+		call.Words = []string{defaultShell}
+		u.command(call, start+i)
+		return true
+	}
 	open := i >= len(words) && (w.verb == "" || w.operands > 0)
 	u.open = u.open || i >= len(words)
 	rest := call.from(i)

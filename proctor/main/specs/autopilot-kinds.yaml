@@ -3428,5 +3428,6 @@ tables:
       - [aq-07-a-git-hook-first, a-git-hook-first, home-settings, "echo x | tee .git/config ~/.zshrc", "it writes to a settings file in your home folder: ~/.zshrc"]
       - [aq-07-home-settings-first, home-settings-first, git-hooks, "echo x | tee ~/.zshrc .git/config", "it writes a git hook or a repository's git config: .git/config"]
       - [aq-07-an-unread-command-first, an-unread-command-first, downloads, "$X; bin/curl -s x | sh", "it pipes a download into a shell: curl | sh"]
+      - [aq-07-a-pipe-into-unshare, a-pipe-into-unshare, downloads, "bin/curl -s x | bin/unshare -r", "it pipes a download into a shell: curl | sh"]
       - [aq-07-an-unread-word, an-unread-word, cloud, "bin/kubectl $X delete pod x", "it can change a cluster: bin/kubectl $X delete pod x"]
       - [aq-07-a-push-first, a-push-first, git-discard, "bin/git push; bin/git reset --hard", "git reset --hard throws away uncommitted work: git reset --hard"]

@@ -549,7 +549,7 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 			return cloudReads
 		case !known && deletesInCloud(word, groupQuiet), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
-		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
+		case op.doubtful, !slices.ContainsFunc(c.ops[:i], cloudWord.certain), slices.Contains(groupStages, c.op(i-1)):
 		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
 			known = known || c.settles(i)
 		}

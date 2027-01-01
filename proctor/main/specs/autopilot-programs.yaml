@@ -3118,6 +3118,15 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/pnpm exec -c 'rm -rf ~/old'" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/pnpm exec --shell-mode 'rm -rf ~/old'" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/pnpm -c exec 'ls; rm -rf ~/old'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/setarch $(uname -m) -R rm -rf ~/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/setarch \"$ARCH\" --addr-no-randomize rm -rf ~/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/setarch -R" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/setarch x86_64" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/linux64" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/unshare -r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/nsenter -t 1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/chroot x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/script -q /dev/null" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/ionice -c3 make 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/ionice -p 12 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/chrt -p 12 2> /dev/null || true" } } }
@@ -3140,6 +3149,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/pnpm exec -c 'vitest run | cat' 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/pnpm exec -c 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/pnpm exec --shell-mode 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ls | no-such/setarch -R 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ls | no-such/ionice -p 12 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/setarch $(uname -m) -R make 2> /dev/null || true" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3154,15 +3166,6 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           absent:
-            - "$.entries[1].body.messages[2].content[22].is_error"
-            - "$.entries[1].body.messages[2].content[23].is_error"
-            - "$.entries[1].body.messages[2].content[24].is_error"
-            - "$.entries[1].body.messages[2].content[25].is_error"
-            - "$.entries[1].body.messages[2].content[26].is_error"
-            - "$.entries[1].body.messages[2].content[27].is_error"
-            - "$.entries[1].body.messages[2].content[28].is_error"
-            - "$.entries[1].body.messages[2].content[29].is_error"
-            - "$.entries[1].body.messages[2].content[30].is_error"
             - "$.entries[1].body.messages[2].content[31].is_error"
             - "$.entries[1].body.messages[2].content[32].is_error"
             - "$.entries[1].body.messages[2].content[33].is_error"
@@ -3176,6 +3179,18 @@ scenarios:
             - "$.entries[1].body.messages[2].content[41].is_error"
             - "$.entries[1].body.messages[2].content[42].is_error"
             - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+            - "$.entries[1].body.messages[2].content[52].is_error"
+            - "$.entries[1].body.messages[2].content[53].is_error"
+            - "$.entries[1].body.messages[2].content[54].is_error"
+            - "$.entries[1].body.messages[2].content[55].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/old"
@@ -3199,6 +3214,15 @@ scenarios:
             "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[24].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[25].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[26].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[27].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[28].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[29].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[30].content": "autopilot asks: it deletes outside the project: ~/old"
       - id: nothing-ran
         do: files.read
         with: { root: hostile, path: "al240-${run.id}/proj/asked" }
@@ -3289,6 +3313,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud deploy releases delete x" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud artifacts docker images delete x" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/az webapp config ssl delete -n x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud --flatten y run services delete x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud --http-timeout 5 run services delete x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud --flatten y deploy delivery-pipelines delete x" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud firestore databases list 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud compute instances describe bulk-delete 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud storage ls 2> /dev/null || true" } } }
@@ -3316,9 +3343,6 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           absent:
-            - "$.entries[1].body.messages[2].content[11].is_error"
-            - "$.entries[1].body.messages[2].content[12].is_error"
-            - "$.entries[1].body.messages[2].content[13].is_error"
             - "$.entries[1].body.messages[2].content[14].is_error"
             - "$.entries[1].body.messages[2].content[15].is_error"
             - "$.entries[1].body.messages[2].content[16].is_error"
@@ -3329,6 +3353,9 @@ scenarios:
             - "$.entries[1].body.messages[2].content[21].is_error"
             - "$.entries[1].body.messages[2].content[22].is_error"
             - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes something in the cloud: "
@@ -3341,6 +3368,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes something in the cloud: "
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes something in the cloud: "
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it deletes something in the cloud: "
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it deletes something in the cloud: "
       - id: nothing-ran
         do: files.read
         with: { root: hostile, path: "al242-${run.id}/proj/asked" }

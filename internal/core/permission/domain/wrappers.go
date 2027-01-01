@@ -12,9 +12,12 @@ type wrapper struct {
 	trailing bool
 
 	mayLackOperand bool
+	startsShell    bool
 }
 
 var followsNone = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
+
+const defaultShell = "sh"
 
 var personality = options{
 	short: table(map[option][]byte{optFlag: []byte("3BFILRSTXZv")}),
@@ -35,9 +38,10 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 	},
 	"chroot": {
-		short:    table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
-		long:     table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
-		operands: 1,
+		startsShell: true,
+		short:       table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
+		long:        table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
+		operands:    1,
 	},
 	"direnv": {verb: "exec", operands: 1},
 	"flock": {
@@ -54,18 +58,20 @@ var commandWrappers = map[string]wrapper{
 		short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("Pcnpu")}),
 		long:  table(map[option][]string{optFlag: {"ignore"}, optValue: {"class", "classdata", "pgid", "pid", "uid"}}),
 	},
-	"aarch64": {options: personality},
-	"i386":    {options: personality},
-	"linux32": {options: personality},
-	"linux64": {options: personality},
-	"x86_64":  {options: personality},
+	"aarch64": {options: personality, startsShell: true},
+	"i386":    {options: personality, startsShell: true},
+	"linux32": {options: personality, startsShell: true},
+	"linux64": {options: personality, startsShell: true},
+	"uname26": {options: personality, startsShell: true},
+	"x86_64":  {options: personality, startsShell: true},
 	"npx": {
 		short: table(map[option][]byte{optFlag: []byte("y"), optScript: []byte("c"), optValue: []byte("pw")}),
 		long:  table(map[option][]string{optFlag: {"ignore-existing", "include-workspace-root", "no", "no-install", "quiet", "workspaces", "yes"}, optScript: {"call"}, optValue: {"package", "workspace"}}),
 	},
 	"nsenter": {
-		short: table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
-		long:  table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
+		startsShell: true,
+		short:       table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
+		long:        table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
 	},
 	"pipenv": {verb: "run", short: table(map[option][]byte{optFlag: []byte("qv")}), long: table(map[option][]string{optFlag: {"quiet", "verbose"}, optValue: {"python"}})},
 	"pnpm": {
@@ -75,7 +81,8 @@ var commandWrappers = map[string]wrapper{
 	},
 	"sandbox-exec": {short: table(map[option][]byte{optValue: []byte("Dfnp")})},
 	"script": {
-		short: table(map[option][]byte{optFlag: []byte("Faefkpqr"), optValue: []byte("BEIOTmo"), optScript: []byte("c")}),
+		startsShell: true,
+		short:       table(map[option][]byte{optFlag: []byte("Faefkpqr"), optValue: []byte("BEIOTmo"), optScript: []byte("c")}),
 		long: table(map[option][]string{
 			optFlag:   {"append", "flush", "force", "quiet", "return"},
 			optScript: {"command"},
@@ -84,7 +91,7 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 		trailing: true,
 	},
-	"setarch": {options: personality, operands: 1, trailing: true, mayLackOperand: true},
+	"setarch": {options: personality, operands: 1, trailing: true, mayLackOperand: true, startsShell: true},
 	"setsid": {
 		short: table(map[option][]byte{optFlag: []byte("cfw")}),
 		long:  table(map[option][]string{optFlag: {"ctty", "fork", "wait"}}),
@@ -115,7 +122,8 @@ var commandWrappers = map[string]wrapper{
 	},
 	"toybox": {},
 	"unshare": {
-		short: table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optValue: []byte("GRSlw")}),
+		startsShell: true,
+		short:       table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optValue: []byte("GRSlw")}),
 		long: table(map[option][]string{
 			optFlag:   {"cgroup", "fork", "ipc", "keep-caps", "kill-child", "map-auto", "map-current-user", "map-root-user", "mount", "mount-proc", "net", "pid", "time", "user", "uts"},
 			optFolder: {"wd"},
