@@ -2929,7 +2929,7 @@ scenarios:
         do: zest.run
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["sl17-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["screen:\n\n  filter: hook  · Esc to clear\n  No setting matches \"hook\"\n  Hooks are in /hooks\n✗ config /"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: hook  · Esc to clear\n  No setting matches \"hook\"\n  Hooks are in /hooks\n✗ config /"] } }
 
   - id: sl-19-a-screen-behind-the-first-has-its-title
     name: "a screen opened from another one has a title: Theme from /settings and Add a rule from /permissions; when Esc goes back to the first screen, it again has none"

@@ -30,7 +30,7 @@ These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, `srm`, `trash`, `t
   - A delete of a path made from `{.}`, `{/}`, `{//}` or `{/.}` asks, since Zest can't read it. `fd -e txt -x mv {} {.}.md` runs.
   - Zest asks before a command that deletes or writes when it can't tell what `fd` finds: with a folder it can't read (`fd . "$D" -x rm`), an option it doesn't know, or a pattern without quotes that the shell expands (`fd .* -x rm`). The prompt says `it deletes files that fd finds, and Zest can't tell which` (kind `delete-outside`), or `it changes files that fd finds, and Zest can't tell which` (kind `git-hooks`). A command that only reads runs.
 - A `cd` inside `(…)`, `$(…)`, a stage of a pipeline or a background command ends with it.
-- An option that changes the folder counts as a `cd` for that one command: `env -C`, `uv --directory`, `poetry -C`, `git -C` for `git config --file`, and `find -execdir`. That holds for writes to your settings too.
+- An option that changes the folder counts as a `cd` for that one command: `env -C`, `uv --directory`, `poetry -C`, `pnpm -C`, `unshare --wd` and `--root`, `nsenter --wd` and `--root`, `systemd-run --working-directory` and `--root-directory`, `git -C` for `git config --file`, and `find -execdir`. So does the folder after `chroot`. That holds for writes to your settings too.
 
 ### Moving files a find lists
 

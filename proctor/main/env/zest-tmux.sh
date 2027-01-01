@@ -175,7 +175,7 @@ start-in-home | start-with-tools | start-gateway)
 	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
 	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
 	[ -f "$home/zone" ] || set -- "$self" hold "$@"
-	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "BROWSER=browser" "$@"
+	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "BROWSER=browser" OPENAI_BASE_URL=http://127.0.0.1:9 "$@"
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)

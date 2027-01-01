@@ -3865,6 +3865,30 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-at-start:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              name=$1; shift;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-auto-at-start: not a folder name: $name" >&2; exit 64;; esac;
+              mkdir -p "$name" && cd "$name" || exit 65;
+              exec zest --print --autopilot "$1"
+            - print-auto-at-start
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto-home:
           program: /bin/sh
           args:

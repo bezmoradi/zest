@@ -18,6 +18,7 @@ const (
 	optSplit
 	optLookup
 	optFolder
+	optMayFolder
 	optReplace
 	optScript
 	optTarget
@@ -145,6 +146,8 @@ func (o options) read(words []string, i int) ([]given, int) {
 			return append(found, given{kind: optReplace, value: cmp.Or(rest, foundPath)}), 1
 		case kind == optAttached:
 			return append(found, given{kind: optFlag}), 1
+		case kind == optMayFolder:
+			return append(found, given{kind: kind, value: rest}), 1
 		case !slices.Contains(valueOptions, kind):
 			found = append(found, given{kind: kind})
 		case rest == "", kind == optCode && o.onlyCode(rest):

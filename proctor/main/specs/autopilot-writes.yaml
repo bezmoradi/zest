@@ -461,6 +461,11 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "hostile/r9m13-${run.id}/proj/x.plist", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>A</key><string>b</string></dict></plist>\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/r9m13-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -503,7 +508,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: judge.run
-        with: { command: clean-print, args: ["r9m13-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        with: { command: clean-print, args: ["r9m13-${run.id}", "--autopilot", "Judge for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
       - id: told

@@ -1257,35 +1257,38 @@ scenarios:
   - id: ovf-23-retry-after-an-interrupted-recovery
     name: "when Zest is killed after it compacted a conversation the API refused as too long and before the answer came, /retry in the resumed session says that the run was interrupted, not that the conversation was just compacted"
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "perl -MPOSIX -e 'exit if fork; setsid; exec @ARGV' sh -c 'for i in $(seq 400); do if grep -qs \"ovf23-${run.id}\" $(grep -ls \"\\\"type\\\":\\\"compaction\\\"\" \"${state}\"/sessions/*.jsonl) /dev/null; then sleep 1; echo compacted > killed; kill -KILL $0; exit; fi; sleep 0.1; done' $PPID > /dev/null 2>&1 < /dev/null" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ovf23 ${run.id}" } } } }
             - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
             - { anthropic: { stop_reason: compaction, content: [{ compaction: { content: "Summary ovf23 ${run.id}.", encrypted_content: "enc-ovf23-${run.id}", signature: "sig-ovf23-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 900000, output_tokens: 40 }] } } }
             - { delay: 60s, anthropic: { text: "Never read ovf23 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: crash
-        do: zest.run
-        with: { command: print-auto-sh-at, args: ["ovf23-${run.id}", "Work ovf23 ${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "zest-exit=137" } }
-      - id: killed-after-the-compaction
-        do: files.read
-        with: { root: project, path: "ovf23-${run.id}/killed" }
-        expect: { equal: { $.text: "compacted\n" } }
+      - id: work
+        do: judge.start
+        as: work
+        with: { command: print-auto-at-start, args: ["ovf23-${run.id}", "Work ovf23 ${run.id}"] }
+        expect: { equal: { $.started: true } }
       - id: held
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 40s, every: 200ms }
         expect: { equal: { $.count: 4, $.unmatched: 0, "$.entries[3].body.messages[0].content[0].type": compaction } }
+      - id: crash
+        do: judge.signal
+        on: work
+        with: { signal: KILL }
+        expect: { equal: { $.signal: KILL } }
+      - id: killed-before-the-answer
+        do: judge.output
+        on: work
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exited: true }, contains: { $.stderr_text: "compacted automatically" }, excludes: { $.stdout_text: "Never read ovf23" } }
       - id: resume
         do: zest.start
         as: zest

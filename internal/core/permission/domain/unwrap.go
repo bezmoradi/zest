@@ -372,12 +372,13 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				split.Written = shown(words)
 				u.script(split)
 				return false
-			case optFolder:
+			case optFolder, optMayFolder:
 				call.Place = call.entersAsWritten(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
 			case optScript:
 				u.open = true
+				w.startsShell = false
 				u.script(call.script(option.value))
 			case optPasses:
 				asWritten = true
@@ -428,6 +429,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	if w.operands > 0 && Unread(wordAt(words, i)) {
 		u.mayBeOption(name, w, call, start, i)
 	}
+	if w.entersOperand && i < len(words) {
+		call.Place = call.entersAsWritten(words[i])
+	}
 	i += w.operands
 	if w.startsShell && i >= len(words) {
 		call.Words = []string{defaultShell}
@@ -462,6 +466,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 }
 
 func (u *unwrapper) mayBeOption(name string, w wrapper, call Call, start, i int) {
+	w.startsShell = false
 	for width := 1; width <= 2; width++ {
 		at := len(u.out.Commands)
 		u.wrapped(name, w, call, start, i+width, false)

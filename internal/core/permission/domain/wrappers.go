@@ -13,6 +13,7 @@ type wrapper struct {
 
 	mayLackOperand bool
 	startsShell    bool
+	entersOperand  bool
 }
 
 var followsNone = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
@@ -33,15 +34,16 @@ var commandWrappers = map[string]wrapper{
 		short: table(map[option][]byte{optFlag: []byte("dimsu"), optValue: []byte("tw")}),
 	},
 	"chrt": {
-		short:    table(map[option][]byte{optFlag: []byte("GRabdefimoprv"), optValue: []byte("DPT")}),
-		long:     table(map[option][]string{optFlag: {"all-tasks", "batch", "deadline", "ext", "fifo", "idle", "max", "other", "pid", "reclaim-grub", "reset-on-fork", "rr", "verbose"}, optValue: {"sched-deadline", "sched-period", "sched-runtime"}}),
+		short:    table(map[option][]byte{optFlag: []byte("GRabdefimorv"), optLookup: []byte("p"), optValue: []byte("DPT")}),
+		long:     table(map[option][]string{optFlag: {"all-tasks", "batch", "deadline", "ext", "fifo", "idle", "max", "other", "reclaim-grub", "reset-on-fork", "rr", "verbose"}, optLookup: {"pid"}, optValue: {"sched-deadline", "sched-period", "sched-runtime"}}),
 		operands: 1,
 	},
 	"chroot": {
-		startsShell: true,
-		short:       table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
-		long:        table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
-		operands:    1,
+		startsShell:   true,
+		entersOperand: true,
+		short:         table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
+		long:          table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
+		operands:      1,
 	},
 	"direnv": {verb: "exec", operands: 1},
 	"flock": {
@@ -55,8 +57,8 @@ var commandWrappers = map[string]wrapper{
 		trailing: true,
 	},
 	"ionice": {
-		short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("Pcnpu")}),
-		long:  table(map[option][]string{optFlag: {"ignore"}, optValue: {"class", "classdata", "pgid", "pid", "uid"}}),
+		short: table(map[option][]byte{optFlag: []byte("t"), optLookup: []byte("Ppu"), optValue: []byte("cn")}),
+		long:  table(map[option][]string{optFlag: {"ignore"}, optLookup: {"pgid", "pid", "uid"}, optValue: {"class", "classdata"}}),
 	},
 	"aarch64": {options: personality, startsShell: true},
 	"i386":    {options: personality, startsShell: true},
@@ -70,8 +72,8 @@ var commandWrappers = map[string]wrapper{
 	},
 	"nsenter": {
 		startsShell: true,
-		short:       table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
-		long:        table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
+		short:       table(map[option][]byte{optAttached: []byte("CTUimnpu"), optFlag: []byte("FVZaceh"), optMayFolder: []byte("Wrw"), optValue: []byte("GStN")}),
+		long:        table(map[option][]string{optFlag: {"all", "cgroup", "env", "follow-context", "ipc", "join-cgroup", "keep-caps", "mount", "net", "no-fork", "pid", "preserve-credentials", "time", "user", "user-parent", "uts"}, optMayFolder: {"root", "wd", "wdns"}, optValue: {"net-socket", "setgid", "setuid", "target"}}),
 	},
 	"pipenv": {verb: "run", short: table(map[option][]byte{optFlag: []byte("qv")}), long: table(map[option][]string{optFlag: {"quiet", "verbose"}, optValue: {"python"}})},
 	"pnpm": {
@@ -110,10 +112,11 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 	},
 	"systemd-run": {
-		short: table(map[option][]byte{optFlag: []byte("GPSdqrt"), optValue: []byte("EHMpu")}),
+		startsShell: true,
+		short:       table(map[option][]byte{optFlag: []byte("GPRSdqrtv"), optValue: []byte("EHMpu")}),
 		long: table(map[option][]string{
-			optFlag:   {"collect", "no-ask-password", "no-block", "pipe", "pty", "quiet", "remain-after-exit", "same-dir", "scope", "send-sighup", "shell", "slice-inherit", "system", "user", "wait"},
-			optFolder: {"working-directory"},
+			optFlag:   {"collect", "ignore-failure", "no-ask-password", "no-block", "no-pager", "pipe", "pty", "quiet", "remain-after-exit", "same-dir", "same-root-dir", "scope", "send-sighup", "shell", "slice-inherit", "system", "user", "verbose", "wait"},
+			optFolder: {"root-directory", "working-directory"},
 			optValue: {
 				"background", "description", "expand-environment", "gid", "host", "machine", "nice", "on-active", "on-boot", "on-calendar", "on-startup", "on-unit-active", "on-unit-inactive",
 				"path-property", "property", "service-type", "setenv", "slice", "socket-property", "timer-property", "uid", "unit",
@@ -123,11 +126,11 @@ var commandWrappers = map[string]wrapper{
 	"toybox": {},
 	"unshare": {
 		startsShell: true,
-		short:       table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optValue: []byte("GRSlw")}),
+		short:       table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optFolder: []byte("Rw"), optValue: []byte("GSl")}),
 		long: table(map[option][]string{
-			optFlag:   {"cgroup", "fork", "ipc", "keep-caps", "kill-child", "map-auto", "map-current-user", "map-root-user", "mount", "mount-proc", "net", "pid", "time", "user", "uts"},
-			optFolder: {"wd"},
-			optValue:  {"boottime", "load-interp", "map-group", "map-groups", "map-user", "map-users", "monotonic", "propagation", "root", "setgid", "setgroups", "setuid"},
+			optFlag:   {"cgroup", "fork", "forward-signals", "ipc", "keep-caps", "kill-child", "map-auto", "map-current-user", "map-root-user", "mount", "mount-binfmt", "mount-proc", "net", "pid", "time", "user", "uts"},
+			optFolder: {"root", "wd"},
+			optValue:  {"boottime", "load-interp", "map-group", "map-groups", "map-user", "map-users", "monotonic", "propagation", "setgid", "setgroups", "setuid"},
 		}),
 	},
 	"watch": {

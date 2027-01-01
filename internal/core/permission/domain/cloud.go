@@ -57,6 +57,10 @@ func (w cloudWord) certain() bool {
 	return !w.doubtful && !Unread(w.text)
 }
 
+func (w cloudWord) pastStage() bool {
+	return w.certain() && !slices.Contains(groupStages, strings.ToLower(w.text))
+}
+
 type cloudCall struct {
 	tool   cloudTool
 	args   []string
@@ -167,7 +171,8 @@ var (
 		"open-port", "reset-windows-password", "enable-addons", "disable-addons", "replace", "proxy", "rename", "backup", "recover", "rotate", "sign", "verify", "peek", "put", "assign", "undelete",
 		"config-ssh", "test-iam-permissions", "simulate-maintenance-event", "tail-serial-port-output", "install-cli", "exec", "diff", "rewrite", "promote-replica", "lint-condition", "stream-logs",
 		"register", "capture", "generalize", "convert", "copy", "summarize", "monitor-events", "tunnel", "rdp", "execute-sql", "sign-url", "hash", "lock", "unlock", "load", "reimage", "seek",
-		"asymmetric-sign", "asymmetric-decrypt", "mac-sign", "mac-verify", "start-update", "wait-until", "diagnose", "evaluate", "translate", "assess-patches", "install-patches", "perform-maintenance",
+		"asymmetric-sign", "asymmetric-decrypt", "mac-sign", "mac-verify", "start-update", "wait-until", "wait-until-stable", "modify-push-config", "modify-message-ack-deadline", "invalidate-cdn-cache", "recreate-instances", "connect-to-serial-port", "archive",
+		"diagnose", "evaluate", "translate", "assess-patches", "install-patches", "perform-maintenance",
 	}
 	groupRunsRest = []string{"ssh", "submit", "start-iap-tunnel", "local-run"}
 )
@@ -547,9 +552,11 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		switch {
 		case !unread && !op.doubtful && slices.Contains(groupQuiet, word):
 			return cloudReads
-		case !known && deletesInCloud(word, groupQuiet), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
+		case word == "clear" && c.op(0) == "account":
+			known = true
+		case !known && deletesInCloud(word, groupQuiet), c.tool.named && slices.Contains(cloudDeletes, word), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
-		case op.doubtful, !slices.ContainsFunc(c.ops[:i], cloudWord.certain), slices.Contains(groupStages, c.op(i-1)):
+		case op.doubtful, !slices.ContainsFunc(c.ops[:i], cloudWord.pastStage):
 		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
 			known = known || c.settles(i)
 		}
