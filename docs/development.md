@@ -231,7 +231,7 @@ Workflow actions are pinned by commit SHA:
 | `actions/setup-go` | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | v7.1.0 |
 | `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
 | `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
-| `bezmoradi/proctor/actions/setup-proctor` | `04afc9f21ca41a309cf5d33cd7f053d1df6138c6` | v0.22.0 (the commit the `v0.22.0` tag points to) |
+| `bezmoradi/proctor/actions/setup-proctor` | `4189002592eddbcec6021d27a811d72959239c4e` | v0.28.0 (the commit the `v0.28.0` tag points to) |
 | `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 |
 | `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 (and its `actions/cache/restore`) |
 | `anthropics/claude-code-action` | `bbf0250c9672175517039bce8e01e0ec1dfc7b23` | v1.0.298 |
