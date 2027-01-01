@@ -71,11 +71,12 @@ type findCommand struct {
 	depthFirst bool
 	links      bool
 	fromFile   bool
+	context    Context
 	runs       map[int][]removal
 }
 
 func readFind(args []string) findCommand {
-	var f findCommand
+	f := findCommand{context: Context{Found: true}}
 	i := 0
 	for ; i < len(args); i++ {
 		letters, value, ok := findOption(args[i])
@@ -133,22 +134,21 @@ func findOption(word string) (letters, value string, ok bool) {
 	return rest, "", true
 }
 
-func (s Spot) findHold(call Call) string {
-	f := readFind(call.Words[1:])
-	started := s.startedBy(f.expr)
-	if hold := s.findDeletesHold(f, started, call); hold != "" {
+func (s Spot) findHold(f findCommand, call Call) Hold {
+	started := s.startedBy(f)
+	if hold := s.findDeletesHold(f, started, call); hold.Asks() {
 		return hold
 	}
-	if hold := s.foundWritesHold(f.starts, started, call); hold != "" {
+	if hold := s.foundWritesHold(f.starts, started, call); hold.Asks() {
 		return hold
 	}
 	if f.runs = s.changesRun(started); len(f.runs) == 0 {
-		return ""
+		return Hold{}
 	}
 	return s.changedInGitHold(fileList{find: f}, call)
 }
 
-func (s Spot) findDeletesHold(f findCommand, started map[int]Reached, call Call) string {
+func (s Spot) findDeletesHold(f findCommand, started map[int]Reached, call Call) Hold {
 	f.runs = s.removalsRun(started)
 	hold := s.foundDeletesHold(f, call)
 	if slices.ContainsFunc(f.removals(), func(r removal) bool { return !r.moves }) {
@@ -157,20 +157,26 @@ func (s Spot) findDeletesHold(f findCommand, started map[int]Reached, call Call)
 	return asMove(hold)
 }
 
-func (s Spot) foundDeletesHold(f findCommand, call Call) string {
+func (s Spot) foundDeletesHold(f findCommand, call Call) Hold {
 	removals := f.removals()
-	switch {
-	case f.fromFile && len(f.runs) > 0 && len(removals) == 0:
-		return HoldOn(HoldUnreadCommand, call.shown(call.Words))
-	case len(removals) == 0:
-		return ""
-	case f.fromFile, call.Args.Kind != InputNone:
-		return HoldOn(HoldDeleteInput, call.shown(call.Words))
-	case f.links:
-		return HoldOn(HoldDeleteLinks, call.shown(call.Words))
+	if len(removals) == 0 {
+		if f.fromFile && len(f.runs) > 0 {
+			return s.hold(HoldUnreadCommand, call.shown(call.Words))
+		}
+		return Hold{}
+	}
+	if f.fromFile || call.Args.Kind != InputNone {
+		if hold := s.hold(HoldDeleteInput, call.shown(call.Words)); hold.Asks() {
+			return hold
+		}
+	}
+	if f.links {
+		if hold := s.hold(HoldDeleteLinks, call.shown(call.Words)); hold.Asks() {
+			return hold
+		}
 	}
 	starts := f.entered()
-	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(s.Effort, start, s.gitIsFolder(start)) }); hold != "" {
+	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(s.Effort, start, s.gitIsFolder(start)) }); hold.Asks() {
 		return hold
 	}
 	for _, r := range removals {
@@ -184,23 +190,23 @@ func (s Spot) foundDeletesHold(f findCommand, call Call) string {
 					built = cleanedPath(strings.ReplaceAll(target, foundPath, strings.TrimRight(start, "/")+"/"+foundPath))
 				}
 				if !s.Effort.Spend(builtSteps(target, start)) {
-					return HoldExhausted
+					return s.ExhaustedHold()
 				}
-				if hold := s.deletes([]string{built}, call, nil); hold != "" {
+				if hold := s.deletes([]string{built}, call, nil); hold.Asks() {
 					return hold
 				}
 			}
 		}
 	}
 	if slices.ContainsFunc(removals, func(r removal) bool { return r.takesFound() && !r.moves }) {
-		if hold := s.ignoredHold(starts, call, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) }); hold != "" {
+		if hold := s.ignoredHold(starts, call, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) }); hold.Asks() {
 			return hold
 		}
 	}
 	if slices.ContainsFunc(removals, removal.buildsPaths) {
 		return s.builtPathsHold(f, starts, call)
 	}
-	return ""
+	return Hold{}
 }
 
 func (f findCommand) entered() []string {
@@ -213,41 +219,43 @@ func (f findCommand) entered() []string {
 	return starts
 }
 
-func (s Spot) builtPathsHold(f findCommand, starts []string, call Call) string {
+func (s Spot) builtPathsHold(f findCommand, starts []string, call Call) Hold {
 	if s.WalkFolder == nil {
-		return ""
+		return Hold{}
 	}
 	for _, start := range starts {
 		places, whole := s.matches(s.absolute(start), call.Globs)
 		for _, place := range places {
 			hold, seen := s.builtUnder(f, s.matchedName(start, s.absolute(start), place), place, call)
-			if hold != "" {
+			if hold.Asks() {
 				return hold
 			}
 			whole = whole && seen
 		}
 		if !whole {
-			return HoldOn(HoldDeleteUnchecked, Tilde(start, s.Places.Home))
+			if hold := s.hold(HoldDeleteUnchecked, Tilde(start, s.Places.Home)); hold.Asks() {
+				return hold
+			}
 		}
 	}
-	return ""
+	return Hold{}
 }
 
-func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold string, whole bool) {
+func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold Hold, whole bool) {
 	itself, each := f.judged(s.Effort, start, s.IsFolder != nil && s.IsFolder(s.deleted(place, start)))
 	judged := map[string]bool{}
-	built := func(found string, walks ...findWalk) string {
+	built := func(found string, walks ...findWalk) Hold {
 		for _, w := range walks {
 			for _, r := range w.reached {
-				if hold := s.builtHold(r, found, call, judged); hold != "" {
+				if hold := s.builtHold(r, found, call, judged); hold.Asks() {
 					return hold
 				}
 			}
 		}
-		return ""
+		return Hold{}
 	}
 	if startIsFound(f.expr) {
-		if hold := built(path.Clean(start), itself); hold != "" {
+		if hold := built(path.Clean(start), itself); hold.Asks() {
 			return hold, true
 		}
 	}
@@ -259,7 +267,7 @@ func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold st
 			return fs.SkipDir
 		}
 		walks, pruned := each(rel, entry)
-		if hold = built(path.Join(start, rel), walks...); hold != "" {
+		if hold = built(path.Join(start, rel), walks...); hold.Asks() {
 			return fs.SkipAll
 		}
 		if entry.IsDir() && pruned {
@@ -267,35 +275,35 @@ func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold st
 		}
 		return nil
 	})
-	if hold == "" && s.Effort.Spent() {
-		hold = HoldExhausted
+	if !hold.Asks() {
+		hold = s.ExhaustedHold()
 	}
 	return hold, whole
 }
 
-func (s Spot) builtHold(r removal, found string, call Call, judged map[string]bool) string {
+func (s Spot) builtHold(r removal, found string, call Call, judged map[string]bool) Hold {
 	for _, target := range r.targets {
 		if target == foundPath || !strings.Contains(target, foundPath) {
 			continue
 		}
 		if !s.Effort.Spend(builtSteps(target, found)) {
-			return HoldExhausted
+			return s.ExhaustedHold()
 		}
 		written := cleanedPath(strings.ReplaceAll(target, foundPath, found))
-		folder, hold := path.Dir(written), ""
-		alike := !entersFolder(written) && !strings.ContainsAny(written, GlobChars) && !SameName(path.Base(written), ".git")
+		folder, hold := path.Dir(written), Hold{}
+		alike := !entersFolder(written) && !strings.ContainsAny(written, GlobChars) && !SameName(path.Base(written), ".git") && !s.ownPlaces().touchOwn(s.absolute(written))
 		if !alike || !judged[folder] {
 			hold = s.deletes([]string{written}, call, nil)
 			judged[folder] = judged[folder] || alike
 		}
-		if hold == "" && !r.moves {
+		if !hold.Asks() && !r.moves {
 			hold = s.removedHold([]string{written}, r.folders, call)
 		}
-		if hold != "" {
+		if hold.Asks() {
 			return hold
 		}
 	}
-	return ""
+	return Hold{}
 }
 
 func builtSteps(target, found string) int {
@@ -335,11 +343,12 @@ func (r removal) namesFound() bool {
 	return slices.ContainsFunc(r.targets, func(target string) bool { return strings.Contains(target, foundPath) })
 }
 
-func (s Spot) startedBy(expr []string) map[int]Reached {
+func (s Spot) startedBy(f findCommand) map[int]Reached {
+	expr := f.expr
 	started := map[int]Reached{}
 	for i := 0; i < len(expr); i = testEnd(expr, i) {
 		if slices.Contains(findRunsCommand, expr[i]) {
-			started[i] = Reach(s.Effort, Call{Found: true, Words: expr[i+1 : execEnd(expr, i+1)]})
+			started[i] = Reach(s.Effort, Call{Context: f.context, Words: expr[i+1 : execEnd(expr, i+1)]})
 		}
 	}
 	return started

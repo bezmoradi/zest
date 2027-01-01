@@ -6,27 +6,44 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
 	detailEmpty     = "no tool output yet in this session"
 	detailChrome    = 2
+	leastCutTitle   = 12
+	leastTitleStart = 4
 	lastOutputTitle = "Last tool output"
 )
 
-var detailKeys = []string{
-	"↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close",
-	"↑↓ to scroll · Esc to close",
-	"Esc to close",
+func (d *detailView) hints(closes string) []string {
+	keysCloseView := "Esc or " + closes + " to close"
+	if len(d.entries) == 0 {
+		return []string{keysAllScroll + separator + keysCloseView, keysScroll + separator + keysClose, keysClose}
+	}
+	return []string{
+		keysAllMove + separator + keysToInput + separator + keysCloseView,
+		keysMove + separator + keysToInput + separator + keysClose,
+		keysToInput + separator + keysClose,
+		keysMove + separator + keysClose,
+		keysClose,
+	}
 }
 
 type detailView struct {
-	title string
-	count int
-	draw  func() []detailRow
-	rows  []detailRow
-	width int
-	top   int
+	title   string
+	detail  string
+	count   int
+	draw    func(pick int) ([]detailRow, []stretch)
+	rows    []detailRow
+	entries []stretch
+	width   int
+	now     func(*detailView) bool
+	follow  bool
+	pick    int
+	top     int
 }
 
 type detailRow struct {
@@ -48,18 +65,19 @@ func (m *model) outputTitle(callID string) string {
 		delete(m.callCommands, callID)
 		return glyphCommand + " " + command
 	}
-	return sideMargin + lastOutputTitle
+	return lastOutputTitle
 }
 
 func (m *model) openDetail() tea.Cmd {
-	if m.last == nil {
+	last := m.withRefused()
+	if last == nil {
 		return m.setHint(detailEmpty, true)
 	}
-	lines := strings.Split(m.sanitize(m.last.content), "\n")
+	lines := strings.Split(m.sanitize(last.content), "\n")
 	m.detail = &detailView{
-		title: m.revealLine(m.last.title),
+		title: m.revealLine(last.title),
 		count: len(lines),
-		draw:  func() []detailRow { return m.outputRows(lines) },
+		draw:  func(int) ([]detailRow, []stretch) { return m.outputRows(lines), nil },
 	}
 	return nil
 }
@@ -68,13 +86,15 @@ func (m *model) detailRows() int {
 	return max(m.frameRows()-detailChrome, 1)
 }
 
-func (m *model) detailKey(stroke string) tea.Cmd {
+func (m *model) detailKey(stroke string, action screen.KeyAction) tea.Cmd {
+	if action == screen.OpenOutput {
+		return m.closeDetail()
+	}
 	d := m.detail
 	rows := m.detailRows()
 	m.layOutDetail()
-	last := max(len(d.rows)-rows, 0)
 	switch stroke {
-	case "esc", "ctrl+o":
+	case "esc":
 		return m.closeDetail()
 	case "ctrl+c":
 		closed := m.closeDetail()
@@ -82,34 +102,50 @@ func (m *model) detailKey(stroke string) tea.Cmd {
 			return closed
 		}
 		return tea.Batch(closed, m.interrupt())
-	case "up":
-		d.top--
-	case "down":
-		d.top++
-	case "pgup":
-		d.top -= rows
-	case "pgdown":
-		d.top += rows
-	case "home":
-		d.top = 0
-	case "end":
-		d.top = last
 	}
-	d.top = min(max(d.top, 0), last)
+	if len(d.entries) == 0 {
+		last := max(len(d.rows)-rows, 0)
+		d.top, _ = scrolled(stroke, d.top, rows, last)
+		d.follow = d.now != nil && d.top == last
+		return nil
+	}
+	if stroke == "enter" {
+		return m.enterRow(d.entries[d.pick])
+	}
+	d.pick, d.top = stepped(stroke, d.entries, d.pick, d.top, rows)
+	d.rows, d.entries = d.draw(d.pick)
 	return nil
+}
+
+func (m *model) enterRow(picked stretch) tea.Cmd {
+	if d := m.detail; !picked.onScreen(d.top, m.detailRows()) {
+		d.top = picked.row
+		return nil
+	}
+	closed := m.closeDetail()
+	return tea.Batch(closed, picked.enter())
 }
 
 func (m *model) layOutDetail() {
 	d := m.detail
-	if d.width == m.width {
-		return
+	grown := d.now != nil && d.now(d)
+	if grown || d.width != m.width {
+		topLine := 0
+		if d.top < len(d.rows) {
+			topLine = d.rows[d.top].line
+		}
+		d.rows, d.entries = d.draw(d.pick)
+		d.width = m.width
+		d.top = max(slices.IndexFunc(d.rows, func(row detailRow) bool { return row.line == topLine }), 0)
 	}
-	topLine := 0
-	if d.top < len(d.rows) {
-		topLine = d.rows[d.top].line
+	rows := m.detailRows()
+	if d.follow {
+		d.top = len(d.rows)
 	}
-	d.rows, d.width = d.draw(), m.width
-	d.top = max(slices.IndexFunc(d.rows, func(row detailRow) bool { return row.line == topLine }), 0)
+	if len(d.entries) > 0 {
+		d.top = d.entries[d.pick].shown(d.top, rows)
+	}
+	d.top = min(max(d.top, 0), max(len(d.rows)-rows, 0))
 }
 
 func (m *model) outputRows(lines []string) []detailRow {
@@ -138,16 +174,49 @@ func (m *model) detailLines() []string {
 	m.layOutDetail()
 	d := m.detail
 	rows := m.detailRows()
-	d.top = min(d.top, max(len(d.rows)-rows, 0))
 	end := min(d.top+rows, len(d.rows))
 	th := m.th
-	at := fmt.Sprintf("lines %d-%d of %d", d.rows[d.top].line+1, d.rows[end-1].line+1, d.count)
-	title := fit(d.title, max(m.width-cellWidth(separator+at), 1))
-	lines := []string{fit(spans(span{title, th.strong}, span{separator + at, th.muted}), m.width)}
+	if len(d.rows) < rows {
+		lines := append([]string{""}, titleLines(th, m.width, d.title, d.detail)...)
+		for _, row := range d.rows {
+			lines = append(lines, row.text)
+		}
+		if len(d.rows)+1 < rows {
+			lines = append(lines, "")
+		}
+		return append(lines, m.detailFoot())
+	}
+	lines := titleLines(th, m.width, "", d.linesShown(end, m.width-len(sideMargin)))
+	if d.title != "" {
+		title, at := d.titleAndLines(end, m.width-len(sideMargin))
+		lines = titleLines(th, m.width, title, at)
+	}
 	for _, row := range d.rows[d.top:end] {
 		lines = append(lines, row.text)
 	}
-	return append(lines, sideMargin+th.muted.Render(firstFitting(detailKeys, m.width-len(sideMargin))))
+	return append(lines, m.detailFoot())
+}
+
+func (d *detailView) linesShown(end, room int) string {
+	from := fmt.Sprintf("lines %d-%d", d.rows[d.top].line+1, d.rows[end-1].line+1)
+	all := from + fmt.Sprintf(" of %d", d.count)
+	if d.detail == "" {
+		return firstFitting([]string{all, from}, room)
+	}
+	return firstFitting([]string{d.detail + separator + all, all, from}, room)
+}
+
+func (d *detailView) titleAndLines(end, alone int) (title, at string) {
+	at = d.linesShown(end, alone)
+	room := alone - cellWidth(separator+at)
+	if wide := cellWidth(d.title); wide > room && (room < leastTitleStart || room < leastCutTitle && wide <= alone) {
+		return fit(d.title, alone), ""
+	}
+	return fit(d.title, room), at
+}
+
+func (m *model) detailFoot() string {
+	return sideMargin + m.th.muted.Render(firstFitting(m.detail.hints(m.keyOf(screen.OpenOutput)), m.width-len(sideMargin)))
 }
 
 func (m *model) closeDetail() tea.Cmd {

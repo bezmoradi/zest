@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"slices"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 var (
@@ -25,23 +27,30 @@ const (
 	SourceInsideRead    Source = "inside-project"
 	SourceDenyRule      Source = "deny-rule"
 	SourceSavedOutput   Source = "saved-output"
+	SourceZestFolders   Source = "zest-folders"
 	SourceOwnShell      Source = "own-shell"
 	SourceOwnNotes      Source = "own-notes"
+	SourceQuestion      Source = "question"
 	SourceSession       Source = "session-grant"
 	SourceBuilder       Source = "builder"
 	SourceExtension     Source = "extension"
 	SourceExtensionTool Source = "extension-tool"
 	SourceExtensionExec Source = "extension-exec"
+	SourceReview        Source = "review"
 )
 
+const IsolatedDetail = "commands run in a container under `--isolate`"
+
 type Decision struct {
-	Allowed   bool
-	Source    Source
-	Detail    string
-	HardenGit bool
-	Reason    string
-	Prompted  bool
-	Notice    string
+	Allowed      bool
+	Source       Source
+	Detail       string
+	HardenGit    bool
+	Reason       string
+	Prompted     bool
+	Notice       string
+	Asked        asks.Kind
+	HookQuestion string
 }
 
 func (r ApprovalRequest) RunsIn() string {
@@ -57,8 +66,10 @@ type ApprovalRequest struct {
 	Action               Action
 	SessionRoot          string
 	SavedOutput          string
+	OldChat              string
 	OutcomeUnknownRepeat bool
-	ToolChanged          bool
+	SealedOff            bool
+	ToolChange           ToolChange
 	Autopilot            bool
 	Shell                Survey
 	Offer                Offer
@@ -66,24 +77,22 @@ type ApprovalRequest struct {
 	Reason               string
 	Later                func() []ApprovalRequest
 	Batch                []ApprovalRequest
-	Asker                string
+	Review               ReviewAccess
 	Agent                string
+	Asks                 func(on bool)
 	Extension            string
-	ModelDriven          bool
+	AsksAboutSecrets     bool
 	OverLimit            string
 	Warnings             []string
-	Waiting              func() int
+	HookAsks             []string
 }
 
 func (r ApprovalRequest) MustAsk() bool {
-	return r.OutcomeUnknownRepeat || r.ToolChanged
+	return r.OutcomeUnknownRepeat || r.ToolChange != ToolUnchanged
 }
 
-func (r ApprovalRequest) Who() string {
-	if r.Asker != "" {
-		return r.Asker
-	}
-	return r.Agent
+func (r ApprovalRequest) SandboxMayAllow() bool {
+	return r.Action.Kind == ActionCommand && r.Extension == "" && len(r.HookAsks) == 0 && !r.MustAsk()
 }
 
 func (r *ApprovalRequest) DropLater(drop func(ApprovalRequest) bool) {
@@ -105,6 +114,7 @@ const (
 	ChoiceAllowBatch
 	ChoiceDenyBatch
 	ChoiceAllowSession
+	ChoiceStopAsking
 )
 
 type Answer struct {

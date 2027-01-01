@@ -22,8 +22,10 @@ import (
 const (
 	inStream   = "stream"
 	modelLists = "model lists"
+	signIns    = "sign-ins"
 
 	beforeRepeated = 279
+	longName       = 700
 )
 
 type planRefusal struct {
@@ -173,7 +175,12 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 		refuse(w, "invalid_grant")
 		return
 	}
+	if f.failing("exchange-repeats") {
+		refuse(w, "code used: "+r.PostForm.Get("code")+" "+r.PostForm.Get("code_verifier"))
+		return
+	}
 	f.client, f.account, f.nonce = known.client, known.account, known.nonce
+	f.counts[signIns]++
 	f.issue(w)
 }
 
@@ -301,11 +308,26 @@ func (f *fake) refusesSearch() bool {
 	return f.counts["no-search"] <= mostSearchRefusals
 }
 
-func (f *fake) refusesLaterLists() bool {
+func (f *fake) spoilsLaterList(w http.ResponseWriter, r *http.Request) bool {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.counts["later-lists-refused"]++
-	return f.failing("later-lists-refused") && f.counts["later-lists-refused"] > 1
+	later := f.counts[modelLists] > 1
+	f.mu.Unlock()
+	switch {
+	case !later:
+		return false
+	case f.failing("later-lists-refused"):
+		answer(w, http.StatusUnauthorized, map[string]any{"detail": "Unauthorized"})
+	case f.failing("later-lists-invalid"):
+		planRefused(w, http.StatusBadRequest, "no_such_rule", "")
+	case f.failing("later-lists-unreadable"):
+		name := bearer(r) + strings.Repeat("x", longName) + "THE-END"
+		if _, err := fmt.Fprintf(w, `{"models":[{%q:1,%q:2}]}`, name, name); err != nil {
+			f.note("list not sent", nil)
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 func onPlan(r *http.Request) bool {
@@ -323,6 +345,7 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.counts[modelLists]++
 	unanswered := f.counts[modelLists] > 1 && f.silent("models-silent-later", r)
+	defaultGone := f.failing("no-default-model") || f.failing("no-default-model-later") && f.counts[signIns] > 1
 	f.mu.Unlock()
 	if unanswered {
 		return
@@ -331,8 +354,7 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 		planRefused(w, http.StatusForbidden, "subscription_sharing_user_not_eligible", "")
 		return
 	}
-	if f.refusesLaterLists() {
-		answer(w, http.StatusUnauthorized, map[string]any{"detail": "Unauthorized"})
+	if f.spoilsLaterList(w, r) {
 		return
 	}
 	models := []any{
@@ -340,8 +362,8 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 		map[string]any{"slug": "gpt-6-plan", "display_name": "GPT-6 Plan", "visibility": "list"},
 		map[string]any{"slug": "gpt-6-inner", "display_name": "GPT-6 Inner", "visibility": "hide"},
 	}
-	if f.failing("no-default-model") {
-		models = models[1:]
+	if defaultGone {
+		models = append(models[1:], map[string]any{"slug": "gpt-6-alt", "display_name": "GPT-6 Alt", "visibility": "list"})
 	}
 	answer(w, http.StatusOK, map[string]any{"models": models})
 }

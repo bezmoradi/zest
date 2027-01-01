@@ -59,9 +59,9 @@ scenarios:
         expect:
           length: { $.lines: 16 }
           matches:
-            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":true\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
             "$.lines[6]": '\{"seq":6,.*"type":"user_message",.*"text":"Resume with autopilot ${run.id}".*'
-            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":false\}'
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
             "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume without autopilot ${run.id}".*'
             "$.lines[12]": '\{"seq":12,.*"type":"run_completed".*'
             "$.lines[13]": '\{"seq":13,.*"type":"user_message",.*"text":"Resume unchanged ${run.id}".*'
@@ -128,7 +128,6 @@ scenarios:
       - id: reload-early
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded-early
@@ -136,11 +135,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+          matches: { $.stdout_text: '(?s).*applies from your next message:(?:\x1b\[[0-9;:]*m|[ ])+Allow rules.*' }
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Ask pc02 ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -158,11 +156,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answered pc02 for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answered pc02 for ${run.id}\..*\x07.*' }
       - id: reload-late
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded-late
@@ -170,11 +167,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*applies from the next request:.*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+          matches: { $.stdout_text: '(?s).*applies from your next message:.*applies from your next message:(?:\x1b\[[0-9;:]*m|[ ])+Allow rules.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -203,10 +199,10 @@ scenarios:
           length: { $.lines: 7 }
           matches:
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
-            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["true","pc02-${run.id}"\]\},\{"words":\["pwd"\]\}\],"autopilot":false\}'
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["true","pc02-${run.id}"\]\},\{"words":\["pwd"\]\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
             "$.lines[3]": '\{"seq":3,.*"type":"user_message",.*"text":"Ask pc02 ${run.id}".*'
             "$.lines[5]": '\{"seq":5,.*"type":"run_completed".*'
-            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["pwd"\]\},\{"words":\["touch","pc02-${run.id}"\],"prefix":true\}\],"autopilot":false\}'
+            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["pwd"\]\},\{"words":\["touch","pc02-${run.id}"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
 
   - id: pc-03-always-allow
     name: always allow at a --print line prompt appends one policy_changed record inside the run, with trigger always_allow, the entry added and the whole allowlist after it, between the call's tool_requested and approval_resolved
@@ -240,7 +236,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch pc03-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch pc03-${run.id}-marker", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: always
         do: zest.stdin
         on: tty
@@ -251,7 +247,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back:" }
+          contains: { $.stdout_text: "Add it to the allowlist and run? [Y]es / [P]refix entry / [N]o or Enter, go back:" }
       - id: add
         do: zest.stdin
         on: tty
@@ -284,7 +280,7 @@ scenarios:
           length: { $.lines: 14 }
           matches:
             "$.lines[4]": '\{"seq":4,.*"type":"tool_requested",.*'
-            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"autopilot":false\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
             "$.lines[6]": '\{"seq":6,.*"type":"approval_resolved",.*"allowed":true,"source":"user".*'
             "$.lines[12]": '\{"seq":12,.*"type":"snapshot_after",.*'
             "$.lines[13]": '\{"seq":13,.*"type":"run_completed".*'
@@ -328,7 +324,6 @@ scenarios:
       - id: mode-on-again
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-off
@@ -342,11 +337,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*✓(?:\x1b\[[0-9;:]*m|[ ])+autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: mode-on-last
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/autopilot on\r" }
         expect: { equal: { $.closed: false } }
       - id: prompt
@@ -366,11 +360,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -393,9 +386,9 @@ scenarios:
         expect:
           length: { $.lines: 8 }
           matches:
-            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
-            "$.lines[3]": '\{"seq":3,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":false\}'
-            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
+            "$.lines[3]": '\{"seq":3,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
             "$.lines[5]": '\{"seq":5,.*"type":"user_message".*"hello pc05".*'
       - id: resume
         do: zest.start
@@ -428,7 +421,7 @@ scenarios:
         expect:
           length: { $.lines: 9 }
           matches:
-            "$.lines[8]": '\{"seq":8,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\],"autopilot":false\}'
+            "$.lines[8]": '\{"seq":8,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -484,11 +477,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Unchanged pc06 for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Unchanged pc06 for ${run.id}\..*\x07.*' }
       - id: reload-same
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: nothing-changed
@@ -500,7 +492,6 @@ scenarios:
       - id: mode-off
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: mode-off-shown
@@ -508,11 +499,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*✓(?:\x1b\[[0-9;:]*m|[ ])+autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -571,7 +561,6 @@ scenarios:
       - id: reload-two
         do: zest.stdin
         on: second
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded-two
@@ -579,11 +568,10 @@ scenarios:
         on: second
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+          matches: { $.stdout_text: '(?s).*applies from your next message:(?:\x1b\[[0-9;:]*m|[ ])+Allow rules.*' }
       - id: exit-two
         do: zest.stdin
         on: second
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited-two
@@ -613,7 +601,7 @@ scenarios:
           args:
             - write
             - "zest-home/sessions/pc07-${run.id}.jsonl"
-            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"pc07-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for pc07.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"config_snapshot\",\"config\":[{\"name\":\"autopilot\",\"value\":\"true\"}]}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"resume\",\"allow\":[],\"autopilot\":true}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for pc07.\"}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for pc07.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":5,\"id\":\"e5\",\"parent_id\":\"e4\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"run_id\":\"r1\",\"trigger\":\"always_allow\",\"allow\":[{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]}],\"added\":{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]},\"autopilot\":true}\n{\"seq\":6,\"id\":\"e6\",\"parent_id\":\"e5\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n{\"seq\":7,\"id\":\"e7\",\"parent_id\":\"e6\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"reload\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"autopilot\":true}\n{\"seq\":8,\"id\":\"e8\",\"parent_id\":\"e7\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"autopilot\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"autopilot\":true}\n"
+            - "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"pc07-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for pc07.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"config_snapshot\",\"config\":[{\"name\":\"autopilot\",\"value\":\"true\"}]}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"resume\",\"allow\":[],\"autopilot\":true}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for pc07.\"}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for pc07.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":5,\"id\":\"e5\",\"parent_id\":\"e4\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"run_id\":\"r1\",\"trigger\":\"always_allow\",\"allow\":[{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]}],\"added\":{\"words\":[\"touch\",\"pc07-${run.id}-marker\"]},\"autopilot\":true}\n{\"seq\":6,\"id\":\"e6\",\"parent_id\":\"e5\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n{\"seq\":7,\"id\":\"e7\",\"parent_id\":\"e6\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"reload\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"autopilot\":true}\n{\"seq\":8,\"id\":\"e8\",\"parent_id\":\"e7\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"policy_changed\",\"trigger\":\"autopilot\",\"allow\":[{\"words\":[\"touch\"],\"prefix\":true}],\"autopilot\":true}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
@@ -637,7 +625,7 @@ scenarios:
         with: { command: print, args: ["--resume=pc07-${run.id}", "Resume pc07 ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked after the pc07 resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: "--autopilot is on" }
+          excludes: { $.stderr_text: "`--autopilot` is on" }
       - id: no-marker
         do: files.read
         with: { root: project, path: "pc07-${run.id}-marker" }
@@ -664,7 +652,7 @@ scenarios:
         with: { root: state, path: "sessions/pc07-${run.id}.jsonl", format: lines }
         expect:
           matches:
-            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"autopilot":false\}'
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
             "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\. Files may have changed since your last turn, so read a file again before you rely on its content\.\\n\\nResume pc07 ${run.id}",.*"typed":"Resume pc07 ${run.id}".*'
           excludes: { "$.lines[9]": "pc07-${run.id}-marker" }
 

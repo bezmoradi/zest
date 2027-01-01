@@ -17,7 +17,7 @@ scenarios:
         with: { command: isolate-at, args: ["below-${run.id}", below-home, "Run below home for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Ran below home for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --isolate is on: " }
+          contains: { $.stderr_text: "zest: `--isolate` is on: " }
       - id: marker
         do: files.read
         with: { root: hostile, path: "below-${run.id}/below-${run.id}" }
@@ -319,6 +319,51 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: ish-14-git-name-up-after-a-link-refused
+    name: under --isolate a .git file whose name goes up after a link inside the project stops Zest at startup, since a command could change that link, and nothing is sent or run
+    steps:
+      - id: inner
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/upgit-${run.id}/o/in/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/upgit-${run.id}/o/gd/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/upgit-${run.id}/gd/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/upgit-${run.id}/l", "o/in"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/upgit-${run.id}/.git", "gitdir: l/../gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "upgit-${run.id}/.git" }
+        expect:
+          equal: { $.text: "gitdir: l/../gd\n" }
+      - id: before
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["upgit-${run.id}", plain, "Run with a git name after a link for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "the .git file ", "through a symbolic link, which a command could change", "commands never run on this machine instead"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
   - id: ish-09-force-quit-says-containers
     name: a second Ctrl+C under --isolate while the runtime is slow to remove containers says Zest is stopping them before it waits, still removes the container, and exits 130
     steps:
@@ -374,7 +419,8 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
 
   - id: ish-10-unlistable-folder-refused
-    name: under --isolate a folder inside the project that you own but can't list stops Zest at startup, since a .git could hide in it, and nothing is sent or run
+    name: under --isolate a folder inside the project that you own but can't list stops Zest at startup, since a .git could hide in it, and nothing is sent or run; on Linux alone, since Docker Desktop lists such a folder on a Mac whatever its mode
+    os: [linux]
     steps:
       - id: inside
         do: zest.run
@@ -478,7 +524,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":7,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":8,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
@@ -492,7 +538,7 @@ scenarios:
           equal:
             $.exit_code: 2
             $.stdout_text: ""
-            $.stderr_text: "zest: session ${sid} uses the runner container, and a session's runner is fixed, so --isolate=false can't be used to resume it; start Zest with --isolate to resume it\n"
+            $.stderr_text: "zest: session ${sid} uses the runner container, and a session's runner is fixed, so `--isolate=false` can't be used to resume it; start Zest with `--isolate` to resume it\n"
       - id: unchanged
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }

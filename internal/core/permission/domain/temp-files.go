@@ -14,17 +14,21 @@ const (
 	tempPlaced  = "$TMPDIR"
 
 	tempPlaceOption = "--tmpdir"
+	ownTempPlace    = "/\x01/"
 )
 
 var (
-	TempPlaces  = []string{"PATH", "TMPDIR"}
+	TempPlaces  = []string{"PATH", tempFolderVariable}
 	tempSetters = map[string]string{
 		"compgen": "", "declare": "", "float": "", "getln": "", "getopts": "", "integer": "", "local": "", "pcre_match": "", "print": "v", "private": "", "set": "A", "strftime": "", "sysread": "",
 		"typeset": "", "vared": "", "wait": "p", "zcurses": "", "zformat": "", "zparseopts": "", "zregexparse": "", "zselect": "", "zstat": "", "zstyle": "", "zsystem": "", "ztcp": "",
 	}
 	shellChangers = []string{".", "source", "autoload", "disable", "emulate", "enable", "hash", "zmodload"}
 	tempPlace     = regexp.MustCompile("^\\$(?:TMPDIR|\\{TMPDIR(?:%/|:?-(/[^$`{}*?\\[]*))?\\})(?:/([^$`{}*?\\[]*))?$")
-	shellSets     = []string{"_", "BASH_REMATCH", "COPROC", "DIRSTACK", "FUNCNAME", "LINENO", "MAPFILE", "OLDPWD", "OPTARG", "OPTIND", "PIPESTATUS", "PWD", "RANDOM", "REPLY", "SECONDS"}
+	shellSets     = []string{
+		"_", "BASHOPTS", "BASHPID", "BASH_ALIASES", "BASH_ARGC", "BASH_ARGV", "BASH_ARGV0", "BASH_CMDS", "BASH_COMMAND", "BASH_LINENO", "BASH_MONOSECONDS", "BASH_REMATCH", "BASH_SOURCE", "BASH_SUBSHELL", "BASH_TRAPSIG", "BASH_VERSINFO", "COLUMNS", "COPROC", "COPROC_PID", "DIRSTACK", "EPOCHREALTIME", "EPOCHSECONDS", "EUID",
+		"FUNCNAME", "GROUPS", "HISTCMD", "LINENO", "LINES", "MAPFILE", "OLDPWD", "OPTARG", "OPTIND", "PIPESTATUS", "PPID", "PWD", "RANDOM", "REPLY", "SECONDS", "SHELLOPTS", "SRANDOM", "UID",
+	}
 	namedVariable = regexp.MustCompile(`\$\{?([A-Za-z_]\w*|[0-9@*])`)
 	unsplitPath   = regexp.MustCompile(`^(?:/[A-Za-z0-9/_.+-]*)?$`)
 	unsplitWord   = regexp.MustCompile(`^[A-Za-z0-9/_.+=:%${}-]*$`)
@@ -32,11 +36,11 @@ var (
 )
 
 type TempFile struct {
+	Name   string
 	Paths  []string
 	Folder bool
 	Whole  bool
 	Below  string
-	Copied []string
 }
 
 func (t TempFile) Or(other TempFile) TempFile {
@@ -183,12 +187,16 @@ func (t TempFile) Relative() bool {
 	return slices.ContainsFunc(t.Paths, func(path string) bool { return !filepath.IsAbs(path) })
 }
 
-func (t TempFile) Deep() bool {
-	return strings.Count(t.Below, "/") > 1
+func (t TempFile) place() string {
+	return OwnTempPlace(t.Name) + t.Below
 }
 
-func MakesLinks(words []string) bool {
-	return slices.Contains([]string{linkProgram, linkOnly}, ProgramKey(words[0]))
+func OwnTempPlace(variable string) string {
+	return ownTempPlace + variable
+}
+
+func inOwnTemp(path string) bool {
+	return strings.HasPrefix(path, ownTempPlace)
 }
 
 func (t TempFile) Reaches(rest string) (TempFile, bool) {
@@ -196,36 +204,17 @@ func (t TempFile) Reaches(rest string) (TempFile, bool) {
 		return t, true
 	}
 	t.Below = rest
-	return t, t.Folder && rest[0] == '/' && !entersFolder(rest) && !strings.ContainsAny(rest, GlobChars+expansionChars+`\`) && !climbs(rest)
+	return t, t.Folder && rest[0] == '/' && !strings.ContainsAny(rest, GlobChars+expansionChars+`\`) && !climbs(rest)
 }
 
-func (s Spot) tempHold(temp TempFile, call Call) (string, bool) {
-	if temp.Below != "" && s.Exists != nil && s.Exists(temp.Below) {
-		return "", false
+func (s Spot) tempHold(temp TempFile, call Call) (Hold, bool) {
+	if entersFolder(temp.Below) || temp.Below != "" && s.Exists != nil && s.Exists(temp.Below) {
+		return Hold{}, false
 	}
-	if temp.Deep() && slices.ContainsFunc(temp.Copied, func(source string) bool { return s.copiesLink(source, temp.Below, call) }) {
-		return "", false
+	if places, whole := s.reaches(temp.place(), false); !whole || len(places) > 1 || s.mayLeadAway(temp.place(), false) {
+		return Hold{}, false
 	}
 	return s.deletes(temp.Paths, call, nil), true
-}
-
-func (s Spot) copiesLink(source, below string, call Call) bool {
-	if Unread(source) || strings.ContainsAny(source, GlobChars) || call.AfterCd && !filepath.IsAbs(source) || s.onDisk == nil {
-		return true
-	}
-	top := s.absolute(source)
-	above, ok := s.RealPath(filepath.Dir(top))
-	if !ok || !s.Effort.Spend(pathSteps) {
-		return true
-	}
-	parts := strings.Split(strings.Trim(below, "/"), "/")
-	for i := range parts {
-		inside := filepath.Join(parts[i : len(parts)-1]...)
-		if real, ok := s.RealPath(filepath.Join(top, inside)); !ok || real != filepath.Join(above, filepath.Base(top), inside) {
-			return true
-		}
-	}
-	return false
 }
 
 type Move struct {
@@ -244,12 +233,23 @@ func Moves(reached Reached, words []string) []Move {
 		if command.Args.Kind != InputNone {
 			from = append(slices.Clone(from), AddedWord(foundPath))
 		}
-		if command.Found && ProgramKey(words[0]) == "find" && slices.Contains(from, foundPath) {
-			from = append(slices.DeleteFunc(slices.Clone(from), func(source string) bool { return source == foundPath }), readFind(words[1:]).starts...)
+		if starts := startsOf(words); command.Found && len(starts) > 0 && slices.Contains(from, foundPath) {
+			from = append(slices.DeleteFunc(slices.Clone(from), func(source string) bool { return source == foundPath }), starts...)
 		}
 		out = append(out, Move{Into: into, From: from, Lost: command.AfterCd && len(command.Folders) == 0})
 	}
 	return out
+}
+
+func startsOf(words []string) []string {
+	name := ProgramKey(words[0])
+	switch {
+	case name == "find":
+		return readFind(words[1:]).starts
+	case slices.Contains(fdPrograms, name):
+		return readFd(Call{Words: words}).find.starts
+	}
+	return nil
 }
 
 func (c Call) movesInto() (into string, from []string) {
@@ -266,6 +266,9 @@ func (c Call) movesInto() (into string, from []string) {
 			return arguments{operands: operands(args[at+1:])}.destination()
 		}
 	}
+	if c, packs := compressors[name]; packs {
+		return c.movesInto(args)
+	}
 	if given, removes := archivedAway(name, args); removes {
 		return archiveOf(name, given), packedFiles(name, given)
 	}
@@ -273,43 +276,10 @@ func (c Call) movesInto() (into string, from []string) {
 }
 
 func archiveOf(name string, given arguments) string {
-	if name == zipProgram && !given.has(optTarget) {
-		return wordAt(given.operands, 0)
+	if slices.Contains(tarPrograms, name) || given.has(optTarget) {
+		return given.last(optTarget)
 	}
-	return given.last(optTarget)
-}
-
-func Copies(reached Reached) []Move {
-	var out []Move
-	for _, command := range reached.Commands {
-		name, args := ProgramKey(command.Words[0]), command.Words[1:]
-		into, from, copies := copiedInto(name, args)
-		if !copies {
-			continue
-		}
-		if command.Args.Kind != InputNone || command.Found {
-			from = append(slices.Clone(from), AddedWord(foundPath))
-		}
-		if into != "" {
-			out = append(out, Move{Into: into, From: from})
-		}
-	}
-	return out
-}
-
-func copiedInto(name string, args []string) (into string, from []string, copies bool) {
-	switch {
-	case slices.Contains(mirrorPrograms, name):
-		into, from, copies = mirrored(name, writerReadings[name][0].joinedArguments(args))
-		if len(from) == 0 {
-			from = []string{AddedWord(foundPath)}
-		}
-		return into, from, copies
-	case name == syncProgram, name == copyProgram && slices.ContainsFunc(args, copiesFolders):
-		into, from = writerReadings[name][0].joinedArguments(args).destination()
-		return into, from, true
-	}
-	return "", nil, false
+	return wordAt(given.operands, 0)
 }
 
 func copiesFolders(arg string) bool {

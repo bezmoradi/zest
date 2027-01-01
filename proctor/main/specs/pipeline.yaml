@@ -28,7 +28,7 @@ scenarios:
         with: { command: scratch-home, args: [pipeline, "pip01-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "The readme is right for ${run.id}.\n" }
-          contains: { $.stderr_text: ["/zest.toml is valid.\n", "The API key comes from $ANTHROPIC_API_KEY.\n", "zest: read-only mode is on (--read-only): no commands, no file changes\n", "  rejected: bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; ", "work folder: gone\n"] }
+          contains: { $.stderr_text: ["/zest.toml is valid.\n", "The API key comes from $ANTHROPIC_API_KEY.\n", "zest: read-only mode is on (`--read-only`): no commands, no file changes\n", "  rejected: bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; ", "work folder: gone\n"] }
           excludes: { $.stderr_text: ["warning:", "no input arrived on stdin"] }
       - id: limited
         do: zest.run

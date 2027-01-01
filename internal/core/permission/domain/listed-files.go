@@ -18,9 +18,9 @@ var (
 			optInverts: []byte("v"), optLiteral: []byte("F"), optExtended: []byte("EP"), optAnyCase: {'i', 'y'},
 		}),
 		long: table(map[option][]string{
-			optFlag: {"color", "colour", "count", "line-number", "no-messages", "null", "only-matching", "quiet", "silent", "text", "with-filename", "word-regexp", "line-regexp"},
+			optFlag: {"color", "colour", "context", "count", "line-number", "no-messages", "null", "only-matching", "quiet", "silent", "text", "with-filename", "word-regexp", "line-regexp"},
 			optValue: {
-				"after-context", "before-context", "binary-files", "context", "devices", "directories", "exclude-from", "label", "max-count",
+				"after-context", "before-context", "binary-files", "devices", "directories", "exclude-from", "label", "max-count",
 			},
 			optPattern:     {"regexp"},
 			optPatternFile: {"file"},
@@ -64,12 +64,16 @@ func (s Spot) listedFiles(stages [][]string) (fileList, bool) {
 		return fileList{}, false
 	}
 	list, known := s.printedBy(stages[0])
+	if known && list.unclear {
+		return list, true
+	}
 	for _, stage := range stages[1:] {
 		if !known {
 			return fileList{}, false
 		}
 		list.keeps, known = s.narrowed(list.keeps, stage)
 	}
+	list.unclear = list.absolute && list.keeps != nil
 	return list, known
 }
 
@@ -86,6 +90,9 @@ func (s Spot) lastRun(words []string) (name string, args []string) {
 }
 
 func (s Spot) printedBy(words []string) (fileList, bool) {
+	if call, runs := fdIn(s.Effort, words); runs {
+		return s.fdFiles(call), true
+	}
 	name, args := s.lastRun(words)
 	switch {
 	case name == "find":
@@ -168,7 +175,7 @@ func grepFiles(args []string) (fileList, bool) {
 		expr = append(expr, "!", "-name", name)
 	}
 	if only := named(given.values(optOnlyFiles)); len(only) > 0 {
-		expr = append(expr, anyNamed(only)...)
+		expr = append(expr, anyNamed("-name", only)...)
 	}
 	return fileList{find: findCommand{starts: starts, expr: append(expr, findDeletes)}, bare: bare}, true
 }
@@ -215,18 +222,18 @@ func ripgrepFiles(args []string) (fileList, bool) {
 	}
 	expr = append(expr, "-type", "f")
 	if len(only) > 0 && !slices.ContainsFunc(only, func(name string) bool { return strings.Contains(name, "/") }) {
-		expr = append(expr, anyNamed(only)...)
+		expr = append(expr, anyNamed("-name", only)...)
 	}
 	return fileList{find: findCommand{starts: starts, expr: append(expr, findDeletes)}, bare: bare}, true
 }
 
-func anyNamed(names []string) []string {
+func anyNamed(test string, names []string) []string {
 	out := []string{"("}
 	for i, name := range names {
 		if i > 0 {
 			out = append(out, "-o")
 		}
-		out = append(out, "-name", name)
+		out = append(out, test, name)
 	}
 	return append(out, ")")
 }

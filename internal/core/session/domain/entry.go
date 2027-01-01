@@ -39,6 +39,7 @@ const (
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
 	RecordAgent               RecordType = "agent"
+	RecordUserCommand         RecordType = "user_command"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
 	RecordBuilderChanged      RecordType = "builder_changed"
 	RecordUndo                RecordType = "undo"
@@ -51,23 +52,27 @@ const (
 	RecordBuilderStarted      RecordType = "builder_started"
 	RecordThinkingDropped     RecordType = "thinking_dropped"
 	RecordEffort              RecordType = "effort"
+	RecordRequestFailed       RecordType = "request_failed"
+	RecordBuildEnded          RecordType = "build_ended"
 )
 
 const (
-	ActionCommand     = "command"
-	ActionEdit        = "edit"
-	ActionSkill       = "skill"
-	ActionMCP         = "mcp"
-	ActionRead        = "read"
-	ActionSearch      = "search"
-	ActionExplore     = "explore"
-	ActionShell       = "shell"
-	ActionNotes       = "notes"
-	ActionToolbox     = "toolbox"
-	ActionBuild       = "build"
-	ActionBuildDiff   = "build_diff"
-	ActionBuildReport = "build_report"
-	ActionExtension   = "extension"
+	ActionCommand      = "command"
+	ActionEdit         = "edit"
+	ActionSkill        = "skill"
+	ActionMCP          = "mcp"
+	ActionRead         = "read"
+	ActionSearch       = "search"
+	ActionExplore      = "explore"
+	ActionShell        = "shell"
+	ActionNotes        = "notes"
+	ActionToolbox      = "toolbox"
+	ActionBuild        = "build"
+	ActionBuildDiff    = "build_diff"
+	ActionBuildReport  = "build_report"
+	ActionBuildMessage = "build_message"
+	ActionExtension    = "extension"
+	ActionQuestion     = "question"
 )
 
 const ShellStop = "stop"
@@ -87,6 +92,7 @@ type Entry struct {
 
 	Text         string
 	Typed        string
+	ByUser       []string
 	Note         string
 	FromZest     bool
 	Date         string
@@ -112,12 +118,17 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 	AgentRun     AgentRun
+	OwnCommand   OwnCommand
 	Snapshot     string
 	Repository   string
 	NothingRan   bool
+	Continues    string
+	Delivers     string
+	Corrections  []Correction
 	Undo         UndoRecord
 	Extension    ExtensionRecord
 	Door         DoorRecord
+	Failed       FailedRequest
 
 	Model    string
 	ReadOnly bool
@@ -125,6 +136,9 @@ type Entry struct {
 	Agent    string
 	System   string
 	Tools    []conversation.ToolSpec
+
+	ToolChanges conversation.ToolChanges
+	Guide       conversation.GuideSent
 }
 
 const (
@@ -133,13 +147,14 @@ const (
 )
 
 type Assistant struct {
-	Message conversation.Message
-	LeftOut int
-	Stop    conversation.StopReason
-	Usage   conversation.Usage
-	Kept    bool
-	Discard DiscardReason
-	Web     []conversation.WebCall
+	Message   conversation.Message
+	LeftOut   int
+	StillSent bool
+	Stop      conversation.StopReason
+	Usage     conversation.Usage
+	Kept      bool
+	Discard   DiscardReason
+	Web       []conversation.WebCall
 }
 
 type DiscardReason string
@@ -169,6 +184,7 @@ type Action struct {
 	Args        string
 	Pattern     string
 	Question    string
+	Choices     []QuestionChoice
 	Tasks       []HandoffTask
 	Fresh       bool
 	Helper      string
@@ -178,6 +194,11 @@ type Action struct {
 	WaitSeconds int
 	Offset      int
 	Limit       int
+}
+
+type QuestionChoice struct {
+	Text   string
+	Detail string
 }
 
 type HandoffTask struct {
@@ -196,6 +217,11 @@ type AgentRun struct {
 	Name    string
 	Task    string
 	Outcome string
+}
+
+type OwnCommand struct {
+	Command string
+	Result  Result
 }
 
 type EditHashes struct {
@@ -242,24 +268,31 @@ type Result struct {
 	Images       []conversation.Image
 	Instructions InstructionsSent
 	Report       *BuildReport
+	Started      bool
+}
+
+type Correction struct {
+	Text string
+	Read bool
 }
 
 type BuildReport struct {
-	Outcome        string
-	Received       bool
-	SentBack       bool
-	Unchanged      bool
-	ChangedCount   int
-	ChangedFiles   []ChangedFile
-	EditedOutside  []string
-	Tasks          []ReportedTask
-	Missing        []string
-	Unknown        []string
-	Repeated       []string
-	NoEvidence     []string
-	Decisions      []string
-	Found          []string
-	OutsideChanges []string
+	Outcome          string
+	Received         bool
+	SentBack         bool
+	Unchanged        bool
+	ChangedCount     int
+	ChangedFiles     []ChangedFile
+	EditedOutside    []string
+	CallsAfterReport int
+	Tasks            []ReportedTask
+	Missing          []string
+	Unknown          []string
+	Repeated         []string
+	NoEvidence       []string
+	Decisions        []string
+	Found            []string
+	OutsideChanges   []string
 }
 
 type ReportedTask struct {
@@ -277,6 +310,13 @@ type InstructionsSent struct {
 type InstructionFile struct {
 	Path  string
 	Bytes int
+}
+
+type FailedRequest struct {
+	RequestID string
+	Kind      string
+	Status    int
+	Message   string
 }
 
 type RunEnd struct {
@@ -328,10 +368,11 @@ type Policy struct {
 	ExtensionTools     []string
 	AddedExtensionTool string
 	Autopilot          bool
+	AskKinds           []string
 }
 
 func (p Policy) SameRules(other Policy) bool {
-	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
+	return p.Autopilot == other.Autopilot && slices.Equal(p.AskKinds, other.AskKinds) && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
 		slices.EqualFunc(p.Allowlist, other.Allowlist, func(a, b AllowEntry) bool {
 			return a.Prefix == b.Prefix && slices.Equal(a.Words, b.Words)
 		})
@@ -349,6 +390,7 @@ const (
 	HookStatusNotStarted = "not_started"
 	HookStatusKilled     = "killed"
 	HookStatusCancelled  = "cancelled"
+	HookStatusAsked      = "asked"
 )
 
 type HookRecord struct {
@@ -398,6 +440,7 @@ type DoorRecord struct {
 	Message       string
 	Argv          []string
 	Dir           string
+	Stdin         string
 	ExitCode      int
 	Ran           bool
 	Decision      string

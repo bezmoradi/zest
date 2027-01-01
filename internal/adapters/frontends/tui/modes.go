@@ -158,7 +158,10 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 		use := m.takeUse()
 		m.save(m.modeSaver(kind, on), func(err error) {
 			if err != nil {
-				m.commitWarning(modeNames[kind] + ": " + value + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
+				m.commitWarning(modeNames[kind] + ": " + value + when + ", but it couldn't be saved: " + m.errorText(err))
+				if kind == settingAutopilot && when != alreadyInUse {
+					m.sayWithoutUndo()
+				}
 				return
 			}
 			m.countUse(use)
@@ -177,10 +180,11 @@ func (m *model) modeChosen(kind settingKind, on bool, when, tail string) {
 	switch {
 	case when == alreadyInUse:
 	case kind == settingAutopilot && on:
-		m.commitNotice(shown + tail)
+		m.commitWarning(shown + tail)
+		m.sayWithoutUndo()
 		return
 	case kind == settingReadOnly && on:
 		tail += m.hooksOffTail() + m.runningShellsNote()
 	}
-	m.commitChoice(when, span{shown, m.th.plain}, span{tail, m.th.muted})
+	m.commitChoice(when, cell{shown, asValue}, cell{tail, asDetail})
 }

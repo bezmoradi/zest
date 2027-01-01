@@ -13,9 +13,9 @@ const (
 
 func verbosityChoices() []settingChoice {
 	return []settingChoice{
-		{value: VerbosityMinimal, cols: []string{VerbosityMinimal, "each call on one line; more only when something went wrong"}},
-		{value: VerbosityNormal, cols: []string{VerbosityNormal, "each call and its result line, the output of a failed command"}},
-		{value: VerbosityVerbose, cols: []string{VerbosityVerbose, "also the last lines of every command's output"}},
+		choiceOf(VerbosityMinimal, VerbosityMinimal, "each call on one line; more only when something went wrong"),
+		choiceOf(VerbosityNormal, VerbosityNormal, "each call and its result line, the output of a failed command"),
+		choiceOf(VerbosityVerbose, VerbosityVerbose, "also the last lines of every command's output"),
 	}
 }
 
@@ -29,7 +29,7 @@ func (m *model) verbosityCommand(args []string) {
 			m.commitFailure(err, "the verbosity stays "+m.cfg.Verbosity)
 		}
 	default:
-		m.commitUsage("usage: /verbosity [minimal|normal|verbose]")
+		m.commitError("usage: `/verbosity [minimal|normal|verbose]`")
 	}
 }
 
@@ -44,10 +44,10 @@ func (m *model) applyVerbosity(level string, save bool) error {
 	m.cfg.Verbosity = level
 	shown := "verbosity " + level
 	if !save {
-		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
+		m.commitChoice(when, cell{shown, asValue}, cell{sessionLine(when), asDetail})
 		return nil
 	}
 	settings := m.cfg.Settings
-	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveVerbosity(ctx, level) })
+	m.saveChoice(when, []cell{{shown, asValue}}, func(ctx context.Context) error { return settings.SaveVerbosity(ctx, level) })
 	return nil
 }

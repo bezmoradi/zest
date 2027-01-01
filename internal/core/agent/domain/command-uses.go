@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	commandUseKept    = 30 * 24 * time.Hour
-	mostUsedAtLeast   = 3
-	mostUsedListedMax = 3
+	commandUseKept  = 30 * 24 * time.Hour
+	mostUsedAtLeast = 3
 )
 
 type CommandUses map[string][]time.Time
@@ -21,7 +20,7 @@ func (u CommandUses) With(name string, at time.Time) CommandUses {
 	return kept
 }
 
-func (u CommandUses) MostUsed(now time.Time, exists func(name string) bool) []string {
+func (u CommandUses) MostUsed(now time.Time, most int, exists func(name string) bool) []string {
 	recent := u.since(now.Add(-commandUseKept))
 	maps.DeleteFunc(recent, func(name string, times []time.Time) bool { return len(times) < mostUsedAtLeast || !exists(name) })
 	names := slices.SortedFunc(maps.Keys(recent), func(a, b string) int {
@@ -31,7 +30,7 @@ func (u CommandUses) MostUsed(now time.Time, exists func(name string) bool) []st
 			cmp.Compare(a, b),
 		)
 	})
-	return names[:min(len(names), mostUsedListedMax)]
+	return names[:min(len(names), most)]
 }
 
 func (u CommandUses) since(oldest time.Time) CommandUses {

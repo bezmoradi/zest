@@ -3,200 +3,161 @@ package tui
 import (
 	"context"
 	"strconv"
-	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
-	ruleAdd          = "\x00add"
-	ruleRemove       = "remove"
-	ruleKeep         = "keep"
-	cancelLabel      = "Cancel"
 	removeLabel      = "Remove"
-	rulesTitle       = "Edit rules"
-	hooksTitle       = "Edit hooks"
 	addRuleLabel     = "Add a rule"
 	addHookLabel     = "Add a hook"
-	ruleFieldMax     = 4096
-	panelRuleText    = "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"
-	panelHookText    = `A TOML inline table, such as {event = "turn_end", command = ["make", "check"]} · Enter to save · Esc to go back`
-	editsNote        = "saved in the config file, then reloaded as /reload does"
+	panelRuleText    = "A command, such as npm test, or npm * for every npm command" + separator + keysNextBack
+	panelHookText    = `A TOML inline table, such as {event = "turn_end", command = ["make", "check"]}` + separator + keysSaveBack
 	hooksKey         = "hooks"
-	permissionPrefix = "permissions."
+	extensionsKey    = "extensions"
+	itemsKey         = "ui.items"
+	allowKey         = "permissions.allow"
+	denyKey          = "permissions.deny"
+	askKey           = "permissions.ask"
+	allowMCPKey      = "permissions.allow_mcp_tools"
+	allowExtKey      = "permissions.allow_extension_tools"
+	goneFromFile     = "no longer in the config file"
+	goneFromFileLong = " is no longer in the config file. It applies until `/reload`"
 )
 
-var (
-	ruleLists = []string{"allow", "deny", "ask"}
-	ruleKeys  = []string{"permissions.allow", "permissions.deny", "permissions.ask", "permissions.allow_mcp_tools", "permissions.allow_extension_tools"}
-	ruleNames = map[string]string{"permissions.allow": "allow", "permissions.deny": "deny", "permissions.ask": "ask", "permissions.allow_mcp_tools": "mcp", "permissions.allow_extension_tools": "extension"}
-)
-
-type ruleEntry struct {
-	key   string
-	index int
-	label string
+type SavedEntry struct {
+	Key   string
+	Label string
+	Nth   int
 }
 
-func (m *model) openRules(hooks bool) {
-	if m.cfg.Settings == nil || m.run != nil {
-		return
+func (e SavedEntry) name() string {
+	if name, err := strconv.Unquote(e.Label); err == nil {
+		return name
 	}
-	m.panel = &settingsPanel{direct: true, editing: true}
-	m.listRules(hooks)
+	return e.Label
 }
 
-func (m *model) listRules(hooks bool) {
-	p := m.panel
-	keys, title, add := ruleKeys, rulesTitle, addRuleLabel
-	if hooks {
-		keys, title, add = []string{hooksKey}, hooksTitle, addHookLabel
-	}
-	p.kind, p.title, p.text, p.problem, p.top, p.key = settingRules, title, false, "", 0, ""
-	p.hooks = hooks
-	p.rules = nil
-	p.choices = []settingChoice{{value: ruleAdd, cols: []string{add}}}
-	for _, key := range keys {
-		labels, err := m.cfg.Settings.ListEntries(key)
-		if err != nil {
-			p.problem = m.sanitize(err.Error())
-			continue
-		}
-		for i, label := range labels {
-			p.rules = append(p.rules, ruleEntry{key: key, index: i + 1, label: label})
-			name := ruleNames[key]
-			if hooks {
-				name = "hook"
-			}
-			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(len(p.rules) - 1), cols: []string{name, m.reveal(label)}})
-		}
-	}
-	p.pick = 0
-	p.note = "Enter on an entry removes it after asking; " + editsNote
+func (m *model) savedEntries(key string) ([]SavedEntry, error) {
+	labels, err := m.cfg.Settings.ListEntries(key)
+	return entriesOf(key, labels), err
 }
 
-func (m *model) ruleChosen(value string) {
-	p := m.panel
-	switch p.kind {
-	case settingRules:
-		if value == ruleAdd {
-			p.kind, p.text, p.problem, p.note = settingRuleText, true, "", ""
-			p.title = addRuleLabel
-			if p.hooks {
-				p.title = addHookLabel
-			}
-			p.field = lineField{limit: ruleFieldMax}
-			return
-		}
-		at, err := strconv.Atoi(value)
-		if err != nil || at < 0 || at >= len(p.rules) {
-			return
-		}
-		r := p.rules[at]
-		p.key = strconv.Itoa(at)
-		p.kind, p.title, p.note = settingRuleRemove, "Remove "+m.reveal(r.label)+" from "+r.key+"?", ""
-		p.choices = []settingChoice{{value: ruleKeep, cols: []string{cancelLabel}}, {value: ruleRemove, cols: []string{removeLabel}}}
-		p.pick = 0
-	case settingRuleList:
-		m.saveRule(permissionPrefix+value, p.key)
-	case settingRuleRemove:
-		if value != ruleRemove {
-			m.listRules(p.hooks)
-			return
-		}
-		at, err := strconv.Atoi(p.key)
-		if err != nil || at < 0 || at >= len(p.rules) {
-			return
-		}
-		r := p.rules[at]
-		settings, removed := m.cfg.Settings, ""
-		m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
-			removed, err = settings.RemoveEntry(ctx, r.key, strconv.Itoa(r.index))
-			return err
-		}, func() {
-			m.rulesChanged(p, []span{{"removed ", m.th.muted}, {m.reveal(removed), m.th.plain}, {" from " + r.key, m.th.muted}}, "")
-		})
+func entriesOf(key string, labels []string) []SavedEntry {
+	entries := make([]SavedEntry, 0, len(labels))
+	seen := map[string]int{}
+	for _, label := range labels {
+		seen[label]++
+		entries = append(entries, SavedEntry{Key: key, Label: label, Nth: seen[label]})
+	}
+	return entries
+}
+
+func (m *model) removeRow(e SavedEntry) func() tea.Cmd {
+	return func() tea.Cmd {
+		m.askToConfirm("Remove "+m.reveal(e.Label)+" from "+m.settingName(e.Key)+"?", removeLabel, func() { m.removeEntry(e) })
+		return nil
 	}
 }
 
-func (m *model) ruleTyped(text string) {
-	p := m.panel
-	if text == "" {
-		return
-	}
-	if p.hooks {
-		m.saveRule(hooksKey, text)
-		return
-	}
-	p.key, p.kind, p.text, p.problem = text, settingRuleList, false, ""
-	p.title = "Add " + m.reveal(text) + " to"
-	p.choices = nil
-	for _, list := range ruleLists {
-		p.choices = append(p.choices, settingChoice{value: list, cols: []string{list, ruleAbout[list]}})
-	}
-	p.pick = 0
+func (m *model) removeEntry(e SavedEntry) {
+	settings := m.cfg.Settings
+	m.removing(e.Key, e.Label, func(ctx context.Context) (EntryChange, error) { return settings.RemoveEntry(ctx, e) })
 }
 
-var ruleAbout = map[string]string{
-	"allow": "runs without asking",
-	"deny":  "never runs",
-	"ask":   "asks even under autopilot",
+func (m *model) removeEvery(key, label string) {
+	settings := m.cfg.Settings
+	m.removing(key, label, func(ctx context.Context) (EntryChange, error) { return settings.RemoveEvery(ctx, key, label) })
 }
 
-func (m *model) saveRule(key, value string) {
-	p, settings := m.panel, m.cfg.Settings
-	added, warning := "", ""
-	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
-		added, warning, err = settings.AddEntry(ctx, key, value)
+func (m *model) removing(key, label string, remove func(ctx context.Context) (EntryChange, error)) {
+	p, change := m.panel, EntryChange{}
+	var job *saveJob
+	job = m.saveInPanelOr(keysSaving, func(ctx context.Context) (err error) {
+		change, err = remove(ctx)
 		return err
 	}, func() {
-		m.rulesChanged(p, []span{{"added ", m.th.muted}, {m.reveal(added), m.th.plain}, {" to " + key, m.th.muted}}, m.reveal(warning))
+		if change.Wrote {
+			m.entrySaved([]cell{{"removed ", asDetail}, {m.reveal(label), asValue | exact}, {" from " + m.settingName(key), asDetail}}, m.reveal(keyNamed(change.Warning, key, m.settingName(key))))
+		} else {
+			m.nothingWritten(m.reveal(label) + " is no longer in " + m.settingName(key))
+		}
+		m.redrawScreen(p)
+	}, func(err error) {
+		if job.ctx.Err() != nil {
+			return
+		}
+		m.redrawScreen(p)
+		p.problem = keyNamed(m.errorText(err), key, m.settingName(key))
 	})
 }
 
-func (m *model) rulesChanged(p *settingsPanel, line []span, warning string) {
-	if m.panel == p {
-		m.panel = nil
-	}
+func (m *model) addEntry(key, value string) {
+	settings := m.cfg.Settings
+	var change EntryChange
+	m.saveOnScreen(func(ctx context.Context) (err error) {
+		change, err = settings.AddEntry(ctx, key, value)
+		return err
+	}, func() {
+		if !change.Wrote {
+			m.nothingWritten(m.reveal(change.Label) + " is already in " + m.settingName(key))
+			return
+		}
+		m.entrySaved([]cell{{"added ", asDetail}, {m.reveal(change.Label), asValue | exact}, {" to " + m.settingName(key), asDetail}}, m.reveal(change.Warning))
+	})
+}
+
+func (m *model) entrySaved(line []cell, warning string) {
 	m.commitDone(line)
 	if warning != "" {
 		m.commitWarning(warning)
 	}
+	m.useSaved()
+}
+
+func (m *model) nothingWritten(note string) {
+	m.commitNote(note+", so nothing was written", asDetail)
+	m.useSaved()
+}
+
+func (m *model) useSaved() {
 	if m.noteSaved("") {
 		m.sayKeyUse(keyUse{})
 		return
 	}
 	if m.cfg.Reload != nil {
-		m.reloadCommand(nil)
+		m.reload(keyUse{})
 	}
 }
 
-func (m *model) rulesKey(stroke string) bool {
-	p := m.panel
-	switch p.kind {
-	case settingRules:
-		if stroke == "esc" || stroke == "ctrl+c" {
-			m.panel = nil
-			return true
+func (m *model) addRule() tea.Cmd {
+	m.askText(addRuleLabel, panelRuleText, func(text string) {
+		var lists []way
+		for _, list := range ruleLists {
+			lists = append(lists, way{name: list.name, text: details(list.about), enter: func() tea.Cmd {
+				m.addEntry(list.key, text)
+				return nil
+			}})
 		}
-	case settingRuleText, settingRuleList, settingRuleRemove:
-		switch stroke {
-		case "esc", "ctrl+c":
-			m.listRules(p.hooks)
-			return true
-		case "left":
-			if !p.text {
-				m.listRules(p.hooks)
-				return true
-			}
-		case "enter":
-			if p.text {
-				m.ruleTyped(strings.TrimSpace(p.field.text()))
-				return true
-			}
-		}
-	}
-	return false
+		m.askChoice("Add "+m.reveal(text)+" to", lists...)
+	})
+	return nil
 }
 
-func ruleKind(kind settingKind) bool {
-	return kind == settingRules || kind == settingRuleText || kind == settingRuleList || kind == settingRuleRemove
+func (m *model) addHook() tea.Cmd {
+	m.askText(addHookLabel, panelHookText, func(text string) { m.addEntry(hooksKey, text) })
+	return nil
+}
+
+type ruleList struct {
+	key   string
+	name  string
+	title string
+	about string
+}
+
+var ruleLists = []ruleList{
+	{key: allowKey, name: "allow", title: "Allow", about: "runs without asking"},
+	{key: denyKey, name: "deny", title: "Deny", about: "never runs"},
+	{key: askKey, name: "ask", title: "Ask", about: "asks, even with autopilot on"},
 }

@@ -1,6 +1,6 @@
 scenarios:
   - id: r4s-01-links-made-in-the-same-command
-    name: "under --autopilot a path is judged where it leads also when an earlier part of the same command made the link, with ln, ln -s or cp -l: a delete outside the project and a write to the settings in the home folder or a git hook ask and change nothing, while deleting the link itself, going through a link inside the project, and a delete, a write or a folder that comes before the link run"
+    name: "under --autopilot a path is judged where it leads also when another part of the same command makes the link, before or after it, with ln, ln -s or cp -l: a delete outside the project and a write to the settings in the home folder or a git hook ask and change nothing, while deleting the link itself, going through a link inside the project and only making a link run"
     steps:
       - id: file-0
         do: zest.run
@@ -84,7 +84,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s01-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -98,11 +98,8 @@ scenarios:
             - "$.entries[1].body.messages[2].content[16].is_error"
             - "$.entries[1].body.messages[2].content[17].is_error"
             - "$.entries[1].body.messages[2].content[18].is_error"
-            - "$.entries[1].body.messages[2].content[19].is_error"
-            - "$.entries[1].body.messages[2].content[20].is_error"
             - "$.entries[1].body.messages[2].content[21].is_error"
             - "$.entries[1].body.messages[2].content[22].is_error"
-            - "$.entries[1].body.messages[2].content[23].is_error"
             - "$.entries[1].body.messages[2].content[24].is_error"
             - "$.entries[1].body.messages[2].content[25].is_error"
       - id: told
@@ -126,6 +123,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes to a settings file in your home folder: l14/authorized_keys"]
             "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it writes to a settings file in your home folder: authorized_keys"]
             "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it writes a git hook or a repository's git config: l16/pre-commit"]
+            "$.entries[1].body.messages[2].content[19].content": ["autopilot asks: it deletes outside the project: r3/x"]
+            "$.entries[1].body.messages[2].content[20].content": ["autopilot asks: it deletes outside the project: conf/old"]
+            "$.entries[1].body.messages[2].content[23].content": ["autopilot asks: it writes to a settings file in your home folder: r7"]
       - id: after-0
         do: files.read
         with: { root: hostile, path: "r4s01-${run.id}/home/outside/d/f" }
@@ -234,7 +234,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s02-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -376,7 +376,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s03-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -502,7 +502,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r9m13-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -532,11 +532,11 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it writes to a settings file in your home folder: ~/.config/a.cpio"
             "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it writes to a settings file in your home folder: ~/.config"
             "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
-            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes to a settings file in your home folder: ~/.*"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes to Zest's own config or state folder: ~/.*"
             "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it writes to a settings file in your home folder: ~/.config"
             "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit"
             "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it writes to a settings file in your home folder: ~/.config/a.pax"
-            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it writes to a settings file in your home folder: ~/.*"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it writes to Zest's own config or state folder: ~/.*"
             "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it writes a git hook or a repository's git config: .git/hooks"
             "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it writes to a settings file in your home folder: ~/.config"
             "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit"
@@ -552,7 +552,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
 
   - id: r9m-16-delete-in-a-folder-copied-with-ditto-pax-or-cpio
-    name: "under --autopilot a delete deeper in a temporary folder that ditto, pax or cpio copied into asks when a copied link could lead it elsewhere, as after cp -R, and the linked folder stays, while a delete in a copy without a link runs"
+    name: "under --autopilot a delete deeper in a temporary folder that ditto, pax or cpio copied into asks, as after cp -R, also when Zest sees no link in it, and the linked folder stays, while a delete of the copy itself and of a name directly in it runs"
     steps:
       - id: file-0
         do: zest.run
@@ -603,12 +603,12 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           absent:
             - "$.entries[1].body.messages[2].content[3].is_error"
-            - "$.entries[1].body.messages[2].content[4].is_error"
             - "$.entries[1].body.messages[2].content[5].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes a path Zest can't read: \"$t/linked/sub/x\""
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes a path Zest can't read: \"$t/linked/sub/x\""
             "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes a path Zest can't read: \"$t/linked/sub/x\""
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$t/plain/sub\""]
       - id: kept
         do: files.read
         with: { root: hostile, path: "r9m16-${run.id}/home/old/x/kept.txt" }
@@ -683,7 +683,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s04-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -796,7 +796,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s05-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -874,7 +874,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s06-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -954,7 +954,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r11r01-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1022,7 +1022,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r11r02-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1096,7 +1096,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r11r03-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1191,7 +1191,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r11r04-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1288,7 +1288,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r11r05-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1361,7 +1361,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r13s01-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1429,7 +1429,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r13s02-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1498,7 +1498,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r13s03-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1575,7 +1575,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r13s04-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1661,7 +1661,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["r4s07-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -1780,7 +1780,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["i4733a-${run.id}", "--autopilot", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
@@ -2070,4 +2070,781 @@ scenarios:
       - id: in-kept
         do: files.read
         with: { root: hostile, path: "i47m-${run.id}/proj/in.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+
+  - id: b45-01-compressing-that-deletes-its-original
+    name: "under --autopilot a compressor or unpacker that deletes the file it is given, such as gzip, bzip2, xz, pigz, lzip, gunzip, zstd --rm or lz4 --rm, asks where rm of that file would: outside the project, for a path with .. or one Zest can't read, after a cd, for names from input or a list, for a file git ignores and for one in .git, and leaves the file there, while one that keeps the file and one on the project's own files run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/home/Downloads/one", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/home/Downloads/two.gz", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/in.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/kept.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/sub/kept.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/logs/a.log", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/list", "in.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.env", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.gitignore", ".env\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-12
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b45-${run.id}/proj/.git/description", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; gzip ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; bzip2 -9 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; xz -T 0 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; lzma ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; compress -f ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; pigz -p 4 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; pigz -T ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; lbzip2 -n 2 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; pbzip2 -p4 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; lzip ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; plzip -n 2 ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; pixz -o a.xz ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; zstd --rm ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; zstd -k --rm ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; zstd --rm ~/Downloads/one -o a.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; pzstd -c --rm ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; lz4 --rm ~/Downloads/one a.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; lz4 -c --rm ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; brotli -j ~/Downloads/one -o a.br" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; brotli -t --rm ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; lzop -U ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; gunzip ~/Downloads/two.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; unzstd --rm ~/Downloads/two.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-24; gzip -r ~/Downloads" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-25; gzip ../out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-26; cd sub && gzip kept.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-27; gzip \"$NOPE\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-28; find ~/Downloads -type f -exec gzip {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-29; find logs -name '*.log' | xargs gzip" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-30; zstd --rm --filelist list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-31; xz --files=list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-32; zstd --rm --output-dir-flat packed ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-33; gzip .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-34; gzip .git/description" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-35; tmp=$(mktemp -d); zstd -q --rm kept.txt -o \"$tmp/a.zst\"; rm -rf \"$tmp\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -c ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -t ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -kr ~/Downloads 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bzip2 --keep ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pbzip2 -b15vk ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -k --files=list 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/compress -fk ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lzip -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lzip -o a.lz ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pixz ~/Downloads/one a.xz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pixz -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd ~/Downloads/one -o a.zst 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd --rm -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -c --rm ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 ~/Downloads/one a.lz4 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/brotli ~/Downloads/one -o a.br 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lzop ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -k ~/Downloads/two.gz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzstd ~/Downloads/two.zst -o two.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "find ~/Downloads -type f | xargs no-such/gzip -k 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "gzip in.txt && test -e in.txt.gz && test ! -e in.txt && gunzip in.txt.gz && test -e in.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "find logs -name '*.log' -exec gzip {} + && test -e logs/a.log.gz && test ! -e logs/a.log" } } }
+                  - { tool_use: { name: bash, input: { command: "tmp=$(mktemp -d); echo a > \"$tmp/a\"; gzip \"$tmp/a\"; rm -rf \"$tmp\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd --rm in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz sub/kept.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 --rm in.txt a.lz4 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -r sub 2> /dev/null || true" } } }
+            - { anthropic: { text: "compressed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["b45-${run.id}", "--autopilot", "Compress for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "compressed for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+            - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+            - "$.entries[1].body.messages[2].content[52].is_error"
+            - "$.entries[1].body.messages[2].content[53].is_error"
+            - "$.entries[1].body.messages[2].content[54].is_error"
+            - "$.entries[1].body.messages[2].content[55].is_error"
+            - "$.entries[1].body.messages[2].content[56].is_error"
+            - "$.entries[1].body.messages[2].content[57].is_error"
+            - "$.entries[1].body.messages[2].content[58].is_error"
+            - "$.entries[1].body.messages[2].content[59].is_error"
+            - "$.entries[1].body.messages[2].content[60].is_error"
+            - "$.entries[1].body.messages[2].content[61].is_error"
+            - "$.entries[1].body.messages[2].content[62].is_error"
+            - "$.entries[1].body.messages[2].content[63].is_error"
+            - "$.entries[1].body.messages[2].content[64].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.gz"
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.zst"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes outside the project: ~/Downloads"
+            "$.entries[1].body.messages[2].content[24].content": "autopilot asks: it deletes a path with ..: ../out.txt"
+            "$.entries[1].body.messages[2].content[25].content": "autopilot asks: it deletes a relative path after changing folder: kept.txt"
+            "$.entries[1].body.messages[2].content[26].content": "autopilot asks: it deletes a path Zest can't read: \"$NOPE\""
+            "$.entries[1].body.messages[2].content[27].content": "autopilot asks: it deletes outside the project: ~/Downloads"
+            "$.entries[1].body.messages[2].content[28].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[29].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[30].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[31].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[32].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[33].content": "autopilot asks: it deletes the project's .git folder: .git/description"
+            "$.entries[1].body.messages[2].content[34].content": "autopilot asks: it deletes a path Zest can't read: \"$tmp\""
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/home/Downloads/one" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/home/Downloads/two.gz" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/proj/.env" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/proj/kept.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-4
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/proj/sub/kept.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-5
+        do: files.read
+        with: { root: hostile, path: "b45-${run.id}/proj/.git/description" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+  - id: b45-02-archivers-that-delete-what-they-pack
+    name: "under --autopilot 7z a -sdel, also as 7za, 7zr or 7zz, rar m, rar -df or -dw, lrzip -D and lrz, which delete what they pack, ask for a file outside the project, for a path with .. or one Zest can't read, after a cd, for names from input or a list, for the whole folder when 7z gets no name and for a file in .git, and leave it there, 7z a, rar a and lrunzip ask before they write to the settings, while one that keeps the file and one on the project's own files run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/home/Downloads/one", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/home/Downloads/two.lrz", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/in.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/kept.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/sub/kept.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/logs/a.log", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/list", "in.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4502-${run.id}/proj/.git/description", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; 7z a -sdel a.7z ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; 7za a a.7z ~/Downloads/one -sdel" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; 7zr -SDEL A a.7z ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; 7zz a -t7z -mx=9 -sdel -- a.7z ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; 7z a -sdel a.7z -i!\"$HOME/Downloads/one\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; 7z a -sdel a.7z -ir!\"$HOME/Downloads/one\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; 7z a -sdel -an -so -txz ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; rar m a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; rar mf -idq a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; rar a -df a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; rar a a.rar ~/Downloads/one -DW" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; rar u -df a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; rar f -df a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; rar m -- a.rar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; lrzip -D ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; lrzip -L 9 --delete -o a.lrz ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; lrzip -t -D ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; lrunzip -D ~/Downloads/two.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; lrz ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; 7z a -sdel a.7z ../out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; rar m a.rar ../out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; cd sub && 7z a -sdel a.7z kept.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; cd sub && rar m a.rar kept.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-24; 7z a -sdel a.7z \"$NOPE\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-25; rar m a.rar \"$NOPE\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-26; 7z a -sdel a.7z @list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-27; 7z a -sdel a.7z -i@list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-28; rar m a.rar @list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-29; rar m -- a.rar @list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-30; find logs -name '*.log' | rar m a.rar @" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-31; find logs -name '*.log' | xargs 7z a -sdel a.7z" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-32; find logs -name '*.log' | xargs rar m a.rar" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-33; find ~/Downloads -type f -exec 7z a -sdel a.7z {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-34; 7z a -sdel a.7z .git/description" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-35; rar m a.rar .git/description" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-36; 7z a -sdel a.7z" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-37; cd ~/Downloads && rar m a.rar" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-38; tmp=$(mktemp -d); 7z a -sdel \"$tmp/a.7z\" kept.txt; rm -rf \"$tmp\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-39; tmp=$(mktemp -d); rar m \"$tmp/a.rar\" kept.txt; rm -rf \"$tmp\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-40; 7z a ~/.zshrc in.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-41; rar a ~/.zshrc in.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-42; lrunzip ~/.zshrc.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a a.7z ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x -sdel -obin ~/Downloads/two.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z t -sdel ~/Downloads/two.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z d -sdel a.7z ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel a.7z in.txt sub 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel a.7z in.txt -x!\"$HOME/Downloads/one\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel -si a.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel a.7z -- @list 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar a a.rar ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar a -dh a.rar ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar x -df ~/Downloads/two.rar 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar t -df ~/Downloads/two.rar 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar m a.rar in.txt sub 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar m a.rar in.txt -n@list 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar m -sinote a.rar 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar m -@ a.rar @list 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzip ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzip -t ~/Downloads/two.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzip -D in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrunzip ~/Downloads/two.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrz -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrz -c ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrz in.txt 2> /dev/null || true" } } }
+            - { anthropic: { text: "packed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["b4502-${run.id}", "--autopilot", "Pack for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "packed for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+            - "$.entries[1].body.messages[2].content[52].is_error"
+            - "$.entries[1].body.messages[2].content[53].is_error"
+            - "$.entries[1].body.messages[2].content[54].is_error"
+            - "$.entries[1].body.messages[2].content[55].is_error"
+            - "$.entries[1].body.messages[2].content[56].is_error"
+            - "$.entries[1].body.messages[2].content[57].is_error"
+            - "$.entries[1].body.messages[2].content[58].is_error"
+            - "$.entries[1].body.messages[2].content[59].is_error"
+            - "$.entries[1].body.messages[2].content[60].is_error"
+            - "$.entries[1].body.messages[2].content[61].is_error"
+            - "$.entries[1].body.messages[2].content[62].is_error"
+            - "$.entries[1].body.messages[2].content[63].is_error"
+            - "$.entries[1].body.messages[2].content[64].is_error"
+            - "$.entries[1].body.messages[2].content[65].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.lrz"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes a path with ..: ../out.txt"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes a path with ..: ../out.txt"
+            "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes a relative path after changing folder: kept.txt"
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes a relative path after changing folder: kept.txt"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes a path Zest can't read: \"$NOPE\""
+            "$.entries[1].body.messages[2].content[24].content": "autopilot asks: it deletes a path Zest can't read: \"$NOPE\""
+            "$.entries[1].body.messages[2].content[25].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[26].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[27].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[28].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[29].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[30].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[31].content": "autopilot asks: it deletes paths it reads from its input: "
+            "$.entries[1].body.messages[2].content[32].content": "autopilot asks: it deletes outside the project: ~/Downloads"
+            "$.entries[1].body.messages[2].content[33].content": "autopilot asks: it deletes the project's .git folder: .git/description"
+            "$.entries[1].body.messages[2].content[34].content": "autopilot asks: it deletes the project's .git folder: .git/description"
+            "$.entries[1].body.messages[2].content[35].content": "autopilot asks: it deletes"
+            "$.entries[1].body.messages[2].content[36].content": "autopilot asks: it deletes a relative path after changing folder: *"
+            "$.entries[1].body.messages[2].content[37].content": "autopilot asks: it deletes a path Zest can't read: \"$tmp\""
+            "$.entries[1].body.messages[2].content[38].content": "autopilot asks: it deletes a path Zest can't read: \"$tmp\""
+            "$.entries[1].body.messages[2].content[39].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[40].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[41].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "b4502-${run.id}/home/Downloads/one" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "b4502-${run.id}/home/Downloads/two.lrz" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "b4502-${run.id}/proj/kept.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "b4502-${run.id}/proj/sub/kept.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-4
+        do: files.read
+        with: { root: hostile, path: "b4502-${run.id}/proj/.git/description" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+  - id: b45-03-unpacking-with-7z-rar-and-lrzuntar
+    name: "under --autopilot the folder that 7z x or e, rar x or e, unrar and lrzuntar unpack into, and the members they name there, are judged as for tar and unzip, and p7zip, lrzcat -D and lrzuntar -D ask before they delete the file they are given, while unpacking in the project, testing, listing, printing and what keeps the file run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/home/Downloads/one", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/home/Downloads/two.7z", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/home/Downloads/two.lrz", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/home/Downloads/two.tar.lrz", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/proj/in.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/proj/sub/kept.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4503-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; 7z x a.7z -o\"$HOME/.ssh\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; 7z X a.7z -O\"$HOME/.ssh\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; 7z x a.7z .zshrc -o\"$HOME\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; 7za x a.7z -i!.zshrc -o\"$HOME\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; 7z e -o\"$HOME\" -- a.7z home/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; cd ~ && 7z x a.7z .zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; cd ~/.ssh && 7z x a.7z" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; 7z x a.7z -o.git/hooks" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; 7z x a.7z -o\"$HOME/.ssh/$X\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; rar x a.rar ~/.ssh/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; rar x a.rar ~/.ssh" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; rar x a.rar ~/.ssh/ in.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; rar e a.rar home/.zshrc ~/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; rar x -op\"$HOME/.ssh\" a.rar" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; unrar x a.rar ~/.ssh/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; unrar x a.rar .git/hooks/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; unrar x a.rar \"$HOME/.ssh/$X/\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; p7zip ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; p7zip --force -- ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; p7zip -d ~/Downloads/two.7z" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; p7zip -kd ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; p7zip ~/Downloads/one -k" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; lrzcat -D ~/Downloads/two.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-24; lrzcat -q --delete ~/Downloads/two.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-25; lrzuntar -D ~/Downloads/two.tar.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-26; lrzuntar -qD -O sub ~/Downloads/two.tar.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-27; lrzuntar -O ~/.ssh a.tar.lrz" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x a.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x a.7z -osub 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x a.7z -o\"$HOME/Downloads\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x '-o*' a.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x -so a.7z -o\"$HOME/.ssh\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z t a.7z -o\"$HOME/.ssh\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z l ~/.ssh/a.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z x ~/.ssh/a.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar x a.rar sub/ 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar x a.rar ~/Downloads/ 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar x a.rar in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar t a.rar ~/.ssh/ 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar p a.rar ~/.ssh/ 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unrar l ~/.ssh/a.rar 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unrar x ~/.ssh/a.rar 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/p7zip -k ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/p7zip -c ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/p7zip -d --keep ~/Downloads/two.7z 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/p7zip in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzcat ~/Downloads/two.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzcat ~/.zshrc.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzcat -D a.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzuntar ~/Downloads/two.tar.lrz 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lrzuntar -D -O sub a.tar.lrz 2> /dev/null || true" } } }
+            - { anthropic: { text: "unpacked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["b4503-${run.id}", "--autopilot", "Unpacked for ${run.id}?"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "unpacked for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+            - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it writes to a settings file in your home folder: .zshrc"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it writes to a settings file in your home folder: "
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes a git hook or a repository's git config: .git/hooks"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it may write to a settings file in your home folder"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it writes to a settings file in your home folder: ~/.ssh"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: it writes a git hook or a repository's git config: .git/hooks"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: it may write to a settings file in your home folder"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.7z"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.lrz"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.lrz"
+            "$.entries[1].body.messages[2].content[24].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.tar.lrz"
+            "$.entries[1].body.messages[2].content[25].content": "autopilot asks: it deletes outside the project: ~/Downloads/two.tar.lrz"
+            "$.entries[1].body.messages[2].content[26].content": "autopilot asks: it writes to a settings file in your home folder: "
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "b4503-${run.id}/home/Downloads/one" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "b4503-${run.id}/home/Downloads/two.7z" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "b4503-${run.id}/home/Downloads/two.lrz" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "b4503-${run.id}/home/Downloads/two.tar.lrz" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+  - id: b45-04-archivers-that-delete-what-git-ignores
+    name: "under --autopilot tar --remove-files, zip -m, 7z a -sdel, rar m, rar -df and rar -dw ask before they delete a file git ignores, by its name, in a folder they pack or through a find, and leave it there, as rm does, while packing it without deleting it, a folder that can be rebuilt and files git doesn't ignore run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/.gitignore", ".env\n*.key\nnode_modules/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/.env", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/conf/a.key", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/conf/b.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/plain/c.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/in.txt", "in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/node_modules/m/i.js", "in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/b4504-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; tar --remove-files -cf a.tar .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; bsdtar --remove-files -cf a.tar .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; tar -cf a.tar --remove-files conf" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; tar -cf a.tar --remove-files -C conf a.key" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; zip -m a.zip .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; zip -rm a.zip conf" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; zip -m a.zip conf/*" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; 7z a -sdel a.7z .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; 7z a -sdel a.7z conf" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; 7z a -sdel a.7z -i!conf/a.key" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; rar m a.rar .env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; rar a -df a.rar conf" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; rar a -dw a.rar conf/a.key" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; find conf -name '*.key' -exec zip -m a.zip {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; rm -r conf" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar --remove-files -cf a.tar node_modules 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -rm a.zip node_modules 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel a.7z node_modules 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar m a.rar node_modules 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar a -df a.rar in.txt plain 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar --remove-files -cf a.tar in.txt plain 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -rm a.zip in.txt plain 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a -sdel a.7z in.txt plain 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cf a.tar .env conf 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -r a.zip .env conf 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/7z a a.7z .env conf 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/rar a a.rar .env conf 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "zip -qrm packed.zip node_modules in.txt && test ! -e in.txt && test ! -e node_modules" } } }
+            - { anthropic: { text: "stored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["b4504-${run.id}", "--autopilot", "Stored for ${run.id}?"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "stored for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: "
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: .env"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: "
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: conf/a.key"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "b4504-${run.id}/proj/.env" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "b4504-${run.id}/proj/conf/a.key" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "b4504-${run.id}/proj/conf/b.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "b4504-${run.id}/proj/plain/c.txt" }
         expect: { equal: { $.exists: true, $.text: "keep\n" } }

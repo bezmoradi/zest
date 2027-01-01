@@ -364,6 +364,9 @@
                 "type": "string"
               }
             },
+            "calls_after_report": {
+              "type": "integer"
+            },
             "tasks": {
               "type": "array",
               "items": {
@@ -483,6 +486,9 @@
         "run_cost_usd": {
           "type": "number",
           "minimum": 0
+        },
+        "run_cost_at_least": {
+          "const": true
         },
         "estimated": {
           "type": "boolean"
@@ -667,6 +673,9 @@
           }
         },
         "cwd": {
+          "type": "string"
+        },
+        "stdin": {
           "type": "string"
         },
         "exit_code": {

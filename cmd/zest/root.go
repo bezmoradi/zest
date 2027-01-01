@@ -43,6 +43,19 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
+type wordedUsageError struct {
+	usageError
+	words []string
+}
+
+func usageOf(err error) error {
+	return &wordedUsageError{usageError: usageError{err.Error()}, words: conversation.OwnWords(err)}
+}
+
+func (e *wordedUsageError) Unwrap() error { return e.usageError }
+
+func (e *wordedUsageError) OwnWords() []string { return e.words }
+
 func exactArgs(n int, msg string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
 		if len(args) != n {
@@ -58,7 +71,7 @@ func subcommandArgs(takes string) cobra.PositionalArgs {
 			return nil
 		}
 		if near, ok := conversation.Closest(args[0], commandNames(cmd)); ok {
-			return usageError{fmt.Sprintf("%s; did you mean %q?", takes, cmd.CommandPath()+" "+near)}
+			return usageError{fmt.Sprintf("%s; did you mean `%s %s`?", takes, cmd.CommandPath(), near)}
 		}
 		return usageError{takes}
 	}
@@ -80,7 +93,7 @@ func onlyShows(cmd *cobra.Command) bool {
 	if version := cmd.Flags().Lookup("version"); version != nil && version.Value.String() == "true" {
 		return true
 	}
-	return slices.Contains([]string{"zest agents list", "zest config check", "zest config get", "zest config path", "zest config show", "zest extension list", "zest key status", "zest mcp list", "zest permissions list", "zest sessions list", "zest version"}, cmd.CommandPath())
+	return slices.Contains([]string{"zest agents list", "zest completion", "zest config check", "zest config get", "zest config path", "zest config show", "zest extension list", "zest key status", "zest mcp list", "zest permissions list", "zest sessions list", "zest skills list", "zest theme list", "zest version"}, cmd.CommandPath())
 }
 
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
@@ -88,6 +101,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
 		Short:         "A minimalist coding agent for the terminal",
+		Example:       "  zest \"explain what this project does\"\n  zest --print \"explain the last commit\"",
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -108,7 +122,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if opts.version {
 				if len(args) > 0 {
 					*exitCode = agentdomain.ExitUsage
-					return usageError{"zest --version takes no arguments"}
+					return usageError{"`zest --version` takes no arguments"}
 				}
 				_, err := fmt.Fprintf(stdout, "zest %s\n", zestVersion)
 				return err
@@ -127,11 +141,11 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if !opts.print {
 				if cmd.Flags().Changed("output") {
 					*exitCode = agentdomain.ExitUsage
-					return usageError{"--output works only with --print"}
+					return usageError{"`--output` works only with `--print`"}
 				}
 				if cmd.Flags().Changed("image") {
 					*exitCode = agentdomain.ExitUsage
-					return usageError{"--image works only with --print; in the session, write @path or drop the file in"}
+					return usageError{"`--image` works only with `--print`; in the session, write @path or drop the file in"}
 				}
 				prompt := ""
 				if len(args) > 0 {
@@ -145,7 +159,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 						return err
 					}
 					if prompt, err = readPrompt(args, stdin); err != nil {
-						*exitCode = agentdomain.ExitUsage
+						*exitCode = unreadInput(err)
 						return err
 					}
 				}
@@ -161,6 +175,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			}
 			prompt, err := readPrintPrompt(args, stdin, stderr)
 			if err != nil {
+				*exitCode = unreadInput(err)
 				return err
 			}
 			code, err := runPrint(cmd.Context(), opts, prompt, stdout, stderr, kills)
@@ -168,7 +183,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			return err
 		},
 	}
-	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetUsageTemplate(strings.ReplaceAll(root.UsageTemplate(), `"{{.CommandPath}} [command] --help"`, "`{{.CommandPath}} [command] --help`"))
 	root.Flags().BoolVar(&opts.version, "version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
 	root.SetErr(stderr)
@@ -177,7 +192,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	locate := func() (configs.Paths, error) { return configs.Locate(configSources(opts.config)) }
 	flags := root.Flags()
 	flags.SetInterspersed(false)
-	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout;\nthe prompt \"/review\" reviews your change")
+	flags.BoolVarP(&opts.print, "print", "p", false, "run once and print the final answer to stdout;\nthe prompt \"/review\" reviews your change,\nand \"/review <file>\" one file")
 	flags.BoolVar(&opts.auto, "autopilot", false, autopilotUsage)
 	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	flags.StringVar(&opts.output, "output", "text", "--print output format: text or jsonl")
@@ -190,15 +205,18 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.StringVar(&opts.effort, "effort", "", effortUsage())
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
 	root.AddCommand(newVersionCommand())
+	root.AddCommand(newCompletionCommand(stdout))
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
 	root.AddCommand(newAgentsCommand(stdout, stderr, exitCode, load))
+	root.AddCommand(newSkillsCommand(stdout, stderr, exitCode, load))
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
 	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, stderr, exitCode, load, sources))
 	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
 	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, kills, load, sources))
-	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))
+	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
+	root.AddCommand(newThemeCommand(stdout, stderr, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
 	root.SetFlagErrorFunc(flagError)
@@ -231,7 +249,7 @@ func mistypedCommand(root *cobra.Command, args []string) error {
 			return nil
 		}
 	}
-	return usageError{fmt.Sprintf("unknown command %q; did you mean %q?", args[0], near)}
+	return usageError{fmt.Sprintf("unknown command %q; did you mean `%s`?", args[0], near)}
 }
 
 func flagInPrompt(root *cobra.Command, args []string) error {
@@ -241,7 +259,7 @@ func flagInPrompt(root *cobra.Command, args []string) error {
 	for _, word := range args {
 		name, _, _ := strings.Cut(word, "=")
 		if long, ok := strings.CutPrefix(name, "--"); ok && root.Flags().Lookup(long) != nil {
-			return usageError{name + " comes after the prompt, so it would be sent as text: put it before the prompt, or put -- before a prompt that means it"}
+			return usageError{fmt.Sprintf("`%s` comes after the prompt, so it would be sent as text: put it before the prompt, or put `--` before a prompt that means it", name)}
 		}
 	}
 	return nil
@@ -250,9 +268,9 @@ func flagInPrompt(root *cobra.Command, args []string) error {
 func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {
 	var names []string
 	cmd.Flags().VisitAll(func(f *pflag.Flag) { names = append(names, f.Name) })
-	lists := cmd.CommandPath() + " --help lists them"
+	lists := fmt.Sprintf("`%s --help` lists them", cmd.CommandPath())
 	if near, ok := conversation.Closest(unknown.GetSpecifiedName(), names); ok && unknown.GetSpecifiedShortnames() == "" {
-		return usageError{fmt.Sprintf("%s; did you mean --%s? %s", unknown.Error(), near, lists)}
+		return usageError{fmt.Sprintf("%s; did you mean `--%s`? %s", unknown.Error(), near, lists)}
 	}
 	return usageError{unknown.Error() + "; " + lists}
 }
@@ -260,11 +278,11 @@ func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {
 func needsValue(flag string) error {
 	switch flag {
 	case "config":
-		return usageError{"--config needs the path of a config file"}
+		return usageError{"`--config` needs the path of a config file"}
 	case "resume":
-		return usageError{"--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"}
+		return usageError{"`--resume` needs a session ID; `zest sessions list` shows them, and `--continue` resumes the latest here"}
 	}
-	return usageError{"--" + flag + " needs a value"}
+	return usageError{fmt.Sprintf("`--%s` needs a value", flag)}
 }
 
 func flagError(cmd *cobra.Command, err error) error {
@@ -272,18 +290,18 @@ func flagError(cmd *cobra.Command, err error) error {
 		flag := invalid.GetFlag()
 		switch flag.Value.Type() {
 		case "bool":
-			return usageError{fmt.Sprintf("--%s takes true or false, not %q", flag.Name, invalid.GetValue())}
+			return usageError{fmt.Sprintf("`--%s` takes true or false, not %q", flag.Name, invalid.GetValue())}
 		case "int", "int64", "uint", "uint64":
-			return usageError{fmt.Sprintf("--%s takes a whole number, not %q", flag.Name, invalid.GetValue())}
+			return usageError{fmt.Sprintf("`--%s` takes a whole number, not %q", flag.Name, invalid.GetValue())}
 		}
-		return usageError{fmt.Sprintf("--%s can't take %q", flag.Name, invalid.GetValue())}
+		return usageError{fmt.Sprintf("`--%s` can't take %q", flag.Name, invalid.GetValue())}
 	}
 	if missing, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
 		return needsValue(missing.GetFlag().Name)
 	}
 	if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
-			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -%s", short, short)}
+			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in `zest config set -- <key> -%s`", short, short)}
 		}
 		return unknownFlag(cmd, unknown)
 	}
@@ -292,10 +310,11 @@ func flagError(cmd *cobra.Command, err error) error {
 
 func newHelpCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "help [command]",
-		Short: "Help about any command",
-		Long:  "zest help config set prints the help of zest config set, the same text as\nzest config set --help. A name that isn't a command is an error (exit code 2).",
-		Args:  cobra.ArbitraryArgs,
+		Use:               "help [command]",
+		Short:             "Help about any command",
+		Long:              "`zest help config set` prints the help of `zest config set`, the same text as\n`zest config set --help`. A name that isn't a command is an error (exit code 2).",
+		Args:              cobra.ArbitraryArgs,
+		ValidArgsFunction: completeTopic,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, rest, err := cmd.Root().Find(args)
 			if err != nil || len(rest) > 0 {
@@ -317,7 +336,7 @@ func unknownTopic(parent *cobra.Command, args []string, known int) error {
 	if _, rest, err := parent.Root().Find(meant); err != nil || len(rest) > 0 {
 		meant = meant[:known+1]
 	}
-	return usageError{fmt.Sprintf("%s; did you mean %q?", problem, strings.Join(meant, " "))}
+	return usageError{fmt.Sprintf("%s; did you mean `%s`?", problem, strings.Join(meant, " "))}
 }
 
 const maxPromptBytes = 1 << 20
@@ -426,13 +445,20 @@ func typedPrompt(args []string) (string, error) {
 	return prompt, nil
 }
 
+func unreadInput(err error) int {
+	if _, usage := errors.AsType[usageError](err); usage {
+		return agentdomain.ExitUsage
+	}
+	return agentdomain.ExitError
+}
+
 func readPiped(stdin io.Reader, what string) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(stdin, maxPromptBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", what, err)
 	}
 	if len(data) > maxPromptBytes {
-		return nil, usageError{what + " is larger than 1 MiB"}
+		return nil, usageError{fmt.Sprintf("%s is larger than %d MiB", what, maxPromptBytes>>20)}
 	}
 	return data, nil
 }

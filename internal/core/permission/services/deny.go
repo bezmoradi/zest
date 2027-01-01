@@ -35,7 +35,7 @@ func (g DenyGate) match(ctx context.Context, list domain.Denylist, req domain.Ap
 	if req.Action.Kind != domain.ActionCommand || len(list.Entries) == 0 {
 		return "", false
 	}
-	read := survey(ctx, g.classifier, req.Action.Script(), req.SessionRoot)
+	read := survey(domain.NewEffort(ctx.Done()), g.classifier, req.Action.Script(), req.SessionRoot)
 	if ctx.Err() != nil {
 		return "", false
 	}

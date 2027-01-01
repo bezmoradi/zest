@@ -1,0 +1,2558 @@
+scenarios:
+  - id: oc-01-a-command
+    name: "a command of an extension shows in the list after / with the extension's name, opens a list and a question framed with that name, gets the folder and the rows chosen and nothing else, and puts text in the input that only Enter sends; the draft that was there comes back, and the model never hears of the command or what it showed"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: list
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc01-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\", \"values\": [{\"text\": \"late\", \"role\": \"active\"}], \"text\": [{\"text\": \"Fix the login\", \"role\": \"muted\"}]}, {\"name\": \"13\", \"text\": [{\"text\": \"Write the docs\"}]}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-there
+        do: files.read
+        with: {"root": "project", "path": "oc01-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\", \"values\": [{\"text\": \"late\", \"role\": \"active\"}], \"text\": [{\"text\": \"Fix the login\", \"role\": \"muted\"}]}, {\"name\": \"13\", \"text\": [{\"text\": \"Write the docs\"}]}]}}}"}}
+      - id: question
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc01-${run.id}/tickets-1.txt", "{\"abi\": 1, \"command\": {\"question\": {\"title\": \"What now?\", \"rows\": [{\"name\": \"Show it\", \"text\": [{\"text\": \"{gets}\"}]}, {\"name\": \"Work on it\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: question-there
+        do: files.read
+        with: {"root": "project", "path": "oc01-${run.id}/tickets-1.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"question\": {\"title\": \"What now?\", \"rows\": [{\"name\": \"Show it\", \"text\": [{\"text\": \"{gets}\"}]}, {\"name\": \"Work on it\"}]}}}"}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc01-${run.id}/tickets-2.txt", "{\"abi\": 1, \"command\": {\"input\": \"Fix ticket 12 for ${run.id}\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "oc01-${run.id}/tickets-2.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"Fix ticket 12 for ${run.id}\"}}"}}
+      - id: key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/oc01-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: add
+        do: zest.run
+        with: {"command": "wx", "args": ["oc01-${run.id}", "add", "wasm:brings", "--name", "p", "--command", "--completion", "--grant=files.read:{project}", "--grant=http:127.0.0.1", "--grant=clock"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Its command `/tickets` gets: the folder, and the names of the rows you choose in its screens. It is for: Your open tickets.\nIts command `/board` gets: the folder, and the names of the rows you choose in its screens. It is for: The board.\nIts completions get: the folder, and the word you type after # in the input, and no other word of your text.\nAdded extension p to ", "  kinds      command (/tickets, /board), completion (#)\n"]}}
+      - id: added
+        do: files.read
+        with: {"root": "state", "path": "wx/oc01-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }\ncompletion = { sign = \"#\" }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc01-${run.id}", "220", "40", "oc01-${run.id}", "oc01-${run.id}", "--config=../../zest-home/wx/oc01-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: slash
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc01-${run.id}", "/ti"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: offered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Extensions\n", "/tickets ", "⚑ p · Your open tickets\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: arguments
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc01-${run.id}", "/tickets 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: arguments-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: usage
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["usage: /tickets, with no arguments\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["Open tickets"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc01-${run.id}", "my draft for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft for ${run.id}\n"]}}
+      - id: aside
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-of-commands
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc01-${run.id}", "tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · ↑↓ to move · Enter to choose · Esc to close\n  Open tickets\n", "▸ 12   late   Fix the login\n", "13          Write the docs\n"]}}
+      - id: choose
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · ↑↓ to move · Enter to choose · Esc to close\n  What now?\n", "▸ Show it", "  Work on it\n"]}, "matches": {"$.stdout_text": "(?s).*▸ Show it +\\{(\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*),)?\"chosen\":\\[\"12\"\\],(\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*),)?\"name\":\"tickets\",(\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*),)?\"root\":\"ROOT\"(,\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*))?\\}.*"}}
+      - id: choose-2
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: in-input
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Fix ticket 12 for ${run.id}\n", "\nbusy=no\n"]}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: draft-back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "cursor-row=› my draft for ${run.id}\n", "\nbusy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[0].content[-1].text": "Fix ticket 12 for ${run.id}"}, "excludes": {"$.entries[0].body": ["/tickets", "Your open tickets", "Open tickets", "What now?"]}}
+
+  - id: oc-02-commands-that-fail
+    name: "an extension that fails, answers nothing, with 1 MB, with a role or a mark of Zest's own, or not within 5 s is told in its screen, which Esc closes; three failures in a row stop it until /reload, and /extensions says why; closed while it works, its late answer shows nowhere"
+    steps:
+      - id: fails
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "#fail on-purpose"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fails-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#fail on-purpose"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc02-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc02-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc02-${run.id}", "200", "60", "oc02-${run.id}", "oc02-${run.id}", "--config=../../zest-home/wx/oc02-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-1-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: it exited with code 3; it printed: on-purpose\n"]}}
+      - id: close-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: file-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-2-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {}}"}}
+      - id: open-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: it answered badly: command needs one of list, report, question and input, and has 0\n"]}}
+      - id: close-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: file-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"list\": {\"rows\": []}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-3-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"rows\": []}}}"}}
+      - id: open-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: its list has 0 rows, and must have 1 to 100\n"]}}
+      - id: close-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: file-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"good-words\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-4-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"good-words\"}]}}}"}}
+      - id: open-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-4-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: it stopped after 3 failures in a row: its list has 0 rows, and must have 1 to 100. /reload starts"]}}
+      - id: close-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: look
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/extensions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: look-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add an extension"]}}
+      - id: look-at
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: why
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["command stopped: its list has 0 rows, and must have 1 to 100\n", "ran 3 times · used the network 0 times\n", "command (/tickets, /board)"]}}
+      - id: leave
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: left
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ "]}, "excludes": {"$.stdout_text": ["command stopped: its list has 0 rows, and must have 1 to 100\n    Used for"]}}
+      - id: leave-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: left-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: clear-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/clear"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-1-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["/board"]}}
+      - id: reload-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-1-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: file-5
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "#long\n{\"abi\": 1, \"command\": {\"list\": {\"title\": \"{long}\", \"rows\": [{\"name\": \"a\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-5-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#long\n{\"abi\": 1, \"command\": {\"list\": {\"title\": \"{long}\", \"rows\": [{\"name\": \"a\"}]}}}"}}
+      - id: open-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-5-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: it wrote more than 65,536 bytes to stdout\n"]}}
+      - id: close-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: file-6
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"a\", \"values\": [{\"text\": \"b\", \"role\": \"warning\"}]}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-6-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"a\", \"values\": [{\"text\": \"b\", \"role\": \"warning\"}]}]}}}"}}
+      - id: open-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-6-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: its record 1: no role is called \"warning\" here; the roles are plain, muted, active, good\n"]}}
+      - id: close-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: clear-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/clear"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["/board"]}}
+      - id: reload-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: file-7
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"✓ done\", \"rows\": [{\"name\": \"a\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-7-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"✓ done\", \"rows\": [{\"name\": \"a\"}]}}}"}}
+      - id: open-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-7-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-7
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: its title: it begins with \"✓\", one of the marks that only Zest itself may draw, or one like it\n"]}}
+      - id: close-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-7
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: file-8
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"input\": \"/exit\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-8-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"/exit\"}}"}}
+      - id: open-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-8-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-8
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: its text for the input: it begins with / or !, and only you start a command\n"]}}
+      - id: close-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-8
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: clear-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/clear"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["/board"]}}
+      - id: reload-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: file-9
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "#sleep 9\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-9-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#sleep 9\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"}}
+      - id: open-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-9-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-9
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · Esc to close\n", "✗ the extension p gave no screen: it took longer than 5s\n"]}}
+      - id: close-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-9
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["gave no screen"]}}
+      - id: slow
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc02-${run.id}/board.txt", "#sleep 2\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow-there
+        do: files.read
+        with: {"root": "project", "path": "oc02-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#sleep 2\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"}}
+      - id: open-slow
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-slow-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: works
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · working · Esc to close\n"]}}
+      - id: close-slow
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-slow
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: never-late
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        consistently: { for: 3s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["late-words"]}}
+      - id: open-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc02-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-again-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shown-in-time
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ late-words\n"]}}
+
+  - id: oc-03-the-frame
+    name: "at every window size the first row of a screen has the flag and the extension's name, cut when it is longer than the row, and a long title gives way to the selected row; a long report scrolls, and escapes, a right-to-left override and wide letters neither color nor move a row"
+    steps:
+      - id: report
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc03-${run.id}/board.txt", "{\"abi\": 1, \"command\": {\"report\": {\"title\": \"A title that is far longer than one row of a narrow window\", \"rows\": [{\"name\": \"NOT \\u001b[31mred‮\", \"text\": [{\"text\": \"宽宽宽 \\u001b]0;title\\u0007\"}]}, {\"name\": \"row-1\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-2\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-3\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-4\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-5\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-6\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-7\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-8\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-9\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-10\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-11\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-12\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-13\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-14\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-15\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-16\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-17\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-18\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-19\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-20\", \"text\": [{\"text\": \"some words\"}]}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: report-there
+        do: files.read
+        with: {"root": "project", "path": "oc03-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"report\": {\"title\": \"A title that is far longer than one row of a narrow window\", \"rows\": [{\"name\": \"NOT \\u001b[31mred‮\", \"text\": [{\"text\": \"宽宽宽 \\u001b]0;title\\u0007\"}]}, {\"name\": \"row-1\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-2\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-3\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-4\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-5\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-6\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-7\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-8\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-9\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-10\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-11\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-12\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-13\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-14\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-15\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-16\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-17\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-18\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-19\", \"text\": [{\"text\": \"some words\"}]}, {\"name\": \"row-20\", \"text\": [{\"text\": \"some words\"}]}]}}}"}}
+      - id: long-title
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc03-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Which of these tickets do you want to look at now, of all those that are open in the tracker?\", \"rows\": [{\"name\": \"row-a\"}, {\"name\": \"row-b\"}, {\"name\": \"row-c\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-title-there
+        do: files.read
+        with: {"root": "project", "path": "oc03-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Which of these tickets do you want to look at now, of all those that are open in the tracker?\", \"rows\": [{\"name\": \"row-a\"}, {\"name\": \"row-b\"}, {\"name\": \"row-c\"}]}}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc03-${run.id}", "ticket-tracker-of-the-team-long", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc03-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc03-${run.id}", "80", "14", "oc03-${run.id}", "oc03-${run.id}", "--config=../../zest-home/wx/oc03-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc03-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-long · ↑↓ to scroll · Esc to close\n  A title that is far longer than one row of a narrow window\n", "NOT ", "宽宽宽", " more"]}, "excludes": {"$.stdout_text": ["row-20"]}}
+      - id: colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["oc03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["NOT"]}, "excludes": {"$.stdout_text": ["\u001b[31mred"]}}
+      - id: narrow
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "20", "14"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrowed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-…\n"]}}
+      - id: low
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "20", "4"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lowered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-…\n"]}}
+      - id: wide
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "80", "14"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: widened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  A title that is far longer than one row of a narrow window\n"]}}
+      - id: scroll
+        do: zest.run
+        with: {"command": "tmux", "args": ["repeat", "oc03-${run.id}", "30", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: end
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-long · ", "row-20"]}, "excludes": {"$.stdout_text": [" more · ↓", "row-1 "]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc03-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-list
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc03-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-list-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ row-a\n", "    row-c\n", "Which of these tickets do you want to lo"]}}
+      - id: to-32-by-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "32", "4"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-32-by-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-…"]}}
+      - id: to-32-by-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "32", "3"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-32-by-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-…"]}}
+      - id: to-30-by-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "30", "2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-30-by-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-tea…"]}}
+      - id: to-24-by-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "24", "4"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-24-by-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-t…"]}}
+      - id: to-30-by-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "30", "3"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-30-by-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-tea…"]}}
+      - id: to-60-by-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "60", "6"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-60-by-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-long", "▸ row-a\n"]}}
+      - id: to-60-by-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "60", "5"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-60-by-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-long", "▸ row-a\n"]}}
+      - id: to-40-by-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "40", "8"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-40-by-8
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-team-long", "▸ row-a\n"]}}
+      - id: to-30-by-10
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "30", "10"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-30-by-10
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-of-the-tea…", "▸ row-a\n"]}}
+      - id: to-20-by-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "oc03-${run.id}", "20", "7"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-20-by-7
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ ticket-tracker-…", "▸ row-a\n"]}}
+
+
+  - id: oc-04-an-approval
+    name: "an approval that arrives while a screen of an extension is open closes it, the answer on its way then shows nowhere, and a command typed during a run opens at once"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "sleep 5; echo slept"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "git push nowhere-oc04-${run.id}"}}}}, {"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: slow
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc04-${run.id}/board.txt", "#sleep 2\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow-there
+        do: files.read
+        with: {"root": "project", "path": "oc04-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#sleep 2\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"}}
+      - id: quick
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc04-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quick-there
+        do: files.read
+        with: {"root": "project", "path": "oc04-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"}}
+      - id: slow-next
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc04-${run.id}/tickets-1.txt", "#sleep 4\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow-next-there
+        do: files.read
+        with: {"root": "project", "path": "oc04-${run.id}/tickets-1.txt"}
+        expect: {"equal": {"$.text": "#sleep 4\n{\"abi\": 1, \"command\": {\"list\": {\"rows\": [{\"name\": \"late-words\"}]}}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc04-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc04-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc04-${run.id}", "110", "40", "oc04-${run.id}", "oc04-${run.id}", "--config=../../zest-home/wx/oc04-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc04-${run.id}", "Push it for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: runs
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["sleep 5; echo slept", "\nbusy=yes\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc04-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · ", "▸ 12\n"]}}
+      - id: choose
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: works
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · working · Esc to close\n"]}}
+      - id: question
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["git push nowhere-oc04-${run.id}", "N or Esc deny"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: not-over-it
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        consistently: { for: 4s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["N or Esc deny"]}, "excludes": {"$.stdout_text": ["⚑", "late-words"]}}
+      - id: deny
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc04-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: denied
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["⚑", "late-words"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: oc-05-completions
+    name: "the word after an extension's sign gets suggestions with the flag in front of each, Tab fills one in and Enter sends the prompt unless one was picked with the arrows; the extension gets only that word, also at the end of a longer draft; Esc closes the list, and the filter of /settings gets no suggestions"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: words
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc05-${run.id}/completion.txt", "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}, {\"text\": \"13\", \"about\": \"Write the docs\"}, {\"text\": \"130\", \"about\": \"{gets}\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: words-there
+        do: files.read
+        with: {"root": "project", "path": "oc05-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}, {\"text\": \"13\", \"about\": \"Write the docs\"}, {\"text\": \"130\", \"about\": \"{gets}\"}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc05-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncompletion = { sign = \"#\" }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc05-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["completion = { sign = \"#\" }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc05-${run.id}", "150", "40", "oc05-${run.id}", "oc05-${run.id}", "--config=../../zest-home/wx/oc05-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: none
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "secret draft x#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: no-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› secret draft x#1\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sign
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "secret draft #"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: all
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #12    Fix the login\n    ⚑ #13    Write the docs\n", "  ⚑ p · Tab to complete · Esc to close\n"]}}
+      - id: more
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "13"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fewer
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #13    Write the docs\n    ⚑ #130   {"]}, "excludes": {"$.stdout_text": ["Fix the login", "secret draft #13\","]}, "matches": {"$.stdout_text": "(?s).*⚑ #130   \\{(\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*),)?\"root\":\"ROOT\",(\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*),)?\"word\":\"13\"(,\"_[^\"]*\":(\\[7,\"x\"\\]|\\{\\}|[^,\\[{}]*))?\\}.*"}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #130   ", "Tab or Enter to choose"]}}
+      - id: take
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: filled
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› secret draft #130\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #12 "]}}
+      - id: tab
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Tab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: filled-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› secret draft #130 #12\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-third
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #12 "]}}
+      - id: esc
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closes
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› secret draft #130 #12 #1\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› secret draft #130 #12 #1\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "3"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-fourth
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #13 "]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent-as-typed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: mention
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "@\"no such folder #1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: no-words-in-it
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› @\"no such folder #1\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: unmention
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unmentioned
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: settings
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-open
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Esc to close"]}}
+      - id: filter
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc05-${run.id}", "#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: filtered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["No setting matches \"#1\""]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: no-words-there
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc05-${run.id}"]}
+        consistently: { for: 1500ms, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["No setting matches \"#1\""]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[0].content[-1].text": "secret draft #130 #12 #13"}}
+
+  - id: oc-06-completions-that-fail
+    name: "completions that hang never hold up typing; a failure is said once, three in a row stop them until /reload, and an extension that answers for an older word is ignored"
+    steps:
+      - id: slow
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc06-${run.id}/completion.txt", "#sleep 2\n{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"old-words\", \"about\": \"x\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow-there
+        do: files.read
+        with: {"root": "project", "path": "oc06-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "#sleep 2\n{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"old-words\", \"about\": \"x\"}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc06-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncompletion = { sign = \"#\" }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["completion = { sign = \"#\" }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc06-${run.id}", "200", "40", "oc06-${run.id}", "oc06-${run.id}", "--config=../../zest-home/wx/oc06-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sign
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#o"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rest
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", " and the rest of the draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: typed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        consistently: { for: 3s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #o and the rest of the draft\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: fails
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc06-${run.id}/completion.txt", "#fail on-purpose"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fails-there
+        do: files.read
+        with: {"root": "project", "path": "oc06-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "#fail on-purpose"}}
+      - id: ask-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#a"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #a\n", "! the completions after # by the extension p failed: it exited with code 3; it printed: on-purpose. Zest shows none instead; 3 failures in a row stop it until /reload, and /extensions shows why\n"]}}
+      - id: clear-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: wipe
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "/clear"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wipe-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wiped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["failed"]}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#b"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: once-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        consistently: { for: 1500ms, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #b\n"]}, "excludes": {"$.stdout_text": ["the extension p failed"]}}
+      - id: clear-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: once-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        consistently: { for: 1500ms, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #c\n"]}, "excludes": {"$.stdout_text": ["the extension p failed"]}}
+      - id: clear-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: good
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc06-${run.id}/completion.txt", "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"good-words\", \"about\": \"x\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: good-there
+        do: files.read
+        with: {"root": "project", "path": "oc06-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"good-words\", \"about\": \"x\"}]}}"}}
+      - id: ask-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#g"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        consistently: { for: 1500ms, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #g\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: clear-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc06-${run.id}", "#g"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #good-words   x\n"]}}
+
+  - id: oc-07-names
+    name: "a command or a sign of Zest's own or of another extension is refused with its owner's name, and so is a name or a sign that is none; the config file holds the names and the sign, so add needs no other module for them, a hand-written entry without them is refused, and so is a module that brings others until pin writes those"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: add
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:brings", "--name", "p", "--command", "--completion", "--grant=files.read:{project}", "--grant=http:127.0.0.1", "--grant=clock"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Added extension p to "]}}
+      - id: own
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-own", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-own: can't bring /model, which is Zest's own command\n"]}}
+      - id: setting
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-setting", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-setting: can't bring /line-length, which is Zest's own command\n"]}}
+      - id: guide
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-guide", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-guide: can't bring /zest, which is Zest's own command\n"]}}
+      - id: other
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-tickets", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-tickets: can't bring /tickets, which is a command of the extension p\n"]}}
+      - id: sign
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-sign", "--completion"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-sign: can't complete words after #, which the extension p already does\n"]}}
+      - id: at
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-at", "--completion"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-at: describe's sign \"@\" is Zest's own; take another one, such as #\n"]}}
+      - id: letter
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-letter", "--completion"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-letter: describe's sign \"x\" must be one sign that is no letter, digit or space, such as #\n"]}}
+      - id: space
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-space", "--completion"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-space: describe's sign \" \" must be one sign that is no letter, digit or space, such as #\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-two", "--completion"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-two: describe's sign \"##\" must be one sign that is no letter, digit or space, such as #\n"]}}
+      - id: spelled
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-spelled", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-spelled: describe's command: the name \"Tickets\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter\n"]}}
+      - id: twice
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-twice", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-twice: describe names the command /a twice\n"]}}
+      - id: no-about
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-no-about", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension names-no-about: describe says nothing about /a\n"]}}
+      - id: semi
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07-${run.id}", "add", "wasm:names-semi", "--completion"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  kinds      completion (;)\n"]}}
+      - id: only-two
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"p\"", "name = \"names-semi\""]}, "excludes": {"$.text": ["names-own", "names-other", "names-sign"]}}
+      - id: bare-command
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = {}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bare-command-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = {}"]}}
+      - id: refused-command
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "list"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["extension p: command.names must be an array of 1 or more names of commands, as its module says them, such as [\"tickets\"]"]}}
+      - id: bare-completion
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncompletion = {}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bare-completion-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["completion = {}"]}}
+      - id: refused-completion
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "list"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["extension p: completion.sign must be the one sign its module says, such as \"#\""]}}
+      - id: bare-name
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"Tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bare-name-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"Tickets\"] }"]}}
+      - id: refused-name
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "list"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["extension p: command.names item 1 must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter, such as \"tickets\", got \"Tickets\""]}}
+      - id: bare-twice
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bare-twice-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"tickets\"] }"]}}
+      - id: refused-twice
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "list"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["extension p: command.names names \"tickets\" twice"]}}
+      - id: fewer
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fewer-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: differs
+        do: zest.run
+        with: {"command": "wx-print", "args": ["oc07b-${run.id}", "project", "hello"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension p: brings /tickets, /board, and its entry names /tickets. Run `zest extension pin p` to review it"]}}
+      - id: on-differs
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "on", "p"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["brings /tickets, /board, and its entry names /tickets. Run `zest extension pin p` to review it"]}}
+      - id: pin
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "pin", "p", "--grant=files.read:{project}", "--grant=http:127.0.0.1", "--grant=clock"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Pinned extension p to ", "  kinds      command (/tickets, /board)\n"]}}
+      - id: pinned
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: pin-again
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "pin", "p"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["p is already pinned to "]}}
+      - id: hangs
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:loop", "pin", "command = { names = [\"tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hangs-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: beside-it
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "add", "wasm:names-semi", "--completion"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Added extension names-semi to "]}}
+      - id: same-as-it
+        do: zest.run
+        with: {"command": "wx", "args": ["oc07b-${run.id}", "add", "wasm:names-tickets", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["can't bring /tickets, which is a command of the extension p\n"]}}
+      - id: own-by-hand
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc07b-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"status\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-by-hand-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc07b-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: own-refused
+        do: zest.run
+        with: {"command": "wx-print", "args": ["oc07b-${run.id}", "project", "hello"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["zest: extension p: can't bring /status, which is Zest's own command"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+
+  - id: oc-08-a-skill-of-the-same-name
+    name: "add and a new build refuse a command with the name of a skill or an agent; one added later doesn't stop on or pin, the command stays the extension's, and zest skills list, zest agents list, the start of a session and /skills say so"
+    steps:
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/oc08-${run.id}/proj/.agents/skills/tickets/SKILL.md", "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "hostile", "path": "oc08-${run.id}/proj/.agents/skills/tickets/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"}}
+      - id: agent
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/oc08-${run.id}/home/.agents/agents/board.md", "---\nname: board\ndescription: An agent for the board.\n---\nAgent words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: agent-there
+        do: files.read
+        with: {"root": "hostile", "path": "oc08-${run.id}/home/.agents/agents/board.md"}
+        expect: {"equal": {"$.text": "---\nname: board\ndescription: An agent for the board.\n---\nAgent words.\n"}}
+      - id: other
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/oc08-${run.id}/bare/proj/README.txt", "Text.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-there
+        do: files.read
+        with: {"root": "hostile", "path": "oc08-${run.id}/bare/proj/README.txt"}
+        expect: {"equal": {"$.text": "Text.\n"}}
+      - id: bare-agent
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/oc08-${run.id}/bare/home/.agents/agents/board.md", "---\nname: board\ndescription: An agent for the board.\n---\nAgent words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bare-agent-there
+        do: files.read
+        with: {"root": "hostile", "path": "oc08-${run.id}/bare/home/.agents/agents/board.md"}
+        expect: {"equal": {"$.text": "---\nname: board\ndescription: An agent for the board.\n---\nAgent words.\n"}}
+      - id: add
+        do: zest.run
+        with: {"command": "wx", "args": ["oc08-${run.id}", "in:oc08-${run.id}", "add", "wasm:brings", "--name=p", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["can't bring /tickets, which is the name of this project's skill\n"]}}
+      - id: add-bare
+        do: zest.run
+        with: {"command": "wx", "args": ["oc08-${run.id}", "in:oc08-${run.id}/bare", "add", "wasm:brings", "--name=p", "--command"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["can't bring /board, which is the name of your agent\n"]}}
+      - id: new-build
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc08-${run.id}", "p", "wasm:brings", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-build-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["names = [\"tickets\"]"]}}
+      - id: pin-new-name
+        do: zest.run
+        with: {"command": "wx", "args": ["oc08-${run.id}", "in:oc08-${run.id}", "pin", "p"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["can't bring /board, which is the name of your agent\n"]}}
+      - id: old-build
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc08-${run.id}", "p", "wasm:brings", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-build-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: pin
+        do: zest.run
+        with: {"command": "wx", "args": ["oc08-${run.id}", "in:oc08-${run.id}", "pin", "p", "--yes", "--grant=files.read:{project}", "--grant=http:127.0.0.1", "--grant=clock"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Pinned extension p to ", "  kinds      command (/tickets, /board)\n"]}}
+      - id: pinned
+        do: files.read
+        with: {"root": "state", "path": "wx/oc08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["names = [\"tickets\", \"board\"]"]}, "excludes": {"$.text": ["0000000000000000000000000000000000000000000000000000000000000000"]}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc08-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nenabled = false\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: on
+        do: zest.run
+        with: {"command": "wx", "args": ["oc08-${run.id}", "in:oc08-${run.id}", "on", "p"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Turned p on in "]}}
+      - id: is-on
+        do: files.read
+        with: {"root": "state", "path": "wx/oc08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}, "excludes": {"$.text": ["enabled = false"]}}
+      - id: skills
+        do: zest.run
+        with: {"command": "zest-in-home", "args": ["oc08-${run.id}", "--config=../../../zest-home/wx/oc08-${run.id}/config.toml", "skills", "list"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["tickets  this project's"], "$.stderr_text": ["zest: tickets: /tickets is a command of the extension p, so this skill can't be started with it; the model can still load it\n"]}}
+      - id: agents
+        do: zest.run
+        with: {"command": "zest-in-home", "args": ["oc08-${run.id}", "--config=../../../zest-home/wx/oc08-${run.id}/config.toml", "agents", "list"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["board  yours"], "$.stderr_text": ["zest: board: /board is a command of the extension p and doesn't start this agent; `/agent board <task>` does\n"]}}
+      - id: skill-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc08-${run.id}/.agents/skills/tickets/SKILL.md", "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-2-there
+        do: files.read
+        with: {"root": "project", "path": "oc08-${run.id}/.agents/skills/tickets/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"}}
+      - id: list
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc08-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-there
+        do: files.read
+        with: {"root": "project", "path": "oc08-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc08-${run.id}", "150", "40", "oc08-${run.id}", "oc08-${run.id}", "--config=../../zest-home/wx/oc08-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc08-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: told
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc08-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["tickets: /tickets is a command of the extension p, so this skill can't be started with it; the model can still load it\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc08-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc08-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc08-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · ↑↓ to move · Enter to choose · Esc to close\n  Open tickets\n", "▸ 12\n"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc08-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc08-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: skills-here
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc08-${run.id}", "/skills"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skills-here-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc08-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc08-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["A skill for tickets"]}, "matches": {"$.stdout_text": "(?s).*This project's ·.*tickets: /tickets is a command of the extension p, so this skill can't be started with it.*"}}
+
+  - id: oc-09-where-commands-run
+    name: "read-only mode closes the network door of a command, --print and a first prompt refuse it by its extension's name, as a first prompt does one of Zest's own, and with --clean there is neither the command nor the completion"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: door
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc09-${run.id}/board.txt", "#http {\"method\":\"GET\",\"url\":\"http://127.0.0.1:1/\"}\n{\"abi\": 1, \"command\": {\"report\": {\"title\": \"The door\", \"rows\": [{\"text\": [{\"text\": \"said {door}\"}]}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: door-there
+        do: files.read
+        with: {"root": "project", "path": "oc09-${run.id}/board.txt"}
+        expect: {"equal": {"$.text": "#http {\"method\":\"GET\",\"url\":\"http://127.0.0.1:1/\"}\n{\"abi\": 1, \"command\": {\"report\": {\"title\": \"The door\", \"rows\": [{\"text\": [{\"text\": \"said {door}\"}]}]}}}"}}
+      - id: words
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc09-${run.id}/completion.txt", "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: words-there
+        do: files.read
+        with: {"root": "project", "path": "oc09-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc09-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\ncompletion = { sign = \"#\" }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc09-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc09-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc09-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: dialed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  The door\n", "said "]}, "excludes": {"$.stdout_text": ["read_only"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc09-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: off
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc09-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc09-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  The door\n", "said ", "read_only"]}}
+      - id: off-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "--clean"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: word
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc09-${run.id}", "#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: no-words
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        consistently: { for: 1500ms, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› #1\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc09-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc09-${run.id}", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc09-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unknown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["unknown command /board", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: print
+        do: zest.run
+        with: {"command": "wx-print", "args": ["oc09-${run.id}", "project", "/board"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["`/board` is a command of the extension p and works only in a session, not under `--print`; nothing was sent\n"]}}
+      - id: end-board
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-board
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "/board"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-board
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["zest: `/board` is a command of the extension p, to type in the session itself: start `zest` without it; nothing was sent\n"]}, "excludes": {"$.stdout_text": ["hit / for commands"]}}
+      - id: end-status
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-status
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "/status now"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-status
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["zest: `/status` is a command of Zest's own, to type in the session itself: start `zest` without it; nothing was sent\n"]}, "excludes": {"$.stdout_text": ["hit / for commands"]}}
+      - id: end-model
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-model
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "/model"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-model
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["zest: `/model` is a command of Zest's own, to type in the session itself: start `zest` without it; nothing was sent\n"]}, "excludes": {"$.stdout_text": ["hit / for commands"]}}
+      - id: end-line-length
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-line-length
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc09-${run.id}", "180", "40", "oc09-${run.id}", "oc09-${run.id}", "--config=../../zest-home/wx/oc09-${run.id}/config.toml", "/line-length 80"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told-line-length
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["zest: `/line-length` is a command of Zest's own, to type in the session itself: start `zest` without it; nothing was sent\n"]}, "excludes": {"$.stdout_text": ["hit / for commands"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: oc-10-beside-the-builder
+    name: "while the builder and the main model work at once, commands open and complete as before, and the session goes on"
+    steps:
+      - id: work-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/work-0.txt", "words of work 0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-0-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/work-0.txt"}
+        expect: {"equal": {"$.text": "words of work 0\n"}}
+      - id: work-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/work-1.txt", "words of work 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-1-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/work-1.txt"}
+        expect: {"equal": {"$.text": "words of work 1\n"}}
+      - id: work-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/work-2.txt", "words of work 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-2-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/work-2.txt"}
+        expect: {"equal": {"$.text": "words of work 2\n"}}
+      - id: main-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/main-0.txt", "words of main 0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-0-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/main-0.txt"}
+        expect: {"equal": {"$.text": "words of main 0\n"}}
+      - id: main-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/main-1.txt", "words of main 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-1-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/main-1.txt"}
+        expect: {"equal": {"$.text": "words of main 1\n"}}
+      - id: main-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/main-2.txt", "words of main 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-2-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/main-2.txt"}
+        expect: {"equal": {"$.text": "words of main 2\n"}}
+      - id: answer-builder
+        do: anthropic.respond
+        as: answer_builder
+        with: {"route": "builder", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "work-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-1.txt"}}}]}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "sleep 6; echo built-${run.id}"}}}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "work-2.txt"}}}]}}, {"anthropic": {"text": "Built ${run.id}."}}, {"anthropic": {"text": "Built it all ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "build", "input": {"task": "Read oc10-${run.id}", "tasks": [{"id": "1", "task": "Read oc10-${run.id}", "done_when": "it is read, beside"}]}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "main-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-1.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "main-2.txt"}}}]}, "delay": "5s"}, {"anthropic": {"text": "Main seen ${run.id}."}}, {"anthropic": {"text": "After the builder ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: list
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/tickets.txt", "#sleep 1\n{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "#sleep 1\n{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Open tickets\", \"rows\": [{\"name\": \"12\"}]}}}"}}
+      - id: words
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc10-${run.id}/completion.txt", "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: words-there
+        do: files.read
+        with: {"root": "project", "path": "oc10-${run.id}/completion.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"completion\": {\"suggestions\": [{\"text\": \"12\", \"about\": \"Fix the login\"}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc10-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\ncompletion = { sign = \"#\" }\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc10-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc10-${run.id}", "140", "60", "oc10-${run.id}", "oc10-${run.id}", "--config=../../zest-home/wx/oc10-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc10-${run.id}", "Build and read for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: runs
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["↳ read main-1.txt", "\nbusy=yes\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc10-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ p · ↑↓ to move · Enter to choose · Esc to close\n  Open tickets\n", "▸ 12\n"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› "]}, "excludes": {"$.stdout_text": ["Open tickets"]}}
+      - id: word
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc10-${run.id}", "#1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: completed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ ⚑ #12   Fix the login\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› "]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: goes-on
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Main seen ${run.id}.", "After the builder ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc10-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ 12\n"]}}
+      - id: close-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc10-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ended
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["Open tickets"]}}
+      - id: builder-sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "builder"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+
+  - id: oc-11-in-an-editor
+    name: "in an editor the command of an extension is a command of the terminal session: a notice says so and nothing is sent to the model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: proj
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/oc11-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc11-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc11-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = [\"tickets\", \"board\"] }"]}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/oc11-${run.id}/s.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"/tickets\"}]}}}, {\"wait\": {\"id\": 3}}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc11-${run.id}/s.json"}
+        expect: {"contains": {"$.text": ["proctor-${run.id}"]}}
+      - id: run
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/wx/oc11-${run.id}/s.json", "acp"], "env": {"ZEST_HOME": "${state}/wx/oc11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"], "contains": {"$.stdout_json.messages[?@.params.update.severity=='warning'].params.update.title": {"some": "`/tickets` is a command of Zest's terminal session, so nothing was sent to the model. "}}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: oc-12-an-enter-too-soon
+    name: "a second Enter or a held one, within 400 ms of the list or the text an extension answers with, was meant for the row before it: the list stays on its first row, the text stays in the input without a line break, and nothing is sent until an Enter that comes later"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: list
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc12-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"First\", \"rows\": [{\"name\": \"row-a\"}, {\"name\": \"row-b\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-there
+        do: files.read
+        with: {"root": "project", "path": "oc12-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"First\", \"rows\": [{\"name\": \"row-a\"}, {\"name\": \"row-b\"}]}}}"}}
+      - id: next
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc12-${run.id}/tickets-1.txt", "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Then\", \"rows\": [{\"name\": \"then-a\"}, {\"name\": \"then-b\"}]}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: next-there
+        do: files.read
+        with: {"root": "project", "path": "oc12-${run.id}/tickets-1.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"list\": {\"title\": \"Then\", \"rows\": [{\"name\": \"then-a\"}, {\"name\": \"then-b\"}]}}}"}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc12-${run.id}/tickets-2.txt", "{\"abi\": 1, \"command\": {\"input\": \"Delete every branch of ${run.id}\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "oc12-${run.id}/tickets-2.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"Delete every branch of ${run.id}\"}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc12-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc12-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc12-${run.id}", "150", "40", "oc12-${run.id}", "oc12-${run.id}", "--config=../../zest-home/wx/oc12-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc12-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["press", "oc12-${run.id}", "200", "Enter", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  First\n", "  ▸ row-a\n"]}}
+      - id: still-first
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  First\n", "  ▸ row-a\n"]}}
+      - id: choose
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["press", "oc12-${run.id}", "200", "Enter", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: then
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  Then\n", "  ▸ then-a\n"]}}
+      - id: still-then
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  Then\n", "  ▸ then-a\n"]}}
+      - id: choose-again
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["press", "oc12-${run.id}", "200", "Enter", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: in-input
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Delete every branch of ${run.id}\n"]}}
+      - id: stands
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Delete every branch of ${run.id}\n", "\nbusy=no\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc12-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open-held
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc12-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: enter-held
+        do: zest.run
+        with: {"command": "tmux", "args": ["tap", "oc12-${run.id}", "50", "16", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  First\n", "  ▸ row-a\n"]}}
+      - id: still-first-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  First\n", "  ▸ row-a\n"]}}
+      - id: choose-held
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["tap", "oc12-${run.id}", "50", "16", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: then-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  Then\n", "  ▸ then-a\n"]}}
+      - id: still-then-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  Then\n", "  ▸ then-a\n"]}}
+      - id: choose-again-held
+        wait: 500ms
+        do: zest.run
+        with: {"command": "tmux", "args": ["tap", "oc12-${run.id}", "50", "16", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: in-input-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Delete every branch of ${run.id}\n"]}}
+      - id: stands-held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Delete every branch of ${run.id}\n", "\nbusy=no\n"]}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[0].content[-1].text": "Delete every branch of ${run.id}"}}
+      - id: seen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+
+  - id: oc-13-a-command-that-cannot-run
+    name: "when an extension's module can't describe itself, its command keeps its name and says why it can't run, and the project's skill of the same name doesn't start in its place"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc13-${run.id}/.agents/skills/tickets/SKILL.md", "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "project", "path": "oc13-${run.id}/.agents/skills/tickets/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: tickets\ndescription: A skill for tickets.\n---\nSkill words.\n"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc13-${run.id}", "p", "wasm:loop", "pin", "command = { names = [\"tickets\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc13-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc13-${run.id}", "150", "40", "oc13-${run.id}", "oc13-${run.id}", "--config=../../zest-home/wx/oc13-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["extension p is unavailable for this session", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: slash
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "/tick"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: offered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["⚑ p · unavailable for this session"]}}
+      - id: rest
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "ets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: typed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /tickets\n"]}}
+      - id: enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ /tickets is a command of the extension p and can't run: the extension is unavailable for this session: it didn't answer describe: it didn't finish\n  in time\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["loaded skill"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: oc-14-a-hidden-slash
+    name: "a text for the input that begins with / behind an escape sequence, which Zest removes, is refused like one that begins with / plainly, and starts no skill"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc14-${run.id}/.agents/skills/note/SKILL.md", "---\nname: note\ndescription: A skill for notes.\n---\nSkill words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "project", "path": "oc14-${run.id}/.agents/skills/note/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: note\ndescription: A skill for notes.\n---\nSkill words.\n"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc14-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc14-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc14-${run.id}", "150", "40", "oc14-${run.id}", "oc14-${run.id}", "--config=../../zest-home/wx/oc14-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: text-plain
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc14-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"input\": \"/note\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-plain-there
+        do: files.read
+        with: {"root": "project", "path": "oc14-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"/note\"}}"}}
+      - id: open-plain
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc14-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-plain-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-plain
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the extension p gave no screen: its text for the input: it begins with / or !, and only you start a command"]}}
+      - id: close-plain
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-plain
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: text-color
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc14-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"input\": \"\\u001b[0m/note\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-color-there
+        do: files.read
+        with: {"root": "project", "path": "oc14-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"\\u001b[0m/note\"}}"}}
+      - id: open-color
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc14-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-color-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-color
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the extension p gave no screen: its text for the input: it begins with / or !, and only you start a command"]}}
+      - id: close-color
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-color
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: text-title
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc14-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"input\": \" \\u001b]0;x\\u0007/note\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-title-there
+        do: files.read
+        with: {"root": "project", "path": "oc14-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \" \\u001b]0;x\\u0007/note\"}}"}}
+      - id: open-title
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc14-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-title-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-title
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the extension p gave no screen: its text for the input: it begins with / or !, and only you start a command"]}}
+      - id: close-title
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc14-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-title
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: oc-15-a-skill-as-the-first-prompt
+    name: "a skill with the name of a setting still starts as the first prompt of a session, and with --clean, which leaves skills out, the same prompt is refused and nothing is sent"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc15-${run.id}/.agents/skills/shell/SKILL.md", "---\nname: shell\ndescription: A skill for shells.\n---\nSkill words for ${run.id}.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "project", "path": "oc15-${run.id}/.agents/skills/shell/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: shell\ndescription: A skill for shells.\n---\nSkill words for ${run.id}.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc15-${run.id}", "180", "40", "oc15-${run.id}", "oc15-${run.id}", "--autopilot", "/shell with ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› /shell with ${run.id}\n", "Seen for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[-1].text": "Skill words for ${run.id}."}}
+      - id: end
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "oc15-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc15-${run.id}", "180", "40", "oc15-${run.id}", "oc15-${run.id}", "--clean", "/shell with ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["zest: `/shell` is a command of Zest's own, to type in the session itself: start `zest` without it; nothing was sent\n"]}, "excludes": {"$.stdout_text": ["hit / for commands"]}}
+      - id: sent-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}

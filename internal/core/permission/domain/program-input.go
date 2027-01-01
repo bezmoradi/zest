@@ -2,6 +2,7 @@ package domain
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -68,49 +69,70 @@ var (
 			runs:  []string{"run"},
 		},
 		"pipx":      {exact: true, long: table(map[option][]string{optCode: {"spec"}, optTells: {"version", "help"}, optValue: {"python", "pip-args", "index-url", "with", "backend"}}), runs: []string{"run"}},
+		"lua":       {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("l"), optFlag: []byte("iEWv")})},
+		"luajit":    {short: table(map[option][]byte{optCode: []byte("eb"), optValue: []byte("lj"), optAttached: []byte("O"), optFlag: []byte("iEv")})},
 		"osascript": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ls")})},
 	}
+	startupOptions  = []string{"--rcfile", "--init-file"}
+	skipsSearchPath = regexp.MustCompile(`^(/|~|\.\.?(/|$))`)
 	openFileFolders = []string{"/dev/fd", "/proc/self/fd"}
 )
 
-func programHold(name string, call Call) string {
-	if slices.Contains(sourcers, name) {
-		return sourceHold(call)
+func (s Spot) programHold(name string, call Call) Hold {
+	if hold := s.startupHold(name, call); hold.Asks() {
+		return hold
 	}
 	p, ok := call.program()
 	if !ok {
-		return ""
+		return Hold{}
 	}
 	words := call.Words
 	if call.runByUV() {
 		words = call.Wrapper
 	}
 	downloaded := func(word string) bool { return slices.Contains(call.Downloaded, word) }
-	switch {
-	case slices.ContainsFunc(p.code, downloaded), slices.ContainsFunc(p.code, isWebAddress), isWebAddress(p.script):
-		return HoldOn(HoldDownloadProgram, call.shown(words))
-	case openFile(p.script), p.fromInput && namesUnclearly(p.script) && call.Stdin.Kind >= InputHidden, Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
-		return HoldOn(HoldUnreadCommand, call.shown(words))
-	case call.Stdin.Kind >= InputHidden && p.fromInput:
-		return HoldOn(HoldStdinProgram, call.shown(words))
+	if slices.ContainsFunc(p.code, downloaded) || slices.ContainsFunc(p.code, isWebAddress) || isWebAddress(p.script) {
+		if hold := s.hold(HoldDownloadProgram, call.shown(words)); hold.Asks() {
+			return hold
+		}
 	}
-	return ""
+	switch {
+	case openFile(p.script), p.fromInput && namesUnclearly(p.script) && call.Stdin.Kind >= InputHidden, Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
+		return s.hold(HoldUnreadCommand, call.shown(words))
+	case call.Stdin.Kind >= InputHidden && p.fromInput:
+		return s.hold(HoldStdinProgram, call.shown(words))
+	}
+	return Hold{}
 }
 
-func sourceHold(call Call) string {
+func (s Spot) startupHold(name string, call Call) Hold {
 	args := call.Words[1:]
-	if len(args) > 0 && args[0] == "--" {
-		args = args[1:]
-	}
+	var scripts []string
 	switch {
-	case len(args) == 0:
-		return ""
-	case Unread(args[0]), openFile(args[0]):
-		return HoldOn(HoldUnreadCommand, call.shown(call.Words))
-	case call.Stdin.Kind != InputNone && !NamesFile(args[0]):
-		return HoldOn(HoldStdinScript, call.shown(call.Words))
+	case slices.Contains(sourcers, name):
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
+		}
+		scripts = args[:min(1, len(args))]
+	case slices.Contains(shells, name):
+		scripts = call.Values.Assigned("BASH_ENV")
+		for i, arg := range args[:max(0, len(args)-1)] {
+			if slices.Contains(startupOptions, arg) {
+				scripts = append(scripts, args[i+1])
+			}
+		}
+	case slices.Contains(folderChangers, name) && len(call.Values.Assigned("CDPATH")) > 0 && !slices.ContainsFunc(args, skipsSearchPath.MatchString):
+		return s.hold(HoldUnreadCommand, call.shown(call.Words))
 	}
-	return ""
+	for _, script := range scripts {
+		switch {
+		case Unread(script), openFile(script):
+			return s.hold(HoldUnreadCommand, call.shown(call.Words))
+		case call.Stdin.Kind != InputNone && !NamesFile(script):
+			return s.hold(HoldStdinScript, call.shown(call.Words))
+		}
+	}
+	return Hold{}
 }
 
 func openFile(name string) bool {
@@ -146,7 +168,7 @@ func isWebAddress(word string) bool {
 }
 
 func interpreterOf(name string) (interpreter, bool) {
-	name = strings.TrimRight(name, versionDigits)
+	name = strings.TrimRight(name, versionMarks)
 	if name == "nodejs" {
 		name = "node"
 	}

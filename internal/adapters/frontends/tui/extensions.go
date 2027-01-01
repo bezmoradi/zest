@@ -8,6 +8,9 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 type Extensions interface {
@@ -36,6 +39,7 @@ type ExtensionEntry struct {
 	Name   string
 	On     bool
 	Down   string
+	Waits  bool
 	Kinds  string
 	Doors  string
 	Unused string
@@ -60,6 +64,7 @@ type ExtensionAdd struct {
 	Kinds       []string
 	FilterTools []string
 	CheckTools  []string
+	ViewTools   []string
 }
 
 type ExtensionPlan struct {
@@ -74,9 +79,7 @@ type ExtensionPlan struct {
 
 const (
 	extensionsCommandName = "/extensions"
-	extensionsTitle       = "Extensions"
-	extensionsAbout       = "Add, turn on or off, re-pin, clear or remove an extension in the panel below or with zest extension; a change is written to the config file at once and applies from the next session."
-	extensionsNone        = "No extensions in the config file: add one in the panel below or with zest extension add."
+	extensionsNone        = "No extensions yet. From your terminal: `zest extension add <file.wasm>`"
 	extensionAddLabel     = "Add an extension"
 	extensionGoOn         = "\x00go-on"
 	extensionYes          = "yes"
@@ -86,7 +89,6 @@ const (
 	actionRepin           = "Re-pin"
 	actionClear           = "Clear data"
 	actionRemove          = "Remove"
-	actionBack            = "Back"
 	copyCheckbox          = "Copy into Zest's folder"
 	extensionPathMax      = 4096
 	extensionNameMax      = 64
@@ -94,13 +96,12 @@ const (
 	extensionWorking      = "working"
 	extensionDataUnknown  = "counting"
 	extensionNoKind       = "check at least one kind"
-	keysExtensionPath     = "The path of the .wasm module · Enter to go on · Esc to go back"
-	keysExtensionPinPath  = "The path of the new build · Enter to go on · Esc to go back"
-	keysExtensionName     = "The extension's name: lowercase letters, digits and hyphens · Enter to go on · Esc to go back"
-	keysExtensionChecks   = "↑↓ to move · Space or Enter to check · Esc to go back"
-	keysExtensionLead     = "↑↓ PgUp PgDn End to scroll · Esc to go back"
+	keysExtensionPath     = "The path of the .wasm module" + separator + keysNextBack
+	keysExtensionPinPath  = "The path of the new build" + separator + keysNextBack
+	keysExtensionName     = "Lowercase letters, digits and hyphens" + separator + keysNextBack
+	keysExtensionChecks   = keysMove + separator + "Space or " + keysEnterTo + "check" + separator + keysBack
+	keysExtensionLead     = keysAllScroll + separator + keysBack
 	extensionLeadUnread   = "scroll to the end to say yes"
-	extensionLeadRead     = "PgUp PgDn to scroll"
 	extensionLeadShort    = "make the window taller to see all of it"
 	extensionDown         = "unavailable in this session"
 )
@@ -110,16 +111,32 @@ var kindLabels = map[string]string{
 	"command_check": "command_check: checks commands before they run",
 	"edit_check":    "edit_check: checks every edit before it is written",
 	"tool":          "tool: offers its tools to the model",
+	"panel":         "panel: shows items beside the input; it gets the folder, model, effort, plan, context, cost, limit, shells and whether a draft is kept",
+	"view":          "view: draws the results of tools; it gets the folder, what the tool was asked and its result",
+	"answer":        "answer: changes how headings, lists and other parts of answers look; it gets the folder and whether the screen is light or dark, and none of their words",
+	"command":       "command: adds `/` commands with screens of its own; it gets the folder and the names of the rows you choose",
+	"completion":    "completion: completes the word after its sign in the input; it gets the folder and that word, and no other word of your text",
+}
+
+var runsLabels = map[screen.OtherKind]string{
+	screen.OtherPanel:  "Items",
+	screen.OtherView:   "Results",
+	screen.OtherAnswer: "Answers",
+
+	screen.OtherCommands:    "Commands",
+	screen.OtherCompletions: "Completions",
 }
 
 var toolsKeys = map[string]string{
-	"output_filter": "Tool names separated by commas, such as bash,read · Enter to go on · Esc to go back",
-	"command_check": "bash or the names of your command tools, separated by commas, such as bash · Enter to go on · Esc to go back",
+	"output_filter": "Tool names separated by commas, such as bash,read" + separator + keysNextBack,
+	"command_check": "bash or the names of your command tools, separated by commas, such as bash" + separator + keysNextBack,
+	"view":          "Tool names separated by commas, such as bash,read" + separator + keysNextBack,
 }
 
 var toolsTitles = map[string]string{
 	"output_filter": "Tools whose output it filters",
 	"command_check": "Tools whose commands it checks",
+	"view":          "Tools whose results it draws",
 }
 
 type extensionFlow struct {
@@ -158,17 +175,20 @@ type extensionDataMsg struct {
 
 func (m *model) extensionsCommand(args []string) tea.Cmd {
 	if len(args) > 0 {
-		m.commitUsage("usage: /extensions, with no arguments")
+		m.commitError("usage: `/extensions`, with no arguments")
 		return nil
 	}
 	list, err := m.cfg.Extensions.List(context.Background())
 	if err != nil {
-		m.commitError("couldn't list the extensions: " + m.sanitize(err.Error()))
+		m.commitError("couldn't list the extensions: " + m.errorText(err))
 		return nil
 	}
-	m.commitReport(m.extensionsReport(list))
+	if m.run != nil {
+		m.commitExtensions(list)
+		return nil
+	}
 	m.panel = &settingsPanel{direct: true, editing: true, ext: &extensionFlow{}}
-	m.showExtensions(list.Entries)
+	m.showExtensions(list)
 	return m.countExtensionData()
 }
 
@@ -211,13 +231,13 @@ func (m *model) extensionDataCounted(msg extensionDataMsg) {
 	}
 	p := m.panel
 	if msg.err != nil {
-		p.problem = "couldn't count the data of " + m.reveal(msg.name) + ": " + m.sanitize(msg.err.Error())
+		p.problem = "couldn't count the data of " + m.reveal(msg.name) + ": " + m.errorText(msg.err)
 		return
 	}
 	f.entries[at].Data, f.entries[at].Known = msg.data, true
 	switch {
 	case p.kind == settingExtensions:
-		p.choices[at+1].cols = m.extensionRow(f.entries[at])
+		p.choices[at+1].row = m.extensionRow(f.entries[at])
 	case p.kind == settingExtensionActions && f.entry.Name == msg.name:
 		f.entry = f.entries[at]
 		picked := ""
@@ -229,77 +249,135 @@ func (m *model) extensionDataCounted(msg extensionDataMsg) {
 	}
 }
 
-func (m *model) extensionsReport(list ExtensionList) report {
-	th := m.th
-	file := []reportRow{{cols: []span{{"Config file", th.muted}}, value: []span{{shortPath(m.reveal(list.File), m.home), th.plain}}}}
-	if len(list.Entries) == 0 {
-		return report{heading: extensionsTitle, groups: [][]reportRow{file}, closing: extensionsNone}
-	}
-	var groups [][]reportRow
-	for _, e := range list.Entries {
-		module := m.reveal(e.Module)
-		if e.Copy {
-			module += " (Zest's copy)"
-		}
-		hash := []span{{e.Hash, th.plain}}
-		if e.File != "" {
-			hash = append(hash, span{separator + m.sanitize(e.File), th.warning})
-		}
-		rows := []reportRow{
-			{cols: []span{{m.reveal(e.Name), th.accentRegular}}, value: m.extensionState(e)},
-			{cols: []span{{"kinds", th.muted}}, value: []span{{m.reveal(e.Kinds), th.plain}}},
-			{cols: []span{{"doors", th.muted}}, value: []span{{m.reveal(e.Doors), th.plain}}},
-		}
-		if e.Unused != "" {
-			rows = append(rows, reportRow{cols: []span{{"unused", th.muted}}, value: []span{{m.reveal(e.Unused), th.warning}}})
-		}
-		groups = append(groups, append(rows,
-			reportRow{cols: []span{{"module", th.muted}}, value: []span{{shortPath(module, m.home), th.plain}}},
-			reportRow{cols: []span{{"sha256", th.muted}}, value: hash},
-		))
-	}
-	return report{heading: extensionsTitle, groups: append(groups, file), closing: extensionsAbout}
-}
-
-func (m *model) extensionState(e ExtensionEntry) []span {
-	state := []span{{onOff(e.On), m.th.plain}}
-	if e.On && e.Down != "" {
-		state = append(state, span{", but " + extensionDown + ": it " + m.sanitize(e.Down), m.th.warning})
-	}
-	return state
-}
-
-func (m *model) showExtensions(entries []ExtensionEntry) {
+func (m *model) showExtensions(list ExtensionList) {
 	p := m.panel
-	f := p.ext
+	f, entries := p.ext, list.Entries
 	f.entries, f.lead, f.busy = entries, nil, false
 	f.listing++
 	f.counted = false
-	p.kind, p.title, p.text, p.top, p.pick = settingExtensions, extensionsTitle, false, 0, 0
-	p.choices = []settingChoice{{value: extensionGoOn, cols: []string{extensionAddLabel}}}
+	p.kind, p.title, p.text, p.top, p.pick = settingExtensions, "", false, 0, 0
+	p.choices = []settingChoice{choiceOf(extensionGoOn, extensionAddLabel)}
 	for i, e := range entries {
-		p.choices = append(p.choices, settingChoice{value: strconv.Itoa(i), cols: m.extensionRow(e)})
+		p.choices = append(p.choices, settingChoice{value: strconv.Itoa(i), row: m.extensionRow(e)})
 	}
-	p.note = "changes apply from the next session"
+	p.note, p.facts = "", m.extensionsFacts(list)
 }
 
-func (m *model) extensionRow(e ExtensionEntry) []string {
-	var about []string
-	if e.On && e.Down != "" {
-		about = append(about, extensionDown)
+func (m *model) extensionsFacts(list ExtensionList) []screen.Value {
+	var facts []screen.Value
+	if len(list.Entries) == 0 {
+		facts = details(extensionsNone)
 	}
-	if e.Copy {
-		about = append(about, "copy")
+	for _, r := range m.cfg.Others.Runs() {
+		if r.Kind != screen.OtherScript {
+			continue
+		}
+		facts = append(facts, details("Item "+r.Name+separator+m.runsText(r))...)
+		if r.Why != "" {
+			facts = append(facts, exactly(screen.Warning, m.stoppedText(r)))
+		}
 	}
-	if e.File != "" {
-		about = append(about, m.sanitize(e.File))
+	return append(facts, details("Saved in "+shortPath(m.reveal(list.File), m.home)+appliesItself)...)
+}
+
+func (m *model) commitExtensions(list ExtensionList) {
+	s := listScreen{facts: m.extensionsFacts(list)}
+	for _, e := range list.Entries {
+		s.rows = append(s.rows, m.extensionListed(e))
 	}
+	m.commitToLookAt(s, "open `/extensions` once it ends to add or change one")
+}
+
+func (m *model) extensionRow(e ExtensionEntry) screen.Record {
 	data := extensionDataUnknown
 	if e.Known {
 		data = e.Data.Size
 	}
-	about = append(about, "data "+data)
-	return []string{m.reveal(e.Name), onOff(e.On), strings.Join(about, separator)}
+	row := m.extensionListed(e)
+	row.Text = append(row.Text, details(separator+"data "+data)...)
+	return row
+}
+
+func (m *model) extensionListed(e ExtensionEntry) screen.Record {
+	about := details(m.reveal(e.Kinds))
+	if e.Copy {
+		about = append(about, details(separator+"copy")...)
+	}
+	row := screen.Record{Name: m.reveal(e.Name), Values: []screen.Value{value(screen.Plain, onOff(e.On))}, Text: about}
+	for i, problem := range m.extensionProblems(e) {
+		if i > 0 {
+			row.Below = append(row.Below, value(screen.Warning, separator))
+		}
+		row.Below = append(row.Below, problem)
+	}
+	return row
+}
+
+func (m *model) extensionProblems(e ExtensionEntry) []screen.Value {
+	problems := m.extensionFaults(e)
+	if e.Unused != "" {
+		problems = append(problems, exactly(screen.Warning, "unused: "+m.revealLine(e.Unused)))
+	}
+	return problems
+}
+
+func (m *model) extensionFaults(e ExtensionEntry) []screen.Value {
+	var faults []screen.Value
+	if e.On && e.Down != "" {
+		faults = append(faults, value(screen.Warning, extensionDown+": it "+m.sanitize(e.Down)))
+	}
+	if e.Waits {
+		faults = append(faults, value(screen.Warning, afterReload))
+	}
+	for _, r := range m.runsOf(e) {
+		if r.Why != "" {
+			faults = append(faults, exactly(screen.Warning, string(r.Kind)+" "+m.stoppedText(r)))
+		}
+	}
+	if e.File != "" {
+		faults = append(faults, exactly(screen.Warning, m.revealLine(e.File)))
+	}
+	return faults
+}
+
+func (m *model) extensionFacts(e ExtensionEntry) []screen.Record {
+	var facts []screen.Record
+	for _, fault := range m.extensionFaults(e) {
+		facts = append(facts, screen.Record{Text: []screen.Value{fault}})
+	}
+	facts = append(facts, exactRow("Used for", m.reveal(e.Kinds)), exactRow("Doors", m.revealLine(e.Doors)))
+	if e.Unused != "" {
+		facts = append(facts, screen.Record{Name: "Unused", Text: []screen.Value{exactly(screen.Warning, m.revealLine(e.Unused))}})
+	}
+	for _, r := range m.runsOf(e) {
+		facts = append(facts, exactRow(runsLabels[r.Kind], m.runsText(r)))
+	}
+	module := m.revealLine(e.Module)
+	if e.Copy {
+		module += " (Zest's copy)"
+	}
+	return append(facts, exactRow("Module", shortPath(module, m.home)), exactRow("SHA-256", e.Hash))
+}
+
+func (m *model) runsOf(e ExtensionEntry) []screen.OtherRuns {
+	return slices.DeleteFunc(slices.Concat(m.cfg.Others.Runs(), m.cfg.Drawers.Runs()), func(r screen.OtherRuns) bool {
+		return r.Kind == screen.OtherScript || r.Name != e.Name
+	})
+}
+
+func (m *model) runsText(r screen.OtherRuns) string {
+	text := "ran " + agentdomain.CountOf(r.Runs, "time", "times")
+	if r.Kind != screen.OtherScript {
+		text += separator + "used the network " + agentdomain.CountOf(r.NetworkUses, "time", "times")
+	}
+	return text
+}
+
+func (m *model) stoppedText(r screen.OtherRuns) string {
+	if r.Stopped {
+		return "stopped: " + m.revealLine(r.Why)
+	}
+	return "failed: " + m.revealLine(r.Why)
 }
 
 func (m *model) extensionActions() []settingChoice {
@@ -308,26 +386,49 @@ func (m *model) extensionActions() []settingChoice {
 	if !f.entry.On {
 		turn = actionTurnOn
 	}
-	rows := []settingChoice{{value: turn, cols: []string{turn}}, {value: actionRepin, cols: []string{actionRepin}}}
+	rows := []settingChoice{choiceOf(turn, turn), choiceOf(actionRepin, actionRepin)}
 	if f.entry.Data.Stored {
-		rows = append(rows, settingChoice{value: actionClear, cols: []string{actionClear}})
+		rows = append(rows, choiceOf(actionClear, actionClear))
 	}
-	return append(rows, settingChoice{value: actionRemove, cols: []string{actionRemove}}, settingChoice{value: actionBack, cols: []string{actionBack}})
+	return append(rows, choiceOf(actionRemove, actionRemove))
 }
 
 func (m *model) relistExtensions() {
 	list, err := m.cfg.Extensions.List(context.Background())
 	if err != nil {
-		m.panel.problem = m.sanitize(err.Error())
+		m.panel.problem = m.errorText(err)
 		return
 	}
-	m.showExtensions(list.Entries)
+	m.showExtensions(list)
+}
+
+func (m *model) showWhichExtensionsWork() {
+	p := m.panel
+	f := p.ext
+	list, err := m.cfg.Extensions.List(context.Background())
+	if err != nil {
+		p.problem = m.errorText(err)
+		return
+	}
+	for _, now := range list.Entries {
+		at := slices.IndexFunc(f.entries, func(e ExtensionEntry) bool { return e.Name == now.Name })
+		if at < 0 {
+			continue
+		}
+		f.entries[at].Down, f.entries[at].Waits = now.Down, now.Waits
+		if p.kind == settingExtensions {
+			p.choices[at+1].row = m.extensionRow(f.entries[at])
+		}
+		if f.entry.Name == now.Name {
+			f.entry.Down, f.entry.Waits = now.Down, now.Waits
+		}
+	}
 }
 
 func (m *model) extensionChecks(kind settingKind, title string, rows []settingChoice) {
 	p := m.panel
-	p.kind, p.title, p.text, p.top, p.pick, p.note = kind, title, false, 0, 0, ""
-	p.choices = append(rows, settingChoice{value: extensionGoOn, cols: []string{"Go on"}})
+	p.kind, p.title, p.text, p.top, p.pick, p.note, p.facts = kind, title, false, 0, 0, "", nil
+	p.choices = append(rows, choiceOf(extensionGoOn, "Go on"))
 }
 
 func (m *model) extensionText(kind settingKind, title string, limit int, value string) {
@@ -347,7 +448,7 @@ func checkbox(on bool, label string) string {
 func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 	p := m.panel
 	f := p.ext
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	if f.busy {
 		if stroke == "esc" || stroke == "ctrl+c" {
 			f.cancel()
@@ -371,9 +472,10 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.extensionTyped(strings.TrimSpace(p.field.text()))
 	}
-	if p.kind == settingExtensionConfirm && m.leadKey(stroke) {
+	if p.factKey(stroke) || p.kind == settingExtensionConfirm && m.leadKey(stroke) {
 		return nil
 	}
+	p.pick, _ = moved(stroke, p.pick, len(p.choices))
 	switch stroke {
 	case "space":
 		checks := p.kind == settingExtensionCopy || p.kind == settingExtensionKinds
@@ -381,10 +483,6 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 			p.problem = ""
 			return m.extensionChosen(value)
 		}
-	case "up":
-		p.pick = (max(p.pick, 0) + len(p.choices) - 1) % len(p.choices)
-	case "down":
-		p.pick = (p.pick + 1) % len(p.choices)
 	case "enter":
 		p.problem = ""
 		return m.extensionChosen(p.choices[p.pick].value)
@@ -395,25 +493,16 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *model) leadKey(stroke string) bool {
 	f := m.panel.ext
 	rows, visible := m.leadWindow()
-	switch stroke {
-	case "up", "down":
-		if f.leadEnd {
-			return false
-		}
-		f.leadTop += map[string]int{"up": -1, "down": 1}[stroke]
-	case "pgup":
-		f.leadTop -= visible
-	case "pgdown":
-		f.leadTop += visible
-	case "home":
-		f.leadTop = 0
-	case "end":
-		f.leadTop = len(rows) - visible
-		if visible > 0 {
-			f.leadSeen = max(f.leadSeen, f.leadTop)
-		}
-	default:
+	if f.leadEnd && (stroke == "up" || stroke == "down") {
 		return false
+	}
+	top, ok := scrolled(stroke, f.leadTop, visible, len(rows)-visible)
+	if !ok {
+		return false
+	}
+	f.leadTop = top
+	if stroke == "end" && visible > 0 {
+		f.leadSeen = max(f.leadSeen, f.leadTop)
 	}
 	return true
 }
@@ -429,27 +518,27 @@ func (m *model) leadRows() []string {
 func (m *model) leadWindow() (rows []string, visible int) {
 	p := m.panel
 	rows = m.leadRows()
-	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(panelListKeys))) - len(choiceRows(m.th, p.choices, p.pick, m.width).all())
+	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(keysPickBack))) - len(choiceList(m.th, m.width, p.choices, p.pick).whole())
 	if p.ext.busy {
-		room -= len(inMargin([]span{{extensionWorking, m.th.muted}}, m.width))
+		room -= len(noteLines(m.th, m.width, extensionWorking))
 	}
 	if p.problem != "" {
 		room -= len(problemRows(m.th, p.problem, m.width))
 	}
 	if len(rows) > room {
 		last := len(rows)
-		room -= max(len(m.leadNote(last, last, last, extensionLeadUnread)), len(m.leadNote(last, last, last, extensionLeadRead)))
+		room -= max(len(m.leadNote(last, last, last, extensionLeadUnread)), len(m.leadNote(last, last, last, keysPages)))
 	}
 	return rows, min(max(room, 0), len(rows))
 }
 
 func (m *model) leadNote(first, last, total int, hint string) []string {
 	note := fmt.Sprintf("lines %d-%d of %d%s%s", first, last, total, separator, hint)
-	return inMargin([]span{{note, m.th.muted}}, m.width)
+	return noteLines(m.th, m.width, note)
 }
 
 func (m *model) confirmTitle(keys string) []string {
-	return inMargin([]span{{m.panel.title, m.th.strong}, {separator + keys, m.th.muted}}, m.width)
+	return titleLines(m.th, m.width, m.panel.title, keys)
 }
 
 func (m *model) confirmLines() []string {
@@ -466,19 +555,32 @@ func (m *model) confirmLines() []string {
 		f.leadSeen = max(f.leadSeen, f.leadTop+visible)
 	}
 	f.leadEnd = f.leadEnd || visible > 0 && f.leadSeen >= len(rows)
-	keys, hint, choices := panelListKeys, extensionLeadRead, p.choices
+	keys, hint, choices := keysPickBack, keysPages, p.choices
 	if !f.leadEnd {
 		keys, hint, choices = keysExtensionLead, extensionLeadUnread, p.choices[:1]
 	}
 	lines := slices.Clone(rows[f.leadTop : f.leadTop+visible])
 	switch {
 	case visible == 0:
-		lines = append(lines, inMargin([]span{{extensionLeadShort, th.warning}}, m.width)...)
+		lines = append(lines, warningLines(th, m.width, extensionLeadShort)...)
 	case visible < len(rows):
 		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows), hint)...)
 	}
 	lines = append(lines, m.confirmTitle(keys)...)
-	return append(lines, choiceRows(th, choices, p.pick, m.width).all()...)
+	shown := choiceList(th, m.width, choices, p.pick)
+	shown.notes = m.extensionNotes()
+	return append(lines, m.visibleChoices(shown, len(lines))...)
+}
+
+func (m *model) extensionNotes() []string {
+	var notes []string
+	if m.panel.note != "" {
+		notes = noteLines(m.th, m.width, m.panel.note)
+	}
+	if m.panel.ext.busy {
+		notes = append(notes, noteLines(m.th, m.width, extensionWorking)...)
+	}
+	return notes
 }
 
 func (m *model) extensionWork(work func(ctx context.Context) func(*model)) tea.Cmd {
@@ -503,21 +605,12 @@ func (m *model) extensionOpen(f *extensionFlow) bool {
 func (m *model) extensionResult(out string, err error) {
 	if out != "" {
 		text := m.sanitize(strings.TrimSuffix(out, "\n"))
-		m.commit(func() string {
-			th := m.th
-			var lines []string
-			for i, line := range strings.Split(text, "\n") {
-				lead := span{"  ", th.plain}
-				if i == 0 {
-					lead = span{glyphDone + " ", th.success.Bold(true)}
-				}
-				lines = append(lines, indentedLines(th, lead, line, m.width)...)
-			}
-			return strings.Join(lines, "\n")
-		})
+		m.commitDoneText(text)
 	}
 	if err != nil {
-		m.commitError(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
+	} else if m.cfg.Reload != nil {
+		m.reload(keyUse{})
 	}
 	if m.panel != nil && m.panel.ext != nil {
 		m.relistExtensions()
@@ -548,6 +641,7 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 		}
 		f.entry = f.entries[at]
 		p.kind, p.title, p.choices, p.pick, p.top, p.note = settingExtensionActions, m.reveal(f.entry.Name), m.extensionActions(), 0, 0, ""
+		p.facts = nil
 	case settingExtensionActions:
 		name := f.entry.Name
 		switch value {
@@ -580,16 +674,14 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 				return nil
 			}
 			return m.planPin(name, "")
-		default:
-			m.relistExtensions()
 		}
 	case settingExtensionCopy:
 		if value != extensionGoOn {
 			f.add.Copy = !f.add.Copy
-			p.choices[0].cols = []string{checkbox(f.add.Copy, copyCheckbox)}
+			p.choices[0].row.Name = checkbox(f.add.Copy, copyCheckbox)
 			return nil
 		}
-		m.extensionText(settingExtensionName, "Name", extensionNameMax, m.reveal(f.module.Name))
+		m.extensionText(settingExtensionName, "Name", extensionNameMax, m.typable(f.module.Name))
 	case settingExtensionKinds:
 		if value != extensionGoOn {
 			at, err := strconv.Atoi(value)
@@ -603,7 +695,7 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 			} else {
 				f.add.Kinds = slices.DeleteFunc(f.add.Kinds, func(k string) bool { return k == kind })
 			}
-			p.choices[at].cols = []string{checkbox(on, kindLabels[kind])}
+			p.choices[at].row.Name = checkbox(on, kindLabels[kind])
 			return nil
 		}
 		if len(f.add.Kinds) == 0 {
@@ -667,7 +759,7 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 	}
 	p := m.panel
 	if err != nil {
-		p.problem = m.sanitize(err.Error())
+		p.problem = m.errorText(err)
 		return
 	}
 	if plan.Done != "" {
@@ -678,7 +770,8 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 	p.ext.leadTop, p.ext.leadSeen, p.ext.leadEnd = 0, 0, false
 	p.ext.lead = strings.Split(strings.TrimSuffix(m.reveal(plan.Prompt), "\n"), "\n")
 	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, plan.Question, false, 0, 0, ""
-	p.choices = []settingChoice{{value: extensionNo, cols: []string{plan.No}}, {value: extensionYes, cols: []string{plan.Yes}}}
+	p.facts = nil
+	p.choices = []settingChoice{choiceOf(extensionNo, plan.No), choiceOf(extensionYes, plan.Yes)}
 }
 
 func (m *model) extensionTyped(text string) tea.Cmd {
@@ -698,12 +791,12 @@ func (m *model) extensionTyped(text string) tea.Cmd {
 					return
 				}
 				if err != nil {
-					m.panel.problem = m.sanitize(err.Error())
+					m.panel.problem = m.errorText(err)
 					return
 				}
 				f.module = module
 				f.add = ExtensionAdd{Path: module.Path}
-				m.extensionChecks(settingExtensionCopy, m.reveal(module.Path), []settingChoice{{value: "copy", cols: []string{checkbox(false, copyCheckbox)}}})
+				m.extensionChecks(settingExtensionCopy, m.revealLine(module.Path), []settingChoice{choiceOf("copy", checkbox(false, copyCheckbox))})
 				m.panel.note = "a copy keeps working when the file changes or goes; without one, Zest pins your file where it is"
 			}
 		})
@@ -716,10 +809,10 @@ func (m *model) extensionTyped(text string) tea.Cmd {
 		if text == "" {
 			return nil
 		}
-		f.add.Name, f.add.Kinds, f.add.FilterTools, f.add.CheckTools = text, nil, nil, nil
+		f.add.Name, f.add.Kinds, f.add.FilterTools, f.add.CheckTools, f.add.ViewTools = text, nil, nil, nil, nil
 		var rows []settingChoice
 		for i, k := range f.module.Kinds {
-			rows = append(rows, settingChoice{value: strconv.Itoa(i), cols: []string{checkbox(false, kindLabels[k])}})
+			rows = append(rows, choiceOf(strconv.Itoa(i), checkbox(false, kindLabels[k])))
 		}
 		m.extensionChecks(settingExtensionKinds, "What "+m.reveal(text)+" is used for", rows)
 	case settingExtensionTools:
@@ -733,13 +826,16 @@ func (m *model) extensionTyped(text string) tea.Cmd {
 			return nil
 		}
 		add := f.add
-		if f.asked == "output_filter" {
+		switch f.asked {
+		case "output_filter":
 			add.FilterTools = tools
-		} else {
+		case "view":
+			add.ViewTools = tools
+		default:
 			add.CheckTools = tools
 		}
 		if err := ext.CheckTools(m.parent, add); err != nil {
-			p.problem = m.sanitize(err.Error())
+			p.problem = m.errorText(err)
 			return nil
 		}
 		f.add = add
@@ -766,25 +862,27 @@ func (m *model) extensionLines() []string {
 		case settingExtensionTools:
 			keys = toolsKeys[f.asked]
 		}
-		lines = append(lines, inMargin([]span{{p.title, th.strong}}, m.width)...)
-		lines = append(lines, inMargin([]span{{keys, th.muted}}, m.width)...)
-		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
+		lines = append(lines, titleLines(th, m.width, p.title, keys)...)
+		lines = append(lines, p.field.line(th, m.width))
 	default:
-		keys := panelListKeys
+		keys := keysPickBack
 		switch p.kind {
 		case settingExtensions:
-			keys = panelPickKeys
+			keys = keysPickClose
 		case settingExtensionCopy, settingExtensionKinds:
 			keys = keysExtensionChecks
 		}
-		lines = append(lines, inMargin([]span{{p.title, th.strong}, {separator + keys, th.muted}}, m.width)...)
-		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
-		if p.note != "" {
-			lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
+		lines = append(lines, titleLines(th.aboveList(), m.width, p.title, keys)...)
+		shown := choiceList(th, m.width, p.choices, p.pick)
+		shown.facts, shown.spelled = p.facts, true
+		if p.kind == settingExtensionActions {
+			shown.factRows = m.extensionFacts(f.entry)
 		}
+		shown.notes = m.extensionNotes()
+		lines = append(lines, m.visibleChoices(shown, len(lines))...)
 	}
-	if f.busy {
-		lines = append(lines, inMargin([]span{{extensionWorking, th.muted}}, m.width)...)
+	if f.busy && p.text {
+		lines = append(lines, noteLines(th, m.width, extensionWorking)...)
 	}
 	if p.problem != "" {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)

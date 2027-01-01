@@ -14,7 +14,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: write-r1
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/cfg/kn01-r1-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 11\n"] }
+        with: { command: fixture, args: [write, "zest-home/cfg/kn01-r1-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 101\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: write-r1-written
         do: files.read
@@ -25,13 +25,13 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/kn01-r1-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 10, got 11' }
+          contains: { $.stderr_text: 'provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 100, got 101' }
       - id: start-r1
         do: zest.run
         with: { command: print-home, args: ["Never sent r1 for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn01-r1-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 10, got 11' }
+          contains: { $.stderr_text: 'provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 100, got 101' }
       - id: write-r2
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/cfg/kn01-r2-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nmax_retries = -1\n"] }
@@ -45,13 +45,13 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/kn01-r2-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 10, got -1' }
+          contains: { $.stderr_text: 'provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 100, got -1' }
       - id: start-r2
         do: zest.run
         with: { command: print-home, args: ["Never sent r2 for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn01-r2-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 10, got -1' }
+          contains: { $.stderr_text: 'provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 100, got -1' }
       - id: write-u1
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/cfg/kn01-u1-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncontext_usage = \"loud\"\n"] }
@@ -125,13 +125,13 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/kn01-u4-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'ui.paste_chip_lines must be a whole number of lines from 1 to 10000, got 0' }
+          contains: { $.stderr_text: 'ui.paste_chip_lines must be a whole number of lines from 1 to 1000, got 0' }
       - id: start-u4
         do: zest.run
         with: { command: print-home, args: ["Never sent u4 for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn01-u4-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'ui.paste_chip_lines must be a whole number of lines from 1 to 10000, got 0' }
+          contains: { $.stderr_text: 'ui.paste_chip_lines must be a whole number of lines from 1 to 1000, got 0' }
       - id: write-u5
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/cfg/kn01-u5-${run.id}/config.toml", "schema_version = 1\n\n[ui]\npaste_chip_chars = 1000001\n"] }
@@ -205,13 +205,13 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/kn01-d1-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'read.max_lines must be a whole number of lines from 1 to 100000, got 0' }
+          contains: { $.stderr_text: 'read.max_lines must be a whole number of lines from 1 to 8192, got 0' }
       - id: start-d1
         do: zest.run
         with: { command: print-home, args: ["Never sent d1 for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn01-d1-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'read.max_lines must be a whole number of lines from 1 to 100000, got 0' }
+          contains: { $.stderr_text: 'read.max_lines must be a whole number of lines from 1 to 8192, got 0' }
       - id: write-d2
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/cfg/kn01-d2-${run.id}/config.toml", "schema_version = 1\n\n[read]\nmax_line_chars = 65537\n"] }
@@ -322,6 +322,48 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 529 }
+
+  - id: kn-44-no-retry-after-a-broken-stream
+    name: "with provider.anthropic.max_retries = 0 a --print run sends its request once also when the answer breaks off, and ends with exit code 1"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/kn44-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/kn44-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty" }
+                stream: { stop_after: 6, error: { type: overloaded_error, message: Overloaded } }
+            - { anthropic: { text: "Sent a second time for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Break off once for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn44-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: Overloaded }
+          excludes: { $.stdout_text: "Sent a second time" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
 
   - id: kn-03-more-retries
     name: provider.anthropic.max_retries = 3 retries a request three times, one more than the default, so a fourth attempt's answer finishes the run
@@ -468,7 +510,7 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='shell_watch'].description": "2m 00s"
 
   - id: kn-06-context-always
-    name: ui.context_usage = "always" shows the context fill in the status line below 50%
+    name: ui.context_usage = "always" shows the context fill on the line below the input below 50%
     steps:
       - id: state
         do: zest.run
@@ -489,7 +531,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "A tenth full for ${run.id}", usage: { input_tokens: 99000, output_tokens: 1000 } } }
+            - { anthropic: { text: "A tenth full for ${run.id}", usage: { input_tokens: 29000, output_tokens: 1000 } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -523,7 +565,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "A tenth full for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · 10% context · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · 10% context · \$[0-9.]+\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -531,7 +573,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: kn-07-context-off
-    name: ui.context_usage = "off" leaves the context fill out of the status line even at 85%, warning color and all, while /context still measures it
+    name: ui.context_usage = "off" leaves the context fill out of the line below the input even at 85%, warning color and all, while /context still measures it
     steps:
       - id: state
         do: zest.run
@@ -586,7 +628,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Nearly full for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context-idle
         do: zest.run
@@ -941,7 +983,7 @@ scenarios:
         expect: { equal: { $.type: file } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/kn12-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/kn12-${run.id}/themes/exact.json", "{\"schema_version\": 2, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -979,7 +1021,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*// note.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*// note.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -998,7 +1040,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: kn-13-reload-timing
-    name: /reload applies a changed ui.context_usage, ui.suggestions, ui.highlight_code, paste chip or resumed message setting at once, read.* and the shell watch times from the next /new, and ui.prompt_history and a provider's max_retries after a restart
+    name: "/reload applies a changed ui.context_usage, ui.suggestions, ui.highlight_code, paste chip, resumed message or ui.prompt_history setting at once, and read.*, the shell watch times and the provider's max_retries from the next message"
     steps:
       - id: state
         do: zest.run
@@ -1053,10 +1095,9 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "applied now: context usage off, suggestions off, code highlighting off, paste chips over 9 lines or 800 characters, resumed messages 2\n"
-              - "waits for /new: shell.watch_notice_seconds, read.max_lines\n"
-              - "waits for a restart of Zest: provider.anthropic.max_retries, ui.prompt_history\n"
-          excludes: { $.stdout_text: other settings }
+              - "applied now: context meter off, suggestions off, code colors off, paste lines 9, resumed messages 2, prompt history 5\n"
+              - "applies from your next message: Retries, Shell notice, Lines per read\n"
+          excludes: { $.stdout_text: ["other settings", "waits for"] }
 
   - id: kn-14-openai-no-retry
     name: with OpenAI, provider.openai.max_retries = 0 sends a request once, so a 429 the API would let Zest retry after a second ends the run at once with exit 1
@@ -1123,7 +1164,7 @@ scenarios:
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-retries-text-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 10, got \"5\"\n"] }
+          contains: { $.stderr_text: ["provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 100, got \"5\"\n"] }
       - id: retries-float
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/cfg/kn15-retries-float-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nmax_retries = 5.0\n"] }
@@ -1137,7 +1178,7 @@ scenarios:
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-retries-float-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 10, got 5.0\n"] }
+          contains: { $.stderr_text: ["provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 100, got 5.0\n"] }
       - id: notify
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/cfg/kn15-notify-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = 5\n"] }
@@ -1407,7 +1448,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: one
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: newest
@@ -1419,7 +1459,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Startup prompt 4 of"] }
       - id: two
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second
@@ -1431,7 +1470,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Startup prompt 3 of"] }
       - id: more
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up", "Up"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: mark-end
@@ -1446,6 +1484,135 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Startup prompt 3 of"] }
           excludes: { $.stdout_text: ["Startup prompt 2 of", "Startup prompt 1 of"] }
+
+  - id: kn-45-raised-prompt-history-at-once
+    name: "raising Prompt history in /settings brings the older saved prompts to Up at once, before those of this session, each once and in order"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kn45-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nprompt_history = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: fixture, args: [sessions, "zest-home/keys/kn45-${run.id}/sessions", "4"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved-written
+        do: files.read
+        with: { root: state, path: "keys/kn45-${run.id}/sessions/kn45-${run.id}-4.jsonl" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Startup prompt 4 of" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered kn45 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "kn45-${run.id}", "100", "40", "kn45-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "kn45-${run.id}", "Typed in this session"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answered kn45 ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: raise
+        do: zest.run
+        with: { command: tmux, args: [type, "kn45-${run.id}", "/prompt-history 10"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: raise-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: raised
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Prompt history: 10", "applied now: prompt history 10", "\nbusy=no\n"] }
+      - id: up-1
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-1-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› /prompt-history 10" } }
+      - id: up-2
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-2-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Typed in this session" } }
+      - id: up-3
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-3-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Startup prompt 4 of" } }
+      - id: up-4
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-4-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Startup prompt 3 of" } }
+      - id: up-5
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-5-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Startup prompt 2 of" } }
+      - id: up-6
+        do: zest.run
+        with: { command: tmux, args: [keys, "kn45-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-6-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn45-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Startup prompt 1 of" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
   - id: kn-24-watch-repeated
     name: a watched background shell that stays silent is reported to the model again after each further shell.watch_repeat_seconds, 10 here, with the time it has been silent
@@ -1490,3 +1657,849 @@ scenarios:
           matches:
             "$.entries[3].body.messages[-1].content[0].text": '(?s).*printed nothing for 1[0-9]s\. .*'
             "$.entries[4].body.messages[-1].content[0].text": '(?s).*printed nothing for 2[0-9]s\. .*'
+
+  - id: kn-30-resumed-lines-whole
+    name: "with ui.resumed_lines = 0 a resumed session shows its messages whole; with none set, three lines of each and then …"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn30resumedlineswhole-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nresumed_lines = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn30resumedlineswhole-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nresumed_lines = 0\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "- answer one ${run.id}\n- answer two\n- answer three\n- answer four\n- answer five" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-home, args: ["prompt one ${run.id}\nprompt two\nprompt three\nprompt four"], env: { ZEST_HOME: "${state}/keys/kn30resumedlineswhole-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "answer five" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "40", "kn30resumedlineswhole-${run.id}", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› prompt one ${run.id}\n  prompt two\n  prompt three\n  prompt four\n", "answer one ${run.id}\n", "answer three\n", "answer four\n", "answer five\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-31-resumed-lines-in-settings
+    name: "a resumed session shows three lines of each message and then …; after /resumed-lines 1 in the session, the session resumed next shows one, without a restart"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn31resumedlinesinsettings-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn31resumedlinesinsettings-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "- answer one ${run.id}\n- answer two\n- answer three\n- answer four\n- answer five" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-home, args: ["prompt one ${run.id}\nprompt two\nprompt three\nprompt four"], env: { ZEST_HOME: "${state}/keys/kn31resumedlinesinsettings-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "answer five" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "180", "40", "kn31resumedlinesinsettings-${run.id}", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: three
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› prompt one ${run.id}\n  prompt two\n  prompt three\n  …\n", "answer three\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["prompt four", "answer four"] }
+      - id: one
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/resumed-lines 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /resumed-lines 1\n"] }
+      - id: one-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Resumed lines: 1, saved in the config file\n", "\nbusy=no\n"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /new\n"] }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["new session ", "\nbusy=no\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /clear\n"] }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["prompt one"] }
+      - id: sessions
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sessions-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /sessions\n"] }
+      - id: sessions-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ↑↓ to move · type to filter · Enter to switch", "prompt one ${run.id}"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-line
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› prompt one ${run.id}\n  …\n", "answer one ${run.id}\n"] }
+          excludes: { $.stdout_text: ["prompt two", "answer two"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-32-silence-timeout-anthropic
+    name: "with Claude, provider.anthropic.silence_timeout_seconds = 10 drops an answer that sends nothing for 10 seconds, names those 10 seconds, and --print sends the request once more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn32-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nsilence_timeout_seconds = 10\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn32-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nsilence_timeout_seconds = 10\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Too late.", stream: { pause: "20s" } } }
+            - { anthropic: { text: "Answered after ten seconds for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Survive ten seconds for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after ten seconds for ${run.id}.\n" }
+          contains: { $.stderr_text: "no data from the API for 10s" }
+          at_least: { $.duration_ms: 10000 }
+          at_most: { $.duration_ms: 60000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: kn-33-silence-timeout-openai
+    name: "with OpenAI, provider.openai.silence_timeout_seconds = 10 drops an answer that sends nothing for 10 seconds, names those 10 seconds, and --print sends the request once more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn33-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nsilence_timeout_seconds = 10\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn33-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nsilence_timeout_seconds = 10\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai: { text: "unused", stream: { pause: "20s" } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered after ten seconds for ${run.id}."}
+        
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered after ten seconds for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+        
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Survive ten seconds for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn33-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after ten seconds for ${run.id}.\n" }
+          contains: { $.stderr_text: "no data from the API for 10s" }
+          at_least: { $.duration_ms: 10000 }
+          at_most: { $.duration_ms: 60000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: kn-34-silence-timeout-gemini
+    name: "with Gemini, provider.gemini.silence_timeout_seconds = 10 drops an answer that sends nothing for 10 seconds, names those 10 seconds, and --print sends the request once more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn34-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nsilence_timeout_seconds = 10\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn34-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nsilence_timeout_seconds = 10\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - { openai: { text: "unused", stream: { pause: "20s" } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+        
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+        
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered after ten seconds for ${run.id}.","type":"text"},"event_type":"step.delta"}
+        
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+        
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+        
+                event: done
+                data: [DONE]
+        
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: gemini.run
+        with: { command: home, args: ["zest", "--print", "Survive ten seconds for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn34-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered after ten seconds for ${run.id}.\n" }
+          contains: { $.stderr_text: "no data from the API for 10s" }
+          at_least: { $.duration_ms: 10000 }
+          at_most: { $.duration_ms: 60000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: interactions } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: kn-36-provider-limits-shown
+    name: "zest config get shows each provider's own silence limit, 90 seconds, 600 for Grok and 300 for a server of your own on this computer; a value that is set replaces it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn36-${run.id}/config.toml", "schema_version = 1\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"m\"\n\n[provider.my-far]\nbase_url = \"https://far.example/v1\"\nmodel = \"m\"\n\n[provider.grok]\nsilence_timeout_seconds = 3000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn36-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"m\"\n\n[provider.my-far]\nbase_url = \"https://far.example/v1\"\nmodel = \"m\"\n\n[provider.grok]\nsilence_timeout_seconds = 3000\n" } }
+      - id: anthropic-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.anthropic.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "90\n" }
+      - id: gemini-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.gemini.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "90\n" }
+      - id: grok-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.grok.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "600\n" }
+      - id: own-server-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.my-box.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "300\n" }
+      - id: far-server-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.my-far.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "90\n" }
+      - id: openai-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.openai.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "90\n" }
+      - id: grok-set
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.grok.silence_timeout_seconds"], env: { ZEST_HOME: "${state}/keys/kn36-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "3000\n" }
+
+  - id: kn-37-silence-timeout-in-the-session
+    name: "/silence-timeout 10 applies from the next request of the open session, without a restart"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn37-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn37-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Too late.", stream: { pause: "30s" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "40", "kn37-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: ten
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/silence-timeout 10"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ten-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /silence-timeout 10\n"] }
+      - id: ten-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Silence timeout: 10 seconds, saved in the config file\n", "applies from the next request: Silence timeout\n", "\nbusy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Go quiet for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Go quiet for ${run.id}\n"] }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dropped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 28s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["no data from the API for 10s\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-38-retry-wait-anthropic
+    name: "with Claude and provider.anthropic.max_retry_wait_seconds = 0, a 429 that asks to wait 1 s ends the run at once and says how long the API asks to wait"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn38-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retry_wait_seconds = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn38-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nmax_retry_wait_seconds = 0\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 429, headers: { retry-after: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Don't wait for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn38-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 1s before trying again" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-39-retry-wait-openai
+    name: "with OpenAI and provider.openai.max_retry_wait_seconds = 1, a 429 that asks to wait 2 s ends the run at once and says how long the API asks to wait"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn39-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retry_wait_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn39-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retry_wait_seconds = 1\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 429, headers: { retry-after: "2" }, json: { error: { message: "Slow down.", type: requests } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Don't wait for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn39-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 2s before trying again" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-40-retry-wait-gemini
+    name: "with Gemini and provider.gemini.max_retry_wait_seconds = 1, a 429 that asks to wait 2 s ends the run at once and says how long the API asks to wait"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nmax_retry_wait_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn40-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nmax_retry_wait_seconds = 1\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - { status: 429, json: { error: { code: 429, message: "Slow down.", status: RESOURCE_EXHAUSTED, details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "2s" }] } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: gemini.run
+        with: { command: home, args: ["zest", "--print", "Don't wait for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "asks to wait 2s before trying again" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: interactions } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-41-longer-retry-wait
+    name: "with provider.anthropic.max_retry_wait_seconds = 3000, a 429 that asks to wait 50 minutes doesn't end the run: the working line counts the wait down and Ctrl+C ends it; after /retry-wait 60 the same answer ends the run at once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn41-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retry_wait_seconds = 3000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn41-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nmax_retry_wait_seconds = 3000\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 429, headers: { retry-after: "3000" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after: "3000" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "40", "kn41-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Wait long for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Wait long for ${run.id}\n"] }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in (50m 0?0s|49m [0-9]+s) · [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "cursor-row=› continue · Tab to use it\n", "\nbusy=no\n"] }
+      - id: sixty
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/retry-wait 60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sixty-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /retry-wait 60\n"] }
+      - id: sixty-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Retry wait: 1 minute, saved in the config file\n", "\nbusy=no\n"] }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Wait again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Wait again for ${run.id}\n"] }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["asks to wait 50m0s before trying again"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: kn-42-forty-retries
+    name: "with provider.anthropic.max_retries = 40 a request that fails 40 times is sent once more, and its answer ends the run; before the last try, for which the API names no wait, Zest still waits its own 6 to 8 seconds"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn42-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 40\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn42-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 40\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, headers: { retry-after-ms: "1" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 429, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { anthropic: { text: "Last for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Keep trying for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kn42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Last for ${run.id}.\n" }
+          at_least: { $.duration_ms: 6000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 41, $.unmatched: 0 }
+
+  - id: kn-43-retry-wait-shown
+    name: "zest config get shows the longest wait a provider may ask for, 60 seconds unless it is set, and says what 0 means"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn43-${run.id}/config.toml", "schema_version = 1\n\n[provider.grok]\nmax_retry_wait_seconds = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn43-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.grok]\nmax_retry_wait_seconds = 0\n" } }
+      - id: wait-default
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.grok.max_retry_wait_seconds"], env: { ZEST_HOME: "${state}/keys/kn43none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "60\n" }
+      - id: grok-wait
+        do: zest.run
+        with: { command: config-home, args: ["get", "provider.grok.max_retry_wait_seconds"], env: { ZEST_HOME: "${state}/keys/kn43-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "0 (off: " }

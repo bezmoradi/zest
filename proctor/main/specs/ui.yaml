@@ -12,13 +12,13 @@ scenarios:
         with: { command: interactive }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use zest --print "<prompt>" to run once' }
+          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use `zest --print "<prompt>"` to run once' }
       - id: with-prompt
         do: zest.run
         with: { command: interactive, args: ["Never sent without a terminal ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use zest --print "<prompt>" to run once' }
+          contains: { $.stderr_text: 'zest: the interactive session needs a terminal; use `zest --print "<prompt>"` to run once' }
       - id: output-flag
         do: zest.run
         with: { command: interactive, args: [--output, jsonl, "Never sent with --output ${run.id}"] }
@@ -78,7 +78,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer for ${run.id}.*\x07.*' }
       - id: first-user-line
         do: zest.output
         on: zest
@@ -87,7 +87,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Second question for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-request
@@ -118,11 +117,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -176,7 +174,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: marker
@@ -212,7 +210,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Marker made for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Marker made for ${run.id}.*\x07.*' }
       - id: no-result-line
         do: zest.output
         on: zest
@@ -223,7 +221,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -273,7 +270,7 @@ scenarios:
       - id: other-keys
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "x" }
         expect: { equal: { $.closed: false } }
       - id: still-not-run
@@ -320,11 +317,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Marker declined for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Marker declined for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -379,7 +375,7 @@ scenarios:
       - id: approve-with-enter
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: marker
@@ -414,11 +410,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Marker made with Enter for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Marker made with Enter for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -505,11 +500,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Keys drawn bright for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Keys drawn bright for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -558,7 +552,6 @@ scenarios:
       - id: interrupt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "\x03" }
         expect: { equal: { $.closed: false } }
       - id: stopped-shown
@@ -578,11 +571,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch m05-${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*touch m05-${run.id}.*(?:!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*\x1b\[5 q(?:[^q]|[^ ]q)*|\x1b\[5 q(?:[^q]|[^ ]q)*!(?:\x1b\[[0-9;:]*m|[ ])*stopped(?:[^q]|[^ ]q)*)' }
       - id: next-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Are you still there for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: requests
@@ -612,11 +604,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still here for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Still here for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -664,7 +655,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: command-running
@@ -684,7 +675,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*touch m06-started-${run.id}.*!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*' }
+          matches: { $.stdout_text: '(?s).*touch m06-started-${run.id}.*(?:!(?:\x1b\[[0-9;:]*m|[ ])*stopped.*\x1b\[5 q(?:[^q]|[^ ]q)*|\x1b\[5 q(?:[^q]|[^ ]q)*!(?:\x1b\[[0-9;:]*m|[ ])*stopped(?:[^q]|[^ ]q)*)' }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m06-${run.id}" }
@@ -709,7 +700,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-018-double-ctrl-c
-    name: a second Ctrl+C while the run is still active quits with exit code 130 and kills the command and everything it started
+    name: a second Ctrl+C while the run is still active exits with exit code 130 and kills the command and everything it started
     steps:
       - id: answer
         do: anthropic.respond
@@ -746,7 +737,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: command-running
@@ -820,7 +811,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: final-answer
@@ -841,11 +832,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Clean-${run.id} .*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Clean-${run.id} .*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -900,7 +890,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: [/new, /clear, /model, /status, /exit, Ctrl+J, Ctrl+C, Ctrl+D, /allowlist-defaults, /compact, /retry, /reload, /settings] }
+          contains: { $.stdout_text: [/new, /clear, /model, /status, /exit, Ctrl+J, Ctrl+C, Ctrl+D, /compact, /retry, /reload, /settings] }
           excludes: { $.stdout_text: [--resume, --continue, /autopilot, /theme] }
       - id: help-closed
         do: zest.stdin
@@ -953,7 +943,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/?frob-${run.id}(?:\x1b\[[0-9;:]*m)*;(?:\x1b\[[0-9;:]*m|[ ])*/help lists commands.*' }
+          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/?frob-${run.id}(?:\x1b\[[0-9;:]*m)*;(?:\x1b\[[0-9;:]*m|[ ])*/help(?:\x1b\[[0-9;:]*m)* lists commands.*' }
       - id: model
         do: zest.stdin
         on: zest
@@ -985,7 +975,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Which model now for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: request
@@ -1010,11 +999,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Sonnet answer for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1072,11 +1060,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Start with this prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Argument answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*Start with this prompt for ${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Argument answer for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1138,7 +1125,7 @@ scenarios:
       - id: back-to-answers
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "\x1b" }
         expect: { equal: { $.closed: false } }
       - id: deny
@@ -1152,7 +1139,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*denied.*◆(?:\x1b\[[0-9;:]*m|[ ])*Typed ahead declined for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*denied.*◆(?:\x1b\[[0-9;:]*m|[ ])*Typed ahead declined for ${run.id}.*\x07.*' }
       - id: no-marker
         do: files.read
         with: { root: project, path: "m10-${run.id}" }
@@ -1161,7 +1148,6 @@ scenarios:
       - id: finish-the-box
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: requests
@@ -1188,11 +1174,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Box kept the key for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Box kept the key for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1203,7 +1188,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-012-short-terminal
-    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and once Esc goes back from the draft to the answers y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more quit
+    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and once Esc goes back from the draft to the answers y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more exit
     steps:
       - id: answer
         do: anthropic.respond
@@ -1247,7 +1232,7 @@ scenarios:
       - id: back-to-answers
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "\x1b" }
         expect: { equal: { $.closed: false } }
       - id: early-y
@@ -1276,7 +1261,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: marker
@@ -1307,7 +1292,6 @@ scenarios:
       - id: quit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "\x03\x03\x03" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1374,7 +1358,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n", "\n▶ echo one-${run.id}\n  ↳ not run (cancelled)\n▶ echo two-${run.id}\n  ↳ not run (cancelled)\n"] }
+          contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n", "\n► echo one-${run.id}\n  ↳ not run (cancelled)\n► echo two-${run.id}\n  ↳ not run (cancelled)\n"] }
           excludes: { $.stdout_text: ["denied (cancelled)", "the approval prompt was cancelled"] }
       - id: asked-once
         do: anthropic.received
@@ -1461,7 +1445,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Early answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Early answer for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1475,7 +1459,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-020-ctrl-d-quits-once-open
-    name: Ctrl+D in an empty input while the first session is still opening says Zest quits once it opens, then quits with exit code 0 once it has, sending nothing
+    name: Ctrl+D in an empty input while the first session is still opening says Zest exits once it opens, then exits with exit code 0 once it has, sending nothing
     steps:
       - id: state
         do: zest.run
@@ -1517,7 +1501,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "a session is opening: Zest quits once it opens" }
+          contains: { $.stdout_text: "a session is opening: Zest exits once it opens" }
       - id: open
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/ui020-${run.id}/gate", "open"] }
@@ -1541,7 +1525,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: ui-021-failed-resume-keeps-suggestion
-    name: after a run stopped with Ctrl+C, a /resume that fails keeps the continue suggestion in the input, since the session didn't change
+    name: after a run stopped with Ctrl+C, picking a session that is gone in /sessions keeps the continue suggestion in the input, since the session didn't change
     steps:
       - id: answer
         do: anthropic.respond
@@ -1557,6 +1541,19 @@ scenarios:
         as: tmux
         with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: project-path
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: gone-session
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/sessions/u21-${run.id}.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"u21-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-6\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for u21-${run.id}.\"}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-session-private
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/sessions/u21-${run.id}.jsonl", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.run
         with: { command: tmux, args: [start, "u21-${run.id}", "80", "30"] }
@@ -1603,13 +1600,41 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
-        wait: 300ms
-        with: { command: tmux, args: [type, "u21-${run.id}", "/resume 20990101-000000-0badf00d"] }
+        with: { command: tmux, args: [type, "u21-${run.id}", "/sessions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "u21-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ↑↓ to move · type to filter · Enter to switch"] }
+      - id: resume-part
+        do: zest.run
+        with: { command: tmux, args: ["type", "u21-${run.id}", "u21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  filter: …resume-keeps-suggestion  · ", "\n  ▸ u21-"] }
+      - id: gone-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "zest-home/sessions/u21-${run.id}.jsonl", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-gone
+        do: files.read
+        with: { root: state, path: "sessions/u21-${run.id}.jsonl" }
+        expect: { equal: { $.exists: false } }
+      - id: resume-pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "u21-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: failed
         do: zest.run
@@ -1617,7 +1642,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["20990101-000000-0badf00d", "cursor-row=› continue · Tab to use it\n"] }
+          contains: { $.stdout_text: ["no such session u21-${run.id}", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: "resumed session" }
       - id: asked-once
         do: anthropic.received
@@ -1653,7 +1678,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: cost-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: cost-refused
@@ -1667,7 +1691,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: init-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: init-refused
@@ -1681,7 +1704,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: memory-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: memory-refused
@@ -1695,7 +1717,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: login-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: login-refused
@@ -1709,7 +1730,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-refused
@@ -1723,7 +1743,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: plan-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: plan-refused
@@ -1737,7 +1756,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: agents-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: agents-refused
@@ -1751,7 +1769,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: on-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: on-shown
@@ -1801,7 +1818,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: make-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: asked
@@ -1811,7 +1827,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: denied
@@ -1829,7 +1845,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: wait-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: waiting
@@ -1839,7 +1854,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
       - id: stop
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -1853,7 +1867,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: again-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: after
@@ -1896,7 +1909,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: swapped-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: swapped-refused
@@ -1912,7 +1924,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: argument-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: argument-refused
@@ -1928,7 +1939,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: far-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: far-refused
@@ -1945,7 +1955,7 @@ scenarios:
 
 tables:
   - id: ui-011-quit
-    name: an idle UI quits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model
+    name: an idle UI exits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model
     steps:
       - id: mark
         do: anthropic.received
@@ -2077,11 +2087,10 @@ tables:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Plain(?:\x1b\[[0-9;]*m| )*\x1b\[1(?:;[0-9;]*)?mstrong.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Plain(?:\x1b\[[0-9;]*m| )*\x1b\[1(?:;[0-9;]*)?mstrong.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited

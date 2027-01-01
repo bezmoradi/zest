@@ -24,6 +24,7 @@ const (
 	methodSessionUpdate  = "session/update"
 	methodAuthStatusNote = "auth/status_update"
 	methodPermission     = "session/request_permission"
+	methodElicit         = "elicitation/create"
 )
 
 type envelope struct {
@@ -75,6 +76,9 @@ type initializeParams struct {
 		Auth *struct {
 			Terminal *empty `json:"terminal"`
 		} `json:"auth"`
+		Elicitation *struct {
+			Form *empty `json:"form"`
+		} `json:"elicitation"`
 	} `json:"capabilities"`
 }
 

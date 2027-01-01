@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,34 +20,34 @@ const (
 	wasmAllocatorFunc    = "instanceContext"
 	wasmRuntimePackage   = "github.com/tetratelabs/wazero"
 	wasmSockPackage      = "github.com/tetratelabs/wazero/experimental/sock"
+	wasmHostModuleCall   = "Instantiate"
 	wasmInstantiateCall  = "InstantiateModule"
 	wasmCloseOnDoneCall  = "WithCloseOnContextDone"
 	wasmDebugInfoCall    = "WithDebugInfoEnabled"
 	wasmArgsCall         = "WithArgs"
 	wasmCompilerRuntime  = "NewRuntimeConfigCompiler"
 	wasmDefaultRuntime   = "NewRuntimeConfig"
-	wasmNetPackage       = "net"
-	wasmTLSPackage       = "crypto/tls"
-	wasmHTTPDoorFile     = "http.go"
-	wasmNetDoorFile      = "net.go"
+	wasmNetworkFolder    = "network"
 	wasmRequiredArgument = 1
 )
 
 var (
-	wasmForbiddenCalls = []string{"WithDirMount", "WithReadOnlyDirMount", wasmCompilerRuntime, wasmDefaultRuntime}
-	wasmGrantOnlyCalls = []string{"WithEnv", "WithSysWalltime", "WithSysNanotime", "WithNanosleep", "WithSysNanosleep", "WithRandSource", "WithSysFSMount"}
-	wasmSocketNames    = map[string][]string{wasmNetPackage: {"Dial", "DialTCP", "DialUDP", "DialIP", "DialUnix", "DialTimeout", "Listen", "ListenTCP", "ListenUDP", "ListenIP", "ListenUnix", "ListenUnixgram", "ListenPacket", "ListenMulticastUDP", "Dialer", "ListenConfig"}, wasmTLSPackage: {"Dial", "DialWithDialer", "Listen", "Dialer"}}
+	wasmForbiddenNames = []string{"WithDirMount", "WithReadOnlyDirMount", "WithFS", "WithFSMount", "NewRuntime", "InstantiateWithConfig", wasmCompilerRuntime, wasmDefaultRuntime}
+	wasmGrantOnlyNames = []string{"WithEnv", "WithSysWalltime", "WithSysNanotime", "WithNanosleep", "WithSysNanosleep", "WithRandSource", "WithSysFSMount"}
+	wasmCalledNames    = []string{wasmArgsCall, wasmInstantiateCall, wasmHostModuleCall, wasmCloseOnDoneCall, wasmDebugInfoCall}
+	wasmAddressOnly    = []string{"net/netip", "net/url"}
+	wasmOtherNetwork   = []string{"crypto/tls", "log/syslog"}
 )
 
 type wasmFile struct {
-	name    string
+	folder  string
 	file    *ast.File
 	imports map[string]string
 }
 
 func checkWasm(dir string) ([]string, error) {
 	fset := token.NewFileSet()
-	paths, err := filesNamed(dir, "*.go")
+	paths, err := goFilesUnder(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +65,11 @@ func checkWasm(dir string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		wf := wasmFile{name: filepath.Base(path), file: f, imports: map[string]string{}}
+		folder, err := filepath.Rel(dir, filepath.Dir(path))
+		if err != nil {
+			return nil, err
+		}
+		wf := wasmFile{folder: folder, file: f, imports: map[string]string{}}
 		for _, imp := range f.Imports {
 			ipath, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
@@ -87,17 +92,23 @@ func checkWasm(dir string) ([]string, error) {
 	}
 	required := map[string]bool{}
 	for _, wf := range files {
-		for local, ipath := range wf.imports {
+		for _, imp := range wf.file.Imports {
+			ipath, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				return nil, fmt.Errorf("%s: import path %s: %w", fset.Position(imp.Pos()), imp.Path.Value, err)
+			}
 			if ipath == wasmSockPackage {
-				report(wf.file.Package, "imports %s (as %s): extensions never get WASI sockets", wasmSockPackage, local)
+				report(imp.Pos(), "imports %s: extensions never get WASI sockets", wasmSockPackage)
+			}
+			if imp.Name != nil && imp.Name.Name == "." && strings.HasPrefix(ipath, wasmRuntimePackage) {
+				report(imp.Pos(), "imports %s with a dot, which hides its names from this check", ipath)
+			}
+			if wasmOpensConnections(ipath) && wf.folder != wasmNetworkFolder {
+				report(imp.Pos(), "imports %s outside %s, the one package that may open a connection for an extension", ipath, filepath.Join(dir, wasmNetworkFolder))
 			}
 		}
 		for _, decl := range wf.file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			wasmCheckFunc(wf, fn, consts, report, required)
+			wasmCheckDecl(wf, decl, consts, report, required)
 		}
 	}
 	for _, want := range []string{wasmCloseOnDoneCall, wasmDebugInfoCall} {
@@ -106,6 +117,24 @@ func checkWasm(dir string) ([]string, error) {
 		}
 	}
 	return problems, nil
+}
+
+func goFilesUnder(dir string) ([]string, error) {
+	var paths []string
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && filepath.Ext(path) == ".go" {
+			paths = append(paths, path)
+		}
+		return err
+	})
+	return paths, err
+}
+
+func wasmOpensConnections(ipath string) bool {
+	if slices.Contains(wasmAddressOnly, ipath) {
+		return false
+	}
+	return ipath == "net" || strings.HasPrefix(ipath, "net/") || slices.Contains(wasmOtherNetwork, ipath)
 }
 
 func collectStringConsts(f *ast.File, consts map[string]string) error {
@@ -138,33 +167,59 @@ func collectStringConsts(f *ast.File, consts map[string]string) error {
 	return nil
 }
 
-func wasmCheckFunc(wf wasmFile, fn *ast.FuncDecl, consts map[string]string, report func(token.Pos, string, ...any), required map[string]bool) {
+func wasmCheckDecl(wf wasmFile, decl ast.Decl, consts map[string]string, report func(token.Pos, string, ...any), required map[string]bool) {
+	function := ""
+	if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+		function = fn.Name.Name
+	}
 	allocated := map[string]bool{}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
+	called := map[ast.Node]bool{}
+	ast.Inspect(decl, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.AssignStmt:
-			if len(node.Rhs) == 1 && len(node.Lhs) >= 1 {
-				if call, ok := node.Rhs[0].(*ast.CallExpr); ok && calleeName(call) == wasmAllocatorFunc {
-					if id, ok := node.Lhs[0].(*ast.Ident); ok {
-						allocated[id.Name] = true
-					}
+			if len(node.Lhs) == 0 {
+				return true
+			}
+			for _, left := range node.Lhs {
+				if id, ok := left.(*ast.Ident); ok {
+					delete(allocated, id.Name)
 				}
 			}
-		case *ast.SelectorExpr:
-			if pkg, ok := node.X.(*ast.Ident); ok {
-				if names, watched := wasmSocketNames[wf.imports[pkg.Name]]; watched && slices.Contains(names, node.Sel.Name) && wf.name != wasmHTTPDoorFile && wf.name != wasmNetDoorFile {
-					report(node.Pos(), "uses %s.%s outside %s and %s, the door files that check their grants", pkg.Name, node.Sel.Name, wasmHTTPDoorFile, wasmNetDoorFile)
+			if id, ok := node.Lhs[0].(*ast.Ident); ok && len(node.Rhs) == 1 {
+				if call, ok := node.Rhs[0].(*ast.CallExpr); ok && calleeName(call) == wasmAllocatorFunc {
+					allocated[id.Name] = true
 				}
 			}
 		case *ast.CallExpr:
-			wasmCheckCall(wf, fn, node, consts, allocated, report, required)
+			called[ast.Unparen(node.Fun)] = true
+			wasmCheckCall(function, node, consts, allocated, report, required)
+		case *ast.SelectorExpr:
+			wasmCheckName(wf, function, node, called[node], report)
 		}
 		return true
 	})
 }
 
+func wasmCheckName(wf wasmFile, function string, sel *ast.SelectorExpr, called bool, report func(token.Pos, string, ...any)) {
+	name := sel.Sel.Name
+	fromRuntime := false
+	if pkg, ok := sel.X.(*ast.Ident); ok {
+		fromRuntime = wf.imports[pkg.Name] == wasmRuntimePackage
+	}
+	switch {
+	case slices.Contains(wasmForbiddenNames, name):
+		report(sel.Pos(), "uses %s, which the extension runtime never does (interpreter only, no host folder mounts, capped memory)", name)
+	case slices.Contains(wasmGrantOnlyNames, name) && function != wasmGrantFunction:
+		report(sel.Pos(), "uses %s outside %s, the one function that applies grants", name, wasmGrantFunction)
+	case !called && slices.Contains(wasmCalledNames, name):
+		report(sel.Pos(), "uses %s without calling it there, which hides its arguments from this check", name)
+	case strings.HasPrefix(name, "NewRuntime") && name != "NewRuntimeWithConfig" && fromRuntime && function != wasmRuntimeFunction:
+		report(sel.Pos(), "builds a runtime config outside %s", wasmRuntimeFunction)
+	}
+}
+
 func calleeName(call *ast.CallExpr) string {
-	switch f := call.Fun.(type) {
+	switch f := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
 		return f.Name
 	case *ast.SelectorExpr:
@@ -173,13 +228,9 @@ func calleeName(call *ast.CallExpr) string {
 	return ""
 }
 
-func wasmCheckCall(wf wasmFile, fn *ast.FuncDecl, call *ast.CallExpr, consts map[string]string, allocated map[string]bool, report func(token.Pos, string, ...any), required map[string]bool) {
+func wasmCheckCall(function string, call *ast.CallExpr, consts map[string]string, allocated map[string]bool, report func(token.Pos, string, ...any), required map[string]bool) {
 	name := calleeName(call)
 	switch {
-	case slices.Contains(wasmForbiddenCalls, name):
-		report(call.Pos(), "calls %s, which the extension runtime never uses (interpreter only, no host folder mounts)", name)
-	case slices.Contains(wasmGrantOnlyCalls, name) && fn.Name.Name != wasmGrantFunction:
-		report(call.Pos(), "calls %s outside %s, the one function that applies grants", name, wasmGrantFunction)
 	case name == wasmArgsCall:
 		if len(call.Args) != wasmRequiredArgument || stringValue(call.Args[0], consts) != wasmExtensionArg {
 			report(call.Pos(), "calls %s with anything but the one argument %q", wasmArgsCall, wasmExtensionArg)
@@ -192,22 +243,21 @@ func wasmCheckCall(wf wasmFile, fn *ast.FuncDecl, call *ast.CallExpr, consts map
 		if id, ok := call.Args[0].(*ast.Ident); !ok || !allocated[id.Name] {
 			report(call.Pos(), "calls %s with a context %s didn't make, so the instance's memory isn't capped", wasmInstantiateCall, wasmAllocatorFunc)
 		}
-	case (name == wasmCloseOnDoneCall || name == wasmDebugInfoCall) && fn.Name.Name == wasmRuntimeFunction:
-		want := "true"
-		if name == wasmDebugInfoCall {
-			want = "false"
-		}
-		if len(call.Args) == 1 {
-			if id, ok := call.Args[0].(*ast.Ident); ok && id.Name == want {
-				required[name] = true
-			}
-		}
-	}
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "NewRuntime") {
-		if pkg, ok := sel.X.(*ast.Ident); ok && wf.imports[pkg.Name] == wasmRuntimePackage && fn.Name.Name != wasmRuntimeFunction && sel.Sel.Name != "NewRuntimeWithConfig" {
-			report(call.Pos(), "builds a runtime config outside %s", wasmRuntimeFunction)
+	case name == wasmHostModuleCall && len(call.Args) != wasmRequiredArgument:
+		report(call.Pos(), "calls %s with a module's bytes, so the instance's memory isn't capped; use %s", wasmHostModuleCall, wasmInstantiateCall)
+	case name == wasmCloseOnDoneCall || name == wasmDebugInfoCall:
+		want := strconv.FormatBool(name == wasmCloseOnDoneCall)
+		if len(call.Args) != wasmRequiredArgument || !isNamed(call.Args[0], want) {
+			report(call.Pos(), "calls %s with anything but %s", name, want)
+		} else if function == wasmRuntimeFunction {
+			required[name] = true
 		}
 	}
+}
+
+func isNamed(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 func stringValue(e ast.Expr, consts map[string]string) string {

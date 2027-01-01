@@ -30,19 +30,24 @@ const (
 	maxShownRunes       = 300
 	shownBeforeMatch    = 100
 	shownCutMarker      = "…"
-	shownCutNote        = ". Lines starting or ending in … were cut to 300 characters"
 	searchSchema        = `{"type":"object","properties":{"pattern":{"type":"string"},"name":{"type":"string"},"path":{"type":"string"}},"additionalProperties":false}`
-	searchDescription   = "Searches the files under a folder, without running a command: use it instead of grep, rg or find. " +
-		"`pattern` is a regular expression in Go's RE2 syntax, with no lookaround or backreferences (start it with (?i) to ignore case), " +
-		"matched against each line of each text file; the result gives each matching line as path:line number: text, cut to 300 characters around the first match. " +
-		"`name` matches the file's name only, such as *.go, with *, ? and [...]: no /, ** or {a,b}. With `name` alone the result lists the files, " +
-		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. " +
-		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. " +
-		"Paths in the result are relative to the session root, or absolute outside it, in folder-name order. " +
-		"At most 200 results or 64 KiB come back, with the total. Files and folders the project's .gitignore files list are skipped, such as node_modules; set `path` to one to search it. " +
-		"Folders named .git and links are skipped, and the pattern isn't searched for in binary files, files over 1 MiB, " +
-		"or files with a secret-looking name such as .env; the result says how many it skipped. " +
-		"Searching inside the project runs without asking."
+)
+
+var (
+	shownCutNote      = fmt.Sprintf(". Lines starting or ending in %s were cut to %d characters", shownCutMarker, maxShownRunes)
+	shortenedNote     = fmt.Sprintf(". Matches of more than %d lines were cut to their first %d", domain.SearchMatchLines, domain.SearchMatchLines)
+	searchDescription = fmt.Sprintf("Searches the files under a folder, without running a command: use it instead of grep, rg or find. "+
+		"`pattern` is a regular expression in Go's RE2 syntax, with no lookaround or backreferences (start it with (?i) to ignore case), "+
+		"matched against each line of each text file, and across lines only if it must match \\n, as in @setup\\n\\s*def \\w+; the result gives each matching line as path:line number: text, cut to %d characters around the first match. "+
+		"`name` matches the file's name only, such as *.go, with *, ? and [...]: no /, ** or {a,b}. With `name` alone the result lists the files, "+
+		"and with both, only files with that name are searched for the pattern. Give `pattern`, `name` or both. "+
+		"`path` is the folder or file to search, relative to the session root or absolute; it defaults to the session root. "+
+		"Paths in the result are relative to the session root, or absolute outside it, in folder-name order. "+
+		"At most %d results or %d KiB come back, with the total. Files and folders git ignores are skipped, such as node_modules; set `path` to one to search it. "+
+		"Folders named .git and links are skipped, and the pattern isn't searched for in binary files, files over %d MiB, "+
+		"or files with a secret-looking name such as .env; the result says how many it skipped. "+
+		"Searching inside the project runs without asking.",
+		maxShownRunes, maxResults, maxTextBytes>>10, maxSearchedBytes>>20)
 )
 
 type Search struct {
@@ -98,7 +103,8 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if err != nil {
 		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
-	if s.read.guarded(read.Path, real) {
+	old := s.read.oldChat(real)
+	if !old && s.read.guarded(read.Path, real) {
 		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
 	}
 	if ownProcess(read.Path, real) {
@@ -109,7 +115,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	}
 	read.Real, read.Linked = real, linked(cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := contain.Rel(realRoot, real)
-	if !inside && cfg.InsideOnly != "" {
+	if !inside && !old && cfg.InsideOnly != "" {
 		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is outside the project, and "+cfg.InsideOnly)
 	}
 	info, err := os.Lstat(real)
@@ -169,11 +175,12 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 		return q, "", err
 	}
 	if q.Pattern != "" {
-		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
+		var run searchRun
+		if err := run.setPattern(q.Pattern); err != nil {
 			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)
 		}
-		if holdsNewline(q.Pattern) {
-			return q, "", errors.New(`"pattern" holds a newline, which never matches: search matches one line at a time, so search for one of the lines`)
+		if run.needsCarriageReturn {
+			return q, "", errors.New(`"pattern" needs \r\n, which never matches: search reads every line break as \n, also in a file that writes it as \r\n, so write \n`)
 		}
 	}
 	if q.Name != "" {
@@ -207,12 +214,17 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, hooks do
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside, keys: s.read.cfg.keys()}
+	run := &searchRun{query: a.Search, root: root, show: show, base: base, userExcludes: s.read.cfg.UserExcludes, tracked: s.read.cfg.Tracked, start: start, inside: read.Location != permission.LocationOutside, keys: s.read.cfg.keys(), maxBytes: maxSearchedBytes}
+	old := s.read.oldChat(read.Real)
+	if old {
+		run.everyFile, run.maxBytes = true, domain.OldChatCap
+	}
+	names := s.read.guardedNames()
 	run.guarded = func(rel string) bool {
 		p := filepath.Join(base, filepath.FromSlash(rel))
-		return s.read.guardedByName(p) || ownProcess(p)
+		return !s.read.oldChat(p) && heldByName(names, p) || ownProcess(p)
 	}
-	folders := append(s.read.guardedFolders(), ownProcessFolders()...)
+	folders := append(s.read.guardedPlaces(), ownProcessFolders()...)
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
 		if err := run.setPattern(a.Search.Pattern); err != nil {
@@ -233,11 +245,14 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, hooks do
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   s.read.cfg.Sanitizer.Sanitize(content),
-		Truncated: run.results > len(run.shown),
+		Truncated: !run.complete(),
 		Summary:   s.read.cfg.Sanitizer.Sanitize(summary),
 	}
 	if hooks.Capture > 0 {
 		out.Raw = run.raw(read.Shown, content, s.read.cfg.Sanitizer.Sanitize)
+	}
+	if old {
+		out = markedOld(out)
 	}
 	return out, nil
 }
@@ -311,6 +326,11 @@ func (r *searchRun) add(line shownLine) {
 	}
 	r.bytes += len(line.text) + 1
 	r.cut = r.cut || line.cut
+	r.shortened = r.shortened || line.shortened
+}
+
+func (r *searchRun) complete() bool {
+	return r.results == len(r.shown) && !r.stopped && r.unfinished == 0 && !r.shortened
 }
 
 func (r *searchRun) describe() (string, string) {
@@ -332,11 +352,20 @@ func (r *searchRun) describe() (string, string) {
 		summary = fmt.Sprintf("the first %d of %d matches, in %s", len(r.shown), r.results, domain.CountOf(r.files, "file", "files"))
 		footer = summary + "; narrow the pattern or the path to see the rest"
 	}
+	if r.unfinished > 0 {
+		summary += ", without the rest of " + domain.CountOf(r.unfinished, "file", "files")
+	}
+	if r.stopped {
+		summary += fmt.Sprintf(", stopped after %d files and folders", maxWalked)
+	}
 	if skipped := r.skipped(); skipped != "" {
 		footer += ". Not searched: " + skipped
 	}
 	if r.cut {
 		footer += shownCutNote
+	}
+	if r.shortened {
+		footer += shortenedNote
 	}
 	if r.stopped {
 		footer += fmt.Sprintf(". It stopped after %d files and folders, so narrow the path", maxWalked)
@@ -359,7 +388,7 @@ func (r *searchRun) raw(path, content string, sanitize func(string) string) *dom
 		MaxOutputBytes: maxTextBytes,
 		Search: &domain.RawSearch{
 			Path: path, Pattern: r.query.Pattern, Name: r.query.Name,
-			Matches: r.matches, Files: r.shownFiles, Complete: r.results == len(r.shown) && !r.stopped,
+			Matches: r.matches, Files: r.shownFiles, Complete: r.complete(),
 			Text: domain.WholeStream(text),
 		},
 	}
@@ -371,19 +400,22 @@ func (r *searchRun) skipped() string {
 		parts = append(parts, domain.CountOf(r.binary, "binary file", "binary files"))
 	}
 	if r.large > 0 {
-		parts = append(parts, domain.CountOf(r.large, "file", "files")+" over 1 MiB")
+		parts = append(parts, fmt.Sprintf("%s over %d MiB", domain.CountOf(r.large, "file", "files"), r.maxBytes>>20))
 	}
 	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
 		parts = append(parts, domain.CountOf(failed, "file or folder", "files or folders")+" that couldn't be read")
 	}
 	if r.ignored > 0 {
-		parts = append(parts, domain.CountOf(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
+		parts = append(parts, domain.CountOf(r.ignored, "file or folder", "files or folders")+" git ignores")
 	}
 	if r.secret > 0 {
 		parts = append(parts, domain.CountOf(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
 	}
 	if r.linked > 0 {
 		parts = append(parts, domain.CountOf(r.linked, "file", "files")+" with more than one hard link, which read asks for, since "+pronoun(r.linked)+" may be a file outside the project under another name")
+	}
+	if r.unfinished > 0 {
+		parts = append(parts, "the rest of "+domain.CountOf(r.unfinished, "file", "files")+", since this pattern reads it over and over, so use a simpler one")
 	}
 	return strings.Join(parts, ", ")
 }

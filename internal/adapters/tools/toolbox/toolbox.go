@@ -3,9 +3,12 @@ package toolbox
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -24,8 +27,10 @@ const (
 	maxInputBytes = 1 << 20
 	maxQueryRunes = 200
 	summaryRunes  = 160
-	schema        = `{"type":"object","properties":{"action":{"type":"string","enum":["list","search","open","call"]},"query":{"type":"string"},"server":{"type":"string"},"page":{"type":"integer","minimum":1},"tool":{"type":"string"},"arguments":{"type":"object"}},"required":["action"],"additionalProperties":false}`
-	description   = "The tools of the MCP servers the user set up, which aren't sent one by one. " +
+
+	serverHashBytes = 16
+	schema          = `{"type":"object","properties":{"action":{"type":"string","enum":["list","search","open","call"]},"query":{"type":"string"},"server":{"type":"string"},"page":{"type":"integer","minimum":1},"tool":{"type":"string"},"arguments":{"type":"object"}},"required":["action"],"additionalProperties":false}`
+	description     = "The tools of the MCP servers the user set up, which aren't sent one by one. " +
 		"`list` gives one line per tool: its name, its server and what it does, 25 a page (`page`, from 1). " +
 		"`search` finds tools by what they do: `query` holds words such as `create issue`, and a tool matches when its name or description holds them, best matches first; `server` narrows `list` and `search` to one server. " +
 		"`open` with `tool` gives that tool's full description and input schema; open a tool before its first call. " +
@@ -37,6 +42,7 @@ type Entry interface {
 	Group() string
 	Title() string
 	Description() string
+	Fingerprint() string
 }
 
 type Tool struct {
@@ -76,7 +82,20 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: Name, Description: description, InputSchema: []byte(schema), ReadOnly: true}
+	return conversation.ToolSpec{Name: Name, Description: description, InputSchema: []byte(schema), ReadOnly: true, Servers: t.servers()}
+}
+
+func (t *Tool) servers() []conversation.ToolServer {
+	prints := map[string][]string{}
+	for _, e := range t.entries {
+		prints[e.Group()] = append(prints[e.Group()], e.Name()+" "+e.Fingerprint())
+	}
+	var servers []conversation.ToolServer
+	for _, name := range slices.Sorted(maps.Keys(prints)) {
+		sum := sha256.Sum256([]byte(strings.Join(prints[name], "\n")))
+		servers = append(servers, conversation.ToolServer{Name: name, Tools: hex.EncodeToString(sum[:serverHashBytes])})
+	}
+	return servers
 }
 
 func (t *Tool) Prepare(ctx context.Context, callID string, raw []byte) (domain.PreparedCall, error) {

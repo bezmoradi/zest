@@ -37,11 +37,11 @@ func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits co
 }
 
 func (a *Attachments) File(path string) (conversation.Prepared, error) {
-	data, err := a.files.ReadImage(path, conversation.MaxImageFileBytes)
+	data, err := a.files.ReadImage(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return conversation.Prepared{}, noFile{path: path}
-	case errors.Is(err, conversation.ErrNotImage), errors.Is(err, conversation.ErrNotFile), errors.Is(err, conversation.ErrFileTooBig):
+	case errors.Is(err, conversation.ErrNotImage), errors.Is(err, conversation.ErrNotFile), isTooBig(err):
 		return conversation.Prepared{}, fmt.Errorf("%s %w", path, err)
 	case err != nil:
 		return conversation.Prepared{}, fmt.Errorf("reading %s: %w", path, err)
@@ -63,6 +63,9 @@ func (a *Attachments) Clipboard(ctx context.Context) (conversation.Prepared, err
 	data, err := a.clipboard.ReadImage(ctx)
 	if err != nil {
 		return conversation.Prepared{}, err
+	}
+	if err := conversation.CheckImageFile(int64(len(data))); err != nil {
+		return conversation.Prepared{}, fmt.Errorf("what you copied %w", err)
 	}
 	p, err := conversation.PrepareImage(clipboardName, data, a.limits)
 	if err != nil {
@@ -96,7 +99,7 @@ type namedPath struct {
 func (a *Attachments) StillNamed(prompt string, images []conversation.Image) ([]string, []int) {
 	var paths []namedPath
 	for _, path := range domain.PromptImagePaths(prompt) {
-		data, err := a.files.ReadImage(path, conversation.MaxImageFileBytes)
+		data, err := a.files.ReadImage(path)
 		if !notAnImage(err) {
 			paths = append(paths, namedPath{path: path, name: a.shownName(path), sum: fileSum(data)})
 		}
@@ -198,6 +201,11 @@ func (a *Attachments) Check(images []conversation.Image) error {
 		return fmt.Errorf("the images of one prompt can add up to at most %s; these add up to %s", conversation.FormatSize(a.limits.MaxTotalBytes), conversation.FormatSize(total))
 	}
 	return nil
+}
+
+func isTooBig(err error) bool {
+	_, ok := errors.AsType[conversation.ImageTooBigError](err)
+	return ok
 }
 
 func notAnImage(err error) bool {

@@ -10,12 +10,15 @@ import (
 const (
 	HardLinkReason        = "more than one hard link, so it may be a file outside the project under another name"
 	readHardLinkWhere     = "more than one hard link, may be outside the project"
-	readSecretDescription = "inside the project, secret-looking name: always asks"
+	readSecretDescription = "inside the project, secret-looking name"
 	gitFolderName         = ".git"
 	gitConfigName         = "config"
 	procFolderName        = "proc"
 	procTaskFolderName    = "task"
 	procEnvironName       = "environ"
+	savedOutputSuffix     = ".txt"
+
+	ZestFoldersDetail = "in Zest's own config and state folders"
 )
 
 var secretNames = []string{
@@ -113,11 +116,19 @@ func (r FileRead) Secret() bool {
 }
 
 func (r FileRead) SavedOutputOf(folder string) bool {
-	if folder == "" {
-		return false
-	}
-	rel, err := filepath.Rel(folder, r.Real)
-	return err == nil && rel != "." && filepath.IsLocal(rel)
+	return SavedOutputIn(folder, r.Real)
+}
+
+func SavedOutputIn(folder, real string) bool {
+	return folder != "" && filepath.Dir(real) == folder && filepath.Ext(real) == savedOutputSuffix
+}
+
+func (r FileRead) OldChatOf(folder string) bool {
+	return OldChatIn(folder, r.Real)
+}
+
+func OldChatIn(folder, real string) bool {
+	return folder != "" && (real == folder || filepath.Dir(real) == folder)
 }
 
 func (r FileRead) Where() string {

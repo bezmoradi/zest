@@ -32,7 +32,7 @@ func (m *model) scanLeftovers() tea.Cmd {
 func (m *model) onLeftovers(msg leftoversMsg) tea.Cmd {
 	switch {
 	case msg.err != nil:
-		m.commitWarning("couldn't look for commands a crashed session left running: " + m.sanitize(msg.err.Error()))
+		m.commitWarning("couldn't look for commands a crashed session left running: " + m.errorText(msg.err))
 		return nil
 	case len(msg.found) == 0 || m.quitting:
 		return nil
@@ -52,7 +52,7 @@ func (m *model) answerLeftovers(stop bool) tea.Cmd {
 	leftovers := m.approval.leftovers
 	m.closeApproval()
 	if !stop {
-		m.commitInfo([]span{{"left " + agentdomain.CountOf(len(leftovers), "command", "commands") + " a crashed session started running", m.th.muted}})
+		m.commitNote("left "+agentdomain.CountOf(len(leftovers), "command", "commands")+" a crashed session started running", asDetail)
 		return nil
 	}
 	halt := m.cfg.StopLeftovers
@@ -64,8 +64,8 @@ func (m *model) answerLeftovers(stop bool) tea.Cmd {
 
 func (m *model) onLeftoversStopped(msg leftoversStoppedMsg) {
 	if msg.err != nil {
-		m.commitWarning("couldn't stop every command a crashed session left running: " + m.sanitize(msg.err.Error()))
+		m.commitWarning("couldn't stop every command a crashed session left running: " + m.errorText(msg.err))
 		return
 	}
-	m.commitDone([]span{{"stopped " + agentdomain.CountOf(msg.count, "command", "commands") + " a crashed session left running", m.th.plain}})
+	m.commitDone([]cell{{"stopped " + agentdomain.CountOf(msg.count, "command", "commands") + " a crashed session left running", asValue}})
 }

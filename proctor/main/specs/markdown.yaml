@@ -307,6 +307,7 @@ scenarios:
       - id: styled
         do: zest.output
         on: zest
+        eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["`code words`", "**strong", "](https"] }
@@ -315,7 +316,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*quoted words.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*quoted words.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -368,7 +369,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*quoted words.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*quoted words.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -421,7 +422,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*a link.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*a link.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -453,7 +454,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/md18-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/md18-${run.id}/themes/exact.json", "{\"schema_version\": 2, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -485,7 +486,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*// note.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*// note.*\x07.*' }
       - id: highlighted
         do: zest.output
         on: zest
@@ -523,7 +524,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/md19-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/md19-${run.id}/themes/exact.json", "{\"schema_version\": 2, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -561,7 +562,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*func other.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*func other.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -618,7 +619,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*// note.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*// note.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -650,7 +651,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/md21-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/md21-${run.id}/themes/exact.json", "{\"schema_version\": 2, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -688,7 +689,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After the big block\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*After the big block\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -736,7 +737,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After the slow block\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*After the slow block\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -822,7 +823,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*finish.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*finish.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest

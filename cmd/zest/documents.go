@@ -50,7 +50,7 @@ func guideDocuments() ([]instructions.Document, error) {
 	for i, d := range documents {
 		documents[i].Text = withWebLinks(d, inGuide)
 	}
-	return documents, nil
+	return append(documents, shellHelp()), nil
 }
 
 func withWebLinks(d instructions.Document, inGuide map[string]bool) string {
@@ -60,7 +60,7 @@ func withWebLinks(d instructions.Document, inGuide map[string]bool) string {
 		if inGuide[target] {
 			return link
 		}
-		return "](" + sourceAddress + path.Join("docs", target) + parts[2] + ")"
+		return "](" + sourceAddress() + path.Join("docs", target) + parts[2] + ")"
 	})
 }
 

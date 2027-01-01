@@ -1,0 +1,1735 @@
+scenarios:
+  - id: os-46-reasoning-and-conversation
+    name: "with a server of yours, Zest reads the list once, sends the key, names the conversation only by a hash that stays the same and sends nothing that names Zest as an app; the reasoning goes back whole, with the fields Zest doesn't know, and the cost the server reports counts"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os46-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os46-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "os-${run.id}-46"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "os-${run.id}-46/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ENC_${run.id}","format":"openai-responses-v1","future":{"b":1,"a":2}},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":2000,"output_tokens":100,"input_tokens_details":{"cached_tokens":1200},"output_tokens_details":{"reasoning_tokens":60},"cost":0.0123}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it on the server for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read it on the server for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":2300,"output_tokens":20,"cost":0.5,"is_byok":true,"cost_details":{"upstream_inference_cost":0.25}}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["os-${run.id}-46/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/os46-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "my-box"
+            "$.stdout_json.records[0].model": "openai/gpt-6.2-sol"
+            "$.stdout_json.records[?@.type=='action_result'].status": "completed"
+            "$.stdout_json.records[-2].text": "Read it on the server for ${run.id}."
+          any:
+            "$.stdout_json.records": [{"type": "usage", "input_tokens": 800, "cache_read_tokens": 1200, "output_tokens": 100, "cost_usd": 0.0123, "price_assumed": false}, {"type": "usage", "cost_usd": 0.75, "run_cost_usd": 0.7623}]
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].headers.authorization": ["[redacted]"]
+            "$.entries[0].body.model": "openai/gpt-6.2-sol"
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.store": false
+            "$.entries[0].body.include": ["reasoning.encrypted_content"]
+            "$.entries[0].body.input[0]": {"role": "user", "content": "Read the main file for ${run.id}"}
+            "$.entries[1].body.input[1]": {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "ENC_${run.id}", "format": "openai-responses-v1", "future": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[2]": {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read", "arguments": "{\"path\": \"src/main.txt\"}", "status": "completed"}
+            "$.entries[1].body.input[3].type": "function_call_output"
+            "$.entries[1].body.input[3].call_id": "call_1"
+          matches:
+            "$.entries[0].body.prompt_cache_key": "^[0-9a-f]{32}$"
+          length:
+            "$.entries[1].body.input": 4
+          absent: ["$.entries[0].headers.http-referer", "$.entries[0].headers.x-title", "$.entries[0].body.cache_control", "$.entries[0].body.session_id", "$.entries[0].body.reasoning"]
+          excludes:
+            "$.entries[0].body": ["proctor-other-key-not-a-secret", "${sid}"]
+        save: {"conversation": "$.entries[0].body.prompt_cache_key"}
+      - id: same-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.entries[1].body.prompt_cache_key": "${conversation}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_models"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].headers.authorization": ["[redacted]"]}}
+
+  - id: os-47-cache-mark-for-claude
+    name: "a Claude model of a server of yours gets Anthropic's cache mark for the conversation, --effort goes as reasoning.effort, and the answer limit follows the model's"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os47-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"anthropic/claude-opus-5.6\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os47-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"anthropic/claude-opus-5.6\"\napi = \"responses\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Claude on the server for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Claude on the server for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10,"cost":0.001}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "xhigh", "Ask Claude for ${run.id}"], "env": {"ZEST_HOME": "${state}/os47-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Claude on the server for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 1
+            "$.unmatched": 0
+            "$.entries[0].body.model": "anthropic/claude-opus-5.6"
+            "$.entries[0].body.cache_control": {"type": "ephemeral"}
+            "$.entries[0].body.reasoning": {"effort": "xhigh"}
+            "$.entries[0].body.max_output_tokens": 64000
+
+  - id: os-48-images
+    name: "a GIF for a server of yours is sent as a PNG, an image a tool read is left out with a note for a model whose list says it takes none, and an image in the prompt for such a model stops the run with a message and no request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os48a-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"x-ai/grok-4.7\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os48a-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"x-ai/grok-4.7\"\napi = \"responses\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os48b-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "os48b-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-os48-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-os48-${run.id}/dot.gif"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"x-ai/grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"img-os48-${run.id}/dot.png\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Not seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Not seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: gif
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-os48-${run.id}/dot.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/os48a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tool-image
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Read the image for ${run.id}"], "env": {"ZEST_HOME": "${state}/os48b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-os48-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/os48b-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.unmatched": 0
+            "$.entries[0].body.input[0].content[0].type": "input_image"
+            "$.entries[1].body.max_output_tokens": 8000
+            "$.entries[2].body.input[3].content[1].text": "From tool call call_1: an image, left out because this model doesn't take images"
+          matches:
+            "$.entries[0].body.input[0].content[0].image_url": "data:image/png;base64,iVBOR.*"
+          excludes:
+            "$.entries[2].body": "input_image"
+
+  - id: os-49-earlier-images
+    name: "a conversation whose earlier prompt holds an image goes on with a model of a server of yours that takes none, the image left out with a note; only a new prompt with an image is refused, with what to do"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os49-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os49-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-os49-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-os49-${run.id}/dot.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Going on for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Going on for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: seen
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-os49-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/os49-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: goes-on
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "Go on for ${run.id}"], "env": {"ZEST_HOME": "${state}/os49-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Going on for ${run.id}.\n"}}
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "--image", "img-os49-${run.id}/dot.png", "Describe again for ${run.id}"], "env": {"ZEST_HOME": "${state}/os49-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.input[0].content[0].type": "input_image"
+            "$.entries[1].body.input[0].content[0]": {"type": "input_text", "text": "An image, left out because this model doesn't take images"}
+          excludes:
+            "$.entries[1].body": "input_image"
+
+  - id: os-50-errors
+    name: "with a server of yours, a refused key, no credit, too many requests, a conversation that is too long and an overloaded model in the middle of a stream are each reported as what they are, and a budget held by requests still running is waited out"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os50-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\nmax_retries = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os50-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\nmax_retries = 1\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - {"status": 401, "json": {"error": {"code": 401, "message": "User not found. proctor-other-key-not-a-secret"}}}
+            - {"status": 402, "json": {"error": {"code": 402, "message": "Insufficient credits for ${run.id}", "metadata": {"error_type": "payment_required"}}}}
+            - {"status": 400, "json": {"error": {"code": 400, "message": "Too many tokens for ${run.id}", "metadata": {"error_type": "context_length_exceeded"}}}}
+            - {"status": 402, "json": {"error": {"code": 402, "message": "Your budget is in use", "metadata": {"error_type": "payment_required", "limit_source": "openrouter_in_flight_budget"}}}, "headers": {"Retry-After": "1"}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"After the wait for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"After the wait for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","error_type":"provider_overloaded","response":{"id":"resp_f","status":"failed","output":[],"error":{"code":"server_error","message":"Busy for ${run.id}"}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","error_type":"provider_overloaded","response":{"id":"resp_f","status":"failed","output":[],"error":{"code":"server_error","message":"Busy for ${run.id}"}}}
+
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down, ${run.id}", "metadata": {"error_type": "rate_limit_exceeded"}}}, "headers": {"Retry-After": "1"}}
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down, ${run.id}", "metadata": {"error_type": "rate_limit_exceeded"}}}, "headers": {"Retry-After": "1"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused-key
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "One ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "the API refused the API key"
+          excludes:
+            "$.stderr_text": "proctor-other-key-not-a-secret"
+      - id: no-credit
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Insufficient credits for ${run.id}"}}
+      - id: too-long
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "context_limit"}}
+      - id: waited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Four ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "After the wait for ${run.id}.\n"}}
+      - id: overloaded
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Five ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Busy for ${run.id}"}}
+      - id: limited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Six ${run.id}"], "env": {"ZEST_HOME": "${state}/os50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "you reached the provider's rate limit; wait a while before you try again: Slow down, ${run.id}"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 9, "$.unmatched": 0}}
+
+  - id: os-51-error-types
+    name: "with a server that names its errors by type, a refused key, a spent budget whatever its status, a missing payment method, a conversation that is too long and too many requests are each reported as what they are"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os51-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\nmax_retries = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os51-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\nmax_retries = 1\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - {"status": 401, "json": {"error": {"type": "authentication_error", "message": "Invalid API key proctor-other-key-not-a-secret"}}}
+            - {"status": 402, "json": {"error": {"type": "quota_for_entity_exceeded", "message": "The budget is spent for ${run.id}"}}}
+            - {"status": 429, "json": {"error": {"type": "quota_for_entity_exceeded", "message": "The team budget is spent for ${run.id}"}}}
+            - {"status": 403, "json": {"error": {"type": "customer_verification_required", "message": "Add a payment method for ${run.id}"}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "prompt is too long: 1200000 tokens > 1000000 maximum"}}}
+            - {"status": 429, "json": {"error": {"type": "rate_limit_exceeded", "message": "Slow down, ${run.id}"}}, "headers": {"Retry-After": "1"}}
+            - {"status": 429, "json": {"error": {"type": "rate_limit_exceeded", "message": "Slow down, ${run.id}"}}, "headers": {"Retry-After": "1"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused-key
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "One ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "the API refused the API key"
+          excludes:
+            "$.stderr_text": "proctor-other-key-not-a-secret"
+      - id: no-credit
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "The budget is spent for ${run.id}"}}
+      - id: no-credit-other-status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two again ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["billing", "The team budget is spent for ${run.id}"]}, "excludes": {"$.stderr_text": "rate limit"}}
+      - id: no-payment
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the server doesn't allow this request with the API key Zest sent: Add a payment method for ${run.id}"}, "excludes": {"$.stderr_text": "the API refused the API key"}}
+      - id: too-long
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Four ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "context_limit"}}
+      - id: limited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Five ${run.id}"], "env": {"ZEST_HOME": "${state}/os51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "you reached the provider's rate limit; wait a while before you try again: Slow down, ${run.id}"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 7, "$.unmatched": 0}}
+
+  - id: os-52-commands-send-nothing
+    name: "with a server of yours, zest key status names its variable, zest key rm names its own key file, zest config check looks the model up in its list, and neither these nor zest --help sends a request for an answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os52-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os52-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os52-${run.id}-gone/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"nobody/gone\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "os52-${run.id}-gone/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"nobody/gone\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: help
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--help"], "env": {"ZEST_HOME": "${state}/os52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "zest"}}
+      - id: help-reads-no-list
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_models"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/os52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The API key comes from $OTHER_PROVIDER_KEY.\n"}}
+      - id: remove
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/os52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Nothing to remove", "os52-${run.id}/server-my-box-"]}}
+      - id: check
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/os52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "model list"}}
+      - id: check-gone
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/os52-${run.id}-gone"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "warning: model.id \"nobody/gone\" isn't in the provider's model list"}}
+      - id: lists
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_models"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 0}}
+
+  - id: os-53-effort-by-model
+    name: "an effort level a server's list doesn't name for the model stops the run with a message naming the levels it has, before any request, and a model the list gives no levels takes any"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os53-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"x-ai/grok-4.7\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-a-there
+        do: files.read
+        with: {"root": "state", "path": "os53-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"x-ai/grok-4.7\"\napi = \"responses\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os53-${run.id}-none/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "os53-${run.id}-none/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: max
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "max", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/os53-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "x-ai/grok-4.7 has no effort level max; it takes low, medium, high or xhigh"}}
+      - id: none
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "high", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/os53-${run.id}-none"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Hello from the catalogue server.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "small/coder", "$.entries[0].body.reasoning": {"effort": "high"}}}
+
+  - id: os-54-no-key-in-command-or-trace
+    name: "with a server of yours, an approved command sees neither its key's variable nor another provider's, and a trace doesn't hold the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os54-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os54-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"env > os54-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Dumped for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["os54-${run.id}", "--autopilot", "--trace", "Dump the environment for ${run.id}"], "env": {"ZEST_HOME": "${state}/os54-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Dumped for ${run.id}."}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: child-env
+        do: files.read
+        with: {"root": "project", "path": "os54-${run.id}/os54-${run.id}.out"}
+        expect:
+          equal:
+            "$.exists": true
+          contains:
+            "$.text": "AGENT=zest"
+          excludes:
+            "$.text": ["OTHER_PROVIDER_KEY", "proctor-other-key-not-a-secret", "ANTHROPIC_API_KEY", "proctor-dummy-key-not-a-secret"]
+      - id: traced
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/os54-${run.id}/logs/trace-${sid}.jsonl", "my-box"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "^[1-9][0-9]*\\n$"}}
+      - id: key-kept-out
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/os54-${run.id}/logs/trace-${sid}.jsonl", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/os54-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: os-55-explore
+    name: "with a server of yours, the explore helper runs on the same model as a conversation of its own, with a cache key of its own, and the list is read once for both"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os55-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os55-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "os-${run.id}-55"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "os-${run.id}-55/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\": \"Where is gamma for ${run.id}?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"gamma is on line 3 for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"gamma is on line 3 for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Explored for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Explored for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["os-${run.id}-55/proj", "Explore for ${run.id}"], "env": {"ZEST_HOME": "${state}/os55-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Explored for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 3, "$.entries[1].body.input[0].content": "Where is gamma for ${run.id}?"}, "matches": {"$.entries[1].body.prompt_cache_key": "^[0-9a-f]{32}$"}}
+        save: {"main": "$.entries[0].body.prompt_cache_key", "helper": "$.entries[1].body.prompt_cache_key"}
+      - id: own-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.entries[2].body.prompt_cache_key": "${main}"}, "excludes": {"$.entries[0].body": "${helper}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_models"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: os-56-reasoning-stays-with-its-model
+    name: "in a session with a server of yours, /model takes a listed model, and the reasoning of the first model isn't sent to it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/os56-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"ANTHROPIC_API_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/os56-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\napi_key_env = \"ANTHROPIC_API_KEY\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/os56-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/os56-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "os56-${run.id}/notes.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ENC_${run.id}","format":"openai-responses-v1","future":{"b":1,"a":2}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"First for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Second for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Second for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o56-${run.id}", "160", "50", "os56-${run.id}", "os56-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o56-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o56-${run.id}", "One ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o56-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o56-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ First for ${run.id}.", "busy=no"]}}
+      - id: model
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o56-${run.id}", "/model small/coder"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o56-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o56-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› /model small/coder\n\n  Small: Coder · ↑↓ to move", "  this session only"]}}
+      - id: model-choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o56-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o56-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["small/coder"]}, "excludes": {"$.stdout_text": "  this session only"}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o56-${run.id}", "Two ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o56-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o56-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Second for ${run.id}."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[1].body.model": "small/coder"
+          excludes:
+            "$.entries[1].body": "ENC_"
+          contains:
+            "$.entries[1].body.input[1].content": "First for ${run.id}."
+
+  - id: os-57-telemetry
+    name: "with a server of yours, each span names the provider by the server's name, with the tokens it reported"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os57-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os57-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"openai/gpt-6.2-sol\"\napi = \"responses\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/os57-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Spans for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Spans for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":300,"output_tokens":40,"input_tokens_details":{"cached_tokens":100}}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-openai", "args": ["Check os57-${run.id}"], "env": {"ZEST_HOME": "${state}/os57-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: chat-span
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat openai/gpt-6.2-sol"}
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            "$.count": 1
+            "$.spans[0].attributes['gen_ai.provider.name']": "my-box"
+            "$.spans[0].attributes['gen_ai.usage.cache_read.input_tokens']": 100
+          absent: ["$.spans[0].attributes['openai.api.type']"]
+
+  - id: os-58-new-effort
+    name: "with a Claude model of a server of yours, a new effort level goes with the whole request and the person is told once that the prompt cache started over"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/os58-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"anthropic/claude-opus-5.6\"\napi = \"responses\"\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/os58-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"anthropic/claude-opus-5.6\"\napi = \"responses\"\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/os58-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/os58-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "os58-${run.id}/notes.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"First for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"First for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Second for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Second for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o58-${run.id}", "160", "50", "os58-${run.id}", "os58-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o58-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o58-${run.id}", "One ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o58-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o58-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ First for ${run.id}.", "busy=no"]}}
+      - id: effort
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o58-${run.id}", "/effort high"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o58-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o58-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["/effort high\n\n  ↑↓ to move", "  this session only"]}}
+      - id: effort-choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o58-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o58-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["(high)"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o58-${run.id}", "Two ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o58-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o58-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Second for ${run.id}.", "prompt cache"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.entries[0].body.reasoning.effort": "low"
+            "$.entries[1].body.reasoning.effort": "high"
+          excludes:
+            "$.entries[1].body": "configuration_update"
+
+  - id: os-59-prices-that-arent-numbers
+    name: "a listed price of NaN, Inf or 1e300 is no known price, so the cost is unknown, and a reported cost of 1e300 dollars is not believed: the list's price counts"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-nan
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os59-${run.id}-nan/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/nan\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-nan-there
+        do: files.read
+        with: {"root": "state", "path": "os59-${run.id}-nan/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/nan\"\napi = \"responses\"\n"
+      - id: config-inf
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os59-${run.id}-inf/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/inf\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-inf-there
+        do: files.read
+        with: {"root": "state", "path": "os59-${run.id}-inf/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/inf\"\napi = \"responses\"\n"
+      - id: config-huge
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os59-${run.id}-huge/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/huge\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-huge-there
+        do: files.read
+        with: {"root": "state", "path": "os59-${run.id}-huge/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"broken/huge\"\napi = \"responses\"\n"
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os59-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os59-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/nan","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/inf","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/huge","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Counted for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500,"cost":1e+300}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: nan
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count nan ${run.id}"], "env": {"ZEST_HOME": "${state}/os59-${run.id}-nan"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_unknown": true}]}}
+      - id: inf
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count inf ${run.id}"], "env": {"ZEST_HOME": "${state}/os59-${run.id}-inf"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_unknown": true}]}}
+      - id: huge
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count huge ${run.id}"], "env": {"ZEST_HOME": "${state}/os59-${run.id}-huge"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_unknown": true}]}}
+      - id: reported
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count the report ${run.id}"], "env": {"ZEST_HOME": "${state}/os59-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0.002}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_responses"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: os-60-list-that-does-not-answer
+    name: "a server's list that doesn't come in time doesn't stop the run: Zest goes on without it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os60-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\nmax_retries = 0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os60-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\nmax_retries = 0\n"
+      - id: list
+        do: anthropic.respond
+        as: lists
+        with:
+          route: catalogue_models
+          answers:
+            - {"delay": "32s", "json": {"data": []}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/os60-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Hello from the catalogue server.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "catalogue_models"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: os-61-answer-at-the-limit
+    name: "an answer of a server of yours that ends at the token limit, which the server reports as complete, is treated as cut off"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os61-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os61-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: other_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":8192}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":8192}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":8192}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Write at length ${run.id}"], "env": {"ZEST_HOME": "${state}/os61-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "output_limit"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_responses"}}
+        expect: {"equal": {"$.count": 3, "$.entries[0].body.max_output_tokens": 8192}}
+
+  - id: os-62-summary-without-tools
+    name: "with a server of yours, a conversation longer than context.compact_at_tokens is summarized without the tools, since some servers ignore a request to call none, and goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/os62-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n\n[context]\ncompact_at_tokens = 50000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "os62-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n\n[context]\ncompact_at_tokens = 50000\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "os-${run.id}-62"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "os-${run.id}-62/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: other_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":60000,"output_tokens":100}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"SUMMARY of the work for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"SUMMARY of the work for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Done for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["os-${run.id}-62/proj", "Read it for ${run.id}"], "env": {"ZEST_HOME": "${state}/os62-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Done for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_responses"}}
+        expect: {"equal": {"$.count": 3}, "absent": ["$.entries[1].body.tools"], "contains": {"$.entries[2].body.input[0].content": "SUMMARY of the work"}}
+
+  - id: os-63-no-cost-of-a-helper
+    name: "with a server that tells no price, the lines that end an explore helper and a build say how long they took and no amount"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/os63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"bare\"\n\n[provider.my-box.models.bare]\napi = \"responses\"\ncontext_window = 131072\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/os63-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"bare\"\n\n[provider.my-box.models.bare]\napi = \"responses\"\ncontext_window = 131072\n\n[agent]\nbuilder = true\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/os63-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/os63-${run.id}/keep.txt", "old\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "os63-${run.id}/keep.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "old\n"}}
+      - id: answer-builder
+        do: anthropic.respond
+        as: answers_builder
+        with:
+          route: other_builder
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"function_call","id":"fc_3","call_id":"call_3","name":"edit","arguments":"{\"path\": \"keep.txt\", \"old_text\": \"old\\n\", \"new_text\": \"new\\n\"}","status":"completed"},{"type":"function_call","id":"fc_4","call_id":"call_4","name":"build_report","arguments":"{\"tasks\": [{\"id\": \"1\", \"status\": \"done\", \"evidence\": \"keep.txt says new\"}], \"decisions\": [], \"found\": [], \"outside_changes\": []}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Built."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Built.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+        expect: {"equal": {"$.active": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: other_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\": \"Where is it?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found it."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found it.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"function_call","id":"fc_2","call_id":"call_2","name":"build","arguments":"{\"task\": \"Change keep.txt\", \"tasks\": [{\"id\": \"1\", \"task\": \"Change keep.txt\", \"done_when\": \"it is done, beside\"}]}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Started ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Started ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"All done for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"All done for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o63-${run.id}", "160", "50", "os63-${run.id}", "os63-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o63-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o63-${run.id}", "Work for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o63-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o63-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ All done for ${run.id}."]}}
+      - id: explored
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o63-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  ↳ explore-1 answered[^\\n$]* · [0-9]+s\\n.*"}}
+      - id: built
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o63-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            "$.exit_code": 0
+          matches:
+            "$.stdout_text": "(?s).*\\n⊞ the builder finished after 1 tool call · [0-9]+s\\n  report complete\\n.*"
+          excludes:
+            "$.stdout_text": "$0"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_responses"}}
+        expect: {"equal": {"$.count": 5}}
+      - id: builder-requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_builder"}}
+        expect: {"equal": {"$.count": 2}}
+
+  - id: os-64-no-cost-of-a-review
+    name: "with a server that tells no price, a reviewer's row in a running review shows no amount and no gap once the first answer came, and the line that ends the review says no amount"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/os64-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"bare\"\n\n[provider.my-box.models.bare]\napi = \"responses\"\ncontext_window = 131072\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/os64-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"bare\"\n\n[provider.my-box.models.bare]\napi = \"responses\"\ncontext_window = 131072\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/os64-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "os64-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "os64-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/os64-${run.id}/base.txt", "edited base\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit-there
+        do: files.read
+        with: {"root": "project", "path": "os64-${run.id}/base.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "edited base\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: other_responses
+          answers:
+            - delay: 5s
+              headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "bare", "output": [{"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read", "arguments": "{\"path\": \"base.txt\"}", "status": "completed"}], "usage": {"input_tokens": 100, "output_tokens": 10}}}
+
+
+            - delay: 5s
+              headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "bare", "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Report of the reviewer for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 100, "output_tokens": 10}}}
+
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "bare", "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Report of the reviewer for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 100, "output_tokens": 10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o64-${run.id}", "160", "50", "os64-${run.id}", "os64-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o64-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: review
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o64-${run.id}", "/review"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: review-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o64-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: running
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o64-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n    • adversarial reviewer   \\$0\\.00 +[0-9]+s   thinking\\n.*"}}
+      - id: no-gap
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o64-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n    • adversarial reviewer {1,3}[0-9]+s   [a-z].*"}}
+      - id: finished
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o64-${run.id}"]}
+        eventually: { within: 60s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[✓!] review finished: [^$]*? in [0-9]+s\\n.*"}, "excludes": {"$.stdout_text": "$0"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_responses"}}
+        expect: {"contains": {"$.entries[0].body.instructions": "You are part of Zest's /review"}}
+
+  - id: os-69-list-rate-limited
+    name: "a server of yours that answers the request for its model list with 429 is asked again only after the time in retry-after, which the screen says, and the run then knows the model's facts"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/os69-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/os69-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: catalogue_models, answers: [{ status: 429, headers: { retry-after: "3" }, json: { error: { message: "Too many requests for ${run.id}" } } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: services.run
+        with: { command: home, args: [zest, --print, "Hello ${run.id}"], env: { ZEST_HOME: "${state}/keys/os69-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hello from the catalogue server.\n" }
+          contains: { $.stderr_text: "zest: rate limited, trying again in 3s" }
+          at_least: { $.duration_ms: 3000 }
+      - id: asked-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: catalogue_models } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 429, "$.entries[1].status": 200 } }
+      - id: limit-known
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: catalogue_responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.max_output_tokens": 8000 } }
+
+  - id: os-70-list-stays-away
+    name: "after the tries for a server's model list are used up, a run goes on without it, and its later requests ask for it once more each without waiting again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/os70-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/os70-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n" } }
+      - id: lists
+        do: anthropic.respond
+        as: lists
+        with: { route: catalogue_models, answers: [{ status: 503, json: { error: { message: "Busy for ${run.id}" } } }], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: catalogue_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "small/coder", "output": [{"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read", "arguments": "{\"path\": \"no-such-file\"}", "status": "completed"}], "usage": {"input_tokens": 1000, "output_tokens": 500}}}
+
+
+        expect: { equal: { $.active: true } }
+      - id: run
+        do: services.run
+        with: { command: home, args: [zest, --print, "Hello ${run.id}"], env: { ZEST_HOME: "${state}/keys/os70-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Hello from the catalogue server.\n" } }
+      - id: answered
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: catalogue_responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: catalogue_models } }
+        expect: { equal: { $.count: 4 } }
+
+tables:
+  - id: os-71-list-refused
+    name: "a server's model list that stays refused doesn't stop the run: Zest asks again only when that can help and the wait isn't too long, goes on without the list, and logs the server's reason"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: catalogue_models, answers: ["${row.answer}"], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: services.run
+        with: { command: home, args: [zest, --print, "Hello ${run.id}"], env: { ZEST_HOME: "${state}/keys/${row.home}-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Hello from the catalogue server.\n" } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: catalogue_models } }
+        expect: { equal: { $.count: "${row.asked}", $.unmatched: 0 } }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/logs/zest.log" }
+        expect: { equal: { $.type: file }, contains: { $.text: ["going on without it", "Reason given here"] } }
+    columns: [case, home, answer, asked]
+    rows:
+      - [os-71-rate-limited, os71r, { status: 429, json: { error: { message: "Reason given here" } } }, 3]
+      - [os-71-busy, os71b, { status: 503, json: { error: { message: "Reason given here" } } }, 3]
+      - [os-71-timeout, os71t, { status: 408, json: { error: { message: "Reason given here" } } }, 3]
+      - [os-71-conflict, os71c, { status: 409, json: { error: { message: "Reason given here" } } }, 3]
+      - [os-71-long-wait, os71l, { status: 429, headers: { retry-after: "61" }, json: { error: { message: "Reason given here" } } }, 1]
+      - [os-71-told-not-to, os71n, { status: 503, headers: { x-should-retry: "false" }, json: { error: { message: "Reason given here" } } }, 1]
+      - [os-71-no-list, os71m, { status: 404, json: { error: { message: "Reason given here" } } }, 1]
+      - [os-71-not-built, os71i, { status: 501, json: { error: { message: "Reason given here" } } }, 1]

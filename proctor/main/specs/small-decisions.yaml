@@ -34,7 +34,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/sd01-${run.id}/AGENTS\.md">\nHard-linked guidance sd01-${run.id}\.\n</file>\n</project-instructions>\n\nFollow the hard-linked guidance for ${run.id}'
 
   - id: sd-02-resumed-totals
-    name: a resumed UI session's status line shows the whole session's cost, and /status its tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
+    name: a resumed UI session's line below the input shows the whole session's cost, and /status its tokens and cost, its replies and its compaction included, while the run cost budget still counts only the current run
     steps:
       - id: state
         do: zest.run
@@ -112,11 +112,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*First answer sd02 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*First answer sd02 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -128,7 +127,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -161,7 +159,6 @@ scenarios:
       - id: status
         do: zest.stdin
         on: resumed
-        wait: 1s
         with: { text: "/status\r" }
         expect: { equal: { $.closed: false } }
       - id: status-shown
@@ -174,7 +171,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: resumed
-        wait: 1s
         with: { text: "Spend more sd02 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: after-answer
@@ -193,11 +189,10 @@ scenarios:
         on: resumed
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After resume sd02 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*After resume sd02 for ${run.id}.*\x07.*' }
       - id: status-again
         do: zest.stdin
         on: resumed
-        wait: 1s
         with: { text: "/status\r" }
         expect: { equal: { $.closed: false } }
       - id: status-again-shown
@@ -210,7 +205,6 @@ scenarios:
       - id: resumed-exit
         do: zest.stdin
         on: resumed
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: resumed-exited
@@ -219,6 +213,13 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[2].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -227,7 +228,7 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary sd02 for ${run.id}.", signature: "sig-sd02-${run.id}" }]
-            "$.entries[2].body.messages[1].content[0].text": "Spend more sd02 for ${run.id}"
+            "$.entries[2].body.messages[1].content[0].text": "${old_chat}\n\nSpend more sd02 for ${run.id}"
             "$.entries[3].body.messages[3].content[0].type": tool_result
           absent: ["$.entries[3].body.messages[3].content[0].is_error"]
 
@@ -302,7 +303,7 @@ scenarios:
       - id: always
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: entry-shown
@@ -354,11 +355,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allowed after the lock for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Allowed after the lock for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -450,7 +450,7 @@ scenarios:
       - id: always
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: entry-shown
@@ -496,11 +496,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Ran once without the entry for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Ran once without the entry for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited

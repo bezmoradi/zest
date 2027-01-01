@@ -16,17 +16,20 @@ type Setting struct {
 }
 
 func (c Config) Settings() []Setting {
-	provider := "provider." + c.Provider + "."
+	provider := providerPrefix + c.Provider + "."
 	settings := []Setting{
 		modelSetting(c),
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
-		exploreModelSetting(c),
+		helperModelSetting(Setting{Key: "explore.model"}, c.ExploreModel),
+		helperModelSetting(Setting{Key: "builder.model"}, c.BuilderModel),
 		{Key: ProviderNameKey, Value: Quote(c.Provider)},
 		keyEnvSetting(provider, c),
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
 		{Key: provider + providerRetriesKey, Value: strconv.Itoa(c.MaxRetries)},
+		limitSetting(provider+providerRetryWaitKey, int(c.MaxRetryWait/time.Second), "off: a run ends when the provider asks for a wait"),
+		{Key: provider + providerSilenceKey, Value: seconds(c.SilenceTimeout)},
 		limitSetting("agent.max_turns", c.MaxTurns, "off: no limit on model replies per run"),
 		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
@@ -45,6 +48,9 @@ func (c Config) Settings() []Setting {
 		{Key: "isolate.image", Value: Quote(c.IsolateImage)},
 		{Key: "read.max_lines", Value: strconv.Itoa(c.ReadMaxLines)},
 		{Key: "read.max_line_chars", Value: strconv.Itoa(c.ReadMaxLineChars)},
+		{Key: "instructions.max_bytes", Value: strconv.Itoa(c.InstructionsMaxBytes)},
+		{Key: "undo.enabled", Value: strconv.FormatBool(c.Undo)},
+		{Key: AskKindsKey, Value: quotedArray(c.User.AskKinds().Names())},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
 		{Key: askKey, Value: entriesValue(c.User.Ask)},
@@ -55,41 +61,64 @@ func (c Config) Settings() []Setting {
 		{Key: "web.enabled", Value: strconv.FormatBool(c.Web)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},
+		{Key: ItemsKey, Value: itemsValue(c)},
 		extensionsSetting(c),
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: "ui.notify", Value: Quote(c.Notify)},
 		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
 		{Key: "ui.verbosity", Value: Quote(c.Verbosity)},
 		{Key: "ui.context_usage", Value: Quote(c.ContextUsage)},
+		{Key: "ui.modes_place", Value: Quote(c.ModesPlace)},
 		{Key: "ui.suggestions", Value: strconv.FormatBool(c.Suggestions)},
 		{Key: "ui.highlight_code", Value: strconv.FormatBool(c.HighlightCode)},
 		{Key: "ui.paste_chip_lines", Value: strconv.Itoa(c.PasteChipLines)},
 		{Key: "ui.paste_chip_chars", Value: strconv.Itoa(c.PasteChipChars)},
 		limitSetting("ui.prompt_history", c.PromptHistory, "off: Up and Down recall no earlier prompts"),
 		limitSetting("ui.resumed_messages", c.ResumedMessages, "off: a resumed session shows none of its messages"),
+		limitSetting("ui.resumed_lines", c.ResumedLines, "off: a resumed session shows its messages whole"),
+		limitSetting("ui.most_used", c.MostUsed, "off: the / list has no most used commands, and Zest counts none"),
 		commandsKeySetting(c),
 	}
+	settings = append(settings, c.keySettings()...)
 	settings = append(settings, telemetrySettings(c)...)
+	settings = append(settings, c.serverSettings()...)
 	for _, server := range c.MCPServers {
-		if len(server.Tools) > 0 {
-			settings = append(settings, Setting{Key: "mcp.servers." + server.Name + ".tools", Value: quotedArray(server.Tools)})
+		settings = append(settings, Setting{Key: mcpServersKey + "." + server.Name + "." + enabledField, Value: strconv.FormatBool(server.Enabled)})
+		if len(server.Headers) > 0 {
+			settings = append(settings, Setting{Key: mcpServersKey + "." + server.Name + "." + headersField, Value: headersValue(server.Headers)})
 		}
+		if len(server.Tools.Only) > 0 {
+			settings = append(settings, Setting{Key: mcpServersKey + "." + server.Name + "." + toolsField, Value: quotedArray(server.Tools.Only)})
+		}
+		if len(server.Tools.Except) > 0 {
+			settings = append(settings, Setting{Key: mcpServersKey + "." + server.Name + "." + excludeToolsField, Value: quotedArray(server.Tools.Except)})
+		}
+	}
+	for _, tool := range c.User.Tools {
+		settings = append(settings, toolTimeoutSetting(tool))
 	}
 	return settings
 }
 
-func modelSetting(c Config) Setting {
-	if c.Model == "" {
-		return Setting{Key: "model.id", Note: "unset: " + c.Provider + " has no default model"}
+func toolTimeoutSetting(t Tool) Setting {
+	s := Setting{Key: toolsKey + "." + t.Name + "." + timeoutField, Note: "unset: shell.timeout_seconds"}
+	if t.Timeout > 0 {
+		s.Value, s.Note = seconds(t.Timeout), ""
 	}
+	return s
+}
+
+func modelSetting(c Config) Setting {
 	return Setting{Key: "model.id", Value: Quote(c.Model)}
 }
 
-func exploreModelSetting(c Config) Setting {
-	if c.ExploreModel == "" {
-		return Setting{Key: "explore.model", Note: "unset: the session's model"}
+func helperModelSetting(s Setting, model string) Setting {
+	if model == "" {
+		s.Note = "unset: the session's model"
+		return s
 	}
-	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
+	s.Value = Quote(model)
+	return s
 }
 
 func commandsKeySetting(c Config) Setting {
@@ -101,16 +130,14 @@ func commandsKeySetting(c Config) Setting {
 
 func keyEnvSetting(provider string, c Config) Setting {
 	if c.APIKeyEnv == "" {
-		return Setting{Key: provider + "api_key_env", Note: noKeyNote(c)}
+		return Setting{Key: provider + "api_key_env", Note: "unset: no variable holds this server's API key"}
 	}
 	return Setting{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)}
 }
 
-func noKeyNote(c Config) string { return "unset: " + c.Provider + " needs no API key" }
-
 func keySourceSetting(provider string, c Config) Setting {
-	if c.APIKeyEnv == "" {
-		return Setting{Key: provider + "key_source", Note: noKeyNote(c)}
+	if c.KeySource == "" && c.APIKeyEnv == "" {
+		return Setting{Key: provider + "key_source", Note: "unset: the key file if it exists, else no key"}
 	}
 	if c.KeySource == "" {
 		return Setting{Key: provider + "key_source", Note: "unset: the key file if it exists, else $" + c.APIKeyEnv}
@@ -120,7 +147,7 @@ func keySourceSetting(provider string, c Config) Setting {
 
 func baseURLSetting(provider string, c Config) Setting {
 	s := Setting{Key: provider + "base_url", Value: Quote(c.BaseURL)}
-	if c.BaseURLFrom != "" {
+	if c.BaseURLFrom != "" && !c.Server.Named() {
 		s.Note = "from " + c.BaseURLFrom + ", not the default"
 	}
 	return s
@@ -184,7 +211,7 @@ func mcpSetting(c Config) Setting {
 	for i, server := range c.MCPServers {
 		names[i] = server.Name
 	}
-	return Setting{Key: mcpServersKey, Value: quotedArray(names), Note: "zest mcp list shows each server and its tools"}
+	return Setting{Key: mcpServersKey, Value: quotedArray(names), Note: "`zest mcp list` shows each server and its tools"}
 }
 
 func extensionsSetting(c Config) Setting {
@@ -195,7 +222,7 @@ func extensionsSetting(c Config) Setting {
 	for i, e := range c.User.Extensions {
 		names[i] = e.Name
 	}
-	return Setting{Key: extensionsKey, Value: quotedArray(names), Note: "zest extension list shows each one and whether it is on"}
+	return Setting{Key: extensionsKey, Value: quotedArray(names), Note: "`zest extension list` shows each one and whether it is on"}
 }
 
 func FormatUSD(micro int64) string {

@@ -25,23 +25,23 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "List or delete saved sessions",
-		Args:  subcommandArgs("zest sessions takes list or rm <id>"),
+		Args:  subcommandArgs("`zest sessions` takes list or rm <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "List saved sessions, the most recent first",
-		Args:  exactArgs(0, "zest sessions list takes no arguments"),
+		Short: "List the saved sessions of every folder, the most recent first",
+		Args:  exactArgs(0, "`zest sessions list` takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return listSessions(cmd.Context(), stdout, stderr, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rm <id>",
-		Short: "Delete a saved session",
-		Args:  exactArgs(1, "zest sessions rm takes the ID of one session"),
+		Short: "Delete a saved session for good, without asking first",
+		Args:  exactArgs(1, "`zest sessions rm` takes the ID of one session"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return removeSession(cmd.Context(), args[0], stdout, stderr, exitCode, load)
 		},
@@ -78,7 +78,7 @@ func listSessions(ctx context.Context, stdout, stderr io.Writer, exitCode *int, 
 		return err
 	}
 	keys, home := hiddenKeys(ctx, cfg)(), homeFolder()
-	clean := func(text string) string { return sanitizer.Sanitize(agentdomain.HideKeysInProse(text, keys)) }
+	clean := func(text string) string { return sanitizer.Prose(agentdomain.HideKeysInProse(text, keys)) }
 	for i, s := range summaries {
 		when := "-"
 		if !s.LastActivity.IsZero() {
@@ -228,7 +228,7 @@ func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg
 		}
 		return err
 	}
-	logger.Info(ctx, "session deleted by zest sessions rm", "session", id)
+	logger.Info(ctx, "session deleted by `zest sessions rm`", "session", id)
 	if err := removeTrace(cfg.Paths, id); err != nil {
 		return fmt.Errorf("deleted session %s, but %w", id, err)
 	}

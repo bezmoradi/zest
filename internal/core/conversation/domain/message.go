@@ -58,8 +58,21 @@ type Message struct {
 	Date   string
 	Mode   Mode
 	Web    WebSwitch
+	Tools  ToolChanges
+	Guide  GuideSent
 	Effort string
+
+	ByUser []string
+	Note   string
+	From   Speaker
 }
+
+type Speaker string
+
+const (
+	SpeakerZest    Speaker = "zest"
+	SpeakerProgram Speaker = "program"
+)
 
 func ToolResults(results []ToolResult) Message {
 	blocks := make([]Block, 0, len(results))

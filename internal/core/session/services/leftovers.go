@@ -23,7 +23,7 @@ func FindLeftovers(ctx context.Context, store ports.JournalStore, inspector exec
 	}
 	var scan LeftoverScan
 	for _, s := range summaries {
-		if s.Root != root || s.Unreadable != "" {
+		if s.Root != root || s.Unreadable != nil {
 			continue
 		}
 		loaded, err := store.Peek(s.ID)

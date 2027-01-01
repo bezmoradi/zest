@@ -1646,7 +1646,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*This\s+can.t\s+be\s+undone\..*' }, excludes: { $.stdout_text: "First, Zest moves" } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*Zest\s+can.t\s+take\s+this\s+back\..*' }, excludes: { $.stdout_text: "First, Zest moves" } }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["ks11-${run.id}"] }
@@ -7436,7 +7436,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["un94-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +.*' } }
       - id: arm
         do: zest.run
         with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/swap", ""] }

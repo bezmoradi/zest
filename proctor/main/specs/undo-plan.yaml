@@ -92,7 +92,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +app\.js\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +notes\.md\n    Remove  +made\.txt, mine\.txt\n    /undo yes undoes it\. Undo covers .*\n    This can.t be undone\.\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +app\.js\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +notes\.md\n    Remove  +made\.txt, mine\.txt\n    /undo yes undoes it\. Undo covers .*\n    Zest can.t take this back\.\n.*' }
       - id: not-yet
         do: files.read
         with: { root: project, path: "up01-${run.id}/notes.md" }
@@ -205,7 +205,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +keep\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\. Undo covers .*\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own\.\s+This\s+can.t\s+be\s+undone\.\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +keep\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\. Undo covers .*\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own\.\s+Zest\s+can.t\s+take\s+this\s+back\.\n.*' }
       - id: type-fork-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up02-${run.id}"] }
@@ -358,7 +358,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +app\.js\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +notes\.md\n    /undo yes undoes it\. .*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +app\.js\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +notes\.md\n    /undo yes undoes it\. .*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up03-${run.id}"] }
@@ -405,6 +405,18 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/up04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: answer-builder
+        do: anthropic.respond
+        as: answers_builder
+        with:
+          route: builder
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "keep.txt", "old_text": "old", "new_text": "new"} } }
+                  - { tool_use: { name: build_report, input: {"tasks": [{"id": "1", "status": "done", "evidence": "keep.txt says new"}], "decisions": [], "found": [], "outside_changes": []} } }
+            - { anthropic: { text: "Changed keep.txt." } }
+        expect: { equal: { $.active: true } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -413,12 +425,8 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: build, input: {"task": "Change keep.txt", "tasks": [{"id": "1", "task": "Change keep.txt", "done_when": "it is done"}]} } }
-            - anthropic:
-                content:
-                  - { tool_use: { name: edit, input: {"path": "keep.txt", "old_text": "old", "new_text": "new"} } }
-                  - { tool_use: { name: build_report, input: {"tasks": [{"id": "1", "status": "done", "evidence": "keep.txt says new"}], "decisions": [], "found": [], "outside_changes": []} } }
-            - { anthropic: { text: "Changed keep.txt." } }
+                  - { tool_use: { name: build, input: {"task": "Change keep.txt", "tasks": [{"id": "1", "task": "Change keep.txt", "done_when": "it is done, beside"}]} } }
+            - { anthropic: { text: "Started ${run.id}." } }
             - { anthropic: { text: "Changed for up04 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -453,7 +461,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Changed for up04 ${run.id}.", "› Describe a task or hit / for commands"] }
-          excludes: { $.stdout_text: "Ctrl+C to stop" }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Ctrl+C stops"] }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "up04-${run.id}", "/undo"] }
@@ -468,7 +476,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +keep\.txt\n    /undo yes undoes it\. Undo covers .*\n    This can.t be undone\.\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +keep\.txt\n    /undo yes undoes it\. Undo covers .*\n    Zest can.t take this back\.\n.*' }
           excludes: { $.stdout_text: "No edit of the task" }
       - id: type-yes-idle
         do: zest.run
@@ -499,7 +507,12 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+      - id: builder-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: builder } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: up-05-changes-undo-does-not-cover
     name: "after a task that deleted a git-ignored folder and edited a git-ignored file, /undo doesn't say that no task changed files: it says that it finds nothing it can take back, what it doesn't cover, and which edited file that leaves as it is"
@@ -842,7 +855,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +app\.js\n    Not covered  +local\.js\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+the\s+task.s\s+edits\s+left\s+it\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+Undo\s+covers .*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +app\.js\n    Not covered  +local\.js\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+the\s+task.s\s+edits\s+left\s+it\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+Undo\s+covers .*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up07-${run.id}"] }
@@ -979,7 +992,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Leave alone  +calc\.go\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Leave alone  +calc\.go\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up08-${run.id}"] }
@@ -1142,7 +1155,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/guide\.md, Readme\.md\n    Bring back  +docs/guide\.md, readme\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +Docs/guide\.md, Readme\.md\n    Bring back  +docs/guide\.md, readme\.md\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up09-${run.id}"] }
@@ -1247,7 +1260,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +a\.txt\n    /undo yes undoes it\. Undo covers .*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +a\.txt\n    /undo yes undoes it\. Undo covers .*' }
           excludes: { $.stdout_text: "Commits and staged changes" }
       - id: commit
         do: zest.run
@@ -1274,7 +1287,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n.*\n› /undo\n\n  Undo\n.*    Restore  +a\.txt\n    /undo yes undoes it\. Commits\s+and\s+staged\s+changes\s+made\s+since\s+the\s+task\s+began\s+stay\s+as\s+they\s+are\.\s+Undo\s+covers .*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n.*\n› /undo\n\n.*    Restore  +a\.txt\n    /undo yes undoes it\. Commits\s+and\s+staged\s+changes\s+made\s+since\s+the\s+task\s+began\s+stay\s+as\s+they\s+are\.\s+Undo\s+covers .*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up10-${run.id}"] }
@@ -1461,7 +1474,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +2024/Readme\.md\n    Bring back  +2024/readme\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +2024/Readme\.md\n    Bring back  +2024/readme\.md\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up17-${run.id}"] }
@@ -1578,7 +1591,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +2024/Readme\.md\n    Bring back  +2024/readme\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +2024/Readme\.md\n    Bring back  +2024/readme\.md\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up18-${run.id}"] }
@@ -1692,7 +1705,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +app\.js\n    Still running  +Start for ${run.id}, left as it is\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +app\.js\n    Still running  +Start for ${run.id}, left as it is\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up20-${run.id}"] }
@@ -1787,7 +1800,7 @@ scenarios:
       - id: approve
         do: zest.run
         with: { command: tmux, args: ["type", "up21-${run.id}", "y"] }
-        wait: 1s
+        wait: 500ms
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-ended
         do: zest.run
@@ -2149,7 +2162,6 @@ scenarios:
       - id: enter-clear
         do: zest.run
         with: { command: tmux, args: ["keys", "up23-${run.id}", "Enter"] }
-        wait: 300ms
         expect: { equal: { $.exit_code: 0 } }
       - id: cleared
         do: zest.run
@@ -2173,7 +2185,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "    Restore  a.txt\n" }
+          contains: { $.stdout_text: "    Restore   a.txt\n" }
           excludes: { $.stdout_text: "Other session" }
       - id: type-yes-idle
         do: zest.run

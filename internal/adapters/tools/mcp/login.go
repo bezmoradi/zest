@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -40,6 +41,13 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	if cfg.Server.URL == "" {
 		return SignInResult{}, fmt.Errorf("%s is a program Zest starts, not a remote server, so it has no sign-in", cfg.Server.Name)
 	}
+	if cfg.Server.Problem != nil {
+		return SignInResult{}, fmt.Errorf("signing in to %s failed: %w", cfg.Server.Name, cfg.Server.Problem)
+	}
+	origin, err := url.Parse(cfg.Server.URL)
+	if err != nil {
+		return SignInResult{}, fmt.Errorf("reading the address of server %s: %w", cfg.Server.Name, err)
+	}
 	browser, err := browserlogin.Listen(callbackPath)
 	if err != nil {
 		return SignInResult{}, err
@@ -56,6 +64,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 
 	private := &private{keys: hide.Keys{Escapes: cfg.Escapes}}
 	private.add(cfg.ClientSecret)
+	private.addKeys(cfg.Server.Headers)
 	atProxy := &proxyNote{}
 	noteOf := func(context.Context) *proxyNote {
 		if ctx.Err() != nil {
@@ -63,7 +72,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 		return atProxy
 	}
-	noted := metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private, address: cfg.Server.URL}}
+	noted := metadataTransport{base: withHeaders(notingTransport{base: newHTTPClient().Transport, private: private, address: cfg.Server.URL}, origin, cfg.Server.Headers)}
 	client := &http.Client{Transport: proxyWatch{base: noted, note: noteOf}}
 	var mu sync.Mutex
 	var saved *newSignIn

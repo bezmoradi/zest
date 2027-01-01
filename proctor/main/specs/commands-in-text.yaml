@@ -1,0 +1,632 @@
+scenarios:
+  - id: cit-01-commands-in-the-color-of-code
+    name: a command in a sentence of Zest's stands in the color of code, without quotation marks or backticks, also in a warning, an error and grey text, and on each line when it wraps, while the text around it keeps its own color; backticks in a name the user typed stay as typed and color nothing
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "cit1-${run.id}", "100", "40", "cit1-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "Review each one, or use zest\n  --isolate\n"] }
+          excludes: { $.stdout_text: "`" }
+      - id: warning-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["cit1-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;242;193;78mZest isn''t a sandbox: [^\n\x1b]*, or use \x1b\[38;2;127;200;230mzest\x1b\[39m\n  \x1b\[38;2;127;200;230m--isolate\x1b\[39m\n.*Type \x1b\[38;2;127;200;230m/zest\x1b\[38;2;142;145;135m and your question.*' }
+      - id: unknown
+        do: zest.run
+        with: { command: tmux, args: [type, "cit1-${run.id}", "/bad`undo`"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› /bad`undo`\n" } }
+      - id: unknown-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit1-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n✗ unknown command /bad`undo`; /help lists commands\n", "cursor-row=› Describe a task or hit / for commands\n"] } }
+      - id: unknown-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["cit1-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*munknown command \x1b\[39m/bad`undo`\x1b\[38;2;142;145;135m; \x1b\[38;2;127;200;230m/help\x1b\[38;2;142;145;135m lists commands.*' }
+      - id: narrow-start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "cit1n-${run.id}", "40", "40", "cit1n-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1n-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: extensions
+        do: zest.run
+        with: { command: tmux, args: [type, "cit1n-${run.id}", /extensions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1n-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› /extensions\n" } }
+      - id: extensions-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit1n-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit1n-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  No extensions yet. From your terminal:\n  zest extension add <file.wasm>\n" }
+      - id: extensions-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["cit1n-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  \x1b\[38;2;142;145;135mNo extensions yet\. From your terminal:\s*(?:\x1b\[39m)?\s*(?:\x1b\[39m)?\s*\x1b\[38;2;127;200;230mzest extension add <file\.wasm>\x1b\[39m\n.*' }
+
+  - id: cit-02-commands-in-backticks-in-the-shell
+    name: what zest prints in the shell puts a command in backticks with its arguments, and a name the user typed that holds backticks is shown as typed
+    steps:
+      - id: usage
+        do: zest.run
+        with: { command: config-home, args: [set, model.id] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: `zest config set` takes a key and a value, such as `zest config set model.id claude-sonnet-5-6`\n" }
+      - id: unknown-key
+        do: zest.run
+        with: { command: config-home, args: [get, "no`such`key"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: unknown key \"no`such`key\"; `zest config show` lists every key\n" }
+      - id: help
+        do: zest.run
+        with: { command: config-home, args: [--help] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "\nUse `zest config [command] --help` for more information about a command.\n" }
+  - id: cit-03-the-model-reads-a-refused-name-as-it-is
+    name: the reason of a refused command that the model reads has backticks around Zest's own command, and the file name in it keeps the backticks it has
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.gitignore", "*.key\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/my`own`.key", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "rm 'my`own`.key'" } } }] } }
+            - { anthropic: { text: "Told ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["cit03-${run.id}", "--autopilot", "Delete the key of ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Told ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: my`own`.key" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: my`own`.key, and nobody could approve"
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "cit03-${run.id}/proj/my`own`.key" }
+        expect: { equal: { $.text: "kept\n" } }
+  - id: cit-04-approvals-show-every-backtick
+    name: on a screen with colors an approval question shows the command, the path, the diff and the file name in its reason with every backtick, also one around a command of Zest's, while Zest's own words in the reason show their command without backticks
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/.gitignore", "*.key\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/my`zest update`.key", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit04-${run.id}/n`zest update`.md", "Run `zest help`.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "rm 'my`zest update`.key'" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "n`zest update`.md", old_text: "Run `zest help`.\n", new_text: "Run `zest --clean`.\n" } } }] } }
+            - { anthropic: { text: "Neither, ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "cit04-${run.id}", "140", "40", "cit04-${run.id}", "cit04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "cit04-${run.id}", "Tidy up ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Tidy up ${run.id}\n"] }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit04-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: command-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["► rm 'my`zest update`.key'\n", "it deletes what git ignores, which /undo can't bring back: my`zest update`.key\n"] }
+          excludes: { $.stdout_text: ["`/undo`"] }
+      - id: command-denied
+        wait: 500ms
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit04-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["n`zest update`.md", "-Run `zest help`.\n", "+Run `zest --clean`.\n"] }
+      - id: edit-denied
+        wait: 500ms
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit04-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Neither, ${run.id}.\n", "\nbusy=no\n"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+      - id: key-kept
+        do: files.read
+        with: { root: project, path: "cit04-${run.id}/my`zest update`.key" }
+        expect: { equal: { $.text: "kept\n" } }
+      - id: notes-kept
+        do: files.read
+        with: { root: project, path: "cit04-${run.id}/n`zest update`.md" }
+        expect: { equal: { $.text: "Run `zest help`.\n" } }
+
+  - id: cit-05-words-of-others-keep-their-backticks
+    name: on a screen with colors, what an extension that fails, an MCP server or a hook says is shown as it is, with the backticks around a command of Zest's, while Zest's own words beside it show their command without backticks
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cit05-${run.id}", x, "wasm:say-exit3", pin, "tool = {}\n\n[[extensions]]\n@wasm:exit1-command@\noutput_filter = { tools = [\"bash\"] }\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n\n[mcp.servers.dead]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"echo 'dead says `zest update --now`' >&2; exit 1\"]\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo 'hook says `zest update --now`'; exit 1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { say: "tool says `zest update --now`" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: { text: "answer says `zest update --now`" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: { text: "refusal says `zest update --now`", refuse: true } } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "true" } } } }
+            - { anthropic: { text: "All said ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-wx, "cit05-${run.id}", "200", "50", "cit05-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "extension exit1-command is unavailable for this session: it didn't answer describe: it exited with code 1; it printed: describer says `zest update --now`\n"] }
+      - id: extensions
+        do: zest.run
+        with: { command: tmux, args: [type, "cit05-${run.id}", /extensions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› /extensions\n" } }
+      - id: extensions-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit05-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "unavailable in this session: it didn't answer describe: it exited with code 1; it printed: describer says `zest update --now`\n" }
+      - id: extensions-close
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit05-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "cit05-${run.id}", "Let them speak ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Let them speak ${run.id}\n" } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit05-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit05-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "MCP server dead is off until /reload or /new: it closed the connection before it finished starting; its last error output: dead says `zest update --now`\n"
+              - "↳ failed: it exited with code 3; it printed: tool says `zest update --now`\n"
+              - "↳ the tool reported an error: answer says `zest update --now`\n"
+              - "↳ failed: the MCP server fake failed the call to fail: refusal says `zest update --now`\n"
+              - "↳ failed: exit code 1 · hook says `zest update --now`\n"
+              - "All said ${run.id}.\n"
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: cit-06-errors-keep-the-words-of-others
+    name: on a screen with colors, an MCP server's protocol version, an extension that can't be turned on, a provider's error and an answer that breaks off are shown with the backticks they came with, while the hint after a provider's error shows its commands without
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cit06-${run.id}", x, "wasm:exit1-command", pin, "enabled = false\ntool = {}\n\n[agent]\nbuilder = true\n\n[mcp.servers.old]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--speaks\", \"`zest update --now`\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-builder
+        do: anthropic.respond
+        as: answers_builder
+        with:
+          route: builder
+          answers:
+            - { anthropic: { content: [{ text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen" }], stream: { stop_after: 10, error: { type: overloaded_error, message: "stream says `zest update --now`" } } } }
+            - { anthropic: { tool_use: { name: build_report, input: { "tasks": [{ "id": "1", "status": "done", "evidence": "done cit06" }], "decisions": [], "found": [], "outside_changes": [] } } } }
+            - { anthropic: { text: "Builder is done." } }
+        expect: { equal: { $.active: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { "task": "Task cit06", "tasks": [{ "id": "1", "task": "Task cit06", "done_when": "it is done, beside" }] } } } }
+            - { anthropic: { text: "Started ${run.id}." } }
+            - { anthropic: { text: "Built ${run.id}." } }
+            - { status: 404, json: { type: error, error: { type: not_found_error, message: "model: provider says `zest update --now`" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-wx, "cit06-${run.id}", "200", "50", "cit06-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: extensions
+        do: zest.run
+        with: { command: tmux, args: [type, "cit06-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /extensions\n"] }
+      - id: extensions-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
+      - id: x-chosen
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: x-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
+      - id: turn-on
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-turned-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["; it printed: describer says `zest update --now`\n"] }
+      - id: extensions-close
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: extensions-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: build
+        do: zest.run
+        with: { command: tmux, args: [type, "cit06-${run.id}", "Build ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: build-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Build ${run.id}\n"] }
+      - id: build-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: built
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["MCP server old is off until /reload or /new: it failed to start: unsupported protocol version: \"`zest update --now`\"\n", "stream says `zest update --now`", "); sending the request once more\n", "Built ${run.id}.\n", "\nbusy=no\n"] }
+      - id: refuse
+        do: zest.run
+        with: { command: tmux, args: [type, "cit06-${run.id}", "Refuse ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refuse-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Refuse ${run.id}\n"] }
+      - id: refuse-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "cit06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["cit06-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider says `zest update --now`", "; /model or --model picks another"] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+      - id: builder-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: builder } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: cit-07-own-words-survive-another-text
+    name: on a screen with colors a command of Zest's own stands without backticks also where Zest puts one error into another text, for an MCP server that needs a sign-in, a session a newer Zest wrote and a shell that isn't there on /reload, while a command that a damaged session file quotes keeps its backticks
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/cit07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/cit07-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/cit07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: remote
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/cit07-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: newer
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cit07-${run.id}/sessions/20260101-000000-0000000a.jsonl", "{\"schema_version\":99,\"type\":\"header\",\"session_id\":\"20260101-000000-0000000a\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${project}\"}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: damaged
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cit07-${run.id}/sessions/20260101-000000-0000000b.jsonl", "{\"schema_version\":8,\"type\":\"`zest update`\"}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "160", "50", "cit07-${run.id}", "cit07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sign-in-told
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["it needs you to sign in: run zest mcp login remote", "cursor-row=› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: "`" }
+      - id: type-sessions
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /sessions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-sessions
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["run zest update to open it", "`zest update`"] }
+          excludes: { $.stdout_text: "run `zest update`" }
+      - id: close-sessions
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: no-such-shell
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cit07-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"no-such-shell-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/cit07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "no-such-shell-${run.id}" } }
+      - id: type-reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-reload
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*name\s+one\s+with\s+zest\s+config\s+set\s+shell\.executable\s+<path>.*' }

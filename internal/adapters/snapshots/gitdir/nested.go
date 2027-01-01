@@ -32,12 +32,7 @@ func (r *Repo) dropNested(ctx context.Context, g *git) error {
 	if len(r.nested) == 0 {
 		return nil
 	}
-	var names []byte
-	for _, name := range r.nested {
-		names = append(append(names, name...), 0)
-	}
-	_, err := g.run(ctx, names, "update-index", "--force-remove", "-z", "--stdin")
-	return err
+	return g.dropFromIndex(ctx, r.nested)
 }
 
 func (r *Repo) withoutNested(index string) (snapshotIndex, error) {

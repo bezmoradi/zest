@@ -339,7 +339,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "config file:           ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:         ${state}/cfg/c07-${run.id}\nkey file (anthropic):  ${state}/cfg/c07-${run.id}/api-key\nkey file (gemini):     ${state}/cfg/c07-${run.id}/gemini-api-key\nkey file (grok):       ${state}/cfg/c07-${run.id}/grok-api-key\nkey file (openai):     ${state}/cfg/c07-${run.id}/openai-api-key\nkey file (openrouter): ${state}/cfg/c07-${run.id}/openrouter-api-key\nkey file (vercel):     ${state}/cfg/c07-${run.id}/vercel-api-key\nthemes:                ${state}/cfg/c07-${run.id}/themes\nstate folder:          ${state}/cfg/c07-${run.id}\nsessions:              ${state}/cfg/c07-${run.id}/sessions\nlogs:                  ${state}/cfg/c07-${run.id}/logs\n"
+            $.stdout_text: "config file:          ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:        ${state}/cfg/c07-${run.id}\nkey file (anthropic): ${state}/cfg/c07-${run.id}/api-key\nkey file (gemini):    ${state}/cfg/c07-${run.id}/gemini-api-key\nkey file (grok):      ${state}/cfg/c07-${run.id}/grok-api-key\nkey file (openai):    ${state}/cfg/c07-${run.id}/openai-api-key\nthemes:               ${state}/cfg/c07-${run.id}/themes\nstate folder:         ${state}/cfg/c07-${run.id}\nsessions:             ${state}/cfg/c07-${run.id}/sessions\nlogs:                 ${state}/cfg/c07-${run.id}/logs\n"
       - id: mark-missing
         do: anthropic.received
         with: { text_contains: "${run.id}" }
@@ -388,7 +388,7 @@ scenarios:
               - "shell.runner = \"local\"\n"
               - "context.compaction = \"auto\"\n"
               - "updates.check = true\n"
-              - "\nweb.enabled = true\ntools = []\nhooks = []\nextensions = (unset: no extensions)\nui.theme = \"default\"\nui.notify = \"auto\"\n"
+              - "\nweb.enabled = true\ntools = []\nhooks = []\nui.items = []\nextensions = (unset: no extensions)\nui.theme = \"default\"\nui.notify = \"auto\"\n"
               - "permissions.allow = [{ prefix = [\"ls\"] }, [\"git\", \"status\", \"--porcelain\"]]\n"
               - "API key: from $ANTHROPIC_API_KEY (key source env)\n"
           matches: { $.stdout_text: '(?s)(?:.*\n)?provider\.anthropic\.base_url = "(?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443)" \(from ANTHROPIC_BASE_URL[^\n]*\)\n.*' }
@@ -906,7 +906,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["c15-${run.id}/api-key", "zest key set"] }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run `zest key set` in a terminal\n' }
           excludes: { $.stderr_text: ["$ANTHROPIC_API_KEY", proctor-dummy-key-not-a-secret] }
       - id: status
         do: zest.run
@@ -1227,7 +1227,7 @@ scenarios:
         with: { command: config-home, args: [get, model.name], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
+          contains: { $.stderr_text: "zest: unknown key \"model.name\"; `zest config show` lists every key\n" }
       - id: get-case
         do: zest.run
         with: { command: config-home, args: [get, Model.Id], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
@@ -1239,13 +1239,13 @@ scenarios:
         with: { command: config-home, args: [get, schema_version], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; zest config get prints a setting" }
+          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; `zest config get` prints a setting" }
       - id: get-list
         do: zest.run
         with: { command: config-home, args: [get, permissions.allow], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.allow is a list: zest config show prints it" }
+          contains: { $.stderr_text: "permissions.allow is a list: `zest config show` prints it" }
 
   - id: r6n-06-extension-tool-list-help
     name: a permissions.allow_extension_tools that isn't a list is refused with where an extension's sha256 stands, and the help of zest config add names that key among the lists it takes
@@ -1317,19 +1317,19 @@ scenarios:
         with: { command: config-unset, args: [model.name], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
+          contains: { $.stderr_text: "zest: unknown key \"model.name\"; `zest config show` lists every key\n" }
       - id: unset-schema
         do: zest.run
         with: { command: config-unset, args: [schema_version], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; zest config unset doesn't remove it" }
+          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; `zest config unset` doesn't remove it" }
       - id: unset-list
         do: zest.run
         with: { command: config-unset, args: [permissions.deny], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.deny is a list: zest permissions add and remove, or zest config add and remove, change it" }
+          contains: { $.stderr_text: "permissions.deny is a list: `zest permissions add` and `zest permissions remove`, or `zest config add` and `zest config remove`, change it" }
       - id: unchanged
         do: files.read
         with: { root: state, path: "cfg/c22-${run.id}/config.toml" }

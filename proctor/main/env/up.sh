@@ -41,17 +41,18 @@ for tool in curl proctor-sim; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
-[ -f "$shared/wasm/filter.wasm" ] || fail "$shared/wasm has no WebAssembly test modules; prepare.sh builds them"
+built=$shared/run-$PPID
+[ -f "$built/wasm/filter.wasm" ] || fail "$built/wasm has no WebAssembly test modules; prepare.sh puts them there for the up.sh that the same Proctor starts"
 programs=$("$here/programs.sh" names)
 for program in $programs; do
-	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
+	[ -x "$built/bin/$program" ] || fail "$built/bin has no $program; prepare.sh builds it"
 done
 
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/docs" "$home/run/bin"
 program_bindings=
 for program in $programs; do
-	cp "$shared/bin/$program" "$home/bin/"
+	"$here/clone.sh" "$built/bin/$program" "$home/bin/"
 	program_bindings="$program_bindings
   $program: { path: $(q "$home/bin/$program") }"
 done
@@ -65,7 +66,7 @@ cp "$checkout/docs/guides/install.md" "$checkout/docs/guides/pipeline.md" "$home
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 rm -rf "$home/run/wasm"
-cp -R "$shared/wasm" "$home/run/wasm"
+"$here/clone.sh" -R "$built/wasm" "$home/run/wasm"
 "$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
 answers() {
@@ -76,20 +77,22 @@ start_sim() {
 	shift 3
 	! answers "$probe" || fail "something already answers on $probe, perhaps $label left by an earlier run; stop it first"
 	proctor-sim "$@" </dev/null >"$home/$log.log" 2>&1 &
-	pid=$!
-	echo "$pid" >"$home/$log.pid"
-	tries=0
+	echo "$!" >"$home/$log.pid"
+}
+await_sim() {
+	label=$1 log=$2 probe=$3
+	pid=$(cat "$home/$log.pid")
+	started=$(date +%s)
 	until answers "$probe"; do
-		tries=$((tries + 1))
 		if ! kill -0 "$pid" 2>/dev/null; then
 			tail -n 20 "$home/$log.log" >&2
 			fail "$label exited before it answered on $probe"
 		fi
-		if [ "$tries" -ge 30 ]; then
+		if [ $(($(date +%s) - started)) -ge 15 ]; then
 			tail -n 20 "$home/$log.log" >&2
 			fail "$label didn't answer on $probe within 15 s"
 		fi
-		sleep 0.5
+		sleep 0.1
 	done
 	kill -0 "$pid" 2>/dev/null || fail "$label exited, yet something else answers on $probe"
 }
@@ -104,6 +107,9 @@ start_sim "the GitHub simulator" github-sim "$releases/__proctor/routes" http --
 otel_port=$((port + 2))
 otel="http://127.0.0.1:$otel_port"
 start_sim "the OpenTelemetry receiver" otel-sim "$otel/__proctor/stats" otel --addr "127.0.0.1:$otel_port"
+await_sim "the Anthropic simulator" anthropic-sim "$endpoint/__proctor/routes"
+await_sim "the GitHub simulator" github-sim "$releases/__proctor/routes"
+await_sim "the OpenTelemetry receiver" otel-sim "$otel/__proctor/stats"
 
 api="ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint")"
 api_and_releases="$api, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest")"
@@ -117,6 +123,7 @@ else
 		driver zest "$api_and_releases, HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1"
 		driver telemetry "$api_and_releases, OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel")"
 		driver releases "$api_and_releases"
+		driver judge "$api_and_releases"
 		for api_driver in gemini services logins; do
 			driver "$api_driver" "$api"
 		done

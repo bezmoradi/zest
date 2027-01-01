@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
-	HoldMoveIgnored = autopilotAsks + "it moves what git ignores, which /undo can't put back"
-
 	brokenByLines = "\n'\"\\"
 	brokenByWords = brokenByLines + " \t"
 
@@ -19,6 +19,13 @@ const (
 )
 
 var (
+	HoldMoveIgnored = asks.NoUndo.Reason("it moves what git ignores, which `/undo` can't put back")
+)
+
+var (
+	movedWords   = map[asks.Reason]asks.Reason{HoldDeleteGit: HoldChangeGit, HoldDeleteRepository: HoldChangeGit, HoldDeleteIgnored: HoldMoveIgnored}
+	movedReasons = []asks.Reason{HoldChangeGit, HoldMoveIgnored}
+
 	onlyDropsLines = map[string]string{"sort": "bdfghnruVz", "uniq": "diuz", "grep": "EFivwxz"}
 	lineCounts     = []string{"head", "tail"}
 	quietPrints    = []string{"-print", "-print0"}
@@ -32,24 +39,30 @@ type movedList struct {
 	breaks string
 }
 
-func (s Spot) movedListHold(args []string, call Call) (hold string, judged bool) {
+func (s Spot) movedListHold(args []string, call Call) (hold Hold, judged bool) {
 	list, known := s.movedList(args, call)
 	if !known || s.WalkFolder == nil || s.Ignored == nil || !s.staysInside(list, call) {
-		return "", false
+		return Hold{}, false
 	}
 	s.countsRebuilt = true
-	switch hold = s.foundDeletesHold(list.find, Call{Globs: call.Globs, Words: call.Words}); {
-	case strings.HasPrefix(hold, HoldDeleteGit), strings.HasPrefix(hold, HoldDeleteRepository):
-		_, place, _ := strings.Cut(strings.TrimPrefix(hold, autopilotAsks), ": ")
-		return HoldOn(HoldChangeGit, path.Join(place, ".git")), true
-	case strings.HasPrefix(hold, HoldDeleteIgnored):
-		return HoldMoveIgnored + strings.TrimPrefix(hold, HoldDeleteIgnored), true
-	case hold == HoldExhausted:
-		return hold, true
-	case hold != "":
-		return "", false
+	found := func(kinds asks.Set) Hold {
+		s.Kinds, s.words = kinds, movedWords
+		return s.foundDeletesHold(list.find, Call{Globs: call.Globs, Words: call.Words})
 	}
-	return "", s.namesMoveWhole(list, call)
+	kinds := s.Kinds
+	if hold = found(asks.All()); hold.Asks() && !hold.TooLong() && !slices.Contains(movedReasons, hold.reason) {
+		return Hold{}, false
+	}
+	if hold.Asks() && !hold.When(kinds).Asks() {
+		hold = found(kinds)
+	}
+	if hold.reason == HoldChangeGit {
+		hold.subject = path.Join(hold.subject, gitFolderName)
+	}
+	if hold.Asks() {
+		return hold, true
+	}
+	return Hold{}, s.namesMoveWhole(list, call)
 }
 
 func (s Spot) movedList(args []string, call Call) (movedList, bool) {

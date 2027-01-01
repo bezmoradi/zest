@@ -28,19 +28,21 @@ func (rn *run) notesBlock(resent bool) string {
 	}
 	text, err := rn.deps.Notes.Notes(rn.cfg.SessionID)
 	if err != nil {
-		rn.notesWarning = fmt.Sprintf("the session notes couldn't be read, so they weren't sent again: %v", err)
+		rn.blockWarnings = append(rn.blockWarnings, fmt.Sprintf("the session notes couldn't be read, so they weren't sent again: %v", err))
 		return ""
 	}
 	return session.NotesBlock(text, resent)
 }
 
-func (rn *run) warnNotes() error {
-	if rn.notesWarning == "" {
-		return nil
+func (rn *run) warnBlocks() error {
+	warnings := rn.blockWarnings
+	rn.blockWarnings = nil
+	for _, text := range warnings {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+			return err
+		}
 	}
-	text := rn.notesWarning
-	rn.notesWarning = ""
-	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
+	return nil
 }
 
 func (rn *run) nudgeNotesIfDue() bool {
@@ -54,7 +56,7 @@ func (rn *run) nudgeNotesIfDue() bool {
 	if estimate, _ := rn.nextRequestSize(); estimate*100 < trigger*notesNudgePercent {
 		return false
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(session.NotesNudge, nil))
+	rn.sayFrom(conversation.SpeakerZest, session.NotesNudge)
 	rn.notesNudged, rn.nudgePending = true, true
 	return true
 }
@@ -62,7 +64,7 @@ func (rn *run) nudgeNotesIfDue() bool {
 func (rn *run) settleNudge(sent bool) error {
 	rn.nudgePending = false
 	if !sent {
-		rn.messages = rn.messages[:len(rn.messages)-1]
+		rn.unsay()
 		rn.notesNudged = false
 		return nil
 	}

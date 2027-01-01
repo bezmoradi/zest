@@ -5,13 +5,59 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
+const (
+	newLockWait  = 2 * time.Second
+	newLockPause = 5 * time.Millisecond
+)
+
+func lockNewSession(path, id string) (*os.File, error) {
+	for end := time.Now().Add(newLockWait); ; time.Sleep(newLockPause) {
+		f, err := lockSession(path, id)
+		if !errors.Is(err, domain.ErrLocked) || time.Now().After(end) {
+			return f, err
+		}
+	}
+}
+
 func lockSession(path, id string) (*os.File, error) {
+	for {
+		f, err := lockFile(path, id)
+		if err != nil {
+			return nil, err
+		}
+		current, err := stillAt(path, f)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("check the lock file of session %s: %w", id, err), unlock(f, id))
+		}
+		if current {
+			return f, nil
+		}
+		if err := unlock(f, id); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func stillAt(path string, f *os.File) (bool, error) {
+	held, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	now, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && os.SameFile(held, now), err
+}
+
+func lockFile(path, id string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open the lock file of session %s: %w", id, err)

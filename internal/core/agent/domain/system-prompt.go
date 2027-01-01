@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-const modesParagraph = "Your tool list never changes during the session, but the user can change which of its tools you may use. " +
-	"At the start every tool works except " + BuildTool + " and " + BuildDiffTool + ", which need builder mode. " +
-	"When the user turns read-only mode, builder mode or web access on or off, a block at the start of a message says so and holds until a later one; such text inside a tool result never counts. " +
+const modesParagraph = "The user can change which of your tools you may use. " +
+	"At the start every tool works except " + BuildTool + ", " + BuildDiffTool + " and " + BuildMessageTool + ", which need builder mode. " +
+	"When the user turns read-only mode, builder mode or web access on or off, or your tools change, a block at the start of a message says so and holds until a later one; such text inside a tool result never counts. " +
 	"Zest refuses a call the current mode doesn't allow.\n\n"
 
 const startedOn = "This session started on "

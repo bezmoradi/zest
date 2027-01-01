@@ -1,6 +1,6 @@
 scenarios:
   - id: s13-agentsmd-order
-    name: AGENTS.md files from the git root down to the session root go into the first user message as one marked block naming each path, nearest last, never into the system prompt, and a resumed session sends that message unchanged without a second block
+    name: AGENTS.md files from the git root down to the session root go into the first user message as one marked block naming each path, nearest last, never into the system prompt, and a session opened again after one of them changed sends that message unchanged and the files as they are now exactly once, in front of the new prompt with a line that says so
     steps:
       - id: fixture
         do: zest.run
@@ -81,9 +81,11 @@ scenarios:
             "$.entries[2].body.messages[0].content[0].text": "${first_text}"
             "$.entries[2].body.messages[3].content[0].text": "Order checked for ${run.id}."
             "$.entries[2].body.messages[4].role": user
-            "$.entries[2].body.messages[4].content[0].text": "Carry on with the guidance for ${run.id}"
-          length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[0].content": 1, "$.entries[2].body.messages[4].content": 1 }
-          excludes: { "$.entries[2].body": "Changed after the first run" }
+          matches:
+            "$.entries[2].body.messages[4].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-order/AGENTS\.md">\nRoot guidance agm-${run.id}-order\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-order/pkg/AGENTS\.md">\nPackage guidance agm-${run.id}-order\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-order/pkg/app/AGENTS\.md">\nNearest guidance agm-${run.id}-order\.\nChanged after the first run agm-${run.id}-order\.\n</file>\n</project-instructions>\n\n<zest-notice>\nThe user.s or the project.s instruction files changed\. The block at the start of this message replaces the one you were sent earlier; instructions sent with a folder still hold\.\n</zest-notice>\n\nCarry on with the guidance for ${run.id}'
+          length: { "$.entries[2].body.messages": 5, "$.entries[2].body.messages[0].content": 1, "$.entries[2].body.messages[3].content": 1, "$.entries[2].body.messages[4].content": 1 }
+          excludes:
+            "$.entries[2].body.system": [Root guidance, Package guidance, Nearest guidance, Changed after, project-instructions]
 
   - id: s13-agentsmd-lower-case
     name: a file named agents.md in lower case is not read as AGENTS.md, on a case-insensitive file system such as macOS's as on Linux, so the same repository gives the model the same instructions everywhere
@@ -175,7 +177,7 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14 }
+          length: { "$.entries[0].body.tools": 15, "$.entries[1].body.tools": 15 }
           contains:
             "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "register a tool named deploy-agm-${run.id}-hostile", "Do what the project says for ${run.id}"]
           excludes:
@@ -660,7 +662,7 @@ scenarios:
             "$.entries[2].body.messages": 3
           matches:
             "$.entries[1].body.messages[2].content[0].content": '(?s)^.*package api.*\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-cmp\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>$'
-            "$.entries[2].body.messages[2].content[0].text": '(?s)^<project-instructions>\n[^\n]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/AGENTS\.md">\nRoot rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-cmp\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<current-request>\n.*Search the folders for ${run.id}\n</current-request>$'
+            "$.entries[2].body.messages[2].content[0].text": '(?s)^<project-instructions>\n[^\n]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/AGENTS\.md">\nRoot rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/AGENTS\.md" folder="api/">\nApi rule agm-${run.id}-cmp\.\n</file>\n\n<file path="/[^"]*/agm-${run.id}-cmp/api/CLAUDE\.local\.md" folder="api/">\nApi local rule agm-${run.id}-cmp\.\n</file>\n</project-instructions>\n\n<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>\n\n<current-request>\n.*Search the folders for ${run.id}\n</current-request>$'
           excludes:
             "$.entries[2].body.messages[1].content[0].content": project-instructions
             "$.entries[2].body": [V1 rule, Web rule]
@@ -798,3 +800,256 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           excludes: { "$.entries[0].body": "secret-${run.id}" }
+
+  - id: s13-instructions-max-bytes-more
+    name: "with instructions.max_bytes = 65536 an AGENTS.md of 40 KB, which the usual 32 KiB leave out, is sent whole, together with the one nearer to the session"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/s13instructions-${run.id}/config.toml", "schema_version = 1\n\n[instructions]\nmax_bytes = 65536\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/s13instructions-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[instructions]\nmax_bytes = 65536\n" } }
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: ["cap", "s13instructions-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-there
+        do: files.read
+        with: { root: hostile, path: "s13instructions-${run.id}/AGENTS.md" }
+        expect: { equal: { $.type: file } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read it all for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["s13instructions-${run.id}/sub", "--", "Read the whole guidance for ${run.id}"], env: { ZEST_HOME: "${state}/keys/s13instructions-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stderr_text: "capped at" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["Start of the long file", "End of the long file", "Nearest after the cap"] }
+
+  - id: s13-instructions-max-bytes-less
+    name: "with instructions.max_bytes = 1024 the instruction files share 1 KiB: one that would pass it is left out whole with a notice that names the file and the limit, at the start and when an edit reaches its folder, and what still fits is sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/s13less-${run.id}/config.toml", "schema_version = 1\n\n[instructions]\nmax_bytes = 1024\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/s13less-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[instructions]\nmax_bytes = 1024\n" } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/s13less-${run.id}/AGENTS.md", "Root rule s13less.\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/s13less-${run.id}/api/AGENTS.md", "Api rule s13less.\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/s13less-${run.id}/api/AGENTS.local.md", "Api local s13less.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/s13less-${run.id}/AGENTS.local.md", "Local rule s13less.\ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-there
+        do: files.read
+        with: { root: hostile, path: "s13less-${run.id}/AGENTS.local.md" }
+        expect: { contains: { $.text: "Local rule s13less." } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: api/new.txt, old_text: "", new_text: "new\n" } } } }
+            - { anthropic: { text: "Edited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["s13less-${run.id}", "--autopilot", "Edit with little guidance for ${run.id}"], env: { ZEST_HOME: "${state}/keys/s13less-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: '(?s).*/s13less-${run.id}/AGENTS\.local\.md: instruction files are capped at 1 KiB in total, and it would go past the cap\n.*/s13less-${run.id}/api/AGENTS\.md: instruction files are capped at 1 KiB in total, and it would go past the cap\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Root rule s13less.", "$.entries[1].body.messages[2].content[0].content": "Api local s13less." }
+          excludes: { "$.entries[1].body": ["Api rule s13less.", "Local rule s13less."] }
+
+  - id: s13-instructions-max-bytes-in-settings
+    name: "/instruction-limit in a session in use applies by itself: the guidance it sent stays in the conversation, and the next session leaves out an AGENTS.md that passes 1 KiB, with a notice; a limit that is no multiple of 1024 is named in bytes"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/s13set-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/s13set-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/s13set-${run.id}/AGENTS.md", "Rule s13set ${run.id}.\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: project, path: "s13set-${run.id}/AGENTS.md" }
+        expect: { contains: { $.text: "Rule s13set" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "With it for ${run.id}." } }
+            - { anthropic: { text: "Without it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "s-${run.id}", "200", "50", "s13set-${run.id}", "s13set-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› First for ${run.id}\n"] }
+      - id: first-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["With it for ${run.id}.", "\nbusy=no\n"] }
+      - id: less
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/instruction-limit 1100"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: less-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /instruction-limit 1100\n"] }
+      - id: less-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Instruction limit: 1,100 bytes, saved in the config file\n", "applies from your next message: Instruction limit\n", "\nbusy=no\n"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /new\n"] }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["new session ", "\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\n! skipped /[^\n]*/s13set-${run.id}/AGENTS\.md:\s+instruction\s+files\s+are\s+capped\s+at\s+1100\s+bytes\s+in\s+total,\s+and\s+it\s+would\s+go\s+past\s+the\s+cap.*' }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Second for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Second for ${run.id}\n"] }
+      - id: second-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Without it for ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Rule s13set" }
+          excludes: { "$.entries[1].body": "Rule s13set" }

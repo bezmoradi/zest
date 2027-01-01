@@ -22,7 +22,7 @@ func (p *Policy) extensionWrite(ctx context.Context, req domain.ApprovalRequest)
 }
 
 func (p *Policy) writeHold(req domain.ApprovalRequest) string {
-	if hold := p.hold(req); hold != "" {
+	if hold := p.hold(req); hold.Asks() {
 		return p.holdReason(req, hold)
 	}
 	if p.autopilotApplies(req) {
@@ -34,25 +34,21 @@ func (p *Policy) writeHold(req domain.ApprovalRequest) string {
 	return ""
 }
 
-func (p *Policy) autopilotApplies(req domain.ApprovalRequest) bool {
-	return req.Autopilot && !p.cfg.RootHoldsHome
-}
-
-func (p *Policy) holdReason(req domain.ApprovalRequest, hold string) string {
+func (p *Policy) holdReason(req domain.ApprovalRequest, hold domain.Hold) string {
 	if p.autopilotApplies(req) {
-		return hold
+		return hold.String()
 	}
 	return domain.AsksWithoutAutopilot(hold)
 }
 
 func (p *Policy) extensionOpen(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
-	if !req.ModelDriven || !req.Action.Read.Secret() {
+	if !req.AsksAboutSecrets || !req.Action.Read.Secret() || p.autopilotRuns(req) {
 		return domain.Decision{Allowed: true, Source: domain.SourceExtension, Detail: detailExtensionOpen}, nil
 	}
 	if req.Reason == "" {
 		req.Reason = domain.AsksSecret
 		if p.autopilotApplies(req) {
-			req.Reason = p.hold(req)
+			req.Reason = p.hold(req).String()
 		}
 	}
 	return p.askForExtension(ctx, req)

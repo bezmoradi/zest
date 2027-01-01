@@ -21,12 +21,12 @@ func (m *model) commitSearch(o agentdomain.Outcome, action permission.Action) {
 	what := m.revealLine(action.Search.Describe(action.Read.Shown))
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "search "+what+", "+m.sanitize(o.Summary), m.th.success)
+		m.commitOutcome("search "+what+", "+m.sanitize(o.Summary), asDone|fixedColors)
 	case o.Status == agentdomain.StatusNotRun || o.Status == agentdomain.StatusCancelled:
 		m.commitResult(o)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't search "+what+": "+reason, m.th.danger)
+		m.commitOutcome("couldn't search "+what+": "+reason, asError)
 	}
 }
 
@@ -43,14 +43,14 @@ func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) 
 	path := m.revealLine(read.Shown)
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "read "+path+", "+m.sanitize(o.Summary), m.th.success)
+		m.commitOutcome("read "+path+", "+m.sanitize(o.Summary), asDone|fixedColors)
 	case o.Status == agentdomain.StatusNotRun || o.Status == agentdomain.StatusCancelled:
 		m.commitResult(o)
 	case o.Summary != "":
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, m.sanitize(o.Summary), m.th.danger)
+		m.commitOutcome(m.sanitize(o.Summary), asError)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't read "+path+": "+reason, m.th.danger)
+		m.commitOutcome("couldn't read "+path+": "+reason, asError)
 	}
 }
 

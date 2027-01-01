@@ -39,7 +39,7 @@ func (s *Session) Check(ctx context.Context, scope domain.DoorScope, doors ports
 			payload["after"] = stream(*e.After)
 		}
 	}
-	raw, err := s.run(ctx, scope, doors, e, in.Kind, payload, maxCheckText)
+	raw, err := s.run(ctx, scope, doors, e, in.Kind, payload, answerLimit(maxCheckText))
 	if err != nil {
 		return domain.CheckReply{}, err
 	}

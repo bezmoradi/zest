@@ -109,7 +109,7 @@ func (c *Command) description() string {
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
+		byteSize(eachStream(c.cfg.MaxOutputBytes)), domain.FormatDuration(c.cfg.Timeout))
 }
 
 func (c *Command) unknownField(key string) error {

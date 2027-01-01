@@ -17,6 +17,7 @@ var (
 		"Makefile", "GNUmakefile", "justfile", ".justfile",
 		"Taskfile.yml", "Taskfile.yaml", "package.json", "pyproject.toml", "setup.cfg",
 		"tox.ini", "pytest.ini", "noxfile.py", "conftest.py",
+		"Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Rakefile",
 	}
 	testFolderNames  = []string{"test", "tests", "__tests__"}
 	scriptExtensions = []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
@@ -33,7 +34,7 @@ func ChangedCheckFiles(hooks []Hook, rootSpellings []string, changed []string) C
 	}
 	var files []string
 	for _, p := range changed {
-		if named[permission.FoldName(p)] || isBuildFile(p) || isTestFile(p) {
+		if named[permission.FoldName(p)] || isCheckFile(p) {
 			files = append(files, p)
 		}
 	}
@@ -92,6 +93,10 @@ func projectPath(rootSpellings []string, word string) (string, bool) {
 	}
 	p := path.Clean(word)
 	return p, p != "." && !strings.HasPrefix(p, "../") && p != ".."
+}
+
+func isCheckFile(p string) bool {
+	return isBuildFile(p) || isTestFile(p)
 }
 
 func isBuildFile(p string) bool {

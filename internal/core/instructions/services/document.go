@@ -10,6 +10,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/instructions/domain"
 )
 
+const noSuchSection = "[%s has no section #%s, so this is the document itself.]\n\n"
+
 type Document struct {
 	Path  string
 	About string
@@ -37,7 +39,7 @@ func readDocument(documents []Document, file string) (string, error) {
 	}
 	for _, d := range documents {
 		if d.Path == name {
-			return d.part(anchor)
+			return d.part(anchor), nil
 		}
 	}
 	for _, d := range documents {
@@ -48,7 +50,7 @@ func readDocument(documents []Document, file string) (string, error) {
 	return "", fmt.Errorf("there is no document %s; the skill's guide lists them", name)
 }
 
-func (d Document) part(anchor string) (string, error) {
+func (d Document) part(anchor string) string {
 	lines := strings.Split(d.Text, "\n")
 	headings := headingsOf(lines)
 	start, end, below := 0, len(lines), headings
@@ -64,7 +66,7 @@ func (d Document) part(anchor string) (string, error) {
 			}
 		}
 		if at < 0 {
-			return "", fmt.Errorf("%s has no section #%s; open it without one to read it or to see its sections", d.Path, anchor)
+			return fmt.Sprintf(noSuchSection, d.Path, anchor) + d.part("")
 		}
 		start, below = headings[at].line, headings[at+1:]
 		for i, h := range below {
@@ -76,9 +78,9 @@ func (d Document) part(anchor string) (string, error) {
 	}
 	text := strings.Join(lines[start:end], "\n")
 	if len(text) <= domain.MaxSkillBytes || len(below) == 0 {
-		return text, nil
+		return text
 	}
-	return d.outline(strings.Join(lines[start:below[0].line], "\n"), len(text), below), nil
+	return d.outline(strings.Join(lines[start:below[0].line], "\n"), len(text), below)
 }
 
 func (d Document) outline(opening string, size int, below []heading) string {

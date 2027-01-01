@@ -26,10 +26,14 @@ type Denylist struct {
 }
 
 func (d Denylist) Match(calls [][]string) (Entry, bool) {
-	return matchCalls(d.Entries, calls)
+	at, ok := matchCalls(d.Entries, calls)
+	if !ok {
+		return Entry{}, false
+	}
+	return d.Entries[at], true
 }
 
-func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
+func matchCalls(entries []Entry, calls [][]string) (at int, ok bool) {
 	folded := make([]Entry, len(entries))
 	for i, e := range entries {
 		folded[i] = Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
@@ -40,10 +44,10 @@ func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 		}
 		program, args := foldedProgram(words)
 		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.names(program, args) }); at >= 0 {
-			return entries[at], true
+			return at, true
 		}
 	}
-	return Entry{}, false
+	return 0, false
 }
 
 func withFoldedProgram(words []string) []string {

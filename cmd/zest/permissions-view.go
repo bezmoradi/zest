@@ -5,18 +5,15 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const autopilotDocsPage = "reference/commands.md#autopilot"
-
 func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) func() tui.PermissionsView {
 	return func() tui.PermissionsView {
-		path := store.Path()
 		view := tui.PermissionsView{
-			Isolate:       isolated,
-			AutopilotDocs: docsAddress + autopilotDocsPage,
-			Session:       sessions.sessionGrants(),
-			Allow:         sourced(store.Current().Entries, path),
-			Deny:          sourced(store.Denylist().Entries, path),
-			Ask:           append(sourced(permission.BuiltinAsk(), tui.SourceBuiltIn), sourced(store.Asklist().Entries, path)...),
+			Isolate: isolated,
+			Asks:    store.AskKinds(),
+			Session: sessions.sessionGrants(),
+			Allow:   store.Current().Entries,
+			Deny:    store.Denylist().Entries,
+			Ask:     store.Asklist().Entries,
 		}
 		offered := sessions.mcp.fingerprints()
 		for _, entry := range store.MCPTools() {
@@ -32,30 +29,6 @@ func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) fun
 		}
 		return view
 	}
-}
-
-func sourced(entries []permission.Entry, source string) []tui.PermissionEntry {
-	out := make([]tui.PermissionEntry, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, tui.PermissionEntry{Entry: e, Source: source})
-	}
-	return out
-}
-
-func (u *uiMCP) fingerprints() map[string]string {
-	u.mu.Lock()
-	client := u.client
-	u.mu.Unlock()
-	out := map[string]string{}
-	if client == nil {
-		return out
-	}
-	for _, state := range client.States() {
-		for _, tool := range state.Tools {
-			out[tool.Name()] = tool.Fingerprint()
-		}
-	}
-	return out
 }
 
 func (s *uiSessions) sessionGrants() []permission.Entry {

@@ -1,0 +1,1083 @@
+scenarios:
+  - id: ha-01-asks-under-autopilot
+    name: "a before_tool hook that exits 199 asks the user under autopilot, with its reason and the call; yes runs the call once and adds no rule, so the same call asks again, no blocks it and tells the model the hook's reason, and /undo takes back the call that ran"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha01-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo ran >> ran.log"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo ran >> ran.log"}}}}, {"anthropic": {"text": "Asked ha01 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha01-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha01-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha01-${run.id}", "ha01-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Run this command?\n", "► echo ran >> ran.log\n", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n", "Y or Enter run · N or Esc deny · Ctrl+C stop\n"]}, "equal": {"$.exit_code": 0}}
+      - id: not-yet
+        do: files.read
+        with: {"root": "project", "path": "ha01-${run.id}/ran.log"}
+        expect: {"equal": {"$.exists": false}}
+      - id: yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ran-once
+        do: files.read
+        with: {"root": "project", "path": "ha01-${run.id}/ran.log"}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.type": "file", "$.text": "ran\n"}}
+      - id: asked-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Run this command?\n", "► echo ran >> ran.log\n", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n", "Y or Enter run · N or Esc deny · Ctrl+C stop\n"]}, "matches": {"$.stdout_text": "(?s).*↳ asks: main anyway\\n.*↳ asks: main anyway\\n.*Run this command\\?.*"}, "equal": {"$.exit_code": 0}}
+      - id: no
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["denied (user)", "Asked ha01 ${run.id}."]}, "excludes": {"$.stdout_text": ["Run this command?"]}, "equal": {"$.exit_code": 0}}
+      - id: still-once
+        do: files.read
+        with: {"root": "project", "path": "ha01-${run.id}/ran.log"}
+        expect: {"equal": {"$.text": "ran\n"}}
+      - id: no-rule
+        do: files.read
+        with: {"root": "state", "path": "keys/ha01-${run.id}/config.toml"}
+        expect: {"excludes": {"$.text": "allow"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.messages[4].content[0].content": "Not run (denied): the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and the user said no, so it never ran."}}
+      - id: undo-idle
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: undo
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/undo"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-planned
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["/undo yes undoes it.", "ran.log"]}, "equal": {"$.exit_code": 0}}
+      - id: undo-yes-idle
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: undo-yes
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/undo yes"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-yes-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undone
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["back as before: ran.log\n"]}, "equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "project", "path": "ha01-${run.id}/ran.log"}
+        expect: {"equal": {"$.exists": false}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha01-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-02-asks-despite-a-rule
+    name: "two before_tool hooks that ask about a call the allowlist lets run show one question with both reasons, and one yes runs the call"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"touch\"] }]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"echo second thoughts >&2; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha02-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha02-made"}}}}, {"anthropic": {"text": "Made ha02 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha02-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha02-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha02-${run.id}", "ha02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha02"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Run this command?\n", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n", "⚑ the before_tool hook sh -c 'echo second thoughts >&2; exit 199' asks: second thoughts\n", "Y or Enter run · N or Esc deny · Ctrl+C stop\n"]}, "equal": {"$.exit_code": 0}}
+      - id: yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Made ha02 ${run.id}."]}, "excludes": {"$.stdout_text": ["Run this command?", "denied"]}, "equal": {"$.exit_code": 0}}
+      - id: made
+        do: files.read
+        with: {"root": "project", "path": "ha02-${run.id}/ha02-made"}
+        expect: {"equal": {"$.exists": true}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha02-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-03-one-question-not-two
+    name: "a call Zest would ask about anyway shows one question that holds Zest's reason and the hook's; allowing the command for the session there answers both, and the same command later shows only the hook's question"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha03-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha03-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha03-made"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha03-made"}}}}, {"anthropic": {"text": "Made ha03 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha03-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha03-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha03-${run.id}", "ha03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha03"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Run this command?\n", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n", "asks: not on your allowlist\n", " · A always · S session · "]}, "equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "s"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Run this command now, and don't ask again for this exact command in this session?"]}, "equal": {"$.exit_code": 0}}
+      - id: session-yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hook-alone
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n", "Y or Enter run · N or Esc deny · Ctrl+C stop\n"]}, "excludes": {"$.stdout_text": ["asks: not on your allowlist"]}, "equal": {"$.exit_code": 0}}
+      - id: made
+        do: files.read
+        with: {"root": "project", "path": "ha03-${run.id}/ha03-made"}
+        expect: {"equal": {"$.exists": true}}
+      - id: yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Made ha03 ${run.id}."]}, "excludes": {"$.stdout_text": ["Run this command?", "denied"]}, "equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha03-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-04-block-wins
+    name: "a hook that blocks wins over one that asked before it, and an exit code beside the asking one still blocks: the call is denied with the blocking hook's result and nobody is asked"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha04-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"echo main anyway; exit 199\"\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"echo never on main >&2; exit 198\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha04-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha04-made"}}}}, {"anthropic": {"text": "Blocked ha04 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["ha04-${run.id}", "--autopilot", "Block ha04 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": ["  asks: main anyway\n", "  failed: exit code 198 · never on main\n  denied (hook)\n"]}}
+      - id: not-made
+        do: files.read
+        with: {"root": "hostile", "path": "ha04-${run.id}/ha04-made"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["exit 198' blocked this call", "never on main"]}, "excludes": {"$.entries[1].body.messages[2].content[0].content": ["main anyway"]}}
+
+  - id: ha-05-nobody-can-answer
+    name: "with --print and nobody to ask, a call a hook asks about is blocked under autopilot with the hook's reason, for the user and the model, the exit code is 3, JSON Lines record that the hook asked, and the session can be continued"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha05-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha05-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha05-made"}}}}, {"anthropic": {"text": "Blocked ha05 ${run.id}."}}, {"anthropic": {"text": "Continued ha05 ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha05-made"}}}}, {"anthropic": {"text": "Recorded ha05 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["ha05-${run.id}", "--autopilot", "Ask ha05 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3}, "contains": {"$.stderr_text": ["  asks: main anyway\n", "  denied (no-approval-channel): approval is unavailable: no terminal to ask on; the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n"]}}
+      - id: continue
+        do: zest.run
+        with: {"command": "ext-print", "args": ["ha05-${run.id}", "--autopilot", "--continue", "Go on ha05 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Continued ha05 ${run.id}."}}
+      - id: records
+        do: zest.run
+        with: {"command": "ext-jsonl", "args": ["ha05-${run.id}", "--autopilot", "Record ha05 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_json.invalid": []}, "count": {"$.stdout_json.records": {"where": {"type": "hook_run", "status": "asked", "exit_code": 199}, "is": 1}}, "any": {"$.stdout_json.records": [{"type": "decision", "allowed": false, "source": "no-approval-channel", "reason": "the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway"}]}}
+      - id: not-made
+        do: files.read
+        with: {"root": "hostile", "path": "ha05-${run.id}/ha05-made"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): this call needed approval; the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and nobody could give it in this non-interactive run, so it never ran.", "$.entries[2].body.messages[2].content[0].content": "Not run (no-approval-channel): this call needed approval; the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and nobody could give it in this non-interactive run, so it never ran."}}
+
+  - id: ha-06-a-refusal-stays
+    name: "a command permissions.deny covers stays refused after a hook asked about it, without a question, and in read-only mode the hook doesn't run and the command is refused"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"ha06-made\"]]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo hooked >> hooked.log; echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha06-made"}}}}, {"anthropic": {"text": "Denied ha06 ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha06-other"}}}}, {"anthropic": {"text": "Refused ha06 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha06-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha06-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha06-${run.id}", "ha06-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha06"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: denied
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["↳ asks: main anyway\n", "denied (deny-rule): touch ha06-made", "Denied ha06 ${run.id}."]}, "excludes": {"$.stdout_text": ["Run this command?"]}, "equal": {"$.exit_code": 0}}
+      - id: idle
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: read-only
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/read-only on"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-on
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["read-only: on"]}, "equal": {"$.exit_code": 0}}
+      - id: idle-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask again ha06"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s).*› Ask again ha06\\n.*Refused ha06 ${run.id}\\..*"}, "excludes": {"$.stdout_text": ["Run this command?"]}, "equal": {"$.exit_code": 0}}
+      - id: not-made
+        do: files.read
+        with: {"root": "project", "path": "ha06-${run.id}/ha06-made"}
+        expect: {"equal": {"$.exists": false}}
+      - id: other-not-made
+        do: files.read
+        with: {"root": "project", "path": "ha06-${run.id}/ha06-other"}
+        expect: {"equal": {"$.exists": false}}
+      - id: hooked-once
+        do: files.read
+        with: {"root": "project", "path": "ha06-${run.id}/hooked.log"}
+        expect: {"equal": {"$.text": "hooked\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "in permissions.deny refused this command"}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha06-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-07-builder-asks
+    name: "a hook's question about the builder's command names the builder, and yes runs it"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answer-builder
+        do: anthropic.respond
+        as: answers_builder
+        with: {"route": "builder", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha07-made"}}}}, {"anthropic": {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "it is there"}], "decisions": [], "found": [], "outside_changes": []}}}}, {"anthropic": {"text": "Reported ha07."}}]}
+        expect: {"equal": {"$.active": true}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Make it ha07", "tasks": [{"id": "1", "task": "Make it ha07", "done_when": "it is there, beside"}]}}}}, {"anthropic": {"text": "Started ${run.id}."}}, {"anthropic": {"text": "Built ha07 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha07-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha07-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha07-${run.id}", "ha07-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha07"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["The builder asks: Run this command?\n", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway\n"]}, "equal": {"$.exit_code": 0}}
+      - id: yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Built ha07 ${run.id}."]}, "excludes": {"$.stdout_text": ["Run this command?"]}, "equal": {"$.exit_code": 0}}
+      - id: made
+        do: files.read
+        with: {"root": "project", "path": "ha07-${run.id}/ha07-made"}
+        expect: {"equal": {"$.exists": true}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: builder-requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "builder"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha07-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-08-editor-asks
+    name: "over ACP a hook's question under autopilot goes to the editor with the hook's reason and offers only to allow the call once or reject it; allowed once it runs, and rejected it doesn't"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha08-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/ha08-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha08-yes"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha08-no"}}}}, {"anthropic": {"text": "Asked ha08 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha08-${run.id}/script.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Ask ha08 ${run.id}\"}]}}}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"allow_once\", \"as\": \"first\"}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"reject_once\", \"as\": \"second\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "ha08-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "Ask ha08 ${run.id}"}}
+      - id: talk
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/ha08-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/ha08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.first.params.title": "Run this command?", "$.stdout_json.got.idle.params.update.stopReason": "end_turn"}, "contains": {"$.stdout_json.got.first.params.description": ["touch ha08-yes", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway"], "$.stdout_json.got.second.params.description": ["touch ha08-no", "⚑ the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway"]}, "any": {"$.stdout_json.got.first.params.options": [{"kind": "allow_once"}, {"kind": "reject_once"}]}, "length": {"$.stdout_json.got.first.params.options": 2, "$.stdout_json.unparsed": 0}, "absent": ["$.stdout_json.error"]}
+      - id: yes-made
+        do: files.read
+        with: {"root": "project", "path": "ha08-${run.id}/ha08-yes"}
+        expect: {"equal": {"$.exists": true}}
+      - id: no-not-made
+        do: files.read
+        with: {"root": "project", "path": "ha08-${run.id}/ha08-no"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.messages[4].content[0].content": "Not run (denied): the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and the user said no, so it never ran."}}
+
+  - id: ha-09-helper-and-review-never-ask
+    name: "a call of the explore helper or of a reviewer that a hook asks about is blocked, and each is told the hook's reason"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha09-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"read\", \"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha09-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: zest-home
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/ha09-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"zest": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "ha09-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ha09-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: change
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha09-${run.id}/notes.txt", "Plain notes ha09 ${run.id}.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: repo-there
+        do: files.read
+        with: {"root": "project", "path": "ha09-${run.id}/notes.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "explore", "input": {"question": "What do the notes say, ha09?"}}}}, {"anthropic": {"tool_use": {"name": "read", "input": {"path": "notes.txt"}}}}, {"anthropic": {"text": "Blocked helper ha09."}}, {"anthropic": {"text": "Explored ha09 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: explore
+        do: zest.run
+        with: {"command": "git-at", "args": ["ha09-${run.id}", "--print", "--autopilot", "Explore ha09 ${run.id}"], "env": {"ZEST_HOME": "${zest}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Explored ha09 ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.entries[2].body.messages[2].content[0].content": "Not run (no-approval-channel): this call needed approval; the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and the explore helper never asks, so it never ran."}}
+      - id: reviewer
+        do: anthropic.respond
+        as: reviewer
+        with: {"route": "reviewer_adversarial", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha09-made"}}}}, {"anthropic": {"text": "Clean ha09.", "tool_use": {"name": "report_findings", "input": {"findings": [], "risks": []}}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"reviewed": "$.last_seq"}
+      - id: review
+        do: zest.run
+        with: {"command": "git-at", "args": ["ha09-${run.id}", "--print", "/review"], "env": {"ZEST_HOME": "${zest}"}}
+        expect: {"equal": {"$.exit_code": 3}, "contains": {"$.stderr_text": "asked to run touch ha09-made: denied (review): the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway"}}
+      - id: reviewer-told
+        do: anthropic.received
+        with: {"after": "${reviewed}", "where": {"$.route": "reviewer_adversarial"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[2].content[0].content": "a review never asks the user, and Zest refused this call: the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway."}}
+      - id: not-made
+        do: files.read
+        with: {"root": "project", "path": "ha09-${run.id}/ha09-made"}
+        expect: {"equal": {"$.exists": false}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha09-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-10-exec-door
+    name: "a hook's question about a command an extension runs through its exec door makes the door answer denied with the hook's reason when nobody can answer, and the command never runs"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "cat <<'WX'\nexec {\"argv\":[\"touch\",\"ha10-${run.id}\"]}\nWX"}}}}, {"anthropic": {"text": "Asked ha10 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ha10-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"grep -q extension || exit 0; echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: run
+        do: zest.run
+        with: {"command": "wx-print", "args": ["ha10-${run.id}", "project", "--autopilot", "Ask ha10 ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "⚑ x was refused exec touch ha10-${run.id} ("}}
+      - id: not-made
+        do: files.read
+        with: {"root": "project", "path": "ha10-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\"", "asks: main anyway"]}}
+
+  - id: ha-11-a-call-only-a-hook-asks-about
+    name: "a hook can ask about a call Zest itself never asks about: the question shows the tool and the whole text, a reason of several lines stands on one line without the API key or an escape sequence it held, a long one is cut, and Ctrl+C at it stops the run without the call"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ha11-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"notes\"]\ncommand = \"printf 'keep\\\\nproctor-dummy-key-not%s \\\\033[2Jthese?\\\\n' -a-secret; exit 199\"\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"notes\"]\ncommand = \"printf 'w%.0s' $(seq 600); exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ha11-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "notes", "input": {"text": "First line ha11\nSecond line ha11"}}}}, {"anthropic": {"text": "Never sent ha11."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ha11-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ha11-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "s-${run.id}", "200", "50", "ha11-${run.id}", "ha11-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask ha11"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Allow this tool call?\n", "◇ notes\n", "  First line ha11\n", "  Second line ha11\n", " asks: keep [Zest's API key, hidden] these?\n", "w…\n", "Y or Enter allow it · N or Esc deny · Ctrl+C stop\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}, "equal": {"$.exit_code": 0}}
+      - id: stop
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["cursor-row=› ", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["Allow this tool call?", "Never sent"]}, "equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ha11-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ha-12-print-asks-on-a-terminal
+    name: "zest --print under autopilot, started from a terminal asks a hook's question there, with the hook's reason, and yes runs the call"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"echo main anyway; exit 199\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha12-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ha12-${run.id}-made"}}}}, {"anthropic": {"text": "Asked ha12 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: zest.start
+        as: tty
+        with: {"command": "tty-home", "args": ["Ask ha12 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha12-${run.id}"}}
+        expect: {"equal": {"$.started": true}}
+      - id: asked
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["Zest needs your approval to run a command.", "touch ha12-${run.id}-made", "  ⚑ the before_tool hook", "Allow? [Y]es once / [N]o or Enter: "]}}
+      - id: yes
+        do: zest.stdin
+        on: tty
+        with: {"text": "y\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: ended
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exited": true}, "contains": {"$.stdout_text": ["Asked ha12 ${run.id}.", "zest-exit=0"]}}
+      - id: made
+        do: files.read
+        with: {"root": "project", "path": "ha12-${run.id}-made"}
+        expect: {"equal": {"$.exists": true}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: ha-13-question-after-the-batch
+    name: "with --print on a terminal, a call shown again after b and o still shows the hook's question"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha13-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"grep -q asked || exit 0; echo main anyway; exit 199\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha13-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "touch ha13-${run.id}-asked"}}}, {"tool_use": {"name": "bash", "input": {"command": "touch ha13-${run.id}-plain"}}}]}}, {"anthropic": {"text": "Asked ha13 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: zest.start
+        as: tty
+        with: {"command": "tty-home", "args": ["Ask ha13 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha13-${run.id}"}}
+        expect: {"equal": {"$.started": true}}
+      - id: asked
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["  \u2691 the before_tool hook sh -c 'grep -q asked || exit 0; echo main anyway; exit 199' asks: main anyway", "answer B to see all 2"]}}
+      - id: batch-key
+        do: zest.stdin
+        on: tty
+        with: {"text": "b\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: batch-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": "Allow all 2? [Y]es, these 2 once / [N]o to all 2, or Enter / [O]ne at a time:"}}
+      - id: one-key
+        do: zest.stdin
+        on: tty
+        with: {"text": "o\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: shown-again
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s).*\\[O\\]ne at a time:.*touch ha13-${run.id}-asked.*\u2691 the before_tool hook.* asks: main\\s+anyway.*Allow\\? \\[Y\\]es once.*"}}
+      - id: yes
+        do: zest.stdin
+        on: tty
+        with: {"text": "y\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: next
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s).*touch ha13-${run.id}-plain\\r?\\n.*\\[O\\]ne at a time:.*touch ha13-${run.id}-plain\\r?\\n.*"}}
+      - id: no
+        do: zest.stdin
+        on: tty
+        with: {"text": "n\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: ended
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exited": true}, "contains": {"$.stdout_text": ["Asked ha13 ${run.id}.", "zest-exit=0"]}}
+      - id: asked-made
+        do: files.read
+        with: {"root": "project", "path": "ha13-${run.id}-asked"}
+        expect: {"equal": {"$.exists": true}}
+      - id: plain-not-made
+        do: files.read
+        with: {"root": "project", "path": "ha13-${run.id}-plain"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: ha-14-batch-before-the-question
+    name: "with --print on a terminal, denying two calls together denies the second without a hook's question nobody saw, and allowing two together still asks a hook's question about the second"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ha14-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = \"grep -q asked || exit 0; echo main anyway; exit 199\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ha14-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version = 1"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "touch ha14-${run.id}-one"}}}, {"tool_use": {"name": "bash", "input": {"command": "touch ha14-${run.id}-two-asked"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "touch ha14-${run.id}-three"}}}, {"tool_use": {"name": "bash", "input": {"command": "touch ha14-${run.id}-four-asked"}}}]}}, {"anthropic": {"text": "Asked ha14 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: zest.start
+        as: tty
+        with: {"command": "tty-home", "args": ["Ask ha14 ${run.id}"], "env": {"ZEST_HOME": "${state}/ha14-${run.id}"}}
+        expect: {"equal": {"$.started": true}}
+      - id: first
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["touch ha14-${run.id}-one", "answer B to see all 2"]}}
+      - id: batch-key
+        do: zest.stdin
+        on: tty
+        with: {"text": "b\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: batch-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["touch ha14-${run.id}-two-asked", "[N]o to all 2"]}}
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: {"text": "n\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: third
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s).*touch ha14-${run.id}-three\\r?\\n.*answer B to see all 2.*Allow\\? .*"}}
+      - id: batch-key-again
+        do: zest.stdin
+        on: tty
+        with: {"text": "b\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: batch-shown-again
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": "touch ha14-${run.id}-four-asked"}}
+      - id: allow
+        do: zest.stdin
+        on: tty
+        with: {"text": "y\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: fourth
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s).*touch ha14-${run.id}-four-asked\\r?\\n.*\u2691 the before_tool hook.* asks: main\\s+anyway.*Allow\\? \\[Y\\]es once / \\[N\\]o or Enter: .*"}}
+      - id: no
+        do: zest.stdin
+        on: tty
+        with: {"text": "n\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: ended
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exited": true}, "contains": {"$.stdout_text": ["Asked ha14 ${run.id}.", "zest-exit=0"]}}
+      - id: two-not-made
+        do: files.read
+        with: {"root": "project", "path": "ha14-${run.id}-two-asked"}
+        expect: {"equal": {"$.exists": false}}
+      - id: three-made
+        do: files.read
+        with: {"root": "project", "path": "ha14-${run.id}-three"}
+        expect: {"equal": {"$.exists": true}}
+      - id: four-not-made
+        do: files.read
+        with: {"root": "project", "path": "ha14-${run.id}-four-asked"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[1].content": "Not run (denied)", "$.entries[2].body.messages[4].content[1].content": "asks: main anyway, and the user said no"}, "excludes": {"$.entries[1].body.messages[2].content[1].content": "main anyway"}}
+
+  - id: ha-15-says-what-the-call-will-do
+    name: "over ACP a hook's question says what the call will do: an extension tool with its input, a look through the MCP tools before it happens, and whether shell_watch starts or stops watching"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/ha15-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ha15-${run.id}", "x", "wasm:door-tool-exec", "pin", "grants = [\"exec\"]\ntool = {}\n\n[agent]\nautopilot = true\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"toolbox\", \"shell_watch\", \"x_x__run\"]\ncommand = \"echo look first; exit 199\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "x_x__run", "input": {"lines": "exec {\"argv\":[\"touch\",\"ha15-${run.id}\"]}\n"}}}}, {"anthropic": {"tool_use": {"name": "toolbox", "input": {"action": "search", "query": "echo"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "until [ -e ha15-stop ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done", "background": true}}}}, {"anthropic": {"tool_use": {"name": "shell_watch", "input": {"id": "bg1", "watch": true}}}}, {"anthropic": {"tool_use": {"name": "shell_watch", "input": {"id": "bg1", "watch": false}}}}, {"anthropic": {"text": "Asked ha15 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/ha15-${run.id}/script.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Ask ha15 ${run.id}\"}]}}}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"reject_once\", \"as\": \"tool\"}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"reject_once\", \"as\": \"look\"}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"allow_once\", \"as\": \"watch\"}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"allow_once\", \"as\": \"unwatch\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ha15-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "Ask ha15 ${run.id}"}}
+      - id: talk
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/wx/ha15-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/wx/ha15-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.tool.params.title": "Call this extension tool?", "$.stdout_json.got.look.params.title": "Allow this tool call?"}, "contains": {"$.stdout_json.got.tool.params.description": ["Extension tool ` x_x__run `, input:", "touch\\\",\\\"ha15-${run.id}", "\u2691 the before_tool hook sh -c 'echo look first; exit 199' asks: look first"], "$.stdout_json.got.look.params.description": ["search MCP tools for \"echo\"", "\u2691 the before_tool hook sh -c 'echo look first; exit 199' asks: look first"], "$.stdout_json.got.watch.params.description": "shell_watch bg1, to watch it", "$.stdout_json.got.unwatch.params.description": "shell_watch bg1, to stop watching it"}, "absent": ["$.stdout_json.error"]}
+      - id: not-made
+        do: files.read
+        with: {"root": "project", "path": "ha15-${run.id}/ha15-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0}}

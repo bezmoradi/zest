@@ -15,14 +15,17 @@ const choiceOptionPrefix = "choice-"
 
 var _ agentports.Questioner = (*sess)(nil)
 
-func (s *sess) AskQuestion(ctx context.Context, q agentdomain.DoorQuestion) (string, error) {
+func (s *sess) AskQuestion(ctx context.Context, q agentdomain.UserQuestion) (string, error) {
+	if q.FromModel() {
+		return s.askInForm(ctx, q)
+	}
 	if len(q.Choices) == 0 {
 		return "", fmt.Errorf("%w: an editor's permission dialog can't take a free-text answer", agentdomain.ErrNoUser)
 	}
-	clean := s.a.cfg.Sanitizer.Sanitize
+	reveal := s.a.cfg.Sanitizer.Reveal
 	opts := make([]permissionOption, 0, len(q.Choices))
 	for i, c := range q.Choices {
-		opts = append(opts, permissionOption{OptionID: choiceOptionPrefix + strconv.Itoa(i+1), Name: clean(c), Kind: "allow_once"})
+		opts = append(opts, permissionOption{OptionID: choiceOptionPrefix + strconv.Itoa(i+1), Name: reveal(c.Text), Kind: "allow_once"})
 	}
 	s.mu.Lock()
 	tc, ok := s.tools[q.CallID]
@@ -33,7 +36,7 @@ func (s *sess) AskQuestion(ctx context.Context, q agentdomain.DoorQuestion) (str
 	s.mu.Unlock()
 	params := permissionParams{
 		SessionID: s.id,
-		Title:     "Question from the extension " + clean(q.Entry) + ": " + clean(q.Question),
+		Title:     "Question from " + reveal(q.From()) + ": " + reveal(q.Question),
 		Subject:   permissionSubject{Type: "tool_call", ToolCall: snapshot},
 		Options:   opts,
 	}
@@ -55,5 +58,5 @@ func (s *sess) AskQuestion(ctx context.Context, q agentdomain.DoorQuestion) (str
 	if !strings.HasPrefix(*r.Outcome.OptionID, choiceOptionPrefix) || err != nil || n < 1 || n > len(q.Choices) {
 		return "", fmt.Errorf("%w: the editor chose an option the question didn't offer", agentdomain.ErrQuestionCancelled)
 	}
-	return q.Choices[n-1], nil
+	return q.Choices[n-1].Text, nil
 }

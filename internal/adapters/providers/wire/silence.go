@@ -8,7 +8,11 @@ import (
 	"time"
 )
 
-const SilenceLimit = 90 * time.Second
+const (
+	DefaultSilenceTimeout = 90 * time.Second
+	MinSilenceTimeout     = 10 * time.Second
+	MaxSilenceTimeout     = 50 * time.Minute
+)
 
 type Silence struct {
 	Limit time.Duration

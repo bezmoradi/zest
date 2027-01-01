@@ -110,7 +110,7 @@ func (s *Store) Reserve(id string) (ports.Reservation, error) {
 	if err != nil {
 		return nil, err
 	}
-	lock, err := lockSession(lockPath, id)
+	lock, err := lockNewSession(lockPath, id)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if err != nil {
 		return domain.Loaded{}, nil, err
 	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	f, err := openToContinue(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w %s", domain.ErrNotFound, id)
@@ -230,8 +230,8 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 	if loaded.Header.SessionID != id {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
-	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
-		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged. Run zest to start a new session", id, v, domain.SchemaVersion))
+	if err := loaded.Header.CanContinue(); err != nil {
+		return fail(fmt.Errorf("session %s %w", id, err))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
@@ -316,7 +316,7 @@ func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 }
 
 func entryDecoder(h domain.Header) func([]byte) (domain.Entry, error) {
-	if h.SchemaVersion < domain.SchemaVersion {
+	if h.Older() {
 		return decodeOlderEntry
 	}
 	return decodeEntry
@@ -338,17 +338,14 @@ func checkedEntry(lineNo int, line []byte, prevSeq int64, prevID string, decode 
 	if err != nil {
 		return domain.Entry{}, fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
 	}
-	if e.Seq != prevSeq+1 {
-		return domain.Entry{}, fmt.Errorf("%w: line %d: sequence number %d follows %d, so a record is missing or out of order", domain.ErrDamaged, lineNo, e.Seq, prevSeq)
-	}
-	if e.ParentID != prevID {
-		return domain.Entry{}, fmt.Errorf("%w: line %d: parent_id %q doesn't name the previous record %q", domain.ErrDamaged, lineNo, e.ParentID, prevID)
+	if err := e.Follows(prevSeq, prevID); err != nil {
+		return domain.Entry{}, fmt.Errorf("%w: line %d: %w", domain.ErrDamaged, lineNo, err)
 	}
 	return e, nil
 }
 
 func (s *Store) List() ([]domain.Summary, error) {
-	ids, err := s.journalIDs()
+	ids, err := SavedIDs(s.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -360,8 +357,8 @@ func (s *Store) List() ([]domain.Summary, error) {
 	return out, nil
 }
 
-func (s *Store) journalIDs() ([]string, error) {
-	entries, err := os.ReadDir(s.dir)
+func SavedIDs(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read the sessions folder: %w", err)
 	}
@@ -386,7 +383,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
-		sum.Unreadable = whyUnreadable(err)
+		sum.Unreadable = errors.New(whyUnreadable(err))
 		return sum
 	}
 	defer closeSummarized(f, &sum)
@@ -396,25 +393,25 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	var loaded domain.Loaded
 	headerLine, complete, err := readLine(r)
 	if err != nil {
-		sum.Unreadable = err.Error()
+		sum.Unreadable = err
 		return sum
 	}
 	if !complete {
-		sum.Unreadable = incompleteHeader(headerLine).Error()
+		sum.Unreadable = incompleteHeader(headerLine)
 		return sum
 	}
 	if err := parseLine(&loaded, 1, headerLine); err != nil {
-		sum.Root, sum.Unreadable = newerRoot(headerLine, err), err.Error()
+		sum.Root, sum.Unreadable = newerRoot(headerLine, err), err
 		return sum
 	}
 	h := loaded.Header
-	sum.Older = h.SchemaVersion < domain.SchemaVersion
+	sum.Older = h.Older()
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = h.Root, h.Model, h.Created, h.ForkedFrom
 	headerEnd := int64(len(headerLine)) + 1
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
 		l, err := readCappedLine(r, maxIndexedLine)
 		if err != nil {
-			sum.Unreadable = err.Error()
+			sum.Unreadable = err
 			return sum
 		}
 		if !l.complete {
@@ -424,7 +421,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 			prevSeq, prevID := lastEntry(loaded.Entries)
 			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
 			if err != nil {
-				sum.Unreadable = err.Error()
+				sum.Unreadable = err
 				return sum
 			}
 			switch e.Type {
@@ -434,12 +431,14 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 				sum.FirstPrompt = reviewCommand
 			case domain.RecordAgent:
 				sum.FirstPrompt = agentCommand
+			case domain.RecordUserCommand:
+				sum.FirstPrompt = OwnCommandMark
 			}
 			break
 		}
 		line := l.head
 		if err := parseLine(&loaded, lineNo, line); err != nil {
-			sum.Unreadable = err.Error()
+			sum.Unreadable = err
 			return sum
 		}
 		sum.FirstPrompt = firstAction(loaded.Entries[len(loaded.Entries)-1])
@@ -450,7 +449,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	for {
 		line, start, err := lastCompleteLine(f, end, headerEnd)
 		if err != nil {
-			sum.LastActivity, sum.Unreadable = changed, err.Error()
+			sum.LastActivity, sum.Unreadable = changed, err
 			return sum
 		}
 		if line == nil {
@@ -458,7 +457,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		}
 		e, err := decode(line)
 		if err != nil {
-			sum.LastActivity, sum.Unreadable = changed, fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err).Error()
+			sum.LastActivity, sum.Unreadable = changed, fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err)
 			return sum
 		}
 		if e.Type == domain.RecordUndo && sum.LastUndo.IsZero() {
@@ -489,6 +488,37 @@ func whyUnreadable(err error) string {
 	return err.Error()
 }
 
+func openToContinue(path string) (*os.File, error) {
+	open := func() (*os.File, error) {
+		return os.OpenFile(path, os.O_RDWR|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	}
+	f, err := open()
+	if !errors.Is(err, fs.ErrPermission) {
+		return f, err
+	}
+	if info, lerr := os.Lstat(path); lerr != nil || !info.Mode().IsRegular() {
+		return nil, errors.Join(err, lerr)
+	}
+	readable, _, err := openForReading(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := errors.Join(readable.Chmod(0o600), readable.Close()); err != nil {
+		return nil, notMadeWritable(err)
+	}
+	if f, err = open(); errors.Is(err, fs.ErrPermission) {
+		return nil, notMadeWritable(err)
+	}
+	return f, err
+}
+
+func notMadeWritable(err error) error {
+	if perr, ok := errors.AsType[*fs.PathError](err); ok {
+		err = perr.Err
+	}
+	return fmt.Errorf("can't be made writable: %w", err)
+}
+
 func openForReading(path string) (*os.File, os.FileInfo, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -505,8 +535,8 @@ func openForReading(path string) (*os.File, os.FileInfo, error) {
 }
 
 func closeSummarized(f *os.File, sum *domain.Summary) {
-	if err := f.Close(); err != nil && sum.Unreadable == "" {
-		sum.Unreadable = fmt.Sprintf("close %s: %v", f.Name(), err)
+	if err := f.Close(); err != nil && sum.Unreadable == nil {
+		sum.Unreadable = fmt.Errorf("close %s: %w", f.Name(), err)
 	}
 }
 
@@ -566,14 +596,14 @@ func inspect(path, id string) (sum domain.Summary) {
 	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(path)
 	if err != nil {
-		sum.Unreadable = err.Error()
+		sum.Unreadable = err
 		return sum
 	}
 	defer closeSummarized(f, &sum)
 	sum.LastActivity = info.ModTime().UTC()
 	loaded, _, err := parse(f)
 	if err != nil {
-		sum.Unreadable = err.Error()
+		sum.Unreadable = err
 		return sum
 	}
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created, loaded.Header.ForkedFrom
@@ -592,6 +622,8 @@ func inspect(path, id string) (sum domain.Summary) {
 const (
 	reviewCommand = "/review"
 	agentCommand  = "/agent"
+
+	OwnCommandMark = "!"
 )
 
 func firstAction(e domain.Entry) string {
@@ -604,6 +636,8 @@ func firstAction(e domain.Entry) string {
 		return reviewCommand
 	case e.Type == domain.RecordAgent:
 		return domain.FirstLine(agentCommand+" "+e.AgentRun.Name+" "+e.AgentRun.Task, 0)
+	case e.Type == domain.RecordUserCommand:
+		return domain.FirstLine(OwnCommandMark+e.OwnCommand.Command, 0)
 	}
 	return ""
 }
@@ -798,10 +832,11 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 }
 
 type historyPrompt struct {
-	at    time.Time
-	seq   int64
-	text  string
-	paths []string
+	at      time.Time
+	seq     int64
+	text    string
+	command bool
+	paths   []string
 }
 
 type historyJournal struct {
@@ -815,7 +850,7 @@ func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, e
 	if limit <= 0 {
 		return nil, nil, nil
 	}
-	ids, err := s.journalIDs()
+	ids, err := SavedIDs(s.dir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -850,8 +885,8 @@ func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, e
 	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
 	var out []domain.PastPrompt
 	for _, p := range all {
-		if len(out) == 0 || out[len(out)-1].Text != p.text {
-			out = append(out, domain.PastPrompt{Text: p.text})
+		if len(out) == 0 || out[len(out)-1].Text != p.text || out[len(out)-1].Command != p.command {
+			out = append(out, domain.PastPrompt{Text: p.text, Command: p.command})
 		}
 		last := &out[len(out)-1]
 		last.Paths = p.paths
@@ -893,7 +928,7 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 	var prevSeq int64
 	prevID := ""
 	envelope, full := decodeEnvelope, decodeEntry
-	if h.SchemaVersion < domain.SchemaVersion {
+	if h.Older() {
 		envelope, full = decodeOlderEntry, decodeOlderEntry
 	}
 	for lineNo := 2; ; lineNo++ {
@@ -918,13 +953,17 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 			return j, err
 		}
 		prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
-		if e.Type != domain.RecordUserMessage {
+		if e.Type != domain.RecordUserMessage && e.Type != domain.RecordUserCommand {
 			continue
 		}
 		if e, err = checkedEntry(lineNo, line, e.Seq-1, e.ParentID, full); err != nil {
 			return j, err
 		}
 		if e.ParentCallID != "" {
+			continue
+		}
+		if e.Type == domain.RecordUserCommand {
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: OwnCommandMark + e.OwnCommand.Command, command: true})
 			continue
 		}
 		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {

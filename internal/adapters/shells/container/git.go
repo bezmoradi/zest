@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	maxGitFileBytes   = 4096
 	maxGitConfigBytes = 1 << 20
 	maxIncludeDepth   = 10
 	QuarantinePrefix  = "zest-quarantined-git-"
@@ -116,13 +115,17 @@ func (p *protector) add(path string) {
 }
 
 func (p *protector) place(path, what string) (string, bool, error) {
+	written := path
 	path = filepath.Clean(path)
 	if !contain.Within(p.root, path) {
 		if rel, ok := contain.RelByIdentity(p.root, path); ok {
+			if written == path {
+				written = filepath.Join(p.root, rel)
+			}
 			path = filepath.Join(p.root, rel)
 		}
 	}
-	real, err := filepath.EvalSymlinks(path)
+	real, err := filepath.EvalSymlinks(written)
 	missing := errors.Is(err, fs.ErrNotExist)
 	if err != nil && !missing {
 		return "", false, fmt.Errorf("%s names %s, which Zest can't resolve: %w", what, path, err)
@@ -142,7 +145,8 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if missing {
 		return "", false, nil
 	}
-	if contain.Within(p.root, real) {
+	if below, inside := contain.Respelled(real, []string{p.root}); inside {
+		real = below
 		if real == p.root {
 			return "", false, refuse("%s names the project folder itself, which can't be made read-only", what)
 		}
@@ -160,32 +164,25 @@ func (p *protector) gitdirOf(file string) (string, bool, error) {
 }
 
 func gitdirIn(file string) (string, bool, error) {
-	line, ok, err := firstLine(file)
+	content, ok, err := gitFile(file)
 	if err != nil || !ok {
 		return "", false, err
 	}
-	dir, ok := strings.CutPrefix(line, "gitdir:")
-	dir = strings.TrimSpace(dir)
-	if !ok || dir == "" {
+	dir, ok := permission.GitDirLine(content)
+	if !ok {
 		return "", false, nil
 	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(filepath.Dir(file), dir)
-	}
-	return dir, true, nil
+	return permission.GitPath(filepath.Dir(file), dir), true, nil
 }
 
 func (p *protector) repository(gitdir, worktree string) error {
 	files := []string{filepath.Join(gitdir, "config"), filepath.Join(gitdir, "config.worktree")}
-	common, ok, err := firstLine(filepath.Join(gitdir, "commondir"))
+	content, _, err := gitFile(filepath.Join(gitdir, "commondir"))
 	if err != nil {
 		return err
 	}
-	if ok && common != "" {
-		if !filepath.IsAbs(common) {
-			common = filepath.Join(gitdir, common)
-		}
-		real, exists, err := p.place(common, "the commondir file of "+gitdir)
+	if common, ok := permission.CommonDirLine(content); ok {
+		real, exists, err := p.place(permission.GitPath(gitdir, common), "the commondir file of "+gitdir)
 		if err != nil {
 			return err
 		}
@@ -274,7 +271,7 @@ func expandGitPath(v, base string) (string, bool, error) {
 		if err != nil {
 			return "", false, fmt.Errorf("finding the home folder %s starts from: %w", v, err)
 		}
-		return filepath.Join(home, strings.TrimPrefix(v[1:], "/")), true, nil
+		return home + v[1:], true, nil
 	case strings.HasPrefix(v, "~"):
 		name, rest, _ := strings.Cut(v[1:], "/")
 		u, err := user.Lookup(name)
@@ -284,17 +281,15 @@ func expandGitPath(v, base string) (string, bool, error) {
 		if u.HomeDir == "" {
 			return "", false, refuse("can't tell where %s points, since user %q has no home folder; change the setting before you start", v, name)
 		}
-		return filepath.Join(u.HomeDir, rest), true, nil
+		return u.HomeDir + "/" + rest, true, nil
 	case strings.HasPrefix(v, "%(prefix)/"):
 		return "", false, refuse("can't tell where %s points, since Zest doesn't know git's install prefix; change the setting before you start", v)
-	case filepath.IsAbs(v):
-		return filepath.Clean(v), true, nil
 	}
-	return filepath.Join(base, v), true, nil
+	return permission.GitPath(base, v), true, nil
 }
 
-func firstLine(file string) (_ string, _ bool, err error) {
-	f, err := os.Open(file)
+func gitFile(file string) (_ string, _ bool, err error) {
+	f, info, err := openNow(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
@@ -302,13 +297,26 @@ func firstLine(file string) (_ string, _ bool, err error) {
 		return "", false, fmt.Errorf("reading %s: %w", file, err)
 	}
 	defer closeRead(f, &err)
-	buf := make([]byte, maxGitFileBytes)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+	content, err := io.ReadAll(io.LimitReader(f, permission.GitFileLimit+1))
+	if err != nil {
 		return "", false, fmt.Errorf("reading %s: %w", file, err)
 	}
-	line, _, _ := strings.Cut(string(buf[:n]), "\n")
-	return strings.TrimSpace(line), true, nil
+	if err := permission.CheckGitFile(info.Mode().IsRegular(), int64(len(content))); err != nil {
+		return "", false, refuse("%s %s", file, err)
+	}
+	return string(content), true, nil
+}
+
+func openNow(file string) (*os.File, fs.FileInfo, error) {
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
+	return f, info, nil
 }
 
 func closeRead(f *os.File, err *error) {
@@ -324,7 +332,7 @@ type gitSetting struct {
 }
 
 func readGitConfig(file string) (_ []gitSetting, err error) {
-	f, err := os.Open(file)
+	f, info, err := openNow(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -332,6 +340,9 @@ func readGitConfig(file string) (_ []gitSetting, err error) {
 		return nil, fmt.Errorf("reading the git settings in %s: %w", file, err)
 	}
 	defer closeRead(f, &err)
+	if info.Mode()&fs.ModeNamedPipe != 0 {
+		return nil, refuse("%s, which holds git settings, is a pipe, so Zest can't tell what it says; replace it with a file before you start", file)
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxGitConfigBytes))
 	if err != nil {
 		return nil, fmt.Errorf("reading the git settings in %s: %w", file, err)

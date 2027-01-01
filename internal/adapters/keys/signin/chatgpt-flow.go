@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/bezmoradi/zest/internal/core/keys/domain"
 )
 
 const (
@@ -17,6 +19,7 @@ const (
 	newClient       = "dynamic_agent_client"
 	agentName       = "Zest"
 	askConsent      = "consent"
+	changesAccounts = "`zest key login --another-account` changes accounts"
 	planScope       = "chatgpt.tokens.use.direct"
 	scopes          = "openid profile email offline_access resource.invoke " + planScope
 )
@@ -124,7 +127,7 @@ func (s *ChatGPTSignIn) accept(ctx context.Context, client string, got tokens, e
 		return fmt.Errorf("ChatGPT's ID token can't be trusted, so nothing was stored: %w", err)
 	}
 	if !s.fresh && who.Subject != s.before.Subject {
-		return fmt.Errorf("you signed in with another ChatGPT account than %s, so nothing changed; zest key login --another-account changes accounts", cmp.Or(s.before.Email, "the last one"))
+		return domain.Hinted(changesAccounts, fmt.Errorf("you signed in with another ChatGPT account than %s, so nothing changed; %s", cmp.Or(s.before.Email, "the last one"), changesAccounts))
 	}
 	next := login{HostID: s.before.HostID, Issuer: a.issuer, ClientID: client, Subject: who.Subject, Email: who.Email}
 	if !slices.Contains(strings.Fields(got.Scope), planScope) {

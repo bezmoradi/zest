@@ -38,7 +38,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Read it with OpenAI for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read it with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"output_tokens":1000}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read it with OpenAI for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100000,"output_tokens":1000}}}
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -56,8 +56,8 @@ scenarios:
             "$.stdout_json.records[-1].reason": finished
           any:
             $.stdout_json.records: { type: usage, input_tokens: 800, cache_read_tokens: 200, output_tokens: 20, cost_usd: 0.00182 }
-          at_least: { "$.stdout_json.records[-3].run_cost_usd": 6.01 }
-          at_most: { "$.stdout_json.records[-3].run_cost_usd": 6.02 }
+          at_least: { "$.stdout_json.records[-3].run_cost_usd": 0.2118 }
+          at_most: { "$.stdout_json.records[-3].run_cost_usd": 0.2119 }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
@@ -166,7 +166,7 @@ scenarios:
             "$.entries[0].body.tools[7].name": shell_stop
             "$.entries[0].body.tools[8].name": shell_watch
             "$.entries[0].body.tools[9].name": notes
-            "$.entries[0].body.tools[12].type": web_search
+            "$.entries[0].body.tools[13].type": web_search
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -176,10 +176,10 @@ scenarios:
             "$.entries[1].body.tools[7].name": shell_stop
             "$.entries[1].body.tools[8].name": shell_watch
             "$.entries[1].body.tools[9].name": notes
-            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[1].body.tools[13].type": web_search
             "$.entries[1].body.input[-1].content": "Write a summary of the conversation so far, so the work can continue from the summary alone. Summaries tend to lose the following, so keep each of them, with exact values: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the approaches tried or rejected, and why; the absolute paths of the files created, changed or saved, such as reports and plans; how the user asked for the work to be done, in their own words; the ID and command of each background shell still running; and the last question you asked the user that is still open, word for word, with any numbered options and their numbers, since the user may answer with just a number.\n\nStart the summary with this line: \"Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ.\" Then use these headings, in this order, leaving out any that would be empty: ## Goal, ## How the user asked for the work to be done, ## Done, ## In progress, ## Background shells, ## Next steps, ## Decisions, ## Open questions, ## Gotchas, ## Workspace. Be honest: say what is broken, untested or uncertain. Your session notes, kept with the notes tool, are sent again after the summary, so leave out what they already hold.\n\nAnswer with the summary only, as text; call no tools."
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[2].body.input": 3 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[2].body.input": 3 }
 
   - id: r9m-07-invisible-summary-openai
     name: with OpenAI, a summary of only white space and characters that show nothing is no summary, so Zest warns and the next request holds the whole conversation instead
@@ -449,7 +449,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: finished
@@ -491,10 +490,10 @@ scenarios:
     steps:
       - id: help
         do: zest.run
-        with: { command: key-help }
+        with: { command: shell-line, args: [key, --help] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "variable:\n\n  provider    key file            variable\n  anthropic   api-key             ANTHROPIC_API_KEY\n  gemini      gemini-api-key      GEMINI_API_KEY\n  grok        grok-api-key        XAI_API_KEY\n  ollama      none                none\n  openai      openai-api-key      OPENAI_API_KEY\n  openrouter  openrouter-api-key  OPENROUTER_API_KEY\n  vercel      vercel-api-key      AI_GATEWAY_API_KEY\n" }
+          contains: { $.stdout_text: "variable:\n\n  provider   key file        variable\n  anthropic  api-key         ANTHROPIC_API_KEY\n  gemini     gemini-api-key  GEMINI_API_KEY\n  grok       grok-api-key    XAI_API_KEY\n  openai     openai-api-key  OPENAI_API_KEY\n" }
 
   - id: oa-05-own-key-file
     name: with provider.name "openai", Zest never reads the Anthropic key file api-key; it takes the key from OpenAI's own key file openai-api-key or from OPENAI_API_KEY, so the Anthropic key never goes to OpenAI, and zest key status and zest key rm work on OpenAI's file only
@@ -618,7 +617,7 @@ scenarios:
           contains: { "$.entries[1].body.input[3].output": "dumped-${run.id}" }
 
   - id: oa-08-resume-other-provider
-    name: --continue and --resume at startup refuse a session that another provider wrote, with exit 2 naming its provider, and send nothing, as /resume does in a session
+    name: --continue and --resume at startup refuse a session that another provider wrote, with exit 2 naming its provider, and send nothing, as picking it in /sessions does
     steps:
       - id: state
         do: zest.run
@@ -1036,8 +1035,8 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Use a refused key for ${run.id}"], env: { ZEST_HOME: "${state}/oa15-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: ["the API refused the API key", "req-oa15-${run.id}", "zest key status shows which key Zest sent and where it came from"] }
-          excludes: { $.stderr_text: "procto****" }
+          contains: { $.stderr_text: "zest: run ended: error: the API refused the API key; `zest key status` shows which key Zest sent and where it came from\n" }
+          excludes: { $.stderr_text: ["procto****", "req-oa15-"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
@@ -1080,7 +1079,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Priced the cache write for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0,"input_tokens_details":{"cached_tokens":200000,"cache_write_tokens":300000}}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100000,"output_tokens":0,"input_tokens_details":{"cached_tokens":20000,"cache_write_tokens":30000}}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1093,14 +1092,14 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, input_tokens: 500000, cache_read_tokens: 200000, cache_write_5m_tokens: 300000, cache_write_1h_tokens: 0, cost_usd: 1.77 }
+            $.stdout_json.records: { type: usage, input_tokens: 50000, cache_read_tokens: 20000, cache_write_5m_tokens: 30000, cache_write_1h_tokens: 0, cost_usd: 0.177 }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
         do: files.read
         with: { root: state, path: "oa16-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          matches: { $.text: '(?s).*"usage":\{"input_tokens":500000,"cache_read_tokens":200000,"cache_write_5m_tokens":300000,"cost_micro_usd":1770000[,}].*' }
+          matches: { $.text: '(?s).*"usage":\{"input_tokens":50000,"cache_read_tokens":20000,"cache_write_5m_tokens":30000,"cost_micro_usd":177000[,}].*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
@@ -1143,7 +1142,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Dated model for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol-2026-11-01","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dated model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol-2026-11-01","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dated model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100000,"output_tokens":0}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1156,7 +1155,7 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, input_tokens: 1000000, cost_usd: 2, price_assumed: false }
+            $.stdout_json.records: { type: usage, input_tokens: 100000, cost_usd: 0.2, price_assumed: false }
           excludes: { $.stderr_text: "isn't in Zest's price table" }
       - id: requests
         do: anthropic.received
@@ -1286,7 +1285,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: oa-21-price-notice-names-priced-model
-    name: with OpenAI, a reply from a model Zest has no price for is counted at the highest price, and the notice names the model the reply came from, not the one requested
+    name: with OpenAI, a reply from a model Zest has no price for is counted at the price of the middle model, and the notice names the model the reply came from, not the one requested
     steps:
       - id: state
         do: zest.run
@@ -1333,7 +1332,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
-          contains: { $.stderr_text: "zest: the model \"gpt-7-nova\" isn't in Zest's price table; its cost is counted at the highest price in the table\n" }
+          contains: { $.stderr_text: "zest: the price of the model \"gpt-7-nova\" isn't available, so its cost is an estimate, counted at the price of a middle model of its provider\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
@@ -1628,7 +1627,7 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Meet a plain gateway for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [Zest's API key, hidden] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [Zest's API key, hidden] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; `zest config set web.enabled false` turns them off\n" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: other-shape
         do: zest.run
@@ -1953,7 +1952,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Priced model for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.1-terra","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"input_tokens_details":{"cached_tokens":1000000,"cache_write_tokens":1000000},"output_tokens":1000000}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.1-terra","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":150000,"input_tokens_details":{"cached_tokens":50000,"cache_write_tokens":50000},"output_tokens":50000}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1966,7 +1965,7 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, input_tokens: 1000000, cache_read_tokens: 1000000, cache_write_5m_tokens: 1000000, output_tokens: 1000000, cost_usd: 7.3, price_assumed: false }
+            $.stdout_json.records: { type: usage, input_tokens: 50000, cache_read_tokens: 50000, cache_write_5m_tokens: 50000, output_tokens: 50000, cost_usd: 0.365, price_assumed: false }
           excludes: { $.stderr_text: "isn't in Zest's price table" }
       - id: requests
         do: anthropic.received
@@ -2010,7 +2009,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Priced model for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6-luna","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"input_tokens_details":{"cached_tokens":1000000,"cache_write_tokens":1000000},"output_tokens":1000000}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6-luna","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":150000,"input_tokens_details":{"cached_tokens":50000,"cache_write_tokens":50000},"output_tokens":50000}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2023,7 +2022,7 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, input_tokens: 1000000, cache_read_tokens: 1000000, cache_write_5m_tokens: 1000000, output_tokens: 1000000, cost_usd: 0.735, price_assumed: false }
+            $.stdout_json.records: { type: usage, input_tokens: 50000, cache_read_tokens: 50000, cache_write_5m_tokens: 50000, output_tokens: 50000, cost_usd: 0.03675, price_assumed: false }
           excludes: { $.stderr_text: "isn't in Zest's price table" }
       - id: requests
         do: anthropic.received
@@ -2060,11 +2059,6 @@ scenarios:
                 event: response.failed
                 data: {"type":"response.failed","response":{"id":"resp_oa54","status":"failed","output":[],"error":{"code":502,"message":"Upstream went away for ${run.id}"}}}
 
-            - headers: { Content-Type: text/event-stream }
-              text: |+
-                event: response.failed
-                data: {"type":"response.failed","response":{"id":"resp_oa54","status":"failed","output":[],"error":{"code":502,"message":"Upstream went away for ${run.id}"}}}
-
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: number
@@ -2072,7 +2066,7 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Meet a number for ${run.id}"], env: { ZEST_HOME: "${state}/oa54-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "rate limit (HTTP 429): Too many at once for ${run.id}" }
+          contains: { $.stderr_text: "you reached the provider's rate limit; wait a while before you try again: Too many at once for ${run.id}" }
       - id: text
         do: zest.run
         with: { command: openai-home, args: [zest, --print, "Meet a text for ${run.id}"], env: { ZEST_HOME: "${state}/oa54-${run.id}" } }
@@ -2089,7 +2083,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
-        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
   - id: oa-55-other-model-gets-no-reasoning
     name: "after a switch to another OpenAI model the earlier answers go to it as plain text and calls, without the first model's encrypted reasoning, which only the model that wrote it can use"
@@ -2155,7 +2149,93 @@ scenarios:
             "$.entries[2].body.input[5].content": "Go on for ${run.id}"
           length: { "$.entries[2].body.input": 6 }
 
+  - id: oa-56-variable-of-a-provider-not-in-use
+    name: "OPENAI_BASE_URL with an address Zest refuses, set for another program, doesn't keep a Zest that uses Anthropic from starting, also with a [provider.openai] table in the config file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/oa56-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\neffort = \"high\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: show
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, show], env: { ZEST_HOME: "${state}/oa56-${run.id}", TESTED_OPENAI_BASE_URL: "http://gateway.invalid/v1" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ['provider.name = "anthropic"'] }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "oa56-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\neffort = \"high\"\n" } }
+
 tables:
+  - id: oa-57-price-of-a-long-prompt
+    name: "with OpenAI, a request with more than 272,000 input tokens, cached and newly cached ones included, costs twice as much for all its input and cache and 1.5 times as much for its output, and one with exactly 272,000 costs the normal price"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa57-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa57-${run.id}-${row.key}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[model]\nid = "${row.model}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa57-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "${row.model}" } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa57-${run.id}-${row.key}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Long prompt for ${run.id}-${row.key}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"${row.model}","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Long prompt for ${run.id}-${row.key}.","annotations":[]}]}],"usage":{"input_tokens":${row.all},"input_tokens_details":{"cached_tokens":${row.read},"cache_write_tokens":${row.written}},"output_tokens":${row.out}}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa57-${run.id}-${row.key}", "Long prompt for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/oa57-${run.id}-${row.key}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, cost_usd: "${row.cost}", price_assumed: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+    columns: [case, key, model, all, read, written, out, cost]
+    rows:
+      - [oa-57-sol-at-the-limit, limit, gpt-6.2-sol, 272000, 0, 0, 0, 0.544]
+      - [oa-57-sol-one-over, over, gpt-6.2-sol, 272001, 0, 0, 0, 1.088004]
+      - [oa-57-sol, sol, gpt-6.2-sol, 300000, 100000, 100000, 100000, 2.42]
+      - [oa-57-astra, astra, gpt-6.3-astra, 300000, 100000, 100000, 100000, 9.68]
+      - [oa-57-terra, terra, gpt-6.1-terra, 300000, 100000, 100000, 100000, 1.21]
+      - [oa-57-luna, luna, gpt-6-luna, 300000, 100000, 100000, 100000, 0.122]
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message
     steps:

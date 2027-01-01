@@ -578,6 +578,23 @@
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "build_message"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "build_diff"
                 },
                 "path": {
@@ -635,6 +652,7 @@
             "inside-project",
             "deny-rule",
             "saved-output",
+            "zest-folders",
             "own-shell",
             "own-notes",
             "builder",
@@ -754,6 +772,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "calls_after_report": {
+              "type": "integer",
+              "minimum": 1
             },
             "tasks": {
               "type": "array",
@@ -893,6 +915,9 @@
           "type": "number",
           "minimum": 0
         },
+        "run_cost_at_least": {
+          "const": true
+        },
         "estimated": {
           "type": "boolean"
         },
@@ -962,7 +987,8 @@
             "timed_out",
             "not_started",
             "killed",
-            "cancelled"
+            "cancelled",
+            "asked"
           ]
         },
         "exit_code": {
@@ -1140,6 +1166,9 @@
           }
         },
         "cwd": {
+          "type": "string"
+        },
+        "stdin": {
           "type": "string"
         },
         "exit_code": {

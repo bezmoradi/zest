@@ -10,7 +10,7 @@ fix:
 	@hosts=$$(sh scripts/go-modules.sh host) && for m in $$hosts; do (cd "$$m" && GOWORK=off go fix ./...) || exit 1; done
 	@guests=$$(sh scripts/go-modules.sh wasm) && for m in $$guests; do (cd "$$m" && GOWORK=off GOOS=wasip1 GOARCH=wasm go fix ./...) || exit 1; done
 
-proctor: build
+proctor:
 	@proctor run --config proctor/main/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
 
 proctor-container:

@@ -21,14 +21,10 @@ type prefilter struct {
 	foldsK  bool
 }
 
-func newPrefilter(pattern string) (*prefilter, error) {
-	tree, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil {
-		return nil, err
-	}
+func newPrefilter(tree *syntax.Regexp) *prefilter {
 	needles, fold := requiredText(tree)
 	if needles == nil {
-		return nil, nil
+		return nil
 	}
 	p := &prefilter{needles: needles, fold: fold}
 	for i, needle := range needles {
@@ -39,7 +35,7 @@ func newPrefilter(pattern string) (*prefilter, error) {
 			p.foldsK = p.foldsK || bytes.IndexByte(needles[i], 'k') >= 0
 		}
 	}
-	return p, nil
+	return p
 }
 
 func (p *prefilter) mayMatch(data []byte) bool {

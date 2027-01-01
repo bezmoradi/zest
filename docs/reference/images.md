@@ -1,6 +1,6 @@
 # Images
 
-You can show the model an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again.
+You can show the model an image along with a prompt. Zest sends each image as an image block in the user message, before the prompt's text, and keeps it in the session journal, so a resumed session sends it again. During a run, Enter sends it with your message to [the current task](commands.md#messages-during-a-run), and Alt+Enter queues it. While the [builder](builder.md) works it goes to the main model, which can tell the builder about it only in words.
 
 The model can also open an image file itself with the [`read` tool](read.md): the image comes back inside the tool's result, through the same size checks and scaling as below, and the journal keeps it the same way.
 
@@ -38,7 +38,7 @@ Images go to the model in this order: the chips in the order they appear, then `
 
 Zest looks only at your own prompt: never at a command's output, a tool result, `AGENTS.md`, a skill or the text behind a `[pasted text]` chip. With `--print`, it looks at a prompt given as arguments, but not at one read from standard input, which is often another command's output; `--image` works either way.
 
-A path attaches only when it names a regular file that exists and whose content starts like a PNG, JPEG, GIF or WebP image; the extension doesn't matter. A written path that names nothing, a folder, a file Zest can't read or a file that isn't such an image is left as plain text and nothing is said. A dropped or pasted path to such a file is pasted as plain text. `--image` with such a file is an error instead: `--print` exits with code 2 before anything is sent.
+A path attaches only when it names a regular file that exists and whose content starts like a PNG, JPEG, GIF or WebP image; the extension doesn't matter. A written path that names nothing, a folder, a device or a socket, a link that leads to itself, a file Zest can't read or a file that isn't such an image is left as plain text and nothing is said. A dropped or pasted path to such a file is pasted as plain text. `--image` with such a file is an error instead: `--print` exits with code 2 before anything is sent.
 
 An image Zest finds but can't send, such as a WebP image above the limits below or a file that starts like an image but can't be read, is never dropped silently: `--print` exits with code 2 before anything is sent; in the session, a prompt naming it isn't sent, the error shows and your input stays, and a dropped one is pasted as text with a warning.
 
@@ -60,7 +60,7 @@ Reading and scaling a large image can take a second or more. The session goes on
 
 The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`. An image the API refuses stays in the conversation too, and goes out with every later prompt: the error names `/fork`, which goes back to before it, and `/new`; under `--print` and in an editor, which have neither, it says to open the session in a terminal or to start over. The same holds for an image the model opened with `read`.
 
-Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB. Google Gemini (`"gemini"`) has the same limits as OpenAI, and takes no GIF, so a GIF always goes as a PNG of its first frame. Grok has OpenAI's limits too, and takes no GIF either. [OpenRouter](openrouter.md), [Vercel AI Gateway](vercel.md) and [Ollama](ollama.md) have Anthropic's limits, and some of their models take no images: a prompt with one is refused before it is sent, and an earlier prompt's image, or one a tool returned, is left out with a note.
+Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB. Google Gemini (`"gemini"`) has the same limits as OpenAI, and takes no GIF, so a GIF always goes as a PNG of its first frame. Grok has OpenAI's limits too, and takes no GIF either. [Servers you added](other-servers.md) have Anthropic's limits, and some of their models take no images: a prompt with one is refused before it is sent, and an earlier prompt's image, or one a tool returned, is left out with a note.
 
 Image tokens are billed as input tokens, so they count toward the run's cost and `agent.max_run_cost_usd` like any other input.
 

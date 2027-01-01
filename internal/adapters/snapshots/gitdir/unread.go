@@ -1,7 +1,6 @@
 package gitdir
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -183,7 +182,7 @@ func (r *Repo) dropSpecial(ctx context.Context, g *git) error {
 	if len(r.undropped) == 0 {
 		return nil
 	}
-	if _, err := g.run(ctx, bytes.Join(asBytes(r.undropped), []byte{0}), "update-index", "--force-remove", "-z", "--stdin"); err != nil {
+	if err := g.dropFromIndex(ctx, r.undropped); err != nil {
 		return err
 	}
 	r.undropped = nil

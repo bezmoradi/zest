@@ -1,14 +1,11 @@
 package services
 
 import (
-	"context"
-
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-func survey(ctx context.Context, classifier ports.Classifier, script domain.Script, root string) domain.Survey {
-	effort := domain.NewEffort(ctx.Done())
+func survey(effort *domain.Effort, classifier ports.Classifier, script domain.Script, root string) domain.Survey {
 	out := surveyed(effort, classifier, script, root)
 	out.Exhausted = effort.Spent()
 	return out

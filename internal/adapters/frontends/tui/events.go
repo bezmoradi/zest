@@ -7,24 +7,27 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func (m *model) sanitize(text string) string {
-	return m.cfg.Sanitizer.Sanitize(text)
-}
-
 func (m *model) prose(text string) string {
 	return m.cfg.Sanitizer.Prose(text)
 }
 
-func (m *model) reveal(text string) string {
-	return m.cfg.Sanitizer.Reveal(text)
+func (m *model) revealCut(text string) string {
+	line := strings.TrimRight(text, `"`)
+	shown, cut := strings.CutSuffix(line, ellipsis)
+	if !cut {
+		return m.reveal(text)
+	}
+	return m.reveal(shown) + ellipsis + text[len(line):]
+}
+
+func (m *model) askedWords(text string) string {
+	return m.escapeSymbols(m.sanitize(text))
 }
 
 func (m *model) revealExact(text string) string {
@@ -38,15 +41,13 @@ func (m *model) escapeMarks(text string) string {
 	return text
 }
 
-func (m *model) revealLine(text string) string {
-	return m.cfg.Sanitizer.RevealLine(text)
-}
-
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
-	m.noteNews(ev.Kind)
-	if m.builderEvent(ev) {
-		return nil
+	if ev.ParentCallID != "" {
+		if b := m.buildOf(ev.ParentCallID); b != nil {
+			return m.onBuilderEvent(b, ev)
+		}
 	}
+	m.noteNews(ev.Kind)
 	switch ev.Kind {
 	case agentdomain.EventUserMessage:
 		if ev.Steer {
@@ -74,17 +75,25 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	case agentdomain.EventActionRequested:
 		m.onRequested(ev.CallID, ev.Action)
 	case agentdomain.EventActionRefused:
-		m.onRefused(ev.CallID, ev.Action)
+		m.refused.held[ev.CallID] = ev.Action
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
 			m.showCall(ev.CallID)
 			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])
 		}
 		delete(m.blockedCalls, ev.CallID)
-		m.offerDefaults()
+		m.hintPermissions()
 	case agentdomain.EventActionResult:
+		m.others.due = true
+		if m.run != nil {
+			m.run.helpers = 0
+		}
 		defer m.commitAfterHooks(ev.CallID)
-		if ev.Outcome.Status == agentdomain.StatusNotRun || ev.Outcome.Status == agentdomain.StatusCancelled {
+		if m.hidesRefusal(ev.CallID, ev.Outcome) {
+			return nil
+		}
+		asked := m.callLines[ev.CallID].Kind == permission.ActionQuestion
+		if asked || ev.Outcome.Status == agentdomain.StatusNotRun || ev.Outcome.Status == agentdomain.StatusCancelled {
 			m.showCall(ev.CallID)
 		}
 		delete(m.callLines, ev.CallID)
@@ -125,14 +134,21 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			return nil
 		}
 		if m.takeExploreResult(ev.CallID, ev.Outcome) {
+			if ev.Outcome.Started {
+				m.buildOf(ev.CallID)
+			}
 			return nil
 		}
 		if m.takeMCPResult(ev.CallID, ev.Outcome) {
 			return nil
 		}
+		if asked && ev.Outcome.Status == agentdomain.StatusCompleted {
+			m.commitOutcome(m.sanitize(ev.Outcome.Summary), asDone|fixedColors)
+			return nil
+		}
 		m.commitResult(ev.Outcome)
 	case agentdomain.EventUsage:
-		m.usage = m.usage.Add(ev.Usage)
+		m.usage, m.spent = m.usage.Add(ev.Usage), m.spent.Add(ev.Usage.Spent())
 	case agentdomain.EventFirstSnapshotAwaited, agentdomain.EventFirstSnapshotTaken:
 		if m.run != nil {
 			m.run.awaitsSnapshot = ev.Kind == agentdomain.EventFirstSnapshotAwaited
@@ -165,24 +181,30 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.showCall(ev.CallID)
 		m.commitDoorUse(ev.Door)
 	case agentdomain.EventNotice:
+		notice := agentdomain.Notice{Text: m.shortFolders(ev.Text), Own: ev.Own}
 		if _, held := m.afterHooks[ev.CallID]; held && ev.CallID != "" {
-			text := m.sanitize(m.shortFolders(ev.Text))
-			m.afterHooks[ev.CallID] = append(m.afterHooks[ev.CallID], func() { m.commitNotice(text) })
+			m.afterHooks[ev.CallID] = append(m.afterHooks[ev.CallID], func() { m.commitNotice(notice) })
 			break
 		}
-		if len(ev.Notice) > 0 {
-			m.commitNoticeParts(ev.Notice)
-			break
-		}
-		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
+		m.commitNotice(notice)
 	case agentdomain.EventWaiting:
 		if m.run != nil {
 			if wait := agentdomain.NewRetryWait(ev.Wait); wait.Until.After(m.run.waiting.Until) {
 				m.run.waiting = wait
 			}
 		}
+	case agentdomain.EventReading:
+		if m.run != nil {
+			m.run.reading = ev.Reading
+		}
+	case agentdomain.EventHelpersWaiting:
+		if m.run != nil {
+			m.run.helpers = ev.HelpersLeft
+		}
 	case agentdomain.EventOutputLimitContinue:
-		m.commitNotice(ev.Continue.Notice())
+		m.commitWarning(ev.Continue.Notice())
+	case agentdomain.EventBuildEnded:
+		return m.onBuildEnded(ev)
 	case agentdomain.EventPanel:
 		m.onReviewProgress(ev.Panel)
 	case agentdomain.EventRunEnd:
@@ -248,38 +270,17 @@ func (m *model) settleLive() {
 	}
 	bottom, _ := m.bottomLines()
 	room := m.frameRows() - len(bottom) - len(m.pollLine()) - 1
-	if len(renderBlocks(blocks, m.th, max(m.width-2, 1), true)) <= room {
+	if len(renderBlocks(blocks, m.look, m.answerWidth(), true)) <= room {
 		return
 	}
 	for _, b := range blocks[:settled] {
-		m.commitAnswerPart(b, live.doneBlocks == 0)
+		m.commitBlocks([]mdBlock{b}, live.doneBlocks == 0, "")
 		live.doneBlocks++
 	}
 	for _, line := range raw[:starts[settled]] {
 		live.done += len(line) + 1
 	}
 	live.shown = liveRender{}
-}
-
-func (m *model) commitAnswerPart(b mdBlock, first bool) {
-	m.commit(func() string {
-		return "\n" + strings.Join(m.answerGutter(first, b.render(m.th, max(m.width-2, 1))), "\n")
-	})
-}
-
-func (m *model) answerGutter(first bool, lines []string) []string {
-	lead := span{"  ", m.th.plain}
-	if first {
-		lead = span{glyphAssistant + " ", m.th.assistant}
-		if opensIndented(lines) {
-			return append([]string{spans(span{glyphAssistant, m.th.assistant})}, gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)...)
-		}
-	}
-	return gutter(lead, "  ", lines, m.th.plain)
-}
-
-func opensIndented(lines []string) bool {
-	return len(lines) > 0 && strings.HasPrefix(ansi.Strip(lines[0]), " ")
 }
 
 func (m *model) dropLive() {
@@ -314,22 +315,18 @@ func (m *model) commitLiveRest(mark string) {
 
 func (m *model) commitHeader() {
 	version := m.reveal(m.session.Info.ZestVersion)
-	notices := append([]string(nil), m.cfg.Notices...)
-	m.commit(func() string {
-		return strings.Join(inMargin([]span{{"Zest", m.th.accent}, {" " + version, m.th.muted}}, m.width), "\n")
-	})
+	notices := slices.Clone(m.cfg.Notices)
+	m.commitVersion(version)
 	for _, notice := range notices {
 		m.commitNotice(notice)
 	}
+	m.sayUnplaced()
 }
 
 func (m *model) commitUser(text string) {
 	text = strings.TrimRightFunc(text, unicode.IsSpace)
 	clean := m.prose(text)
-	m.commit(func() string {
-		lines := wrapLines(clean, m.width-2)
-		return "\n" + strings.Join(gutter(span{glyphUser + " ", m.th.user}, "  ", lines, m.th.strong), "\n")
-	})
+	m.commitPrompt(clean)
 }
 
 func (m *model) commitAssistant(text, mark string, skip int) {
@@ -342,49 +339,14 @@ func (m *model) commitAssistant(text, mark string, skip int) {
 	if len(rest) == 0 && mark == "" {
 		return
 	}
-	m.commit(func() string {
-		lines := renderBlocks(rest, m.th, max(m.width-2, 1), true)
-		if mark != "" {
-			lines = append(lines, spans(span{mark, m.th.warning}))
-		}
-		return "\n" + strings.Join(m.answerGutter(skip == 0, lines), "\n")
-	})
-}
-
-func (m *model) commitCommand(command string) {
-	m.commitExact(func(add addLine) { m.addCommand(add, command) })
-}
-
-type addLine = func(lead span, text string, style lipgloss.Style)
-
-func (m *model) commitExact(draw func(add addLine)) {
-	m.commit(func() string {
-		var lines []string
-		draw(func(lead span, text string, style lipgloss.Style) {
-			for _, l := range m.exactLines(lead, text, style) {
-				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
-			}
-		})
-		return strings.Join(lines, "\n")
-	})
+	m.commitBlocks(rest, skip == 0, mark)
 }
 
 func (m *model) commitAfterHooks(callID string) {
-	for _, commit := range m.afterHooks[callID] {
-		commit()
+	for _, printIt := range m.afterHooks[callID] {
+		printIt()
 	}
 	delete(m.afterHooks, callID)
-}
-
-func (m *model) commitDenied(d permission.Decision, blockShown bool) {
-	text := "denied (" + m.sanitize(string(d.Source)) + ")"
-	if d.Detail != "" && d.Source != permission.SourceHook && !blockShown {
-		text += ": " + m.sanitize(d.Detail)
-	}
-	m.commit(func() string {
-		lines := wrapLines(text, m.width-4)
-		return strings.Join(gutter(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "    ", lines, m.th.danger), "\n")
-	})
 }
 
 func (m *model) commitResult(o agentdomain.Outcome) {
@@ -398,22 +360,22 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	if o.Status == agentdomain.StatusNotRun {
 		o.NotRun = agentdomain.NotRunReason(m.sanitize(string(o.NotRun)))
 	}
-	text, kind := summary(o, firstLine)
+	text, how := summary(o, firstLine)
 	if o.Status == agentdomain.StatusRejected {
 		text = "rejected: " + m.sanitize(strings.TrimRight(o.Reason(), "\n"))
 	}
-	output := commandOutput(o)
-	for i, line := range output {
-		output[i] = expandTabs(m.sanitize(line))
+	shown, earlier := commandOutput(o), 0
+	for i, line := range shown {
+		shown[i] = expandTabs(m.sanitize(line))
 	}
-	total := printedLines(o, len(output))
-	shown, earlier := output, 0
+	total := printedLines(o, len(shown))
 	ok := succeeded(o)
-	if ok && m.cfg.Verbosity == VerbosityMinimal {
-		return
-	}
 	if ok {
 		text += separator + lineCount(total)
+	}
+	if ok && m.cfg.Verbosity == VerbosityMinimal {
+		m.commitOutput(text, how, shownOutput{onlyDrawn: true})
+		return
 	}
 	if ok && m.cfg.Verbosity != VerbosityVerbose {
 		shown = nil
@@ -421,35 +383,11 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		earlier = total - shownOutputLines
 		shown = shown[len(shown)-shownOutputLines:]
 	}
-	hidden := 0
+	output := shownOutput{earlier: earlier, lines: shown}
 	if len(shown) > 0 {
-		hidden = o.Hidden
+		output.saved, output.hidden = o.SavedPath, o.Hidden
 	}
-	m.commit(func() string {
-		th := m.th
-		style := th.success
-		switch kind {
-		case "bad":
-			style = th.danger
-		case "warn":
-			style = th.warning
-		}
-		lead := span{"  " + glyphResult + " ", th.muted}
-		lines := gutter(lead, "    ", wrapLines(text, m.width-4), style)
-		if earlier > 0 {
-			lines = append(lines, spans(span{"    ", th.plain}, span{agentdomain.CountOf(earlier, "earlier line", "earlier lines"), th.muted}))
-		}
-		for _, line := range shown {
-			lines = append(lines, spans(span{"    ", th.plain}, span{fit(line, m.width-4), th.faint}))
-		}
-		if len(shown) > 0 && o.SavedPath != "" {
-			lines = append(lines, barred("    ", wrapSpans([]span{{"saved in full in ", th.muted}, {m.reveal(shortPath(o.SavedPath, m.home)), th.plain}}, m.width-4))...)
-		}
-		if hidden > 0 {
-			lines = append(lines, barred("    ", wrapSpans([]span{{hiddenText(hidden), th.muted}}, m.width-4))...)
-		}
-		return strings.Join(lines, "\n")
-	})
+	m.commitOutput(text, how, output)
 }
 
 func (m *model) shortFolders(text string) string {
@@ -458,38 +396,13 @@ func (m *model) shortFolders(text string) string {
 	return agents.Replace(skills.Replace(text))
 }
 
-func (m *model) commitNotice(text string) {
-	m.commit(func() string { return strings.Join(m.noticeLines(text), "\n") })
-}
-
-func (m *model) commitNoticeParts(parts []agentdomain.NoticePart) {
-	texts := make([]string, len(parts))
-	for i, p := range parts {
-		texts[i] = m.sanitize(m.shortFolders(p.Text))
-	}
-	m.commit(func() string {
-		shown := make([]span, len(parts))
-		for i, p := range parts {
-			shown[i] = span{texts[i], m.th.plain}
-			if p.Command {
-				shown[i].style = m.th.accent
-			}
-		}
-		return strings.Join(m.noticeLines(spans(shown...)), "\n")
-	})
-}
-
-func (m *model) noticeLines(text string) []string {
-	return gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", wrapLines(text, m.width-2), m.th.plain)
-}
-
 func (m *model) commitEnd(end agentdomain.RunEnd) {
 	m.commitEndReason(end)
 	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
-		m.commitInfo([]span{{line, m.th.muted}})
+		m.commitNote(line, asDetail)
 	}
 	if line := end.CheckFiles.Line(); line != "" {
-		m.commitNotice(m.sanitize(line))
+		m.commitWarning(m.sanitize(line))
 	}
 }
 
@@ -498,26 +411,21 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	if end.Reason == agentdomain.EndCancelled || end.Reason == agentdomain.EndLimit {
 		m.resume = suggestContinue
 	}
-	message := m.sanitize(end.Message)
+	message := m.outside().holding(append(agentdomain.TerminalWays.Hints(), end.Own...), end.Message)
 	switch end.Reason {
 	case agentdomain.EndFinished:
 		return
 	case agentdomain.EndCancelled:
-		m.commit(func() string {
-			return spans(span{glyphNotice + " ", m.th.warning.Bold(true)}, span{"stopped", m.th.warning})
-		})
+		m.commitWarning("stopped")
 		if end.Unsaved != "" {
-			m.commitError("error: " + m.sanitize(end.Unsaved))
+			m.commitError("error: " + m.outside().holding(end.Own, end.Unsaved))
 		}
 	case agentdomain.EndLimit:
 		text := "stopped at a limit (" + m.sanitize(string(end.Limit)) + ")"
 		if message != "" {
 			text += ": " + message
 		}
-		m.commit(func() string {
-			lines := wrapLines(text, m.width-2)
-			return strings.Join(gutter(span{glyphNotice + " ", m.th.warning.Bold(true)}, "  ", lines, m.th.warning), "\n")
-		})
+		m.commitWarning(text)
 	default:
 		text := "error (" + end.Reason.String() + ")"
 		if end.Reason == agentdomain.EndError || end.Reason == agentdomain.EndCompactionFailed {
@@ -530,44 +438,6 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 	}
 }
 
-func (m *model) commitDone(lines ...[]span) {
-	m.commit(func() string {
-		out := make([]string, 0, len(lines))
-		for i, parts := range lines {
-			lead := span{"  ", m.th.plain}
-			if i == 0 {
-				lead = span{glyphDone + " ", m.th.success.Bold(true)}
-			}
-			out = append(out, gutter(lead, "  ", wrapSpans(parts, m.width-2), m.th.plain)...)
-		}
-		return strings.Join(out, "\n")
-	})
-}
-
-func (m *model) commitRefused(parts ...span) {
-	m.using = ""
-	m.commit(func() string {
-		lines := wrapSpans(parts, m.width-2)
-		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.plain), "\n")
-	})
-}
-
-func (m *model) commitUsage(text string) {
-	m.commitRefused(span{text, m.th.danger})
-}
-
-func (m *model) commitInfo(lines ...[]span) {
-	m.commit(func() string {
-		var out []string
-		for _, parts := range lines {
-			for _, row := range wrapSpans(parts, m.width-2) {
-				out = append(out, "  "+row)
-			}
-		}
-		return strings.Join(out, "\n")
-	})
-}
-
 func hiddenText(n int) string {
 	return agentdomain.CountOf(n, "hidden character", "hidden characters") + " removed or shown escaped"
 }
@@ -576,7 +446,5 @@ func (m *model) commitHidden(n int) {
 	if n == 0 {
 		return
 	}
-	m.commit(func() string {
-		return strings.Join(barred("  ", wrapSpans([]span{{hiddenText(n), m.th.muted}}, m.width-2)), "\n")
-	})
+	m.commitNote(hiddenText(n), asDetail)
 }

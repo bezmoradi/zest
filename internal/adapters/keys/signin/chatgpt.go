@@ -31,7 +31,7 @@ const (
 	defaultLife    = time.Hour
 	attempts       = 3
 	firstPause     = 500 * time.Millisecond
-	signInAgain    = "; zest key login signs in again"
+	signInAgain    = "; `zest key login` signs in again"
 	disconnectHint = "you can disconnect Zest in ChatGPT's settings"
 )
 
@@ -56,6 +56,10 @@ func NewChatGPT(dir, baseURL string) (*ChatGPT, error) {
 		issuer = realIssuer
 	}
 	return &ChatGPT{file: newFile(dir), issuer: issuer, resource: strings.TrimSuffix(baseURL, "/"), client: NewClient(ChatGPTName)}, nil
+}
+
+func (a *ChatGPT) AtOpenAI() bool {
+	return a.issuer == realIssuer
 }
 
 func (a *ChatGPT) Source() string {

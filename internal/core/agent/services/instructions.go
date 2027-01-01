@@ -21,7 +21,7 @@ func (rn *run) enterFolders(a permission.Action) (domain.InstructionsSent, error
 	if len(fresh) == 0 {
 		return domain.InstructionsSent{}, nil
 	}
-	loaded := rn.deps.Instructions.Folders(rn.ctx, rn.cfg.SessionRoot, fresh, rn.instructionBytes)
+	loaded := rn.deps.Instructions.Folders(rn.ctx, rn.cfg.SessionRoot, fresh, rn.cfg.InstructionsMaxBytes, rn.instructionBytes)
 	rn.instructionBytes += loaded.Bytes
 	for _, notice := range loaded.Notices {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {

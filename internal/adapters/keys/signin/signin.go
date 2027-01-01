@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -61,14 +60,6 @@ func (c *Client) Get(ctx context.Context, address string) (Answer, error) {
 
 func (c *Client) PostForm(ctx context.Context, address string, form url.Values) (Answer, error) {
 	return c.send(ctx, http.MethodPost, address, formType, []byte(form.Encode()))
-}
-
-func (c *Client) PostJSON(ctx context.Context, address string, body any) (Answer, error) {
-	data, err := json.Marshal(body)
-	if err != nil {
-		return Answer{}, fmt.Errorf("writing the request to %s: %w", c.service, err)
-	}
-	return c.send(ctx, http.MethodPost, address, jsonType, data)
 }
 
 func (c *Client) send(ctx context.Context, method, address, contentType string, body []byte) (_ Answer, err error) {

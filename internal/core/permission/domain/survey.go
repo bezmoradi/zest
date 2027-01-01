@@ -4,13 +4,16 @@ type Survey struct {
 	Classification
 
 	Steps      []Step
-	Hold       string
-	LostWork   string
+	Hold       Hold
+	LostWork   Hold
 	AlwaysAsks string
 	Original   bool
 	Exhausted  bool
+	Unseen     bool
 
-	OtherConfig string
+	OtherConfig   string
+	ReviewRefusal string
+	ReviewAsks    string
 }
 
 func (s Survey) Listable() bool {

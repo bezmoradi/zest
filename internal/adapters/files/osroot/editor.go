@@ -161,7 +161,7 @@ func (e *Editor) Write(plan domain.EditPlan, tag string) (notes []string, err er
 		return nil, errors.Join(domain.ErrFileChanged, removeTemp(r, tmp))
 	}
 	if err := r.Rename(tmp, name); err != nil {
-		return nil, errors.Join(PlainWrite(err), removeTemp(r, tmp))
+		return nil, errors.Join(plainReplace(err), removeTemp(r, tmp))
 	}
 	written = true
 	if err := syncDir(r, dir); err != nil {

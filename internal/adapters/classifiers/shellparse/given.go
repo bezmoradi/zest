@@ -22,6 +22,9 @@ const (
 var valueParam = regexp.MustCompile(`^\$(?:(\w+|@)|\{(\w+|@)(?:\[(\d+|@)\])?\})$`)
 
 func (w *walker) holds(name string, values ...string) {
+	for _, value := range values {
+		w.expandsHeld(name + "=" + value)
+	}
 	if name == homeVariable || domain.Unread(name) || domain.SetByShell(name) {
 		values = nil
 	}
@@ -97,6 +100,12 @@ func (w *walker) assigns(a *syntax.Assign) {
 		value := ""
 		if a.Value != nil {
 			value = w.value(a.Value)
+			if _, made := w.makesTemp(a.Value); made {
+				w.valued = true
+				if w.script.WrittenOut {
+					value = domain.OwnTempPlace(a.Name.Value)
+				}
+			}
 		}
 		if a.Append && !domain.Unread(value) {
 			before := w.way(a.Name.Value)

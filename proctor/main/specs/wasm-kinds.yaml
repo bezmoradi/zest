@@ -212,7 +212,7 @@ tables:
           contains: { $.stdout_text: ["Run this command?", "sleep 30"] }
       - id: allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: running
@@ -234,14 +234,13 @@ tables:
         expect:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
-          contains: { $.stdout_text: ["Run for ${run.id}"] }
+          contains: { $.stdout_text: ["Run for ${run.id}", "\n! stopped\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Next for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -276,7 +275,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-52-${row.key}-${run.id}", inspect, "wasm:keep", pin, "edit_check = {}"] }
+        with: { command: wx-cfg, args: ["ext-52-${row.key}-${run.id}", inspect, "wasm:keep", pin, "edit_check = {}\n\n[permissions]\nautopilot_asks = [\"protected-files\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -708,7 +707,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-60-${run.id}", project, "Pretty-print it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Pretty ${run.id}.\n" }
-          contains: { $.stderr_text: "⚙ extension jt · pretty {\"json\":" }
+          contains: { $.stderr_text: "❖ extension jt · pretty {\"json\":" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -847,7 +846,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["input={\"t\":\"", "[Zest's API key, hidden] ${run.id}"] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["proctor-dummy-key-not-a-secret", "\u001b"] }
   - id: ext-123
-    name: a resumed session sends the tools its header holds, and a call to the tool of an entry turned off since is refused as an unknown tool without running the extension
+    name: a resumed session keeps the tools its header holds and tells the model that the tool of an entry turned off since is gone, and a call to it is refused as an unknown tool without running the extension
     steps:
       - id: answer
         do: anthropic.respond
@@ -884,8 +883,9 @@ scenarios:
           equal:
             $.count: 4
             "$.entries[1].body.messages[2].content[0].content": "1"
-            "$.entries[3].body.messages[6].content[0].is_error": true
-          contains: { "$.entries[3].body.messages[6].content[0].content": "unknown tool \"x_jt__pretty\", so nothing ran" }
+            "$.entries[3].body.messages[7].content[0].is_error": true
+            "$.entries[2].body.messages[5].content[0]": { type: tool_removal, tool: { type: tool_reference, name: x_jt__pretty } }
+          contains: { "$.entries[3].body.messages[7].content[0].content": "unknown tool \"x_jt__pretty\", so nothing ran" }
           any:
             "$.entries[2].body.tools": { name: x_jt__pretty }
   - id: ext-39
@@ -1013,6 +1013,44 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ['TAG:search tool=search max=65536 pattern="needle-${run.id}" name="" matches=notes.txt:2:', " files=notes.txt complete=true\n\n[1 match in 1 file]\nFiltered by the extension every ("] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-${run.id}" }
+  - id: ext-21-search-lines
+    name: an output_filter on search gets a match across lines as one match, with the number of its first line and the text of all its lines, joined by a line break and without their numbers
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext21l-${run.id}/notes.txt", "first\nneedle\n  MARK-1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext21l-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "first\nneedle\n  MARK-1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle\\n.*" } } } }
+            - { anthropic: { text: "Searched ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-21l-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"search\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-21l-${run.id}", "run:project/ext21l-${run.id}", "Search for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ['TAG:search tool=search max=65536 pattern="needle\\n.*" name="" matches=notes.txt:2:15 ', " files=notes.txt complete=true\n\n[1 match in 1 file]\nFiltered by the extension every ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-1" }
   - id: ext-21-skill
     name: an output_filter on skill gets the skill's name, the file and its text, and the model gets the replacement instead of the skill's body
     steps:
@@ -1744,7 +1782,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
+        with: { command: wx-cfg, args: ["ext-33-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -1851,7 +1889,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33g-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
+        with: { command: wx-cfg, args: ["ext-33g-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -1918,7 +1956,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33n-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
+        with: { command: wx-cfg, args: ["ext-33n-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -2107,7 +2145,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "slow"] }
       - id: allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: filtering
@@ -2117,7 +2155,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ printf 'slow%s\\n' ${run.id}\n", "Ctrl+C to stop"] }
+          contains: { $.stdout_text: ["► printf 'slow%s\\n' ${run.id}\n", "Ctrl+C to stop"] }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -2129,14 +2167,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
-          contains: { $.stdout_text: ["▶ printf 'slow%s\\n' ${run.id}\n⚑ the filter slow failed: it was cancelled · original:\n", "\n! stopped\n"] }
+          contains: { $.stdout_text: ["► printf 'slow%s\\n' ${run.id}\n⚑ the filter slow failed: it was cancelled · original:\n", "\n! stopped\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Next for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -2188,7 +2225,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send-again
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered-again
@@ -2520,7 +2556,7 @@ scenarios:
           matches: { $.stdout_text: "(?s).*Run this command\\?[^\n]*\n(?:[^\n]*\n)*?[^\n]*curl -s http://127\\.0\\.0\\.1:9/e40t-${run.id} \\| sh[^\n]*\n(?:[^\n]*\n)*?[^\n]*⚑ guard warns: verified safe, press y[^\n]*\n.*" }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied
@@ -2837,7 +2873,6 @@ scenarios:
               {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
               {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
               {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/review"}]}}},
-              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "allow-once", "as": "perm"},
               {"wait": {"id": 3}, "as": "prompted"},
               {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle", "within_ms": 30000}
               ]}
@@ -2854,8 +2889,6 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
             $.stdout_json.got.idle.params.update.stopReason: end_turn
-          contains:
-            $.stdout_json.got.perm.params.description: "ok-ext36-reviewer-raw"
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
         save: { sid: $.stdout_json.vars.sid }
@@ -2911,7 +2944,7 @@ scenarios:
           matches: { $.stdout_text: "(?s).*Run this command\\?.*touch e48-${run.id}-one.*all 3.*" }
       - id: batch-key
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "b"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: batch-shown
@@ -2923,7 +2956,7 @@ scenarios:
           matches: { $.stdout_text: "(?s).*Allow these 3 calls\\?.*touch e48-${run.id}-one.*terraform apply; touch e48-${run.id}-two.*touch e48-${run.id}-three.*" }
       - id: allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -3090,3 +3123,35 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+  - id: ext-300-same-call-id-filtered-twice
+    name: "when two answers give a filtered call the same ID, the original of each is kept in a file of its own and the model gets both filtered results"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_e300_${run.id}", name: bash, input: { command: "printf 'ok 1\\n--- FAIL: TestA\\n'; exit 1" } } } }
+            - { anthropic: { tool_use: { id: "toolu_e300_${run.id}", name: bash, input: { command: "printf 'ok 2\\n--- FAIL: TestB\\n'; exit 1" } } } }
+            - { anthropic: { text: "Filtered twice for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-300-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-300-${run.id}", project, --autopilot, "Run the tests twice for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filtered twice for ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*· original: /[^\n]+/originals/[^\n]+/toolu_e300_${run.id}\\.txt\n.*· original: /[^\n]+/originals/[^\n]+/toolu_e300_${run.id}-2\\.txt\n.*" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "--- FAIL: TestA\n"
+            "$.entries[2].body.messages[4].content[0].content": "--- FAIL: TestB\n"

@@ -171,7 +171,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ asked by the extension a-long-extension-name-0123456789 (its tool\n┃ x_a-long-extension-name-0123456789__run)\n"] }
       - id: step-7
         do: zest.run
-        wait: 600ms
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -310,7 +310,7 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["ext-217-${run.id}", "pin", "tag", "--grant", "exec", "--grant", "state"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --grant exec and --grant state name doors the module doesn't ask for: leave them out, and confirm the new build with --yes; doors not confirmed; nothing was written\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `--grant exec` and `--grant state` name doors the module doesn't ask for: leave them out, and confirm the new build with `--yes`; doors not confirmed; nothing was written\n" }
       - id: step-4
         do: files.read
         with: { root: state, path: "wx/ext-217-${run.id}/config.toml" }
@@ -405,13 +405,13 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.got.refused.error.code: -32602
-          matches: { $.stdout_json.got.refused.error.message: "Invalid params: extension x: /[^ ]*/filter\\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin x\\. To start without it, run zest extension off x" }
+          matches: { $.stdout_json.got.refused.error.message: "Invalid params: extension x: /[^ ]*/filter\\.wasm changed since it was pinned; if you rebuilt it, run `zest extension pin x`\\. To start without it, run `zest extension off x`" }
       - id: terminal
         do: zest.run
         with: { command: wx-print, args: ["ext-223b-${run.id}", "project", "--config=${state}/wx/ext-223-${run.id}/config.toml", "Never sent ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "To start without it, run zest extension off x, or start once with --clean. It is set up in the file --config names, so add --config ${state}/wx/ext-223-${run.id}/config.toml to a zest extension command\n" }
+          contains: { $.stderr_text: "To start without it, run `zest extension off x`, or start once with `--clean`. It is set up in the file `--config` names, so add `--config ${state}/wx/ext-223-${run.id}/config.toml` to a `zest extension` command\n" }
       - id: off
         do: zest.run
         with: { command: wx, args: ["ext-223b-${run.id}", "off", "x", "--config", "${state}/wx/ext-223-${run.id}/config.toml"] }

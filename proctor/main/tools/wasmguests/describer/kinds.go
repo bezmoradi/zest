@@ -100,9 +100,10 @@ type request struct {
 		Input          json.RawMessage `json:"input"`
 		MaxOutputBytes int             `json:"max_output_bytes"`
 	} `json:"tool"`
+	Panel *panelRequest `json:"panel"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "say-exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "sleep-day": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true, "tagged-tool": true, "search-schema": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "say-exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "sleep-day": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true, "tagged-tool": true, "search-schema": true, "panel": true, "panel-hangs": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -111,6 +112,8 @@ func describeKinds(d *description) {
 	empty := map[string]any{}
 	filter := sources{Sources: []string{"command", "read"}}
 	switch variant {
+	case "panel", "panel-hangs":
+		describePanel(d)
 	case "guard":
 		d.Kinds = map[string]any{"command_check": empty, "edit_check": empty}
 	case "door-runner":
@@ -186,6 +189,9 @@ func serve(line []byte) bool {
 		os.Exit(3)
 	}
 	switch {
+	case req.Panel != nil:
+		runPanel(*req.Panel)
+		return true
 	case req.OutputFilter != nil:
 		requestRoot = req.OutputFilter.Root
 	case req.CommandCheck != nil:

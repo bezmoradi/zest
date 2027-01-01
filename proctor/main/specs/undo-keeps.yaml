@@ -1289,7 +1289,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-undo-2
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: ["keys", "uk10-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: undone-2
@@ -2135,3 +2134,1065 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/uk17-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: uk-18-your-own-ignore-file-and-the-repository
+    name: "/undo leaves alone what .git/info/exclude or your own ~/.config/git/ignore ignores, as git does, with the repository's file winning over yours, and brings back the rest"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "uk18p-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: fixture, args: [move, "project/uk18p-${run.id}", "project/uk18-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yours
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/.config/git/ignore", "*.mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/proj/.git/info/exclude", "private.txt\n!kept.mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-a-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/proj/a.mine", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-k
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/proj/k", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-kept-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/proj/kept.mine", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-private-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk18-${run.id}/proj/private.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "for f in a.mine k kept.mine private.txt; do echo new > $f; done" } } } }
+            - { anthropic: { text: "Done for uk18-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "uk18-${run.id}", "100", "60", "uk18-${run.id}", proj, --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: task
+        do: zest.run
+        with: { command: tmux, args: [type, "uk18-${run.id}", "Change four files for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk18-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done for uk18-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: changed
+        do: zest.run
+        with: { command: tree-text, args: ["uk18-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a.mine = new \n./k = new \n./kept.mine = new \n./private.txt = new \nlisted\n" } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: [type, "uk18-${run.id}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk18-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k, kept\.mine\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo
+        do: zest.run
+        with: { command: tmux, args: [type, "uk18-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk18-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "back as before: k, kept.mine\n" } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uk18-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a.mine = new \n./k = old \n./kept.mine = old \n./private.txt = new \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: uk-19-tracked-file-an-ignore-rule-names
+    name: "/undo brings back a file git tracks though .git/info/exclude or .gitignore names it, after an edit and after a deletion, and leaves alone an untracked file beside it that git ignores"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "uk19p-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19p-${run.id}/AGENTS.md", "first\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19p-${run.id}/d/x.md", "first\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: [commit-all, "uk19p-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19p-${run.id}/.git/info/exclude", "AGENTS.md\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gitignore
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19p-${run.id}/.gitignore", "d/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: junk
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19p-${run.id}/d/junk", "first\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: fixture, args: [move, "project/uk19p-${run.id}", "project/uk19-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits
+        do: anthropic.respond
+        as: edits
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "for f in AGENTS.md d/x.md d/junk; do echo second > $f; done" } } } }
+            - { anthropic: { text: "Edited for uk19-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: kinds-on-mac
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19-${run.id}/.zest/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kinds-on-linux
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uk19-${run.id}/.config/zest/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kinds-there
+        do: files.read
+        with: { root: project, path: "uk19-${run.id}/.zest/config.toml" }
+        expect: { contains: { $.text: "no-undo" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "uk19-${run.id}", "100", "110", "uk19-${run.id}", proj, --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: edit
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", "Edit them for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Edited for uk19-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: deletes
+        do: anthropic.respond
+        as: deletes
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "rm AGENTS.md d/x.md" } } } }
+            - { anthropic: { text: "Deleted for uk19-${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: delete
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", "Delete two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: delete-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: delete-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "rm AGENTS.md d/x.md" }, matches: { $.stdout_text: '(?s).*Run this command\?.*' } }
+      - id: delete-yes
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "uk19-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deleted
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Deleted for uk19-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: gone
+        do: zest.run
+        with: { command: tree-text, args: ["uk19-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = d/ \n./d/junk = second \nlisted\n" } }
+      - id: plan-deletion
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-deletion-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-deletion-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +AGENTS\.md, d/x\.md\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo-deletion
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-deletion-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deletion-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: AGENTS.md, d/x.md\n", "busy=no\n"] } }
+      - id: as-edited
+        do: zest.run
+        with: { command: tree-text, args: ["uk19-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = d/ \n./AGENTS.md = second \n./d/junk = second \n./d/x.md = second \nlisted\n" } }
+      - id: plan-edit
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-edit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-edit-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +AGENTS\.md, d/x\.md\n.*\n    Restore  +AGENTS\.md, d/x\.md\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo-edit
+        do: zest.run
+        with: { command: tmux, args: [type, "uk19-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-edit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*back as before: AGENTS\.md, d/x\.md\n.*back as before: AGENTS\.md, d/x\.md\n.*' } }
+      - id: as-first
+        do: zest.run
+        with: { command: tree-text, args: ["uk19-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = d/ \n./AGENTS.md = first \n./d/junk = second \n./d/x.md = first \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: uk-20-ignore-files-above-the-session-root
+    name: "/undo in a session started below the repository's top leaves alone what the .gitignore files above it, .git/info/exclude and your own ~/.config/git/ignore ignore there, as git does, and brings back the rest"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "uk20p-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: fixture, args: [move, "project/uk20p-${run.id}", "project/uk20-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yours
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/.config/git/ignore", "*.mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/.git/info/exclude", "private.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/.gitignore", "*.log\n/pkg/app/out/\n/gen/\n!pkg/app/keep.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: between
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/.gitignore", "app/*.tmp\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/.gitignore", "!c.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-a-log
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/a.log", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-b-tmp
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/b.tmp", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-k
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/k", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-keep-log
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/keep.log", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-private-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/private.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-z-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk20-${run.id}/proj/pkg/app/z.mine", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "for f in a.log b.tmp k keep.log private.txt z.mine; do echo new > $f; done" } } } }
+            - { anthropic: { text: "Done for uk20-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "uk20-${run.id}", "100", "60", "uk20-${run.id}", proj/pkg/app, --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: task
+        do: zest.run
+        with: { command: tmux, args: [type, "uk20-${run.id}", "Change six files for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk20-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done for uk20-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: changed
+        do: zest.run
+        with: { command: tree-text, args: ["uk20-${run.id}/proj/pkg/app"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = !c.log \n./a.log = new \n./b.tmp = new \n./k = new \n./keep.log = new \n./private.txt = new \n./z.mine = new \nlisted\n" } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: [type, "uk20-${run.id}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk20-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k, keep\.log\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo
+        do: zest.run
+        with: { command: tmux, args: [type, "uk20-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "uk20-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "back as before: k, keep.log\n" } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uk20-${run.id}/proj/pkg/app"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = !c.log \n./a.log = new \n./b.tmp = new \n./k = old \n./keep.log = old \n./private.txt = new \n./z.mine = new \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: uk-30-file-git-no-longer-tracks
+    name: "/undo yes says that it undid a task that took a committed folder an ignore rule names out of git and deleted it, and the next /undo offers the task before"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["empty", "uk30-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: built
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk30-${run.id}/build/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk30-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk30-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk30-${run.id}/.gitignore", "build/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk30-${run.id}", "ignore"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first > a" } } } }
+            - { anthropic: { text: "Done 1 for uk30-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rm -rqf build; git -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m cleaned" } } } }
+            - { anthropic: { text: "Done 2 for uk30-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uk30-${run.id}", "100", "70", "uk30-${run.id}", "uk30-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: change-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "Change it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk30-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: clean-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "Clean up for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleaned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk30-${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: without
+        do: zest.run
+        with: { command: tree-text, args: ["uk30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = first \nlisted\n" } }
+      - id: plan-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Task +Clean up for .*\n    Bring back +build/k\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Clean up for [^\n]*\n  back as before: build/k\n.*' }, contains: { $.stdout_text: "busy=no\n" }, excludes: { $.stdout_text: ["still not as before", "didn't finish"] } }
+      - id: back
+        do: zest.run
+        with: { command: tree-text, args: ["uk30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = first \n./build/k = k \nlisted\n" } }
+      - id: plan-before-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-before-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-before
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Task +Change it for .*\n    Restore +a\n.*' }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: undo-before-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk30-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-before-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-before
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Change it for [^\n]*\n  back as before: a\n.*' } }
+      - id: as-before
+        do: zest.run
+        with: { command: tree-text, args: ["uk30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = a \n./build/k = k \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+  - id: uk-31-large-file-where-an-ignored-one-was
+    name: "/undo leaves alone a file over 200 MiB that something wrote where the task had removed a committed, ignored file, brings back the rest, and the next task still gets its snapshot"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["empty", "uk31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: built
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk31-${run.id}/build/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk31-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk31-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk31-${run.id}/.gitignore", "build/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk31-${run.id}", "ignore"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first > a; git rm -rqf build; git -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m cleaned" } } } }
+            - { anthropic: { text: "Done 1 for uk31-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo second > a" } } } }
+            - { anthropic: { text: "Done 2 for uk31-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uk31-${run.id}", "100", "90", "uk31-${run.id}", "uk31-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: clean-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "Clean up for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleaned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 1 for uk31-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: large
+        do: zest.run
+        with: { command: fixture, args: ["sparse", "project/uk31-${run.id}/build/k", "210000000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Clean up for .*\n    Restore +a\n    Leave alone +build/k\n.*' }, excludes: { $.stdout_text: ["took longer than"] } }
+      - id: undo-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Clean up for [^\n]*\n  back as before: a\n.*' } }
+      - id: next-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "Change it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 2 for uk31-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop", "couldn't take a snapshot", "over 200 MiB"] } }
+      - id: plan-next-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-next-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-next
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Change it for .*\n    Restore +a\n.*' } }
+      - id: undo-next-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk31-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-next-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk31-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-next
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk31-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Change it for [^\n]*\n  back as before: a\n.*' } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "uk31-${run.id}/build/k" }
+        expect: { equal: { $.exists: true, $.size: 210000000 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+    cleanup:
+      - id: tidy
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/uk31-${run.id}/build", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+  - id: uk-32-two-undos-over-files-git-no-longer-tracks
+    name: "two /undo yes in a row bring back the ignored files a task took out of git, then the text they had before the task before it and remove the one it made, and neither makes later snapshots hold them"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["empty", "uk32-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: built
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk32-${run.id}/build/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk32-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk32-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk32-${run.id}/.gitignore", "build/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk32-${run.id}", "ignore"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo second > build/k; echo new > build/new; git add -f build/new" } } } }
+            - { anthropic: { text: "Done 1 for uk32-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rm -rqf build; git -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m cleaned" } } } }
+            - { anthropic: { text: "Done 2 for uk32-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo third > a" } } } }
+            - { anthropic: { text: "Done 3 for uk32-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uk32-${run.id}", "100", "90", "uk32-${run.id}", "uk32-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: change-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "Change it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 1 for uk32-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: clean-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "Clean up for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleaned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 2 for uk32-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: plan-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Clean up for .*\n    Bring back +build/k, build/new\n.*' } }
+      - id: undo-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Clean up for [^\n]*\n  back as before: build/k, build/new\n.*' } }
+      - id: back
+        do: zest.run
+        with: { command: tree-text, args: ["uk32-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = a \n./build/k = second \n./build/new = new \nlisted\n" } }
+      - id: plan-first-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-first-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Change it for .*\n    Restore +build/k\n    Remove +build/new\n    /undo yes undoes it\..*' } }
+      - id: undo-first-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-first-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Change it for [^\n]*\n  back as before: build/k, build/new\n.*' } }
+      - id: as-before
+        do: zest.run
+        with: { command: tree-text, args: ["uk32-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = a \n./build/k = k \nlisted\n" } }
+      - id: large
+        do: zest.run
+        with: { command: fixture, args: ["sparse", "project/uk32-${run.id}/build/k", "210000000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "Go on for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: went-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 3 for uk32-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop", "couldn't take a snapshot", "over 200 MiB"] } }
+      - id: plan-next-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk32-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-next-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk32-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-next
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Go on for .*\n    Restore +a\n.*' } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "uk32-${run.id}/build/k" }
+        expect: { equal: { $.exists: true, $.size: 210000000 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+    cleanup:
+      - id: tidy
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/uk32-${run.id}/build", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: uk-33-ignored-file-changed-after-an-undo
+    name: "an ignored file the task made, which you changed after an undo brought it back, is left alone by name, and the task isn't passed over for an older one; /undo overwrite then takes it away"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["empty", "uk33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk33-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk33-${run.id}/.gitignore", "build/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "uk33-${run.id}", "ignore"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo older > a" } } } }
+            - { anthropic: { text: "Done 1 for uk33-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir build; echo new > build/new; git add -f build/new" } } } }
+            - { anthropic: { text: "Done 2 for uk33-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rm -rqf build" } } } }
+            - { anthropic: { text: "Done 3 for uk33-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uk33-${run.id}", "100", "90", "uk33-${run.id}", "uk33-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: older-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "Change a for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: older-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-older
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 1 for uk33-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: make-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "Make it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: made
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 2 for uk33-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: clean-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "Clean up for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleaned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Done 3 for uk33-${run.id}."] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: plan-clean-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-clean-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-clean
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Clean up for .*\n    Bring back +build/new\n.*' } }
+      - id: undo-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Clean up for [^\n]*\n  back as before: build/new\n.*' } }
+      - id: edited
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uk33-${run.id}/build/new", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n    Task +Make it for .*\n    Leave alone +build/new.*' } }
+      - id: overwrite-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "uk33-${run.id}", "/undo overwrite"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: overwrite-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uk33-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: overwritten
+        do: zest.run
+        with: { command: tmux-screen, args: ["uk33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n✓ undid the task "Make it for [^\n]*\n  back as before: build/new\n.*' } }
+      - id: gone
+        do: zest.run
+        with: { command: tree-text, args: ["uk33-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = build/ \n./a = older \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }

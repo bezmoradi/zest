@@ -95,7 +95,7 @@ scenarios:
         expect: { equal: { $.count: 4 } }
 
   - id: ext-249-model-door-without-a-cost
-    name: "the line about an extension's side request to the model ends with its cost, $0.00 when it cost a fraction of a cent, and names no amount with Ollama, which reports no cost"
+    name: "the line about an extension's side request to the model ends with its cost, $0.00 when it cost a fraction of a cent, and names no amount with a server of your own that tells no price"
     steps:
       - id: state
         do: zest.run
@@ -120,24 +120,24 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3}}
-      - id: ollama-config
+      - id: own-config
         do: zest.run
-        with: {"command": "wx-cfg", "args": ["ext-249-ollama-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\\ntool = {}\\n\\n[provider]\\nname = \"ollama\"\\n\\n[provider.ollama]\\nbase_url = \"SIMULATOR/ollama/v1\"\\n\\n[model]\\nid = \"qwen:big\""]}
+        with: {"command": "wx-cfg", "args": ["ext-249-own-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\\ntool = {}\\n\\n[provider]\\nname = \"my-box\"\\n\\n[provider.my-box]\\nbase_url = \"SIMULATOR/other/v1\"\\nmodel = \"bare\"\\napi = \"responses\""]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: ollama-config-there
+      - id: own-config-there
         do: files.read
-        with: {"root": "state", "path": "wx/ext-249-ollama-${run.id}/config.toml"}
-        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"ollama\""}}
-      - id: ollama-answer
+        with: {"root": "state", "path": "wx/ext-249-own-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"my-box\""}}
+      - id: own-answer
         do: anthropic.respond
-        as: ollama_answers
+        as: own_answers
         with:
-          route: ollama_responses
+          route: other_responses
           answers:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: response.completed
-                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"x_x__run","arguments":"{\"lines\": \"model {\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"why ${run.id}\\\"}],\\\"max_tokens\\\":64}\\n\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"x_x__run","arguments":"{\"lines\": \"model {\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"why ${run.id}\\\"}],\\\"max_tokens\\\":64}\\n\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
             - headers: { Content-Type: text/event-stream }
               text: |+
@@ -145,7 +145,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"flaky"}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"flaky","annotations":[]}]}],"usage":{"input_tokens":812,"output_tokens":9}}}
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"flaky","annotations":[]}]}],"usage":{"input_tokens":812,"output_tokens":9}}}
 
             - headers: { Content-Type: text/event-stream }
               text: |+
@@ -153,22 +153,22 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Classified ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Classified ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"bare","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Classified ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
 
         expect: {"equal": {"$.active": true}}
-        save: {"ollama_mark": "$.last_seq"}
+        save: {"own_mark": "$.last_seq"}
       - id: unpriced
         do: services.run
-        with: {"command": "home", "args": ["zest", "--print", "Classify for ${run.id}"], "env": {"ZEST_HOME": "${state}/wx/ext-249-ollama-${run.id}"}}
+        with: {"command": "home", "args": ["zest", "--print", "Classify for ${run.id}"], "env": {"ZEST_HOME": "${state}/wx/ext-249-own-${run.id}"}}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "⚑ x asked the model: 812 input and 9 output tokens\n"}}
-      - id: ollama-requests
+      - id: own-requests
         do: anthropic.received
-        with: {"after": "${ollama_mark}", "where": {"$.route": "ollama_responses"}}
+        with: {"after": "${own_mark}", "where": {"$.route": "other_responses"}}
         expect: {"equal": {"$.count": 3}}
 
   - id: ext-251-model-door-with-an-unknown-cost
-    name: "with a cloud model of Ollama, whose cost nothing names, the record of an extension's side request to the model says cost_unknown, in JSON Lines and in the journal, instead of only a cost of 0"
+    name: "with a model of a server of your own, whose price nothing names, the record of an extension's side request to the model says cost_unknown, in JSON Lines and in the journal, instead of only a cost of 0"
     steps:
       - id: state
         do: zest.run
@@ -177,7 +177,7 @@ scenarios:
         save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
       - id: config
         do: zest.run
-        with: {"command": "wx-cfg", "args": ["ext-251-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\ntool = {}\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\""]}
+        with: {"command": "wx-cfg", "args": ["ext-251-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\ntool = {}\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"bare\"\napi = \"responses\""]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: address
         do: services.run
@@ -186,7 +186,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "ollama_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_1\", \"call_id\": \"call_1\", \"name\": \"x_x__run\", \"arguments\": \"{\\\"lines\\\": \\\"model {\\\\\\\"messages\\\\\\\":[{\\\\\\\"role\\\\\\\":\\\\\\\"user\\\\\\\",\\\\\\\"text\\\\\\\":\\\\\\\"why ${run.id}\\\\\\\"}],\\\\\\\"max_tokens\\\\\\\":64}\\\\n\\\"}\", \"status\": \"completed\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"flaky\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 812, \"output_tokens\": 9}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Classified ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}]}
+        with: {"route": "other_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"bare\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_1\", \"call_id\": \"call_1\", \"name\": \"x_x__run\", \"arguments\": \"{\\\"lines\\\": \\\"model {\\\\\\\"messages\\\\\\\":[{\\\\\\\"role\\\\\\\":\\\\\\\"user\\\\\\\",\\\\\\\"text\\\\\\\":\\\\\\\"why ${run.id}\\\\\\\"}],\\\\\\\"max_tokens\\\\\\\":64}\\\\n\\\"}\", \"status\": \"completed\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"bare\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"flaky\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 812, \"output_tokens\": 9}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"bare\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Classified ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: run
@@ -196,7 +196,7 @@ scenarios:
         save: {"sid": "$.stdout_json.records[0].session_id"}
       - id: requests
         do: anthropic.received
-        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        with: {"after": "${mark}", "where": {"$.route": "other_responses"}}
         expect: {"equal": {"$.count": 3}}
       - id: journal
         do: files.read

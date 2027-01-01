@@ -9,10 +9,16 @@ import (
 
 var _ ports.ModelSwitch = (*Runner)(nil)
 
+func (r *Runner) Model() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cfg.Model
+}
+
 func (r *Runner) SetModel(_ context.Context, model string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun != "" {
+	if r.busy() {
 		return ErrBusy
 	}
 	if model == r.cfg.Model {
@@ -24,7 +30,7 @@ func (r *Runner) SetModel(_ context.Context, model string) error {
 		}
 	}
 	r.cfg.Model = model
-	r.priceNoticeShown = false
+	r.priceNoticeShown, r.sizeNoticeShown = false, false
 	r.noLongerFits = false
 	return nil
 }

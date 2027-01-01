@@ -11,6 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"golang.org/x/oauth2"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const maxResponseBytes = 16 << 20
@@ -18,16 +20,20 @@ const maxResponseBytes = 16 << 20
 var ErrSignInNeeded = errors.New("it needs you to sign in")
 
 type SignInError struct {
-	Server string
-	Editor bool
 	Err    error
+	WayOut string
 }
 
 func (e *SignInError) Error() string {
-	if e.Editor {
-		return fmt.Sprintf("%v: Zest signs in only to servers in your config file, so add %s there and run zest mcp login %s, or have the editor send a header that signs in", e.Err, e.Server, e.Server)
-	}
-	return fmt.Sprintf("%v: run zest mcp login %s", e.Err, e.Server)
+	return fmt.Sprintf("%v: %s", e.Err, e.WayOut)
+}
+
+func (e *SignInError) OwnWords() []string {
+	return []string{e.WayOut}
+}
+
+func loginCommand(server string) string {
+	return fmt.Sprintf("run `zest mcp login %s`", server)
 }
 
 func (e *SignInError) Unwrap() error {
@@ -35,8 +41,7 @@ func (e *SignInError) Unwrap() error {
 }
 
 type storedSignIn struct {
-	server string
-	editor bool
+	server Server
 }
 
 var _ auth.OAuthHandler = (*storedSignIn)(nil)
@@ -49,9 +54,27 @@ func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.
 	_, copyErr := io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 	closeErr := resp.Body.Close()
 	if err := errors.Join(copyErr, closeErr); err != nil {
-		return fmt.Errorf("reading the refusal of server %s: %w", s.server, err)
+		return fmt.Errorf("reading the refusal of server %s: %w", s.server.Name, err)
 	}
-	return &SignInError{Server: s.server, Editor: s.editor, Err: ErrSignInNeeded}
+	return refusedSignIn(s.server, resp.StatusCode)
+}
+
+func refusedSignIn(server Server, status int) *SignInError {
+	named := server.keyHeaders()
+	if key, ok := conversation.SignInKey(named); ok {
+		return &SignInError{
+			Err:    &KeyError{Problem: fmt.Sprintf("it refused the key in the environment variable %s, which its %s header sends, with HTTP %d %s", key.Variable, key.Name, status, http.StatusText(status))},
+			WayOut: "set the variable to a key it takes, then start Zest again",
+		}
+	}
+	wayOut := loginCommand(server.Name)
+	if server.Editor {
+		wayOut = fmt.Sprintf("Zest signs in only to servers in your config file, so add %s there and %s, or have the editor send a header that signs in", server.Name, wayOut)
+	}
+	if len(named) > 0 {
+		wayOut += fmt.Sprintf(", or check the key in the environment variable %s, which its %s header sends", named[0].Variable, named[0].Name)
+	}
+	return &SignInError{Err: ErrSignInNeeded, WayOut: wayOut}
 }
 
 type savedSource struct {
@@ -126,12 +149,16 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 }
 
 func renewalError(server string, err error, private *private) error {
-	return &SignInError{Server: server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: private})}
+	return &SignInError{Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: private}), WayOut: loginCommand(server)}
 }
 
 func (c *Client) savedSignIn(server Server, private *private) (*savedSource, error) {
-	if server.Editor {
+	if _, signsIn := conversation.SignInKey(server.keyHeaders()); signsIn || server.Editor {
 		return nil, nil
+	}
+	origin, err := url.Parse(server.URL)
+	if err != nil {
+		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
 	}
 	creds, ok, err := c.cfg.Tokens.Load(server.Name, server.URL)
 	if err != nil {
@@ -146,7 +173,7 @@ func (c *Client) savedSignIn(server Server, private *private) (*savedSource, err
 		turn:    make(chan struct{}, 1),
 		server:  server.Name,
 		url:     server.URL,
-		client:  renewalClient(proxyWatch{base: notingTransport{base: c.http.Transport, private: private, address: server.URL}, note: renewalProxy}),
+		client:  renewalClient(proxyWatch{base: withHeaders(notingTransport{base: c.http.Transport, private: private, address: server.URL}, origin, server.Headers), note: renewalProxy}),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
 		private: private,
@@ -192,29 +219,32 @@ func (c *Client) clientFor(server Server, private *private) (*http.Client, error
 	if err != nil {
 		return nil, err
 	}
-	var transport http.RoundTripper = notingTransport{base: c.http.Transport, private: private, address: server.URL}
 	origin, err := url.Parse(server.URL)
 	if err != nil {
 		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
 	}
-	if len(server.Headers) > 0 {
-		transport = headerTransport{base: transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}
-	}
+	transport := withHeaders(notingTransport{base: c.http.Transport, private: private, address: server.URL}, origin, server.Headers)
 	if saved != nil {
-		transport = signedInTransport{base: transport, origin: originOf(origin), saved: saved}
+		transport = signedInTransport{base: transport, origin: conversation.Origin(origin), saved: saved}
 	}
 	return &http.Client{Transport: transport}, nil
 }
 
+func withHeaders(base http.RoundTripper, origin *url.URL, headers []Header) http.RoundTripper {
+	if len(headers) == 0 {
+		return base
+	}
+	return headerTransport{base: base, origin: conversation.Origin(origin), headers: headers}
+}
+
 type headerTransport struct {
 	base    http.RoundTripper
-	scheme  string
-	host    string
+	origin  string
 	headers []Header
 }
 
 func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme != t.scheme || req.URL.Host != t.host {
+	if conversation.Origin(req.URL) != t.origin {
 		return t.base.RoundTrip(req)
 	}
 	req = req.Clone(req.Context())

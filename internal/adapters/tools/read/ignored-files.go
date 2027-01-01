@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"unicode"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
 	gitEntry           = ".git"
-	excludesFile       = "info/exclude"
 	maxIgnoreFileBytes = 1 << 20
 	maxFolderEntries   = 100_000
 
@@ -27,6 +27,8 @@ const (
 	bytesPerStep = 32
 	folderSteps  = 10
 )
+
+var errLookEnded = errors.New("the look at the folder ended before it was read")
 
 type IgnoredFiles struct {
 	userExcludes string
@@ -43,31 +45,16 @@ type repository struct {
 	unread string
 }
 
-func NewIgnoredFiles(home, configHome string, roots []string) *IgnoredFiles {
-	return &IgnoredFiles{userExcludes: userExcludes(home, configHome), roots: roots, folders: map[string]*repository{}, names: map[string]map[string]bool{}}
+func NewIgnoredFiles(userExcludes string, roots []string) *IgnoredFiles {
+	return &IgnoredFiles{userExcludes: userExcludes, roots: roots, folders: map[string]*repository{}, names: map[string]map[string]bool{}}
 }
 
-func userExcludes(home, configHome string) string {
-	switch {
-	case filepath.IsAbs(configHome):
-		return filepath.Join(configHome, "git", "ignore")
-	case filepath.IsAbs(home):
-		return filepath.Join(home, ".config", "git", "ignore")
-	}
-	return ""
-}
-
-func (i *IgnoredFiles) Ignored(path string, effort *permission.Effort) permission.IgnoreFinding {
-	path = filepath.Clean(path)
-	info, err := os.Lstat(path)
-	if err != nil {
-		return permission.IgnoreFinding{}
-	}
+func (i *IgnoredFiles) Ignored(path string, folder bool, effort *permission.Effort) permission.IgnoreFinding {
 	path, unread := i.asOnDisk(path, effort)
 	if unread != "" {
 		return permission.IgnoreFinding{Unread: unread}
 	}
-	return i.folder(filepath.Dir(path), effort).finds(path, info.IsDir(), effort)
+	return i.folder(filepath.Dir(path), effort).finds(path, folder, effort)
 }
 
 func (i *IgnoredFiles) asOnDisk(path string, effort *permission.Effort) (onDisk, unread string) {
@@ -85,8 +72,9 @@ func (i *IgnoredFiles) asOnDisk(path string, effort *permission.Effort) (onDisk,
 		return path, folder
 	}
 	for entry := range names {
-		if entry != name && strings.EqualFold(entry, name) && !names[name] && sameFile(path, filepath.Join(folder, entry)) {
-			return filepath.Join(folder, entry), ""
+		other := filepath.Join(folder, entry)
+		if entry != name && strings.EqualFold(entry, name) && !names[name] && sameInTime(path, other, effort) {
+			return other, ""
 		}
 	}
 	return path, ""
@@ -97,10 +85,10 @@ func (i *IgnoredFiles) namesIn(folder string, effort *permission.Effort) (map[st
 		return known, nil
 	}
 	names := map[string]bool{}
-	if !effort.MayLook() {
-		return names, nil
+	if !effort.MayLook(folder) {
+		return nil, errLookEnded
 	}
-	entries, err := entriesOf(folder, maxFolderEntries)
+	entries, err := entriesInTime(folder, maxFolderEntries, effort)
 	if err != nil {
 		return nil, err
 	}
@@ -120,16 +108,17 @@ func sameFile(a, b string) bool {
 	return err == nil && os.SameFile(first, second)
 }
 
+func sameInTime(a, b string, effort *permission.Effort) bool {
+	same, _ := permission.Look(effort, a, func() bool { return sameFile(a, b) })
+	return same
+}
+
 func allASCII(text string) bool {
 	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
-func (i *IgnoredFiles) Walk(folder string, effort *permission.Effort, visit permission.FolderVisit) (whole bool) {
-	info, err := os.Lstat(folder)
-	if err != nil || !info.IsDir() {
-		return true
-	}
-	return i.walk(folder, "", effort, visit) != walkCut
+func (i *IgnoredFiles) Walk(folder string, effort *permission.Effort, mayOpen func(folder string) bool, visit permission.FolderVisit) (whole bool) {
+	return i.walk(folder, "", effort, mayOpen, visit) != walkCut
 }
 
 type walkEnd int
@@ -140,9 +129,13 @@ const (
 	walkCut
 )
 
-func (i *IgnoredFiles) walk(top, rel string, effort *permission.Effort, visit permission.FolderVisit) walkEnd {
+func (i *IgnoredFiles) walk(top, rel string, effort *permission.Effort, mayOpen func(folder string) bool, visit permission.FolderVisit) walkEnd {
 	folder := filepath.Join(top, filepath.FromSlash(rel))
-	entries, err := entriesOf(folder, maxFolderEntries-i.walked+1)
+	if !mayOpen(folder) {
+		effort.Missed(folder)
+		return walkCut
+	}
+	entries, err := entriesInTime(folder, maxFolderEntries-i.walked+1, effort)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return walkDone
@@ -152,7 +145,7 @@ func (i *IgnoredFiles) walk(top, rel string, effort *permission.Effort, visit pe
 	rules := i.folder(folder, effort)
 	for _, entry := range entries {
 		i.walked++
-		if i.walked > maxFolderEntries || !effort.MayLook() {
+		if i.walked > maxFolderEntries || !effort.MayLook(folder) {
 			return walkCut
 		}
 		inner := path.Join(rel, entry.Name())
@@ -168,15 +161,30 @@ func (i *IgnoredFiles) walk(top, rel string, effort *permission.Effort, visit pe
 		if !entry.IsDir() {
 			continue
 		}
-		if end := i.walk(top, inner, effort, visit); end != walkDone {
+		if end := i.walk(top, inner, effort, mayOpen, visit); end != walkDone {
 			return end
 		}
 	}
 	return walkDone
 }
 
+func entriesInTime(folder string, limit int, effort *permission.Effort) ([]fs.DirEntry, error) {
+	type listing struct {
+		entries []fs.DirEntry
+		err     error
+	}
+	found, seen := permission.Look(effort, folder, func() listing {
+		entries, err := entriesOf(folder, limit)
+		return listing{entries: entries, err: err}
+	})
+	if !seen {
+		return nil, errLookEnded
+	}
+	return found.entries, found.err
+}
+
 func entriesOf(folder string, limit int) ([]fs.DirEntry, error) {
-	f, err := os.Open(folder)
+	f, err := contain.OpenFolder(folder)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +222,8 @@ func (i *IgnoredFiles) folder(dir string, effort *permission.Effort) *repository
 }
 
 func (i *IgnoredFiles) read(dir string, effort *permission.Effort) *repository {
-	if _, err := os.Lstat(filepath.Join(dir, gitEntry)); err == nil {
+	entry := filepath.Join(dir, gitEntry)
+	if isTop, _ := permission.Look(effort, entry, func() bool { return contain.Exists(entry) }); isTop {
 		return i.readTop(dir, effort)
 	}
 	parent := filepath.Dir(dir)
@@ -242,15 +251,21 @@ func (i *IgnoredFiles) read(dir string, effort *permission.Effort) *repository {
 }
 
 func (i *IgnoredFiles) readTop(dir string, effort *permission.Effort) *repository {
-	found := &repository{top: dir, fold: foldsCase(dir)}
-	if i.userExcludes != "" {
-		found.add(".", i.userExcludes, effort)
+	type rules struct {
+		files []string
+		fold  bool
+		err   error
 	}
-	folder, err := sharedGitFolder(dir)
-	if err != nil {
+	read, seen := permission.Look(effort, dir, func() rules {
+		files, err := excludeFiles(i.userExcludes, dir)
+		return rules{files: files, fold: foldsCase(dir), err: err}
+	})
+	found := &repository{top: dir, fold: read.fold}
+	if !seen || read.err != nil {
 		found.unread = filepath.Join(dir, gitEntry)
-	} else {
-		found.add(".", filepath.Join(folder, excludesFile), effort)
+	}
+	for _, file := range read.files {
+		found.add(".", file, effort)
 	}
 	found.add(".", filepath.Join(dir, ignoreFile), effort)
 	return found
@@ -261,12 +276,19 @@ func foldsCase(top string) bool {
 }
 
 func (r *repository) add(dir, file string, effort *permission.Effort) {
-	data, err := ignoreFileText(file)
-	if err != nil || !effort.Spend(len(data)/bytesPerStep) {
+	type content struct {
+		data []byte
+		err  error
+	}
+	read, seen := permission.Look(effort, file, func() content {
+		data, err := ignoreFileText(file)
+		return content{data: data, err: err}
+	})
+	if !seen || read.err != nil || !effort.Spend(len(read.data)/bytesPerStep) {
 		r.unread = file
 		return
 	}
-	r.rules = r.rules.with(dir, data, r.fold)
+	r.rules = r.rules.with(dir, read.data, r.fold)
 }
 
 func ignoreFileText(file string) ([]byte, error) {

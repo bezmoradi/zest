@@ -367,7 +367,7 @@ scenarios:
         with: { command: ext-print, args: ["hk05-${run.id}", "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk05-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*▶ touch ran-hk05\n  denied \\(no-approval-channel\\).*" }
+          matches: { $.stderr_text: "(?s).*► touch ran-hk05\n  denied \\(no-approval-channel\\).*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -643,11 +643,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -795,11 +794,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*\x07.*' }
       - id: export
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/export hook-notes.md" }
         expect: { equal: { $.closed: false } }
       - id: export-enter
@@ -891,7 +889,7 @@ scenarios:
           contains: { $.text: "call echo" }
 
   - id: hk-13-ui-hooks-command
-    name: /hooks in the session lists the hooks the config file sets, grouped by event in the order they run, each with its command and timeout, and the tools it runs for and parallel when set, names the config file, and says when each event runs and that a change applies from the next session after /reload; /hooks with an argument is refused with its usage, and /help lists it
+    name: /hooks in the session lists the hooks the config file sets, grouped by event in the order they run, each with its command and timeout, and the tools it runs for and parallel when set, names the config file, and says when each event runs and that a change here applies by itself; /hooks with an argument is refused with its usage, and /help lists it
     steps:
       - id: config
         do: zest.run
@@ -936,7 +934,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}make check · timeout 300 s\n    turn_end {5}echo .two words. hk13-${run.id} · timeout 60 s\n\n    before_tool  /bin/sh -c .exit 0. · timeout 60 s\n\n    after_tool {3}sh -c .gofmt -w \.. · timeout 60 s · tools edit, bash · parallel\n\n    Config file  /[^\n]*/keys/hk13-${run.id}/config\.toml\n    turn_end runs when the model finishes a run that used a tool, before_tool before each tool call and after_tool after each call that ran, each event.s hooks in this order, parallel ones next to\n    each other at the same time\. A config file change applies from the next session \(/new\) after /reload\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a hook\n\n  turn_end · when the model finishes a run that used a tool\n    make check +timeout 300 s\n    echo .two words. hk13-${run.id} +timeout 60 s\n\n  before_tool · before each tool call\n    /bin/sh -c .exit 0. +timeout 60 s\n\n  after_tool · after each tool call that ran\n    sh -c .gofmt -w \.. +timeout 60 s · tools edit, bash · parallel\n\n  Each event.s hooks run in this order, parallel ones next to each other at the same time\n  Saved in /[^\n]*/keys/hk13-${run.id}/config\.toml; a change here applies by\s+itself\n.*' }
       - id: close-panel
         do: zest.run
         with: { command: tmux, args: [keys, "h13-${run.id}", Escape] }
@@ -948,7 +946,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
-          excludes: { $.stdout_text: "Edit hooks" }
+          excludes: { $.stdout_text: "Add a hook" }
       - id: type-arg
         do: zest.run
         with: { command: tmux, args: [type, "h13-${run.id}", "/hooks all"] }
@@ -978,10 +976,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /skills {14}[^\n]+\n    /hooks {15}The hooks your config file sets; add or remove one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /help {10}[^\n]+\n    /hooks {9}The hooks your config file sets; add or remove one\n    /new .*' }
 
   - id: hk-14-ui-hooks-none
-    name: /hooks with no hook set names the config file and says to add a [[hooks]] entry there; after /reload, the next session's /hooks lists the hook added
+    name: "/hooks with no hook set says so, offers to add one and names the config file; after a [[hooks]] entry is added there and /reload, /hooks of the open session lists the hook added"
     steps:
       - id: server
         do: zest.start
@@ -1013,7 +1011,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    Config file  /[^\n]*/keys/hk14-${run.id}/config\.toml\n    No hooks set: add a \[\[hooks\]\] entry to the config file, then /reload, and the next session \(/new\) runs it\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a hook\n\n  No hooks yet\n  Saved in /[^\n]*/keys/hk14-${run.id}/config\.toml; a change here applies by\s+itself\n.*' }
       - id: hook-added
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/hk14-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk14-${run.id}\"]\n"] }
@@ -1033,7 +1031,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
-          excludes: { $.stdout_text: "Edit hooks" }
+          excludes: { $.stdout_text: "Add a hook" }
       - id: type-reload
         do: zest.run
         with: { command: tmux, args: [type, "h14-${run.id}", "/reload"] }
@@ -1048,20 +1046,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "waits for /new: hooks" }
-      - id: type-new
-        do: zest.run
-        with: { command: tmux, args: [type, "h14-${run.id}", "/new"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: enter-new
-        do: zest.run
-        with: { command: tmux, args: [keys, "h14-${run.id}", Enter] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: type-again-may-follow
-        do: zest.run
-        with: { command: tmux-screen, args: ["h14-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session", "cursor-row=› Describe a task or hit / for commands\n"] } }
+          contains: { $.stdout_text: ["applies from your next message: Hooks", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: type-again
         do: zest.run
         with: { command: tmux, args: [type, "h14-${run.id}", "/hooks"] }
@@ -1076,7 +1061,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  Hooks\n    turn_end {5}echo hk14-${run.id} · timeout 60 s\n\n    Config file  /[^\n]*/keys/hk14-${run.id}/config\.toml\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /hooks\n\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a hook\n\n  turn_end · when the model finishes a run that used a tool\n    echo hk14-${run.id} +timeout 60 s\n\n  Each event.s [^\n]*\n  Saved in /[^\n]*/keys/hk14-${run.id}/config\.toml; .*' }
 
   - id: hk-15-ui-hooks-clean
     name: under --clean, /hooks says hooks are off for this run instead of listing the hooks the config file sets
@@ -1981,6 +1966,45 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
 
+  - id: hk-92-build-files-of-other-languages
+    name: "the line after a turn_end hook names the build files of Rust, Java, C and C++, and Ruby too: Cargo.toml, pom.xml, build.gradle and build.gradle.kts, CMakeLists.txt and Rakefile"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk92-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"/bin/sh\", \"-c\", \"exit 0\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "hk92-${run.id}/config.toml" }
+        expect: { contains: { $.text: "turn_end" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir app && echo x > app/build.gradle && for f in CMakeLists.txt Cargo.toml Rakefile build.gradle.kts pom.xml other.toml; do echo x > $f; done" } } } }
+            - { anthropic: { text: "Built for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["hk92-${run.id}", --autopilot, "Change the builds for ${run.id}"], env: { ZEST_HOME: "${state}/hk92-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].check_files_changed": [CMakeLists.txt, Cargo.toml, Rakefile, app/build.gradle, build.gradle.kts, pom.xml]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: hk-29-no-check-files-no-line
     name: a run whose turn_end hook ran after the model changed only files that are neither build nor test files nor named in the hook's command ends with no line about them, and --output jsonl leaves check_files_changed out
     steps:
@@ -2090,11 +2114,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Changed-hk30-${run.id}.*the turn_end hook ran after the model changed files it may depend on: Makefile.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Changed-hk30-${run.id}.*the turn_end hook ran after the model changed files it may depend on: Makefile.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -2297,7 +2320,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Hooks shown for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "\n▶ echo blocked hk34\n⚑ hook before_tool: false\n  failed: exit code 1\n  denied (hook)\n» read a.txt\n"
+              - "\n► echo blocked hk34\n⚑ hook before_tool: false\n  failed: exit code 1\n  denied (hook)\n» read a.txt\n"
               - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s, the limit in its timeout_seconds\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so nothing checked this call's result; make the hook faster, or raise that limit in the config file\n"
           excludes: { $.stderr_text: ["not run: denied", "wasn't sent back to work"] }
       - id: requests
@@ -2349,7 +2372,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: hk-32-ui-add-and-remove-a-hook
-    name: /hooks opens a panel under its list whose first row, Add a hook, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and Remove takes it out of the file
+    name: /hooks opens one list whose first row, Add a hook, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do, and stands in the list at once; Enter on the hook asks before removing it and Remove takes it out of the file
     steps:
       - id: server
         do: zest.start
@@ -2381,7 +2404,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit hooks · ↑↓ to move · Enter to choose · Esc to close\n› Add a hook\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a hook\n"] }
       - id: add
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Enter] }
@@ -2392,7 +2415,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add a hook\n", "A TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]} · Enter to save · Esc to go back"] }
+          contains: { $.stdout_text: ["Add a hook · A TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]} · Enter to save · Esc to\n  go back"] }
       - id: type-bad
         do: zest.run
         with: { command: tmux, args: [type, "h32-${run.id}", '{event = "never", command = "true"}'] }
@@ -2426,13 +2449,24 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ added { event = \"turn_end\", command = [\"echo\", \"hk32\"] } to hooks\n", "waits for /new: hooks"] }
+          contains: { $.stdout_text: ["✓ added { event = \"turn_end\", command = [\"echo\", \"hk32\"] } to Hooks\n", "applies from your next message: Hooks", "\n    echo hk32   timeout 60 s\n"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/hk32-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk32\"]\n"] }
+      - id: list-closed
+        do: zest.run
+        with: { command: tmux, args: [keys, "h32-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-closed-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["h32-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: again-idle
         do: zest.run
         with: { command: tmux-screen, args: ["h32-${run.id}"] }
@@ -2452,7 +2486,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a hook\n  hook         { event = \"turn_end\", command = [\"echo\", \"hk32\"] }\n"] }
+          contains: { $.stdout_text: ["▸ Add a hook\n\n  turn_end · when the model finishes a run that used a tool\n    echo hk32   timeout 60 s\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }
@@ -2463,7 +2497,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["from hooks? · ↑↓ to move · Enter to choose", "› Cancel\n  Remove\n"] }
+          contains: { $.stdout_text: ["from Hooks? · ↑↓ to move · Enter to choose", "▸ Cancel\n    Remove\n"] }
       - id: remove
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }
@@ -2474,13 +2508,195 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ removed { event = \"turn_end\", command = [\"echo\", \"hk32\"] } from hooks\n"] }
+          contains: { $.stdout_text: ["✓ removed { event = \"turn_end\", command = [\"echo\", \"hk32\"] } from Hooks\n", "\n  No hooks yet\n"] }
       - id: gone
         do: files.read
         with: { root: state, path: "keys/hk32-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
           excludes: { $.text: [hooks] }
+
+  - id: hk-93-remove-the-hook-the-question-named
+    name: /hooks removes the hook its question named and no other, also when the config file got another hook above it while the question stood there, and when that hook is gone from the file, nothing is removed, the list comes back and says so
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk93-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["echo", "one"]
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["echo", "two"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk93-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["two"] }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "hk93-${run.id}", "120", "45", "hk93-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "hk93-${run.id}", "/hooks"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add a hook\n", "    echo one   timeout 60 s\n    echo two   timeout 60 s\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove { event = \"turn_end\", command = [\"echo\", \"one\"] } from Hooks? · ", "▸ Cancel\n    Remove\n"] }
+      - id: hook-put-above
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk93-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = ["echo", "new"]
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["echo", "one"]
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["echo", "two"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: put-above
+        do: files.read
+        with: { root: state, path: "keys/hk93-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["new"] }
+      - id: remove
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ removed { event = \"turn_end\", command = [\"echo\", \"one\"] } from Hooks\n", "echo two "] }
+          excludes: { $.stdout_text: ["removed { event = \"before_tool\""] }
+      - id: only-one-gone
+        do: files.read
+        with: { root: state, path: "keys/hk93-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["\"new\"", "\"two\""] }
+          excludes: { $.text: ["\"one\""] }
+      - id: to-new
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-new
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ▸ echo new "] }
+      - id: pick-new
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-new
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove { event = \"before_tool\", command = [\"echo\", \"new\"] } from Hooks? · "] }
+      - id: hook-taken-out
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk93-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["echo", "two"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: taken-out
+        do: files.read
+        with: { root: state, path: "keys/hk93-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true, $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"two\"]\n" }
+      - id: remove-new
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk93-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: says-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n", "echo two "] }
+          excludes: { $.stdout_text: ["from Hooks?", "removed { event = \"before_tool\""] }
+      - id: says-why
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk93-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ \{ event = "before_tool", command = \["echo", "new"\] \} is no longer in Hooks; nothing\s+was removed\n.*' }
+      - id: two-stays
+        do: files.read
+        with: { root: state, path: "keys/hk93-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true, $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"two\"]\n" }
 
   - id: hk-36-running-hook-named
     name: on an 80-column window, while a turn_end hook runs, the working line above the input names it, the event and its command, instead of showing only the time, and the name goes once the hook has ended
@@ -2726,7 +2942,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n  [•·]{3} running the turn_end hook sh -c ''sleep 8''\n      hk38-${run.id} [0-9]+s ·\s+Ctrl\+C\s+to\s+stop\n.*' }
       - id: status
         do: zest.run
-        with: { command: tmux, args: [type, "hk38-${run.id}", "/status"] }
+        with: { command: tmux, args: [type, "hk38-${run.id}", "/new"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: status-sent
         do: zest.run
@@ -2738,14 +2954,14 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n! a run is in progress: wait for it, or press\n  Ctrl+C to stop it; your text stays in the input\n" }
+          contains: { $.stdout_text: "\n! a run is in progress, and /new would leave its\n  session: wait for it, or press Ctrl+C to stop\n  it; your text stays in the input\n" }
       - id: ended
         do: zest.run
         with: { command: tmux-screen, args: ["hk38-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› /status\n" }
+          contains: { $.stdout_text: "cursor-row=› /new\n" }
           excludes: { $.stdout_text: ["running the turn_end hook", "Ctrl+C to stop", "a run is in progress"] }
       - id: requests
         do: anthropic.received
@@ -2804,7 +3020,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -3080,7 +3295,7 @@ scenarios:
         with: { command: ext-print, args: ["hk44-${run.id}", "Hi ${run.id}"], env: { ZEST_HOME: "${state}/hk44-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, and any but 0 blocks the call\n" }
+          contains: { $.stderr_text: "printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, where 199 asks the user and any other but 0 blocks the call\n" }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -3121,7 +3336,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: on-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: said
@@ -3137,7 +3351,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: hooks-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
@@ -3250,7 +3463,7 @@ scenarios:
         expect: { equal: { $.count: 3 } }
 
   - id: hk-49-new-session-warns-about-hooks
-    name: a session opened with /new after /reload says that a hook just added can't run, as the start of Zest does
+    name: "/reload says that a hook just added can't run, as the start of Zest does, and so does a session opened with /new after it"
     steps:
       - id: server
         do: zest.start
@@ -3282,23 +3495,37 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: reload-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "h49-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: reloaded
+      - id: reload-warned
         do: zest.run
         with: { command: tmux-screen, args: ["h49-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "/new" }
+          contains: { $.stdout_text: ["hooks entry 1 (before_tool) can't run: its program /nonexistent-hk49/hook wasn't found, so it blocks every call it covers\n", "✓ config reloaded\n  applies from your next message: Hooks\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "h49-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "h49-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["h49-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+          excludes: { $.stdout_text: "hooks entry 1" }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "h49-${run.id}", "/new"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: new-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "h49-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: warned
@@ -3339,7 +3566,7 @@ scenarios:
         with: { command: print-home, args: ["Say something for ${run.id}"], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "zest: hooks entry 1 (after_tool) can't run: its program /nonexistent-r4c10/hook wasn't found\nzest: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with zest config remove hooks 1\n" }
+          contains: { $.stderr_text: "zest: hooks entry 1 (after_tool) can't run: its program /nonexistent-r4c10/hook wasn't found\nzest: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with `zest config remove hooks 1`\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -3349,7 +3576,7 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "warning: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with zest config remove hooks 1\n" }
+          contains: { $.stdout_text: "warning: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with `zest config remove hooks 1`\n" }
       - id: two
         do: zest.run
         with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["/nonexistent-r4c10/other"]}'], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
@@ -3359,7 +3586,7 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "warning: correct hooks entries 1 and 2 in ${state}/r4c10-${run.id}/config.toml, or remove them, the last one first, with zest config remove hooks <number>\n" }
+          contains: { $.stdout_text: "warning: correct hooks entries 1 and 2 in ${state}/r4c10-${run.id}/config.toml, or remove them, the last one first, with `zest config remove hooks <number>`\n" }
       - id: remove
         do: zest.run
         with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
@@ -3424,7 +3651,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n▶ echo hi-${run.id}\n  ↳ exit 0 · 1 line\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n▶ true ${run.id}\n  ↳ exit 0 · no output\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n▶ echo own-one-${run.id}; echo own-two; exit 3\n  ↳ exit 3\n    own-one-${run.id}\n    own-two\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n\n◆ Hooked ${run.id}\..*' }
+          matches: { $.stdout_text: '(?s).*\n► echo hi-${run.id}\n  ↳ exit 0 · 1 line\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n► true ${run.id}\n  ↳ exit 0 · no output\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n► echo own-one-${run.id}; echo own-two; exit 3\n  ↳ exit 3\n    own-one-${run.id}\n    own-two\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n\n◆ Hooked ${run.id}\..*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4646,7 +4873,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no\n", "cancelled", "cursor-row=› "] }
+          contains: { $.stdout_text: ["busy=no\n", "↳ cancelled", "cursor-row=› "] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: next-typed
         do: zest.run
@@ -4830,7 +5057,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "hk89-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -4849,7 +5075,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: leave-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "hk89-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: left
@@ -4874,7 +5099,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["hk89-${run.id}c"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "read-only mode is on: no hook runs while it is on\n", "read-only · ", "busy=no\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "read-only mode is on: no hook runs while it is on\n", "─ read-only ─", "busy=no\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
       - id: start-off
         do: zest.run
         with: { command: tmux, args: ["start-in-home", "hk89-${run.id}ce", "200", "40", "hk89-${run.id}", "hk89-${run.id}-end"] }
@@ -4890,7 +5115,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: switch-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "hk89-${run.id}ce", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
@@ -4913,24 +5137,22 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: list-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
         do: zest.run
         with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · type to filter"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change"] } }
       - id: row
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "hk89-${run.id}d", "read-only"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: row-there
         do: zest.run
         with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› Read-only"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Read-only"] } }
       - id: pick
         do: zest.run
         with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter", "Down", "Enter"] }
@@ -4939,7 +5161,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› this session only\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ this session only\n"] } }
       - id: choose
         do: zest.run
         with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter"] }
@@ -5006,7 +5228,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -5059,7 +5280,7 @@ scenarios:
       - id: run
         do: zest.run
         with: {"command": "ext-print", "args": ["hk91-${run.id}", "--autopilot", "Hook ${run.id}"], "env": {"ZEST_HOME": "${state}/hk91-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Hooked ${run.id}.\n"}, "contains": {"$.stderr_text": ["▶ echo hi\n⚑ hook before_tool: /bin/echo '{\"decision\":\"block\"}'\n  passed\n", "printed a decision as JSON and exited 0", "  exit code 0\n⚑ hook after_tool: sh -c 'exit 1'\n  failed: exit code 1\n"]}, "excludes": {"$.stderr_text": ["hook before_tool: true", "hook after_tool: true", "hook turn_end"]}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Hooked ${run.id}.\n"}, "contains": {"$.stderr_text": ["► echo hi\n⚑ hook before_tool: /bin/echo '{\"decision\":\"block\"}'\n  passed\n", "printed a decision as JSON and exited 0", "  exit code 0\n⚑ hook after_tool: sh -c 'exit 1'\n  failed: exit code 1\n"]}, "excludes": {"$.stderr_text": ["hook before_tool: true", "hook after_tool: true", "hook turn_end"]}}
       - id: records
         do: zest.run
         with: {"command": "ext-jsonl", "args": ["hk91-${run.id}", "--autopilot", "Record ${run.id}"], "env": {"ZEST_HOME": "${state}/hk91-${run.id}"}}
@@ -5072,3 +5293,132 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: hk-50-hooks-list-says-what-this-session-runs
+    name: "a hook that something else took out of the config file stays in the list of /hooks as one that this session still runs, Enter on it says when it stops, and after /new it is gone"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/hk50-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk50\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/hk50-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk50\"]\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "120", "45", "hk50-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] }
+      - id: taken-out
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/hk50-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: taken-out-there
+        do: files.read
+        with: { root: state, path: "keys/hk50-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: open-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/hooks"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: open-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /hooks\n"] }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    echo hk50   timeout 60 s · no longer in the config file, still runs in this session\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: says
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  The config file no longer has this hook. It still runs in this session and stops after /reload or /new\n"] }
+      - id: list-closed
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: list-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session", "busy=no\n"] }
+      - id: again-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/hooks"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /hooks\n"] }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: none
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add a hook\n\n  No hooks yet\n"] }
+          excludes: { $.stdout_text: ["echo hk50   timeout"] }

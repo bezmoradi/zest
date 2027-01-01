@@ -46,6 +46,7 @@ type RunEnd struct {
 	Reason           EndReason
 	Limit            LimitKind
 	Message          string
+	Own              []string
 	NoChannelDenials int
 	SeriousFindings  int
 	Unasked          []Unasked
@@ -54,6 +55,16 @@ type RunEnd struct {
 	Resendable       bool
 	Unsaved          string
 	ModelNotFound    bool
+}
+
+func (e RunEnd) Cause() string {
+	switch {
+	case e.Reason == EndResponseInterrupted:
+		return "the provider broke off its answer (" + e.Message + ")"
+	case e.Message == "":
+		return e.Reason.String()
+	}
+	return e.Message
 }
 
 func CancelledEnd() RunEnd {

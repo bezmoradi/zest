@@ -1,0 +1,562 @@
+scenarios:
+  - id: tab-01-work-approval-done
+    name: "the terminal hears, in fixed words and nothing else, that Zest works, that it waits for an approval, that it works again and that it is done, then that a new session waits for a prompt, and Zest clears it all when it exits; before the first prompt it hears nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tab/tab01-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tab/tab01-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo never-${run.id}" } } } }
+            - { anthropic: { text: "All of it is finished." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/tab/tab01-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Describe a task"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])+' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Ask for a command\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Run this command?"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=permission:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["All of it is finished."] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=permission:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=done:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*All of it is finished\..*\x07.*' }
+      - id: new
+        do: zest.stdin
+        on: zest
+        with: { text: "/new\r" }
+        expect: { equal: { $.closed: false } }
+      - id: new-session
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=permission:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=done:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=permission:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=done:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: tab-02-failed-and-stopped
+    name: "the terminal hears that a run failed, and after Ctrl+C that Zest waits for a prompt"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tab/tab02-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tab/tab02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused for the tab" } } }
+            - { anthropic: { text: "Counting one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.", stream: { pause: 1s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/tab/tab02-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Describe a task"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])+' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Ask for a failure\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["refused for the tab"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=error:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: second
+        do: zest.stdin
+        on: zest
+        with: { text: "Count slowly\r" }
+        expect: { equal: { $.closed: false } }
+      - id: streaming
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Counting"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=error:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: stop
+        do: zest.stdin
+        on: zest
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=error:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Counting.*\x1b\[5 q(?:[^q]|[^ ]q)*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=error:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: tab-03-question
+    name: "a question of an extension tells the terminal that Zest waits for an answer, not for an approval"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["tab03-${run.id}", "x", "wasm:door-tool-user", "pin", "grants = [\"user\"]\ntool = {}\n\n[agent]\nautopilot = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "wx/tab03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: x_x__run, input: { lines: "user {\"op\":\"ask\",\"question\":\"Which one tab03?\",\"choices\":[\"staging\",\"production\"]}\n" } } }] } }
+            - { anthropic: { text: "Asked it." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/wx/tab03-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Describe a task"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])+' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Ask me something\r" }
+        expect: { equal: { $.closed: false } }
+      - id: question
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Which one tab03?"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=question:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: reply
+        do: zest.stdin
+        on: zest
+        wait: 2s
+        with: { text: "1" }
+        expect: { equal: { $.closed: false } }
+      - id: finished
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Asked it."] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=question:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=done:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Asked it\..*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=blocked:kind=question:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=done:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: tab-04-builder
+    name: "while the builder works the terminal hears that Zest works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tab/tab04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tab/tab04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer-builder
+        do: anthropic.respond
+        as: answers_builder
+        with:
+          route: builder
+          answers:
+            - { anthropic: { text: "Counting one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.", stream: { pause: 1s } } }
+        expect: { equal: { $.active: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Say something for tab04", tasks: [{ id: "1", task: "Say something for tab04", done_when: "it is said, beside" }] } } } }
+            - { anthropic: { text: "Started ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          env: { ZEST_HOME: "${state}/tab/tab04-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["Describe a task"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])+' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Have it built\r" }
+        expect: { equal: { $.closed: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: builder-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: builder } }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: building
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["⊞", "Say something for tab04"] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: stop
+        wait: 600ms
+        do: zest.stdin
+        on: zest
+        with: { text: "\u0003" }
+        expect: { equal: { $.closed: false } }
+      - id: stopped
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*⊞.*\x1b\[5 q(?:[^q]|[^ ]q)*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=idle:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+
+  - id: tab-05-suspended
+    name: "Ctrl+Z clears what the terminal heard, fg tells it again that Zest works, a termination signal clears it, and tmux, which does not know the code, shows nothing of it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Counting one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.", stream: { pause: 1s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-jobs", "tab05-${run.id}", "100", "40", "tab05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["tab05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: record
+        do: zest.run
+        with: { command: tmux, args: ["record", "tab05-${run.id}", "tab05-${run.id}.raw"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "tab05-${run.id}", "Count slowly"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "tab05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: streaming
+        do: zest.run
+        with: { command: tmux-screen, args: ["tab05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Counting", "\nbusy=yes\n"] }
+          excludes: { $.stdout_text: ["7501", "state="] }
+      - id: working
+        do: files.read
+        with: { root: state, path: "tab/tab05-${run.id}.raw" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: suspend
+        do: zest.run
+        with: { command: tmux, args: ["keys", "tab05-${run.id}", "C-z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["tab05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>"] }
+          excludes: { $.stdout_text: ["7501", "state="] }
+      - id: cleared
+        do: files.read
+        with: { root: state, path: "tab/tab05-${run.id}.raw" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: type-fg
+        do: zest.run
+        with: { command: tmux, args: ["type", "tab05-${run.id}", "fg"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fg
+        do: zest.run
+        with: { command: tmux, args: ["keys", "tab05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["tab05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=yes\n"] }
+      - id: working-again
+        do: files.read
+        with: { root: state, path: "tab/tab05-${run.id}.raw" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: terminate
+        do: zest.run
+        with: { command: tmux, args: ["terminate", "tab05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["tab05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["7501", "state="] }
+      - id: cleared-at-the-end
+        do: files.read
+        with: { root: state, path: "tab/tab05-${run.id}.raw" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=working:app=zest\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*\x1b\]7501;state=clear\x1b\\(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: tab-06-print
+    name: "--print on a terminal tells it nothing about its state"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tab/tab06-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tab/tab06-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Printed on a terminal." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with:
+          command: ui-notify
+          args: ["--print", "Say it"]
+          env: { ZEST_HOME: "${state}/tab/tab06-${run.id}", TERM: xterm-256color }
+        expect: { equal: { $.started: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Printed on a terminal."] }
+          matches: { $.stdout_text: '(?:[^\x1b]|\x1b[^\]]|\x1b\][^7]|\x1b\]7[^5])+' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }

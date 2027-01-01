@@ -68,7 +68,7 @@ func (r *Repo) NotCovered(ctx context.Context, target domain.Undoable) (names []
 	}
 	defer release()
 	defer func() { err = onlyTooLong(err) }()
-	ctx, cancel := withLimit(ctx, takeTimeout)
+	ctx, cancel := withLimit(ctx, domain.SnapshotTimeLimit)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {

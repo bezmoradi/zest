@@ -15,10 +15,27 @@ const (
 )
 
 var (
-	ErrNotImage   = errors.New("isn't a PNG, JPEG, GIF or WebP image")
-	ErrNotFile    = errors.New("isn't a regular file")
-	ErrFileTooBig = errors.New("is larger than Zest reads for an image")
+	ErrNotImage = errors.New("isn't a PNG, JPEG, GIF or WebP image")
+	ErrNotFile  = errors.New("isn't a regular file")
 )
+
+type ImageTooBigError string
+
+func (e ImageTooBigError) Error() string { return string(e) }
+
+func CheckImageFile(size int64) error {
+	if size > MaxImageFileBytes {
+		return ImageTooBigError(fmt.Sprintf("is an image of %s, more than the %s Zest reads for one", FormatSize(int(size)), FormatSize(MaxImageFileBytes)))
+	}
+	return nil
+}
+
+func CheckImageRead(data []byte) error {
+	if len(data) > MaxImageFileBytes {
+		return ImageTooBigError(fmt.Sprintf("grew past %s while it was read", FormatSize(MaxImageFileBytes)))
+	}
+	return nil
+}
 
 type Image struct {
 	Name      string

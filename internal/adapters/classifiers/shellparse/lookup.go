@@ -1,7 +1,6 @@
 package shellparse
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -25,7 +24,7 @@ func pathTrap(name, pathList, root string, homeOf func(string) (string, bool)) s
 	if err != nil {
 		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
 	}
-	top, err := RepositoryTop(root)
+	top, _, err := contain.RepositoryTop(root)
 	if err != nil {
 		return fmt.Sprintf("Zest can't check where PATH finds %s: %v", name, err)
 	}
@@ -87,21 +86,4 @@ func under(path string, root fs.FileInfo) bool {
 		candidates = append(candidates, real)
 	}
 	return slices.ContainsFunc(candidates, func(p string) bool { return contain.UnderByIdentity(filepath.Dir(p), root) })
-}
-
-func RepositoryTop(root string) (string, error) {
-	for dir := root; ; {
-		_, err := os.Lstat(filepath.Join(dir, ".git"))
-		if err == nil {
-			return dir, nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("looking for the git repository that holds %s: %w", root, err)
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return root, nil
-		}
-		dir = parent
-	}
 }

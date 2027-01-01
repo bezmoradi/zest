@@ -22,6 +22,8 @@ func (rn *run) tellEffort() error {
 	if err := rn.record(session.Entry{Type: session.RecordEffort, Effort: level}); err != nil {
 		return err
 	}
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
 	rn.messages[last].Effort = level
 	return nil
 }

@@ -20,7 +20,7 @@ func (r *Runner) ReadOnly() bool {
 func (r *Runner) SetReadOnly(_ context.Context, on bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun != "" {
+	if r.busy() {
 		return ErrBusy
 	}
 	if on == r.readOnly {

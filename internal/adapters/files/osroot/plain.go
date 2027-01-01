@@ -31,6 +31,13 @@ func PlainWrite(err error) error {
 	return plainCause(err)
 }
 
+func plainReplace(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return &plainError{"your account can write in its folder but not replace this file, which may be locked, protected by an access list or owned by another user", err}
+	}
+	return PlainWrite(err)
+}
+
 func plainCause(err error) error {
 	if perr, ok := errors.AsType[*fs.PathError](err); ok {
 		return withoutCall(err, perr, perr.Err)

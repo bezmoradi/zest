@@ -30,22 +30,23 @@ const (
 )
 
 var (
-	homeSpellings   = []string{"~", "$HOME", "${HOME}"}
-	inputQuotes     = strings.NewReplacer(`"`, "", "'", "", `\`, "")
-	exitSignals     = []string{"EXIT", "SIGEXIT", "0"}
-	trapOptions     = []string{"errtrace", "extdebug", "functrace"}
-	shellSettings   = []string{"BASHOPTS", "SHELLOPTS"}
-	lineReaders     = []string{"mapfile", "readarray"}
-	shells          = []string{"bash", "sh", "zsh", "dash", "ash", "hush", "ksh", "fish", "csh", "tcsh"}
-	checkingShells  = []string{"bash", "sh", "zsh"}
-	shellTells      = []string{"--version", "--help"}
-	foreignShells   = []string{"fish", "csh", "tcsh"}
-	lastStageStays  = []string{"zsh", "ksh"}
-	declaringShells = map[string][]string{"local": {"", "ash", "bash", "dash", "hush", "sh", "zsh"}, "declare": {"", "bash", "zsh"}, "typeset": {"", "bash", "zsh"}}
-	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
-	shellLongTexts  = []string{"--command", "--init-command"}
-	lineOptions     = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}
-	findRunsCommand = []string{"-exec", "-execdir", "-ok", "-okdir"}
+	homeSpellings     = []string{"~", "$HOME", "${HOME}"}
+	inputQuotes       = strings.NewReplacer(`"`, "", "'", "", `\`, "")
+	exitSignals       = []string{"EXIT", "SIGEXIT", "0"}
+	trapOptions       = []string{"errtrace", "extdebug", "functrace"}
+	shellSettings     = []string{"BASHOPTS", "SHELLOPTS"}
+	lineReaders       = []string{"mapfile", "readarray"}
+	shells            = []string{"bash", "sh", "zsh", "dash", "ash", "hush", "ksh", "fish", "csh", "tcsh"}
+	checkingShells    = []string{"bash", "sh", "zsh"}
+	shellTells        = []string{"--version", "--help"}
+	foreignShells     = []string{"fish", "csh", "tcsh"}
+	lastStageStays    = []string{"zsh", "ksh"}
+	declaringShells   = map[string][]string{"local": {"", "ash", "bash", "dash", "hush", "sh", "zsh"}, "declare": {"", "bash", "zsh"}, "typeset": {"", "bash", "zsh"}}
+	shellLongValues   = []string{"--rcfile", "--init-file", "--emulate"}
+	shellLongTexts    = []string{"--command", "--init-command"}
+	completionOptions = options{short: table(map[option][]byte{optFlag: []byte("abcdefgjksuv"), optValue: []byte("AFGPSVXo"), optCode: []byte("W"), optScript: []byte("C")})}
+	lineOptions       = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}
+	findRunsCommand   = []string{"-exec", "-execdir", "-ok", "-okdir"}
 
 	foreachOptions = []string{"--quiet", "-q", "--recursive"}
 
@@ -199,7 +200,23 @@ func (c Call) marked(effort *Effort) Call {
 	return c
 }
 
+func RunsNext(program string) bool {
+	name := ProgramKey(program)
+	_, wraps := commandWrappers[name]
+	return wraps || name == "git"
+}
+
+func (c Call) withSettledProgram() Call {
+	program, settled := c.Settled[wordAt(c.Words, 0)]
+	if !settled || !PlainWord(program) || strings.HasPrefix(program, loneDash) || strings.Contains(program, "=") {
+		return c
+	}
+	c.Words = append([]string{program}, c.Words[1:]...)
+	return c
+}
+
 func (u *unwrapper) command(call Call, start int) {
+	call = call.withSettledProgram()
 	if len(call.Words) == 0 || !u.first("", false, call, start, 0) {
 		return
 	}
@@ -220,6 +237,18 @@ func (u *unwrapper) command(call Call, start int) {
 			text, _ := ReadTrap(call.Words)
 			u.script(inner.script(text))
 		}
+	case name == "compgen":
+		given := completionOptions.arguments(call.Words[1:])
+		u.script(inner.script(given.last(optScript)))
+		for _, words := range given.values(optCode) {
+			u.script(inner.script(ExpandedText(words)))
+		}
+	case name == "jobs":
+		if at := slices.Index(call.Words, "-x"); at > 0 {
+			u.command(inner.from(at+1), start+at+1)
+		}
+	case desktopCommand(call.Words) != "":
+		u.command(call.onDesktop(), start+1)
 	case slices.Contains(lineReaders, name):
 		u.script(inner.script(lineOptions.arguments(call.Words[1:]).last(optScript)))
 	case slices.Contains(followsNone, name):
@@ -227,6 +256,9 @@ func (u *unwrapper) command(call Call, start int) {
 	case name == "find":
 		u.open = true
 		u.find(inner, start)
+	case slices.Contains(fdPrograms, name):
+		u.open = true
+		u.fd(inner, start)
 	case name == "git":
 		u.out.Commands[at].Open = u.git(inner, start)
 	case slices.Contains(shells, name):
@@ -240,6 +272,7 @@ func (u *unwrapper) command(call Call, start int) {
 		if name == xargsProgram {
 			inner.Args, inner.Stdin, inner.OneByOne = call.Stdin, Origin{}, false
 			inner.Args.Kind = max(inner.Args.Kind, InputHidden)
+			inner.Settled = nil
 		}
 		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
 	}
@@ -278,6 +311,10 @@ func shellSettingWords(args []string) []string {
 		}
 	}
 	return out
+}
+
+func ExpandedText(text string) string {
+	return `: "` + text + `"`
 }
 
 func (u *unwrapper) script(s Script) {
@@ -332,7 +369,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				u.script(split)
 				return false
 			case optFolder:
-				call.Place = call.Enter(option.value)
+				call.Place = call.entersAsWritten(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
 			case optScript:
@@ -366,6 +403,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		i += width
 	}
 	if awaitsVerb {
+		u.open = true
 		return false
 	}
 	if w.account {
@@ -381,9 +419,12 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			call.assigns(words[i])
 		}
 	}
+	if w.operands > 0 && Unread(wordAt(words, i)) {
+		u.mayBeOption(name, w, call, start, i)
+	}
 	i += w.operands
 	open := i >= len(words) && (w.verb == "" || w.operands > 0)
-	u.open = u.open || open
+	u.open = u.open || i >= len(words)
 	rest := call.from(i)
 	switch {
 	case w.trailing && strings.HasPrefix(wordAt(words, i), loneDash):
@@ -407,6 +448,15 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		u.seen = seen
 	}
 	return open
+}
+
+func (u *unwrapper) mayBeOption(name string, w wrapper, call Call, start, i int) {
+	for width := 1; width <= 2; width++ {
+		at := len(u.out.Commands)
+		u.wrapped(name, w, call, start, i+width, false)
+		readable := slices.DeleteFunc(u.out.Commands[at:], func(c Call) bool { return Unread(c.Words[0]) })
+		u.out.Commands = u.out.Commands[:at+len(readable)]
+	}
 }
 
 func needsShell(words []string) bool {
@@ -456,6 +506,8 @@ type shellRun struct {
 	command bool
 	input   bool
 	idle    idleness
+
+	keywords bool
 }
 
 func (r shellRun) readsInput() bool {
@@ -498,8 +550,11 @@ func readShell(name string, args []string) shellRun {
 				r.command = true
 			case 's':
 				r.input = true
+			case 'k':
+				r.keywords = true
 			case 'o', 'O':
 				r.at++
+				r.keywords = r.keywords || wordAt(args, r.at) == keywordOption
 			case 'C':
 				if name == "fish" {
 					r.at++
@@ -533,6 +588,9 @@ func (u *unwrapper) shell(name string, call Call) {
 		u.script(call.script(text))
 	}
 	if !run.command {
+		if run.readsInput() {
+			u.script(call.script(call.Stdin.Text))
+		}
 		return
 	}
 	if run.at >= len(args) {
@@ -567,10 +625,10 @@ func (u *unwrapper) find(call Call, start int) {
 			continue
 		}
 		inner := call
-		inner.Found = true
+		inner.Found, inner.Settled = true, nil
 		if slices.Contains(findRunsInFolder, words[i]) {
 			if inFolder == nil && u.effort.Spend(len(words)) {
-				starts := call.Enter(startFolders(words[1:])...)
+				starts := call.entersAsWritten(startFolders(words[1:])...)
 				inFolder = &starts
 			}
 			if inFolder == nil {
@@ -589,13 +647,15 @@ func (u *unwrapper) git(call Call, start int) bool {
 	options, at := gitOwnOptions(call.Words[1:])
 	for _, option := range options {
 		if option.name == gitFolderFlag {
-			call.Place = call.Enter(option.value)
+			call.Place = call.entersAsWritten(option.value)
 		}
 	}
 	at++
 	call.Shell = gitShell
 	sub, rest := wordAt(call.Words, at), call.from(at+1).Words
 	switch sub {
+	case "":
+		u.open = true
 	case "config":
 		u.open = u.open || opensGitConfig(rest)
 	case "bisect":

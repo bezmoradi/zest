@@ -7,13 +7,10 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
-const (
-	charsPerToken    = 4
-	contextShownFrom = 50
-	contextWarnFrom  = 80
-)
+const charsPerToken = 4
 
 type contextEstimate struct {
 	system, tools, agentsMD, skillsList, loadedSkills, messages, other int64
@@ -80,32 +77,12 @@ func percent(used, window int64) string {
 	return fmt.Sprintf("%d%%", p)
 }
 
-func (m *model) contextStatus() (string, bool) {
-	if m.session.Context == nil {
-		return "", false
-	}
-	fill := m.session.Context.ContextFill()
-	if fill.Used == 0 || fill.Window == 0 {
-		return "", false
-	}
-	p := fill.Used * 100 / fill.Window
-	usage := m.cfg.Display.ContextUsage
-	if usage == ContextUsageOff || (usage != ContextUsageAlways && p < contextShownFrom) {
-		return "", false
-	}
-	return fmt.Sprintf("%d%% context", p), p >= contextWarnFrom
-}
-
 func (m *model) contextCommand(args []string) {
 	if len(args) > 0 {
-		m.commitUsage("usage: /context, with no arguments")
+		m.commitError("usage: `/context`, with no arguments")
 		return
 	}
-	snap, err := m.session.Context.Context()
-	if err != nil {
-		m.commitError("couldn't measure the context: " + m.sanitize(err.Error()))
-		return
-	}
+	snap := m.session.Context.Context()
 	e := estimateContext(snap)
 	measured := snap.Used > 0
 	used, approx, how := snap.Used, "", "Measured from the last response"
@@ -115,52 +92,40 @@ func (m *model) contextCommand(args []string) {
 	case !measured:
 		used, approx, how = e.total(), "~", "Estimated: no response yet in this conversation"
 	}
-	row := func(label, value string) reportRow {
-		return reportRow{cols: []span{{label, m.th.muted}}, value: []span{{value, m.th.plain}}}
-	}
-	total := []reportRow{row("Used", approx+conversation.GroupDigits(used)+" tokens")}
+	rows := map[string]screen.Record{screen.ContextUsed: valueRow("Used", approx+conversation.GroupDigits(used)+" tokens")}
 	if snap.Window > 0 {
-		total = []reportRow{
-			row("Used", fmt.Sprintf("%s%s of %s tokens (%s)", approx, conversation.GroupDigits(used), conversation.GroupDigits(snap.Window), percent(used, snap.Window))),
-			row("Free", approx+conversation.GroupDigits(max(snap.Window-used, 0))+" tokens"),
-		}
+		rows[screen.ContextUsed] = valueRow("Used", fmt.Sprintf("%s%s of %s tokens (%s)", approx, conversation.GroupDigits(used), conversation.GroupDigits(snap.Window), percent(used, snap.Window)))
+		rows[screen.ContextFree] = valueRow("Free", approx+conversation.GroupDigits(max(snap.Window-used, 0))+" tokens")
 	} else {
 		how += "; Zest doesn't know the context window of " + m.reveal(snap.Model)
 	}
-	part := func(label string, tokens int64) reportRow {
-		r := row(label, conversation.GroupDigits(tokens))
-		r.right = true
-		return r
+	part := func(name, label string, tokens int64) {
+		rows[name] = screen.Record{Name: label, Text: []screen.Value{number(conversation.GroupDigits(tokens))}}
 	}
-	parts := []reportRow{
-		part("System prompt", e.system),
-		part("Tool definitions", e.tools),
-		part("Skills list", e.skillsList),
-		part("Instructions", e.agentsMD),
-		part("Loaded skills", e.loadedSkills),
-		part("Messages", e.messages),
-	}
+	part(screen.ContextSystemPrompt, "System prompt", e.system)
+	part(screen.ContextToolDefinitions, "Tool definitions", e.tools)
+	part(screen.ContextSkillsList, "Skills list", e.skillsList)
+	part(screen.ContextInstructions, "Instructions", e.agentsMD)
+	part(screen.ContextLoadedSkills, "Loaded skills", e.loadedSkills)
+	part(screen.ContextMessages, "Messages", e.messages)
 	if measured {
-		parts = append(parts, part("Other", e.other))
+		part(screen.ContextOther, "Other", e.other)
 	}
 	how += fmt.Sprintf("; parts are estimated at about %d characters a token", charsPerToken)
-	if measured {
+	if measured && !m.layout.Hides(screen.ContextReport+"."+screen.ContextOther, false) {
 		how += ", and Other is what the total leaves"
 	}
-	reports := []report{{heading: "Context", groups: [][]reportRow{total, parts}, closing: how}}
+	reports := []screen.Report{{Groups: m.groupsOf(screen.ContextReport, rows), Closing: how}}
 	if files := m.instructionRows(snap.InstructionFiles); len(files) > 0 {
-		reports = append(reports, report{heading: "Instruction files sent", groups: [][]reportRow{files}})
+		reports = append(reports, screen.Report{Title: "Instruction files sent", Groups: []screen.ReportGroup{{Records: files}}})
 	}
-	m.commitReport(reports...)
+	m.showReport(reports...)
 }
 
-func (m *model) instructionRows(files []agentdomain.InstructionFile) []reportRow {
-	rows := make([]reportRow, 0, len(files))
+func (m *model) instructionRows(files []agentdomain.InstructionFile) []screen.Record {
+	rows := make([]screen.Record, 0, len(files))
 	for _, f := range files {
-		rows = append(rows, reportRow{
-			cols:  []span{{conversation.GroupDigits(int64(f.Bytes)) + " bytes", m.th.muted}},
-			value: []span{{shortPath(m.revealLine(f.Path), m.home), m.th.plain}},
-		})
+		rows = append(rows, screen.Record{Name: conversation.GroupDigits(int64(f.Bytes)) + " bytes", Text: []screen.Value{exactly(screen.Plain, shortPath(m.revealLine(f.Path), m.home))}})
 	}
 	return rows
 }

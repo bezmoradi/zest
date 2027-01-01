@@ -16,22 +16,19 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 const (
-	resendBackoff  = 2 * time.Second
-	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
-	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
-	badRequest     = 400
+	resendBackoff = 2 * time.Second
+	badRequest    = 400
 
 	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; "
-	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; "
-	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; "
-	orWebBackOnIfOff    = ", or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"
-	orWebBackOn         = " without them, or turn web access back on with zest config set web.enabled true and open this session again"
+	maybeToolChangeHint = "\nthis endpoint may not support tools changed in the middle of a conversation; "
+	toolChangeHint      = "\nthis endpoint can't take tools changed in the middle of a conversation; "
 
 	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
@@ -39,12 +36,15 @@ const (
 type Deps struct {
 	Provider conversationports.Provider
 	Tools    ports.ToolRegistry
+	OwnShell ports.OwnShell
 	Approver permissionports.Approver
 	Asker    ports.Questioner
+	Turns    *permission.Turns
 	Sink     ports.EventSink
 	Journal  sessionports.Journal
 	Hooks    ports.HookRunner
 	Outputs  sessionports.OutputStore
+	OldChats sessionports.OldChats
 
 	ExploreTools    ports.ToolRegistry
 	ExploreApprover permissionports.Approver
@@ -66,6 +66,7 @@ type Deps struct {
 	Instructions       ports.ProjectInstructions
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes
+	BuilderOldChats    sessionports.OldChats
 
 	Filters      ports.FilterRunner
 	Checks       ports.CheckRunner
@@ -76,17 +77,23 @@ type Deps struct {
 
 type Config struct {
 	Model                 string
+	RecordedModel         string
+	Continued             bool
 	ExploreModel          string
+	BuilderModel          string
 	System                string
 	MaxOutputTokens       int
+	InstructionsMaxBytes  int
 	Limits                domain.Limits
 	ChecksMustFinish      bool
 	SessionID             string
 	SessionRoot           string
 	RootSpellings         []string
 	SavedOutput           string
+	OldChat               string
 	Web                   bool
 	WebDeclared           bool
+	ToolsDeclared         []conversation.ToolSpec
 	ToldBefore            conversation.Told
 	DropThinking          bool
 	Hooks                 []domain.Hook
@@ -94,7 +101,7 @@ type Config struct {
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
-	ChangedTools          []string
+	ChangedTools          []ChangedTool
 	Instructions          domain.Instructions
 	SentInstructions      []domain.InstructionsSent
 	Skills                string
@@ -108,12 +115,16 @@ type Config struct {
 	LastActivity          time.Time
 	Forked                bool
 	ContextFrom           int
+	JustCompacted         bool
+	Compactions           []session.Compaction
 	Effort                conversation.Effort
 	ParentCallID          string
 	ParentRunID           string
 	NeverAsks             string
 	PendingReview         string
 	PendingAgents         []domain.AgentAnswer
+	PendingCommands       []domain.RanCommand
+	MaxCommandBytes       int
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
@@ -121,14 +132,21 @@ type Config struct {
 	ReviewRan             bool
 	Worked                bool
 	EarlierPrompts        []string
+	Asked                 []askedMessage
 	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
+	SizeKey               func(model string) string
+	OwnServer             bool
+	OneAtATime            bool
 	ResumeCommand         string
 	Builder               bool
 	LeftBuilder           bool
 	BuilderState          *session.Resumed
 	BuilderFresh          bool
 	BuilderUndo           string
+	BuildsAside           bool
+	PendingBuild          *session.PendingBuild
+	Delivered             *session.PendingBuild
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
@@ -144,6 +162,9 @@ type Runner struct {
 	tools            []conversation.ToolSpec
 	messages         []conversation.Message
 	priceNoticeShown bool
+	sizeNoticeShown  bool
+	cut              domain.CutWatch
+	cutTold          *atomic.Bool
 	overheadChecked  bool
 	unsure           []session.Action
 	compactAt        int64
@@ -155,6 +176,10 @@ type Runner struct {
 	entered          map[string]bool
 	sentFolders      []domain.InstructionsSent
 	instructionBytes int
+	unsavedChats     []unsavedChat
+	oldChatSaved     bool
+	oldChatFailed    bool
+	blockWarnings    []string
 
 	journalStopped   atomic.Bool
 	mu               sync.Mutex
@@ -162,8 +187,7 @@ type Runner struct {
 	readOnly         bool
 	recordedReadOnly bool
 	activeRun        string
-	awaitsRun        bool
-	steers           []string
+	steers           []domain.Prompt
 	steerWake        chan struct{}
 	lastEnd          string
 	lastResendable   bool
@@ -173,10 +197,13 @@ type Runner struct {
 	recordedModel    string
 	contextUsed      int64
 	compacted        bool
+	justCompacted    bool
 	review           *reviewRun
 	pendingReview    string
 	pendingAgents    []domain.AgentAnswer
+	pendingCommands  []domain.RanCommand
 	typed            []string
+	asked            []askedMessage
 	helpers          exploreHelpers
 	pendingUndo      string
 	undoable         []session.Undoable
@@ -191,9 +218,9 @@ type Runner struct {
 	toldBefore       conversation.Told
 	dropThinking     bool
 	builder          *builder
-	activeBuilder    *builder
 	builderResume    *session.Resumed
-	builderFresh     bool
+	builderLost      builderStart
+	delivered        *session.PendingBuild
 	handoff          *handoff
 	builderUndo      string
 	lastPolicy       *session.Policy
@@ -214,6 +241,10 @@ type Runner struct {
 	denials          int
 	noLongerFits     bool
 	findings         *findingsIntake
+	successor        *Runner
+	job              *job
+	held             bool
+	changing         *turns
 }
 
 var (
@@ -229,6 +260,9 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	tools := deps.Tools.Specs()
 	if cfg.Tools != nil {
 		tools = slices.Clone(cfg.Tools)
+	}
+	if cfg.ToolsDeclared == nil {
+		cfg.ToolsDeclared = tools
 	}
 	entered, used := map[string]bool{}, cfg.Instructions.Bytes
 	for _, sent := range cfg.SentInstructions {
@@ -250,7 +284,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
 		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
 		autopilot:        cfg.Autopilot,
-		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly,
+		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly && !cfg.Continued,
 		recordedReadOnly: cfg.LeftReadOnly,
 		lastEnd:          cfg.LastEnd,
 		lastActivity:     cfg.LastActivity,
@@ -258,11 +292,13 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		resendNotes:      cfg.ResendNotes,
 		maxOutputTokens:  cfg.MaxOutputTokens,
 		limits:           cfg.Limits,
-		recordedModel:    cfg.Model,
+		recordedModel:    cmp.Or(cfg.RecordedModel, cfg.Model),
 		contextUsed:      cfg.ContextUsed,
 		compacted:        cfg.ContextFrom > 0,
+		justCompacted:    cfg.JustCompacted,
 		pendingReview:    cfg.PendingReview,
 		pendingAgents:    slices.Clone(cfg.PendingAgents),
+		pendingCommands:  slices.Clone(cfg.PendingCommands),
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
@@ -272,11 +308,19 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		toldBefore:       cfg.ToldBefore,
 		dropThinking:     cfg.DropThinking,
 		builderResume:    cfg.BuilderState,
-		builderFresh:     cfg.BuilderFresh,
+		builderLost:      lostBuilder(cfg.BuilderFresh),
+		delivered:        cfg.Delivered,
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
+		cutTold:          new(atomic.Bool),
+		changing:         newTurns(),
+		job:              restoredJob(cfg.PendingBuild),
+		asked:            slices.Clone(cfg.Asked),
 		effort:           conversation.Effort{Start: cmp.Or(cfg.Effort.Start, conversation.EffortDefault), Top: cfg.Effort.Top},
+	}
+	if deps.OldChats != nil {
+		r.unsavedChats = chatsToSave(cfg)
 	}
 	if cfg.Effort.Top != "" {
 		r.effortModel = cfg.Model
@@ -288,10 +332,9 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 
 type run struct {
 	*Runner
+	*work
 	ctx              context.Context
 	id               string
-	budget           *domain.Budget
-	repeats          *domain.RepeatWatch
 	maxOutputTokens  int
 	nudgePending     bool
 	noChannel        int
@@ -300,12 +343,9 @@ type run struct {
 	builderChecks    *passedChecks
 	unfinishedChecks []domain.HookRun
 	checkFiles       domain.CheckFiles
-	sentBack         int
 	continued        int
 	textErr          error
 	streamed         conversation.TextParts
-	asked            []string
-	notesWarning     string
 	usageMu          sync.Mutex
 	stopHelpers      context.CancelCauseFunc
 	helperEvents     map[string][]domain.Event
@@ -315,15 +355,21 @@ type run struct {
 	readOnlyRun      bool
 	builderRun       bool
 	builderLimit     domain.LimitKind
+	compactInReply   bool
+	failedCompaction string
 	prompt           string
 	task             *task
 	doors            *doorKeeper
+	reading          bool
+	unread           int64
+	helpersLeft      int
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
 	if err := r.CanSend(prompt); err != nil {
 		return refusedEnd(err)
 	}
+	r.hold(false)
 	return r.execute(ctx, func(rn *run) domain.RunEnd {
 		return rn.loop(prompt)
 	})
@@ -333,8 +379,12 @@ func (r *Runner) Retry(ctx context.Context) domain.RunEnd {
 	if err := r.CanRetry(); err != nil {
 		return refusedEnd(err)
 	}
+	r.hold(false)
 	return r.execute(ctx, func(rn *run) domain.RunEnd {
 		rn.prompt = r.lastTyped()
+		if end, ok := rn.deliverReport(); !ok {
+			return end
+		}
 		return rn.turns()
 	})
 }
@@ -366,6 +416,9 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 	r.denials = rn.noChannel
 	if end.Limit == domain.LimitRepeats && r.lent == nil {
 		rn.budget.StopForRepeats()
+	}
+	if end.Reason != domain.EndFinished && end.Reason != domain.EndLimit {
+		r.hold(true)
 	}
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
@@ -410,12 +463,21 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		return end
 	}
 	rn.compactAt = 0
+	rn.delivered = nil
+	rn.worked.Store(false)
+	if !rn.forBuilder() && !rn.hasJob() {
+		rn.asked = nil
+	}
+	if end, ok := rn.deliverReport(); !ok {
+		return end
+	}
 	sent, typed := prompt.Text, prompt.Typed
 	now := time.Now()
 	update := rn.dueUpdate(now)
 	dated := rn.datedNote(update, now)
+	ran := rn.ownCommandsNote()
 	var notes []string
-	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote(), rn.agentsNote()} {
+	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote(), rn.agentsNote(), ran.Text, rn.builderNote(), prompt.Note} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -424,28 +486,44 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if note != "" {
 		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
-	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(len(rn.messages) > 0))
-	} else if rn.resendNotes {
-		sent = domain.WithBlocks(sent, rn.notesBlock(true))
+	oldChat := rn.oldChatBlock(rn.resendBlocks)
+	switch {
+	case len(rn.messages) == 0 || rn.resendBlocks:
+		sent = domain.WithBlocks(sent, update.blocks, rn.notesBlock(len(rn.messages) > 0), oldChat, rn.askedBlock(oldChat))
+	case rn.resendNotes:
+		sent = domain.WithBlocks(sent, update.blocks, rn.notesBlock(true), oldChat)
+	default:
+		sent = domain.WithBlocks(sent, update.blocks, oldChat)
 	}
 	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys())
 	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
 		typed = prompt.Text
 	}
-	seq, err := rn.recordSeq(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web})
+	seq, err := rn.recordSeq(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, ByUser: prompt.ByUser, Note: note, FromZest: prompt.FromZest, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web, ToolChanges: update.tools, Guide: update.guide})
 	if err != nil {
 		return journalEnd(err)
 	}
-	rn.appendSaved(update, sent, prompt.Images)
-	rn.resendBlocks, rn.resendNotes = false, false
+	said := conversation.UserMessage(sent, prompt.Images)
+	said.ByUser, said.Note = prompt.ByUser, note
+	if prompt.FromZest {
+		said.From = conversation.SpeakerZest
+	}
+	rn.appendSaved(update, said)
+	rn.blocksSent()
+	rn.resendNotes = false
 	rn.notesSaved()
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill, Seq: seq}); err != nil {
 		return outputError(err)
 	}
-	rn.asked = append(rn.asked[:0], prompt.Text)
-	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
-	rn.worked.Store(false)
+	if left := ran.LeftOut(); left != "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: left, Own: []string{domain.OwnOutputCut}}); err != nil {
+			return outputError(err)
+		}
+	}
+	if !prompt.FromZest {
+		rn.askedFor(prompt.Text, said)
+	}
+	rn.addTyped(domain.WithImageCount(prompt.Shown(), len(prompt.Images)))
 	if rn.ctx.Err() == nil {
 		if end, ok, _ := rn.applySteers(); !ok {
 			return end
@@ -474,7 +552,7 @@ func (rn *run) notesSaved() {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
 	rn.pendingUndo = ""
-	rn.pendingReview, rn.pendingAgents = "", nil
+	rn.pendingReview, rn.pendingAgents, rn.pendingCommands = "", nil, nil
 }
 
 func (rn *run) turns() domain.RunEnd {
@@ -488,7 +566,7 @@ func (rn *run) turns() domain.RunEnd {
 		if end, ok := rn.deliverShellNotices(); !ok {
 			return end
 		}
-		if err := rn.warnNotes(); err != nil {
+		if err := rn.warnBlocks(); err != nil {
 			return outputError(err)
 		}
 		nudged := rn.nudgeNotesIfDue()
@@ -499,10 +577,16 @@ func (rn *run) turns() domain.RunEnd {
 			}
 		}
 		if !ok {
-			return end
+			if end, ok = rn.compactRefused(end); !ok {
+				return end
+			}
+			continue
+		}
+		if err := rn.tellUnknownSize(); err != nil {
+			return outputError(err)
 		}
 		if resp.CompactionFailed {
-			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: autoCompactionFailedNotice}); err != nil {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: rn.autoCompactionFailedNotice()}); err != nil {
 				return outputError(err)
 			}
 		}
@@ -563,6 +647,17 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
+		case conversation.StopCompacted:
+			if end, ok := rn.keep(resp); !ok {
+				return end
+			}
+		case conversation.StopCompactionFailed:
+			if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
+				return journalEnd(err)
+			}
+			rn.measure(resp.Usage, false)
+			rn.measuredLen = len(rn.messages)
+			rn.compactInReply = true
 		case conversation.StopOutputLimit:
 			if end, again := rn.outputLimit(resp); !again {
 				return end
@@ -570,7 +665,7 @@ func (rn *run) turns() domain.RunEnd {
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
-			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(resp.Stop.Detail)})
+			return rn.discard(resp, session.DiscardContextLimit, rn.contextLimitEnd("no tool ran", resp.Stop.Detail))
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
@@ -578,18 +673,20 @@ func (rn *run) turns() domain.RunEnd {
 }
 
 func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
-	if err := rn.record(keptRecord(resp)); err != nil {
+	seq, err := rn.recordSeq(keptRecord(resp))
+	if err != nil {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
 	rn.answerFits()
+	rn.failedCompaction = ""
 	if resp.Usage.Compactions > 0 {
-		rn.startAt(resp.Message, 0)
+		rn.startAt(resp.Message, 0, false, seq)
 	} else {
-		rn.messages = append(rn.messages, resp.Message)
+		rn.say(resp.Message)
 		rn.measuredLen = len(rn.messages)
 	}
-	err := rn.emitKept(resp)
+	err = rn.emitKept(resp)
 	if err == nil {
 		return domain.RunEnd{}, true
 	}
@@ -597,7 +694,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		for _, c := range calls {
 			err = errors.Join(err, rn.recordResult(c.ID, notRun(domain.NotRunInterrupted)))
 		}
-		rn.messages = append(rn.messages, conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
+		rn.say(conversation.ToolResults(notRunResults(calls, domain.NotRunInterrupted)))
 	}
 	return outputError(err), false
 }
@@ -607,7 +704,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 		return rn.textErr
 	}
 	if resp.Usage.Compactions > 0 {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice(rn.conversation(), "")}); err != nil {
 			return err
 		}
 	}
@@ -645,6 +742,7 @@ const (
 func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, bool) {
 	resent := false
 	for {
+		rn.takeLimits()
 		if kind == turnRequest {
 			if limit := rn.budget.BeforeRequest(); limit != domain.LimitNone {
 				return conversation.Response{}, rn.limitEnd(limit), false
@@ -659,10 +757,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
 			System:          rn.cfg.System,
-			Tools:           rn.tools,
+			Tools:           rn.cfg.ToolsDeclared,
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
+			PauseCompacted:  kind == turnRequest && !rn.compactInReply,
 			Web:             rn.cfg.WebDeclared,
 			Brief:           rn.cfg.Brief,
 			Effort:          rn.effortLevels(),
@@ -670,17 +769,22 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Measured:        rn.measured,
 			Trace:           rn.scope(),
 			OnWait:          rn.emitWait,
+			OnQueue:         rn.emitQueue,
 		}
 		purpose := "turn"
 		if kind == summaryRequest {
 			purpose = "summary"
 		}
 		rn.streamed = conversation.TextParts{}
+		rn.startReading(req)
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
+		rn.endReading()
+		rn.unread = 0
 		if err == nil {
 			rn.measured = conversation.Measured{Model: req.Model, Messages: len(req.Messages), Tokens: resp.Usage.Tokens() - resp.Usage.OutputTokens, At: time.Now()}
 			rn.effort, rn.effortModel = req.Effort, req.Model
 			rn.compactAt = resp.CompactAt
+			rn.compactInReply = false
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
@@ -688,6 +792,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			notices := []string{resp.Notice}
 			if resp.EffortResent {
 				notices = append(notices, effortResentNotice)
+			}
+			if kind == turnRequest {
+				notices = append(notices, rn.cutWarning(req, resp))
 			}
 			for _, text := range notices {
 				if text == "" {
@@ -719,7 +826,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
 			rn.trace("resend", "error", err.Error(), "wait_ms", resendBackoff.Milliseconds())
-			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("the response was interrupted (%v); sending the request once more", err)}); err != nil {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: fmt.Sprintf("%s was interrupted (%v); sending the request once more", rn.answer(), err)}); err != nil {
 				return conversation.Response{}, outputError(err), false
 			}
 			if !rn.wait(resendBackoff) {
@@ -731,14 +838,29 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 	}
 }
 
+func (rn *run) cutWarning(req conversation.Request, resp conversation.Response) string {
+	if !rn.cfg.OwnServer || rn.cutTold.Load() {
+		return ""
+	}
+	warning := rn.cut.Cut(rn.deps.Provider.Name(), req, resp, rn.cfg.WaysOn.NewSession)
+	if warning != "" {
+		rn.cutTold.Store(true)
+	}
+	return warning
+}
+
+func (rn *run) answer() string {
+	if rn.forBuilder() {
+		return "the builder's response"
+	}
+	return "the response"
+}
+
 func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
-		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
+		return rn.contextLimitEnd(err.Error())
 	}
 	msg := err.Error()
-	if perr != nil && perr.Kind == conversation.ErrorAuthentication && (perr.Status != 0 || perr.StreamStarted) {
-		msg += keyRefusedHint
-	}
 	switch {
 	case perr == nil:
 	case rn.refusalHint(perr) != "":
@@ -748,35 +870,39 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
 	case maybeToolChange(perr):
-		msg += rn.toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
+		msg += maybeToolChangeHint + rn.cfg.WaysOn.NewSession
 	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest:
-		msg += webGatewayHint
+		msg += domain.WebGatewayHint
 	}
 	modelNotFound := perr != nil && (perr.Kind == conversation.ErrorModelUnavailable || perr.Kind == conversation.ErrorNotFound)
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg, ModelNotFound: modelNotFound}
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg, Own: conversation.OwnWords(err), ModelNotFound: modelNotFound}
 	}
-	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: modelNotFound}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Own: conversation.OwnWords(err), Resendable: perr != nil && perr.Unavailable(), ModelNotFound: modelNotFound}
 }
 
 func maybeToolChange(perr *conversation.ProviderError) bool {
-	return perr.ToolSwitch != conversation.ToolsUnswitched && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
-}
-
-func (rn *run) toolSwitchHint(perr *conversation.ProviderError, hint, orWebOn string) string {
-	hint += rn.cfg.WaysOn.NewSession
-	if perr.ToolSwitch == conversation.ToolsSwitchCompacted {
-		return hint
-	}
-	return hint + orWebOn
+	return perr.ToolsSwitched && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
 }
 
 func (rn *run) refusalHint(perr *conversation.ProviderError) string {
 	switch perr.Kind {
+	case conversation.ErrorAuthentication:
+		switch {
+		case perr.SignIn || perr.KeyUnread:
+			return ""
+		case perr.NoKey:
+			return rn.cfg.WaysOn.MissingKey
+		}
+		return rn.cfg.WaysOn.RefusedKey
+	case conversation.ErrorBilling:
+		if !perr.SignIn {
+			return rn.cfg.WaysOn.UnpaidKey
+		}
 	case conversation.ErrorThinkingRefused:
 		return thinkingRefusedHint + rn.cfg.WaysOn.NewSession
 	case conversation.ErrorToolChangeRefused:
-		return rn.toolSwitchHint(perr, toolChangeHint, orWebBackOn)
+		return toolChangeHint + rn.cfg.WaysOn.NewSession
 	}
 	return ""
 }
@@ -802,17 +928,27 @@ func (rn *run) countAside(u conversation.Usage, purpose string) error {
 
 func (rn *run) countUsageOf(ev domain.Event) error {
 	u := ev.Usage
-	rn.budget.AddCost(u.CostMicroUSD)
-	ev.Kind, ev.RunCostMicroUSD = domain.EventUsage, rn.budget.CostMicroUSD()
+	rn.budget.AddCost(u)
+	ev.Kind, ev.RunCost = domain.EventUsage, rn.budget.Spent()
 	if err := rn.emit(ev); err != nil {
 		return err
 	}
-	if hasPriceNotice(u) && !rn.priceNoticeShown {
+	if hasPriceNotice(u, rn.budget.LimitsCost()) && !rn.priceNoticeShown {
 		rn.priceNoticeShown = true
-		text := unpricedNotice(u)
+		text := unpricedNotice(u, rn.budget.LimitsCost())
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 	}
 	return nil
+}
+
+func (rn *run) tellUnknownSize() error {
+	model := rn.cfg.Model
+	if rn.cfg.SizeKey == nil || rn.sizeNoticeShown || rn.deps.Provider.ContextWindow(model) > 0 {
+		return nil
+	}
+	rn.sizeNoticeShown = true
+	text := conversation.UnknownSize(model, rn.cfg.SizeKey(model), rn.deps.Provider.CompactionTrigger(model))
+	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
 }
 
 func (rn *run) countUnjournaled(u conversation.Usage) (domain.RunEnd, bool) {
@@ -837,7 +973,41 @@ func (r *Runner) emit(ev domain.Event) error {
 	return r.deps.Sink.Emit(ev)
 }
 
+func (rn *run) startReading(req conversation.Request) {
+	if rn.cfg.OwnServer {
+		rn.unread = domain.UnreadTokens(req)
+		rn.readingSince(time.Now())
+	}
+}
+
+func (rn *run) readingSince(sent time.Time) {
+	if rn.textErr == nil && rn.unread > 0 {
+		rn.reading = true
+		rn.textErr = rn.emit(domain.Event{Kind: domain.EventReading, Reading: domain.Reading{Tokens: rn.unread, Since: sent}})
+	}
+}
+
+func (rn *run) emitQueue(waits bool) {
+	if !waits {
+		rn.endReading()
+		rn.readingSince(time.Now())
+		return
+	}
+	if rn.textErr == nil {
+		rn.reading = true
+		rn.textErr = rn.emit(domain.Event{Kind: domain.EventReading, Reading: domain.Reading{Queued: true, Since: time.Now()}})
+	}
+}
+
+func (rn *run) endReading() {
+	if rn.textErr == nil && rn.reading {
+		rn.textErr = rn.emit(domain.Event{Kind: domain.EventReading})
+	}
+	rn.reading = false
+}
+
 func (rn *run) emitText(d conversation.TextDelta) {
+	rn.endReading()
 	if rn.textErr != nil {
 		return
 	}
@@ -863,6 +1033,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 }
 
 func (rn *run) emitWait(w conversation.Wait) {
+	rn.readingSince(time.Now().Add(w.For))
 	if rn.textErr == nil && domain.ShowsWait(w) {
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWaiting, Wait: w})
 	}
@@ -879,13 +1050,17 @@ func withDetail(msg, detail string) string {
 	return msg + ": " + detail
 }
 
-func hasPriceNotice(u conversation.Usage) bool {
-	return u.UnpricedModel != ""
+func hasPriceNotice(u conversation.Usage, limited bool) bool {
+	return u.UnpricedModel != "" && (limited || !u.CostUnknown)
 }
 
-func unpricedNotice(u conversation.Usage) string {
+func unpricedNotice(u conversation.Usage, limited bool) string {
 	if u.CostUnknown {
-		return fmt.Sprintf("Zest doesn't know what the model %q costs, so its cost isn't counted, and a spending limit can't stop it", u.UnpricedModel)
+		return fmt.Sprintf("Zest doesn't know what the model %q costs, so its cost isn't counted, and the spending limit can't stop it", u.UnpricedModel)
 	}
-	return fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", u.UnpricedModel)
+	estimate := fmt.Sprintf("the price of the model %q isn't available, so its cost is an estimate, counted at the price of a middle model of its provider", u.UnpricedModel)
+	if limited {
+		estimate += "; the spending limit is an estimate too"
+	}
+	return estimate
 }

@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -43,4 +44,13 @@ func takesEffortInPlace(model string) bool {
 
 func effortChange(level string) apiMessage {
 	return apiMessage{Role: "system", OutputConfig: &outputConfig{Effort: level}}
+}
+
+func EffortsOf(listed *wire.ListedModels, model string) []string {
+	if _, known := forModel(defaultEfforts, model); !known {
+		if levels := listed.Efforts(model); levels != nil {
+			return levels
+		}
+	}
+	return Efforts
 }

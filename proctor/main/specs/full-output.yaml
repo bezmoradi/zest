@@ -436,3 +436,133 @@ scenarios:
             $.mode: "0600"
             $.size: 33554505
             $.sha256: d980d8555b496b39c50e90587d41a1bb34e1f8f23d218d2b431da49de2078ae6
+
+  - id: fout-20-call-id-that-names-no-file
+    name: "the full output of a call whose ID holds a colon, a dot or a slash is saved in a file named by the ID's SHA-256, so two such calls get a file each inside the session's own folder"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fout20-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[shell]\nmax_output_bytes = 4096\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"functions.bash:0","name":"bash","arguments":"{\"command\":\"seq 1 9000\"}","status":"completed"},{"type":"function_call","id":"fc_2","call_id":"../b","name":"bash","arguments":"{\"command\":\"seq 2 9000\"}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["in:fout20-${run.id}", "zest", "--print", "--autopilot", "Count for ${run.id}"], env: { ZEST_HOME: "${state}/fout20-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Counted for ${run.id}.\n" }
+          excludes: { $.stderr_text: "couldn't save" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches:
+            "$.entries[1].body.input[-2].output": '(?s).*\nThe full output is saved in /[^\n;]*\.output/sha256-8497fe9cce69aff0aa7025efd9339081215bcf45c16fb3eea4a41636101af415\.txt; read it with the read tool\.$'
+            "$.entries[1].body.input[-1].output": '(?s).*\nThe full output is saved in /[^\n;]*\.output/sha256-95cd90691029e024c503c2e3ab5ff7a0942db2acc0d158eefb2ffdc75fd45604\.txt; read it with the read tool\.$'
+        save:
+          rel: { from: "$.entries[1].body.input[-2].output", capture: 'saved in /[^\n;]*/(sessions/[^\n;/]+\.output/[^\n;/]+\.txt); read it' }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "fout20-${run.id}/${rel}" }
+        expect: { equal: { $.exists: true, $.type: file, $.mode: "0600", $.size: 43893 } }
+  - id: fout-21-same-call-id-in-two-answers
+    name: "when two answers give a call the same ID, one that can't name a file, the full output of each is saved in a file of its own, and the read tool opens the second"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fout21-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[shell]\nmax_output_bytes = 4096\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"functions.bash:0","name":"bash","arguments":"{\"command\":\"seq 1 9000\"}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_2","call_id":"functions.bash:0","name":"bash","arguments":"{\"command\":\"seq 2 9000\"}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["in:fout21-${run.id}", "zest", "--print", "--autopilot", "Count for ${run.id}"], env: { ZEST_HOME: "${state}/fout21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Counted for ${run.id}.\n" }
+          excludes: { $.stderr_text: "couldn't save" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches:
+            "$.entries[1].body.input[-1].output": '(?s).*\nThe full output is saved in /[^\n;]*\.output/sha256-8497fe9cce69aff0aa7025efd9339081215bcf45c16fb3eea4a41636101af415\.txt; read it with the read tool\.$'
+            "$.entries[2].body.input[-1].output": '(?s).*\nThe full output is saved in /[^\n;]*\.output/sha256-8497fe9cce69aff0aa7025efd9339081215bcf45c16fb3eea4a41636101af415-2\.txt; read it with the read tool\.$'
+        save:
+          first: { from: "$.entries[1].body.input[-1].output", capture: 'saved in /[^\n;]*/(sessions/[^\n;/]+\.output/[^\n;/]+\.txt); read it' }
+          full: { from: "$.entries[2].body.input[-1].output", capture: 'The full output is saved in (/[^\n;]+); read it' }
+      - id: first-kept
+        do: files.read
+        with: { root: state, path: "fout21-${run.id}/${first}", format: lines }
+        expect: { equal: { $.exists: true, $.mode: "0600", "$.lines[0]": "1" } }
+      - id: answer-read
+        do: anthropic.respond
+        as: read_answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_3","call_id":"functions.read:0","name":"read","arguments":"{\"path\":\"${full}\",\"offset\":8998}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Read for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+        expect: { equal: { $.active: true } }
+        save: { mark_read: $.last_seq }
+      - id: read
+        do: zest.run
+        with: { command: openai-home, args: ["in:fout21-${run.id}", "zest", "--print", "--continue", "Read for ${run.id}"], env: { ZEST_HOME: "${state}/fout21-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Read for ${run.id}.\n" } }
+      - id: read-requests
+        do: anthropic.received
+        with: { after: "${mark_read}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.input[-1].output": "  8998\t8999\n  8999\t9000\n\n[lines 8998-8999 of 8999: the end of the file]"

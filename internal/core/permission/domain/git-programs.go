@@ -32,7 +32,7 @@ var (
 	gitOutputLetters = []string{"archive", "format-patch"}
 
 	gitProgramKeys = []string{
-		"core.alternaterefscommand", "core.askpass", "core.editor", "core.fsmonitor", "core.gitproxy", "core.hookspath", "core.pager", "core.sshcommand", "diff.external", "include.path",
+		"core.alternaterefscommand", "core.askpass", "core.editor", "core.fsmonitor", "core.gitproxy", gitHooksKey, "core.pager", "core.sshcommand", "diff.external", "include.path",
 		"interactive.difffilter", "sequence.editor", "uploadpack.packobjectshook",
 	}
 	gitProgramSections = []string{"alias", "includeif", gitPagerSection}
@@ -67,6 +67,9 @@ func gitOutputs(sub string, given gitWords) []string {
 	for _, option := range given.given(names...) {
 		out = append(out, option.value)
 	}
+	if sub == gitMergesFile && !given.has("-p", "--stdout") && len(given.operands) > 0 {
+		out = append(out, given.operands[0])
+	}
 	return out
 }
 
@@ -88,26 +91,28 @@ func opensGitConfig(args []string) bool {
 	return !dotted || !slices.Contains(gitConfigSafe, section)
 }
 
-func gitSettingHold(option gitOption) string {
+func (s Spot) gitSettingHold(option gitOption) Hold {
 	setting := option.value
 	key, value, _ := strings.Cut(opening(setting), "=")
 	key = strings.ToLower(key)
 	section, _, _ := strings.Cut(key, ".")
 	if slices.Contains(gitPlainSections, section) {
-		return ""
+		return Hold{}
 	}
 	if key == "" || Unread(setting) && strings.ContainsAny(key, "$`{") {
-		return HoldOn(HoldGitUnread, setting)
+		if hold := s.hold(HoldGitUnread, setting); hold.Asks() {
+			return hold
+		}
 	}
 	name := key[strings.LastIndexByte(key, '.')+1:]
 	if !slices.Contains(gitProgramKeys, key) && !slices.Contains(gitProgramSections, section) && !slices.Contains(gitProgramNames, name) {
-		return ""
+		return Hold{}
 	}
 	pager := key == gitPagerKey || section == gitPagerSection
 	helper := section == gitCredentialSection && name == gitHelperName
 	plain := slices.Contains(gitPlainPrograms, value) || pager && gitPlainPagers.MatchString(value) || helper && slices.Contains(gitPlainHelpers, value)
 	if plain && option.name != gitSettingFromEnv {
-		return ""
+		return Hold{}
 	}
-	return HoldOn(HoldGitProgram, "git "+shown(option.words))
+	return s.hold(HoldGitProgram, "git "+shown(option.words))
 }

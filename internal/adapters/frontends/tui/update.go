@@ -32,24 +32,24 @@ type runningUpdate struct {
 
 func (m *model) updateCommand(args []string) tea.Cmd {
 	if len(args) != 0 {
-		m.commitUsage("usage: /update, with no arguments")
+		m.commitError("usage: `/update`, with no arguments")
 		return nil
 	}
 	if m.cfg.Update == nil {
-		m.commitUsage("/update isn't available in this session")
+		m.commitError("`/update` isn't available in this session")
 		return nil
 	}
 	if m.updating != nil {
-		m.commitInfo([]span{{"an update is already running", m.th.muted}})
+		m.commitNote("an update is already running", asDetail)
 		return nil
 	}
 	if m.installed != "" {
-		m.commitInfo([]span{{"Zest " + m.sanitize(m.installed) + " is already installed; it runs from the next start", m.th.muted}})
+		m.commitNote("Zest "+m.sanitize(m.installed)+" is already installed; it runs from the next start", asDetail)
 		return nil
 	}
 	ctx, cancel := context.WithCancel(m.parent)
 	m.updating = &runningUpdate{cancel: cancel, use: m.takeUse()}
-	m.commitInfo([]span{{"looking for a newer Zest release", m.th.muted}})
+	m.commitNote("looking for a newer Zest release", asDetail)
 	update := m.cfg.Update
 	steps := make(chan string, 1)
 	run := func() tea.Msg {
@@ -79,14 +79,14 @@ func nextUpdateStep(steps <-chan string) tea.Cmd {
 
 func (m *model) onUpdateProgress(msg updateProgressMsg) tea.Cmd {
 	if m.updating != nil && !m.updating.stopping {
-		m.commitInfo([]span{{m.sanitize(msg.text) + separator + "Ctrl+C stops it", m.th.muted}})
+		m.commitNote(m.sanitize(msg.text)+separator+"Ctrl+C stops it", asDetail)
 	}
 	return nextUpdateStep(msg.more)
 }
 
 func (m *model) stopsUpdate(k tea.KeyPressMsg) bool {
 	free := m.run == nil && m.opening == nil && m.undoing == "" && m.approval == nil && m.panel == nil && m.input.Value() == ""
-	if k.Keystroke() != "ctrl+c" || m.updating == nil || m.updating.stopping || !free {
+	if strokeOf(k) != "ctrl+c" || m.updating == nil || m.updating.stopping || !free {
 		return false
 	}
 	m.updating.stopping = true
@@ -103,14 +103,14 @@ func (m *model) onUpdateDone(msg updateDoneMsg) {
 	}
 	if msg.err != nil {
 		if stopped {
-			m.commitInfo([]span{{"update stopped; Zest wasn't changed", m.th.muted}})
+			m.commitNote("update stopped; Zest wasn't changed", asDetail)
 			return
 		}
 		m.commitFailure(msg.err, "")
 		return
 	}
 	m.countUse(use)
-	line := []span{{m.sanitize(msg.done.Text), m.th.plain}}
+	line := []cell{{m.sanitize(msg.done.Text), asValue}}
 	if msg.done.Installed != "" {
 		m.installed = msg.done.Installed
 		m.commitDone(line)

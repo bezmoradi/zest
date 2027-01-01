@@ -64,30 +64,45 @@ func (k ErrorKind) String() string {
 	return fmt.Sprintf("error kind %d", int(k))
 }
 
-type ToolSwitch int
-
-const (
-	ToolsUnswitched ToolSwitch = iota
-	ToolsSwitched
-	ToolsSwitchCompacted
-)
-
 type ProviderError struct {
 	Kind           ErrorKind
 	Status         int
 	RequestID      string
 	Message        string
+	Own            []string
 	StreamStarted  bool
+	ForeignStream  bool
+	NoResend       bool
 	Usage          Usage
 	CustomEndpoint bool
-	ToolSwitch     ToolSwitch
+	ForeignBody    bool
+	SignIn         bool
+	KeyUnread      bool
+	NoKey          bool
+	ToolsSwitched  bool
 }
+
+func (e *ProviderError) OwnWords() []string { return e.Own }
 
 func (e *ProviderError) About(subject string, status int) bool {
 	return e.Status == status && strings.Contains(strings.ToLower(e.Message), subject)
 }
 
+func (e *ProviderError) saysItAll() bool {
+	if e.ForeignBody || e.Message == "" {
+		return false
+	}
+	switch e.Kind {
+	case ErrorAuthentication, ErrorPermission, ErrorBilling, ErrorSpendLimit, ErrorRateLimit, ErrorOverloaded, ErrorTooLarge, ErrorContextOverflow:
+		return true
+	}
+	return false
+}
+
 func (e *ProviderError) Error() string {
+	if e.saysItAll() {
+		return e.Message
+	}
 	msg := e.Kind.String()
 	if e.Status != 0 {
 		msg = fmt.Sprintf("%s (HTTP %d)", msg, e.Status)
@@ -106,7 +121,7 @@ func (e *ProviderError) DoesNotFit() bool {
 }
 
 func (e *ProviderError) ResendableAfterStreamStart() bool {
-	return e.StreamStarted && e.Unavailable()
+	return e.StreamStarted && !e.NoResend && e.Unavailable()
 }
 
 func (e *ProviderError) Unavailable() bool {

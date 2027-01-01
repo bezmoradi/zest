@@ -30,12 +30,12 @@ type QuietNotices struct {
 }
 
 type Watcher struct {
-	quiet    QuietNotices
 	shells   executionports.BackgroundShells
 	sanitize func(string) string
 	ready    chan struct{}
 
 	mu      sync.Mutex
+	quiet   QuietNotices
 	watched map[string]chan struct{}
 	pending []domain.ShellNews
 }
@@ -44,6 +44,18 @@ var _ ports.ShellWatch = (*Watcher)(nil)
 
 func NewWatcher(shells executionports.BackgroundShells, sanitize func(string) string, quiet QuietNotices) *Watcher {
 	return &Watcher{quiet: quiet, shells: shells, sanitize: sanitize, ready: make(chan struct{}, 1), watched: map[string]chan struct{}{}}
+}
+
+func (w *Watcher) NoticeAfter(quiet QuietNotices) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.quiet = quiet
+}
+
+func (w *Watcher) notices() QuietNotices {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.quiet
 }
 
 func (w *Watcher) Ready() <-chan struct{} {
@@ -103,7 +115,8 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 	quietSince := lastActivity(shell)
 	nudges := w.passed(quietSince)
 	for found {
-		due := quietSince.Add(w.quiet.First + time.Duration(nudges)*w.quiet.Every)
+		quiet := w.notices()
+		due := quietSince.Add(quiet.First + time.Duration(nudges)*quiet.Every)
 		timer := time.NewTimer(time.Until(due))
 		select {
 		case <-stop:
@@ -128,11 +141,11 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 }
 
 func (w *Watcher) passed(quietSince time.Time) int {
-	quiet := time.Since(quietSince)
-	if quiet < w.quiet.First {
+	silent, quiet := time.Since(quietSince), w.notices()
+	if silent < quiet.First {
 		return 0
 	}
-	return 1 + int((quiet-w.quiet.First)/w.quiet.Every)
+	return 1 + int((silent-quiet.First)/quiet.Every)
 }
 
 func (w *Watcher) ended(id string) {

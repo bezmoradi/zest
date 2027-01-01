@@ -8,6 +8,6 @@ import (
 
 type KeyWriter interface {
 	KeyStore
-	Save(ctx context.Context, key domain.Key) error
+	Save(ctx context.Context, key domain.StorableKey) error
 	Remove(ctx context.Context) error
 }

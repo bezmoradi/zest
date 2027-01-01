@@ -12,50 +12,55 @@ import (
 const batchJudging = 2 * time.Second
 
 type grant struct {
-	reply    string
 	decision domain.Decision
 	action   domain.Action
 	pathTrap string
 }
 
-type grants struct {
-	mu     sync.Mutex
+type reply struct {
+	id     string
 	byCall map[string]grant
 }
 
-func (g *grants) take(reply, callID string) (grant, bool) {
+type grants struct {
+	mu      sync.Mutex
+	byAgent map[string]reply
+}
+
+func (g *grants) take(req domain.ApprovalRequest) (grant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.dropOthers(reply)
-	found, ok := g.byCall[callID]
-	delete(g.byCall, callID)
+	byCall := g.of(req)
+	found, ok := byCall[req.CallID]
+	delete(byCall, req.CallID)
 	return found, ok
 }
 
-func (g *grants) has(reply, callID string) bool {
+func (g *grants) has(req domain.ApprovalRequest, callID string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.dropOthers(reply)
-	_, ok := g.byCall[callID]
+	_, ok := g.of(req)[callID]
 	return ok
 }
 
-func (g *grants) add(reply string, more map[string]grant) {
+func (g *grants) add(req domain.ApprovalRequest, more map[string]grant) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.dropOthers(reply)
-	if g.byCall == nil {
-		g.byCall = make(map[string]grant, len(more))
-	}
-	maps.Copy(g.byCall, more)
+	maps.Copy(g.of(req), more)
 }
 
-func (g *grants) dropOthers(reply string) {
-	maps.DeleteFunc(g.byCall, func(_ string, found grant) bool { return found.reply != reply })
+func (g *grants) of(req domain.ApprovalRequest) map[string]grant {
+	if g.byAgent == nil {
+		g.byAgent = map[string]reply{}
+	}
+	if now, ok := g.byAgent[req.Agent]; !ok || now.id != req.Reply {
+		g.byAgent[req.Agent] = reply{id: req.Reply, byCall: map[string]grant{}}
+	}
+	return g.byAgent[req.Agent].byCall
 }
 
 func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
-	found, ok := p.grants.take(req.Reply, req.CallID)
+	found, ok := p.grants.take(*req)
 	if !ok {
 		return domain.Decision{}, false
 	}
@@ -82,14 +87,14 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 			break
 		}
 		other.Offer, other.Notice, other.Reason, other.Later, other.Batch = domain.Offer{}, "", "", nil, nil
-		if !p.batchable(other) || alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {
+		if !p.batchable(other) || alwaysAsks(other) || p.grants.has(req, other.CallID) {
 			continue
 		}
 		if _, auto := p.automatic(ctx, &other); auto || p.autopilotRuns(other) {
 			continue
 		}
-		if other.Autopilot && !p.cfg.RootHoldsHome {
-			other.Reason = p.hold(other)
+		if p.autopilotApplies(other) {
+			other.Reason = p.hold(other).String()
 		}
 		if other.Reason == "" {
 			other.Reason = p.reason(other)
@@ -106,9 +111,9 @@ func (p *Policy) answerBatch(req domain.ApprovalRequest, allowed bool) domain.De
 	for _, other := range req.Batch {
 		kept := decision
 		kept.Reason = other.Reason
-		more[other.CallID] = grant{reply: req.Reply, decision: kept, action: other.Action, pathTrap: other.Shell.PathTrap}
+		more[other.CallID] = grant{decision: kept, action: other.Action, pathTrap: other.Shell.PathTrap}
 	}
-	p.grants.add(req.Reply, more)
+	p.grants.add(req, more)
 	decision.Reason = req.Reason
 	return decision
 }

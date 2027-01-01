@@ -1,0 +1,1015 @@
+scenarios:
+  - id: mk-01-key-in-a-header
+    name: "a remote server gets the key of an environment variable the config names, behind the word the config gives, with every request; the key shows nowhere, also when the server repeats it in a result, an error, structured content or a tool's description: not on the screen, for the model, in the session file, the trace, zest config show or zest mcp list, and a command doesn't get the variable, also with --clean"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk01-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: tracker
+        do: zest.start
+        as: tracker
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk01-${run.id}/fake.log", "--open", "--repeat", "--key", "Authorization: Bearer proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.started": true}}
+      - id: tracker-listening
+        do: zest.output
+        on: tracker
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"tracker": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: watched
+        do: zest.start
+        as: watched
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk01-${run.id}/watched.log", "--open", "--tell-changes", "stream", "--key", "Authorization: Bearer proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.started": true}}
+      - id: watched-listening
+        do: zest.output
+        on: watched
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"watched": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[mcp.servers.tracker]\nurl = \"${tracker}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" } }\n\n[mcp.servers.watched]\nurl = \"${watched}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[mcp.servers.tracker]\nurl = \"${tracker}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" } }\n\n[mcp.servers.watched]\nurl = \"${watched}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" } }\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"toolbox\",\"arguments\":\"{\\\"action\\\": \\\"open\\\", \\\"tool\\\": \\\"tracker__repeat\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_2\",\"call_id\":\"call_2\",\"name\":\"toolbox\",\"arguments\":\"{\\\"action\\\": \\\"call\\\", \\\"tool\\\": \\\"tracker__repeat\\\", \\\"arguments\\\": {\\\"how\\\": \\\"text\\\"}}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_3\",\"call_id\":\"call_3\",\"name\":\"toolbox\",\"arguments\":\"{\\\"action\\\": \\\"call\\\", \\\"tool\\\": \\\"tracker__repeat\\\", \\\"arguments\\\": {\\\"how\\\": \\\"error\\\"}}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_4\",\"call_id\":\"call_4\",\"name\":\"toolbox\",\"arguments\":\"{\\\"action\\\": \\\"call\\\", \\\"tool\\\": \\\"tracker__repeat\\\", \\\"arguments\\\": {\\\"how\\\": \\\"rpc\\\"}}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_5\",\"call_id\":\"call_5\",\"name\":\"toolbox\",\"arguments\":\"{\\\"action\\\": \\\"call\\\", \\\"tool\\\": \\\"tracker__repeat\\\", \\\"arguments\\\": {\\\"how\\\": \\\"structured\\\"}}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_6\",\"call_id\":\"call_6\",\"name\":\"bash\",\"arguments\":\"{\\\"command\\\": \\\"printenv OTHER_PROVIDER_KEY || echo kept-out\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"phase\":\"final_answer\",\"content\":[{\"type\":\"output_text\",\"text\":\"Repeated for ${run.id}.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: list
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "tracker: connected, 6 tools"}, "excludes": {"$.stdout_text": "proctor-other-key-not-a-secret", "$.stderr_text": "proctor-other-key-not-a-secret"}}
+      - id: show
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "config", "show"], "env": {"ZEST_HOME": "${state}/mk01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "mcp.servers.tracker.headers = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" } }"}, "excludes": {"$.stdout_text": "proctor-other-key-not-a-secret"}}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["in:mk01-${run.id}", "zest", "--print", "--autopilot", "--trace", "Repeat for ${run.id}"], "env": {"ZEST_HOME": "${state}/mk01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Repeated for ${run.id}.\n"}, "contains": {"$.stderr_text": "MCP server tracker: connected, 6 tools"}, "excludes": {"$.stderr_text": "proctor-other-key-not-a-secret"}}
+        save: {"sid": {"from": "$.stderr_text", "capture": "logs/trace-([0-9a-f-]+)[.]jsonl"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 7, "$.unmatched": 0, "$.entries[2].body.input[-1].output": "asked for /mcp as [Zest's API key, hidden]", "$.entries[3].body.input[-1].output": "The tool reported an error:\nupstream refused /mcp as [Zest's API key, hidden]", "$.entries[4].body.input[-1].output": "The tool reported an error:\nthe MCP server tracker failed the call to repeat: bad address /mcp as [Zest's API key, hidden]"}, "contains": {"$.entries[1].body.input[-1].output": "/mcp as [Zest's API key, hidden]", "$.entries[5].body.input[-1].output": "\"address\":\"/mcp as [Zest's API key, hidden]\"", "$.entries[6].body.input[-1].output": "kept-out"}, "excludes": {"$.entries[6].body": "proctor-other-key-not-a-secret"}}
+      - id: session-file
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": "bad address /mcp as "}, "excludes": {"$.text": "proctor-other-key-not-a-secret"}}
+      - id: trace-file
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/logs/trace-${sid}.jsonl"}
+        expect: {"contains": {"$.text": "bad address /mcp as "}, "excludes": {"$.text": "proctor-other-key-not-a-secret"}}
+      - id: server-log
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/fake.log"}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"contains": {"$.text": ["POST /mcp with the key", "call repeat"]}, "excludes": {"$.text": "without the key"}}
+      - id: watched-log
+        do: files.read
+        with: {"root": "state", "path": "mk01-${run.id}/watched.log"}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"contains": {"$.text": ["POST /mcp with the key", "GET /mcp with the key", "DELETE /mcp with the key"]}, "excludes": {"$.text": "without the key"}}
+      - id: clean-answer
+        do: anthropic.respond
+        as: clean_answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_c\",\"call_id\":\"call_c\",\"name\":\"bash\",\"arguments\":\"{\\\"command\\\": \\\"printenv OTHER_PROVIDER_KEY || printf 'proctor-other-%s\\\\\\\\n' key-not-a-secret\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"phase\":\"final_answer\",\"content\":[{\"type\":\"output_text\",\"text\":\"Clean for ${run.id}.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"clean": "$.last_seq"}
+      - id: clean-run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["in:mk01-${run.id}", "zest", "--clean", "--print", "--autopilot", "Look for ${run.id}"], "env": {"ZEST_HOME": "${state}/mk01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Clean for ${run.id}.\n"}, "excludes": {"$.stderr_text": "MCP server tracker"}}
+      - id: clean-requests
+        do: anthropic.received
+        with: {"after": "${clean}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.input[-1].output": "[Zest's API key, hidden]"}, "excludes": {"$.entries[1].body": "proctor-other-key-not-a-secret"}}
+  - id: mk-02-no-usable-key
+    name: "a remote server whose header has no usable key is off, with a message that names the variable and never what it holds, and gets no request: the variable isn't set, is empty, or holds a space or a control character"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk02-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk02-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: far
+        do: zest.start
+        as: far
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk02-${run.id}/fake.log", "--open"]}
+        expect: {"equal": {"$.started": true}}
+      - id: far-listening
+        do: zest.output
+        on: far
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"far": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: unset-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk02-unset-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unset-there
+        do: files.read
+        with: {"root": "state", "path": "mk02-unset-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"}}
+      - id: unset
+        do: services.run
+        with: {"command": "home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk02-unset-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "far: off: its X-Api-Key header takes its key from the environment variable PROCTOR_UNSET_KEY, which isn't set or is empty; set it, then start Zest again (if that name is the key itself, take it out of the config file)\n"}, "excludes": {"$.stderr_text": "spaced-"}}
+      - id: empty-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk02-empty-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: empty-there
+        do: files.read
+        with: {"root": "state", "path": "mk02-empty-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"}}
+      - id: empty
+        do: services.run
+        with: {"command": "home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk02-empty-${run.id}", "MCP_SERVER_KEY": ""}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "far: off: its X-Api-Key header takes its key from the environment variable MCP_SERVER_KEY, which isn't set or is empty; set it, then start Zest again (if that name is the key itself, take it out of the config file)\n"}, "excludes": {"$.stderr_text": "spaced-"}}
+      - id: space-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk02-space-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: space-there
+        do: files.read
+        with: {"root": "state", "path": "mk02-space-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"}}
+      - id: space
+        do: services.run
+        with: {"command": "home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk02-space-${run.id}", "MCP_SERVER_KEY": "Bearer spaced-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "far: off: its X-Api-Key header takes its key from the environment variable MCP_SERVER_KEY, which holds a space or a control character; set it to the key alone, then start Zest again\n"}, "excludes": {"$.stderr_text": "spaced-"}}
+      - id: line-break-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk02-line-break-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: line-break-there
+        do: files.read
+        with: {"root": "state", "path": "mk02-line-break-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"MCP_SERVER_KEY\" } }\n"}}
+      - id: line-break
+        do: services.run
+        with: {"command": "home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk02-line-break-${run.id}", "MCP_SERVER_KEY": "spaced-${run.id}\nX-Other: 1"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "far: off: its X-Api-Key header takes its key from the environment variable MCP_SERVER_KEY, which holds a space or a control character; set it to the key alone, then start Zest again\n"}, "excludes": {"$.stderr_text": "spaced-"}}
+      - id: server-log
+        do: files.read
+        with: {"root": "state", "path": "mk02-${run.id}/fake.log"}
+        expect: {"contains": {"$.text": "started http"}, "excludes": {"$.text": "initialize"}}
+  - id: mk-04-only-to-the-server
+    name: "a server's key goes to no other address: Zest doesn't follow a redirect to another host with it, names that address, and sends nothing there; a redirect to another path of the same server gets it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk04-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk04-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: other
+        do: zest.start
+        as: other
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk04-${run.id}/other.log", "--open", "--key", "X-Api-Key: header-key-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: other-listening
+        do: zest.output
+        on: other
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"other": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: far
+        do: zest.start
+        as: far
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk04-${run.id}/far.log", "--open", "--key", "X-Api-Key: header-key-${run.id}", "--redirect-to", "${other}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: far-listening
+        do: zest.output
+        on: far
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"far": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: near
+        do: zest.start
+        as: near
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk04-${run.id}/near.log", "--open", "--key", "X-Api-Key: header-key-${run.id}", "--fail", "redirect-within"]}
+        expect: {"equal": {"$.started": true}}
+      - id: near-listening
+        do: zest.output
+        on: near
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"near": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk04-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n\n[mcp.servers.near]\nurl = \"${near}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n\n[mcp.servers.near]\nurl = \"${near}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"}}
+      - id: list
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["list"], "env": {"ZEST_HOME": "${state}/mk04-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stdout_text": ["far: off: it failed to start: it redirects to ${other}, which Zest doesn't follow; if you trust that address, set the server's url to it\n", "near: connected, 5 tools\n"]}, "excludes": {"$.stdout_text": "header-key", "$.stderr_text": "header-key"}}
+      - id: far-log
+        do: files.read
+        with: {"root": "state", "path": "mk04-${run.id}/far.log"}
+        expect: {"contains": {"$.text": "POST /mcp with the key"}}
+      - id: other-log
+        do: files.read
+        with: {"root": "state", "path": "mk04-${run.id}/other.log"}
+        expect: {"contains": {"$.text": "started http"}, "excludes": {"$.text": "the key"}}
+      - id: near-log
+        do: files.read
+        with: {"root": "state", "path": "mk04-${run.id}/near.log"}
+        expect: {"contains": {"$.text": ["POST /mcp with the key", "POST /mcp-within with the key"]}, "excludes": {"$.text": "without the key"}}
+  - id: mk-05-key-and-sign-in
+    name: "a server whose Authorization header holds a key has no sign-in in the browser: zest mcp login refuses it, a sign-in saved before isn't used, and a key the server refuses turns it off with a message that names the variable; a key in another header goes with a sign-in, also with its token requests and renewals"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk05-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk05-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: signed
+        do: zest.start
+        as: signed
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk05-${run.id}/signed.log", "--key", "X-Api-Key: header-key-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: signed-listening
+        do: zest.output
+        on: signed
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"signed": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk05-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"}}
+      - id: before
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["list"], "env": {"ZEST_HOME": "${state}/mk05-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "signed: off: it needs you to sign in: run `zest mcp login signed`, or check the key in the environment variable HTTP_PROXY, which its X-Api-Key header sends\n"}}
+      - id: login
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["login", "signed"], "env": {"ZEST_HOME": "${state}/mk05-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "signed in to signed, which lists 6 tools"}, "excludes": {"$.stdout_text": "header-key", "$.stderr_text": "header-key"}}
+      - id: expire
+        do: zest.run
+        with: {"command": "mcp-expire", "args": ["mk05-${run.id}/mcp-tokens.json"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "expired\n"}}
+      - id: renewed
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["list"], "env": {"ZEST_HOME": "${state}/mk05-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "signed: connected, 5 tools"}}
+      - id: signed-log
+        do: files.read
+        with: {"root": "state", "path": "mk05-${run.id}/signed.log"}
+        expect: {"contains": {"$.text": ["POST /token with the key", "token access-2 by refresh_token"]}, "excludes": {"$.text": ["POST /mcp without the key", "POST /token without the key", "POST /register without the key", "oauth-protected-resource without the key"]}}
+      - id: fixed
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk05-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { Authorization = { env = \"HTTP_PROXY\", scheme = \"Bearer\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixed-there
+        do: files.read
+        with: {"root": "state", "path": "mk05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { Authorization = { env = \"HTTP_PROXY\", scheme = \"Bearer\" } }\n"}}
+      - id: refused
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["list"], "env": {"ZEST_HOME": "${state}/mk05-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": "signed: off: it refused the key in the environment variable HTTP_PROXY, which its Authorization header sends, with HTTP 401 Unauthorized: set the variable to a key it takes, then start Zest again\n"}}
+      - id: no-login
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["login", "signed"], "env": {"ZEST_HOME": "${state}/mk05-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: the MCP server signed signs in with the key in the environment variable HTTP_PROXY, which its Authorization header sends, so it has no sign-in in the browser; to sign in there instead, take Authorization out of mcp.servers.signed.headers\n"}}
+      - id: unused
+        do: files.read
+        with: {"root": "state", "path": "mk05-${run.id}/signed.log"}
+        expect: {"contains": {"$.text": "token access-2 by refresh_token"}, "excludes": {"$.text": "token access-3"}}
+  - id: mk-06-tools-left-out
+    name: "a server's exclude_tools leaves those tools out of what the model is offered and of the count, a name the server doesn't offer is a notice, a call to a left-out tool is refused and never reaches the server, zest config show shows the list, and zest permissions add mcp doesn't take a left-out tool"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk06-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/mk06-${run.id}/fake.log\"]\nexclude_tools = [\"huge\", \"slow\", \"dotted.name\", \"no-such-tool\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/mk06-${run.id}/fake.log\"]\nexclude_tools = [\"huge\", \"slow\", \"dotted.name\", \"no-such-tool\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "toolbox", "input": {"action": "list"}}}}, {"anthropic": {"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "fake__huge", "arguments": {"bytes": 10}}}}}, {"anthropic": {"text": "Without the left-out tools for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "mcp-print", "args": [".", "--autopilot", "Use the tools for ${run.id}"], "env": {"ZEST_HOME": "${state}/mk06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Without the left-out tools for ${run.id}.\n"}, "contains": {"$.stderr_text": ["MCP server fake: connected, 3 tools", "MCP server fake: its exclude_tools list names \"no-such-tool\", which the server doesn't offer"]}, "excludes": {"$.stderr_text": "dotted.name"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.entries[1].body.messages[2].content[0].content": "3 tools; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nfake__fail (fake): Always reports an error.\nfake__invalid (fake): Answers with a reply that breaks the protocol.\nOpen a tool to see its input schema before you call it.", "$.entries[2].body.messages[4].content[0].is_error": true}, "contains": {"$.entries[2].body.messages[4].content[0].content": "no tool is named \"fake__huge\""}}
+      - id: never-called
+        do: files.read
+        with: {"root": "state", "path": "mk06-${run.id}/fake.log"}
+        expect: {"contains": {"$.text": "tools/list"}, "excludes": {"$.text": "call huge"}}
+      - id: shown
+        do: zest.run
+        with: {"command": "config-home", "args": ["show"], "env": {"ZEST_HOME": "${state}/mk06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "mcp.servers.fake.exclude_tools = [\"huge\", \"slow\", \"dotted.name\", \"no-such-tool\"]"}}
+      - id: not-allowed
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "permissions", "add", "mcp", "fake__huge"], "env": {"ZEST_HOME": "${state}/mk06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the MCP server fake offers no tool huge; `zest mcp list` shows its tools; nothing was written\n"}}
+      - id: allowed
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "permissions", "add", "mcp", "fake__echo"], "env": {"ZEST_HOME": "${state}/mk06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Added \"fake__echo\" to permissions.allow_mcp_tools"}}
+      - id: rules-saved
+        do: files.read
+        with: {"root": "state", "path": "mk06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "tool = \"fake__echo\""}, "excludes": {"$.text": "fake__huge"}}
+      - id: no-more-requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3}}
+  - id: mk-07-another-key-after-reload
+    name: "/reload with another variable for a server's header connects to it with the new key; the old key and the new one are both hidden, and neither variable reaches a command"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk07-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk07-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: web
+        do: zest.start
+        as: web
+        with: {"command": "mcp-http", "args": ["--log", "${state}/keys/mk07-${run.id}/fake.log", "--open", "--key", "X-Api-Key: first-value-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: web-listening
+        do: zest.output
+        on: web
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"web": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: second
+        do: zest.start
+        as: second
+        with: {"command": "mcp-http", "args": ["--log", "${state}/keys/mk07-${run.id}/second.log", "--open", "--key", "X-Api-Key: second-value-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: second-listening
+        do: zest.output
+        on: second
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"second": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk07-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { X-Api-Key = { env = \"FIRST_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { X-Api-Key = { env = \"FIRST_KEY\" } }\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "printf 'first-%s second-%s\\n' value-${run.id} value-${run.id}; printenv FIRST_KEY SECOND_KEY || echo kept-out"}}}}, {"anthropic": {"text": "Looked for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: shell
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-shell", "mk07-${run.id}", "200", "50"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shell-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=$"]}}
+      - id: type-start
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk07-${run.id}", "FIRST_KEY=first-value-${run.id} SECOND_KEY=second-value-${run.id} ZEST_HOME=\"$ZEST_HOME/keys/mk07-${run.id}\" zest --autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["MCP server web: connected, 5 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk07-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${second}\"\nheaders = { X-Api-Key = { env = \"SECOND_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${second}\"\nheaders = { X-Api-Key = { env = \"SECOND_KEY\" } }\n"}}
+      - id: type-reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk07-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["applies from your next message: MCP servers\n", "MCP server web: connected, 5 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: type-ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk07-${run.id}", "Look for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Looked for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[-1].content[0].content": "[Zest's API key, hidden] [Zest's API key, hidden]\nkept-out"}}
+      - id: first-log
+        do: files.read
+        with: {"root": "state", "path": "keys/mk07-${run.id}/fake.log"}
+        expect: {"contains": {"$.text": "POST /mcp with the key"}, "excludes": {"$.text": "without the key"}}
+      - id: second-log
+        do: files.read
+        with: {"root": "state", "path": "keys/mk07-${run.id}/second.log"}
+        expect: {"contains": {"$.text": "POST /mcp with the key"}, "excludes": {"$.text": "without the key"}}
+  - id: mk-08-no-provider-key
+    name: "a variable that api_key_env names can't stand in a server's headers, whichever of the two comes first in the file or is changed last: zest config set and zest config add refuse the change, say what the variable is for and what to do, and write nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk08-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk08-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: provider-first
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk08-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: provider-first-there
+        do: files.read
+        with: {"root": "state", "path": "mk08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"}}
+      - id: check-first
+        do: zest.run
+        with: {"command": "config-home", "args": ["check"], "env": {"ZEST_HOME": "${state}/mk08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "mcp.servers.a.headers.X-Api-Key.env can't be GATEWAY_KEY: that variable is for the API key of the provider openai, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own\n"}}
+      - id: header-only
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk08-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: header-only-there
+        do: files.read
+        with: {"root": "state", "path": "mk08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"}}
+      - id: set
+        do: zest.run
+        with: {"command": "config-set", "args": ["provider.openai.api_key_env", "GATEWAY_KEY"], "env": {"ZEST_HOME": "${state}/mk08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "mcp.servers.a.headers.X-Api-Key.env can't be GATEWAY_KEY: that variable is for the API key of the provider openai, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own; nothing was written\n"}}
+      - id: set-kept
+        do: files.read
+        with: {"root": "state", "path": "mk08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"}}
+      - id: set-other
+        do: zest.run
+        with: {"command": "config-set", "args": ["provider.openai.api_key_env", "TEAM_KEY"], "env": {"ZEST_HOME": "${state}/mk08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: add
+        do: zest.run
+        with: {"command": "config-add", "args": ["mcp.servers", "{name = \"b\", url = \"https://mcp.example.com/mcp\", headers = { X-Key = { env = \"TEAM_KEY\" } }}"], "env": {"ZEST_HOME": "${state}/mk08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "mcp.servers.b.headers.X-Key.env can't be TEAM_KEY: that variable is for the API key of the provider openai"}}
+      - id: add-kept
+        do: files.read
+        with: {"root": "state", "path": "mk08-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "api_key_env = \"TEAM_KEY\""}, "excludes": {"$.text": "mcp.servers.b"}}
+  - id: mk-09-sign-in-elsewhere
+    name: "a sign-in server on another port never gets the key of the MCP server's header, neither when Zest registers, nor when it asks for a token or renews one, while the MCP server gets the key with every request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk09-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk09-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: issuer
+        do: zest.start
+        as: issuer
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk09-${run.id}/issuer.log", "--any-resource", "--key", "X-Api-Key: header-key-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: issuer-listening
+        do: zest.output
+        on: issuer
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"issuer": {"from": "$.stdout_text", "capture": "listening on (http://127\\.0\\.0\\.1:[0-9]+)/mcp"}}
+      - id: signed
+        do: zest.start
+        as: signed
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk09-${run.id}/signed.log", "--sign-in-at", "${issuer}", "--key", "X-Api-Key: header-key-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: signed-listening
+        do: zest.output
+        on: signed
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"signed": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk09-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk09-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.signed]\nurl = \"${signed}\"\nheaders = { X-Api-Key = { env = \"HTTP_PROXY\" } }\n"}}
+      - id: login
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["login", "signed"], "env": {"ZEST_HOME": "${state}/mk09-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "signed in to signed, which lists 6 tools"}}
+      - id: expire
+        do: zest.run
+        with: {"command": "mcp-expire", "args": ["mk09-${run.id}/mcp-tokens.json"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "expired\n"}}
+      - id: renewed
+        do: zest.run
+        with: {"command": "mcp-cmd", "args": ["list"], "env": {"ZEST_HOME": "${state}/mk09-${run.id}", "HTTP_PROXY": "header-key-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "signed: connected, 5 tools"}}
+      - id: issuer-log
+        do: files.read
+        with: {"root": "state", "path": "mk09-${run.id}/issuer.log"}
+        expect: {"contains": {"$.text": ["POST /register without the key", "POST /token without the key", "token access-1 by authorization_code", "token access-2 by refresh_token"]}, "excludes": {"$.text": ["with the key"]}}
+      - id: signed-log
+        do: files.read
+        with: {"root": "state", "path": "mk09-${run.id}/signed.log"}
+        expect: {"contains": {"$.text": ["GET /.well-known/oauth-protected-resource/mcp with the key", "POST /mcp with the key"]}, "excludes": {"$.text": ["without the key"]}}
+  - id: mk-10-letter-case-of-the-host
+    name: "a server whose url has capitals in its host gets the key also after it redirects to another path of the same host in lower case"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk10-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk10-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: near
+        do: zest.start
+        as: near
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk10-${run.id}/near.log", "--open", "--fail", "redirect-within", "--key", "X-Api-Key: proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.started": true}}
+      - id: near-listening
+        do: zest.output
+        on: near
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"near": {"from": "$.stdout_text", "capture": "listening on http://127\\.0\\.0\\.1:([0-9]+)/mcp"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk10-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.near]\nurl = \"http://LocalHost:${near}/mcp\"\nheaders = { X-Api-Key = { env = \"OTHER_PROVIDER_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk10-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.near]\nurl = \"http://LocalHost:${near}/mcp\"\nheaders = { X-Api-Key = { env = \"OTHER_PROVIDER_KEY\" } }\n"}}
+      - id: list
+        do: services.run
+        with: {"command": "home", "args": ["zest", "mcp", "list"], "env": {"ZEST_HOME": "${state}/mk10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "near: connected, 5 tools"}}
+      - id: near-log
+        do: files.read
+        with: {"root": "state", "path": "mk10-${run.id}/near.log"}
+        expect: {"contains": {"$.text": ["POST /mcp with the key", "POST /mcp-within with the key"]}, "excludes": {"$.text": ["without the key"]}}
+  - id: mk-11-editor-names-the-same-server
+    name: "an editor's server with the headers of a configured one starts once, whatever their order and letter case, and one that names a configured server which is off for a missing key runs beside it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk11-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "mk11-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: same
+        do: zest.start
+        as: same
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk11-${run.id}/same.log", "--open"]}
+        expect: {"equal": {"$.started": true}}
+      - id: same-listening
+        do: zest.output
+        on: same
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"same": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: open
+        do: zest.start
+        as: open
+        with: {"command": "mcp-http", "args": ["--log", "${state}/mk11-${run.id}/open.log", "--open"]}
+        expect: {"equal": {"$.started": true}}
+      - id: open-listening
+        do: zest.output
+        on: open
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"open": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/mk11-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[mcp.servers.same]\nurl = \"${same}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" }, X-Team = { env = \"OTHER_PROVIDER_KEY\" } }\n\n[mcp.servers.open]\nurl = \"${open}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "mk11-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[mcp.servers.same]\nurl = \"${same}\"\nheaders = { Authorization = { env = \"OTHER_PROVIDER_KEY\", scheme = \"Bearer\" }, X-Team = { env = \"OTHER_PROVIDER_KEY\" } }\n\n[mcp.servers.open]\nurl = \"${open}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/mk11-${run.id}/script.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\", \"mcpServers\": [{\"type\": \"http\", \"name\": \"same\", \"url\": \"${same}\", \"headers\": [{\"name\": \"x-team\", \"value\": \"proctor-other-key-not-a-secret\"}, {\"name\": \"authorization\", \"value\": \"Bearer proctor-other-key-not-a-secret\"}]}, {\"type\": \"http\", \"name\": \"open\", \"url\": \"${open}\", \"headers\": []}]}}}, {\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"Your config file and the editor both have an MCP server named open, so the editor's is open-editor here; both run.\"}, \"as\": \"both\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server open is off for this session: its X-Api-Key header takes its key from the environment variable PROCTOR_UNSET_KEY, which isn't set or is empty; set it, then start Zest again (if that name is the key itself, take it out of the config file)\"}, \"as\": \"off\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server same: connected, 5 tools\"}, \"as\": \"same\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server open-editor: connected, 5 tools\"}, \"as\": \"editor\"}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"{{sid}}\", \"cwd\": \"${proj}\", \"mcpServers\": [{\"type\": \"http\", \"name\": \"same\", \"url\": \"${same}\", \"headers\": [{\"name\": \"authorization\", \"value\": \"Bearer proctor-other-key-not-a-secret\"}, {\"name\": \"x-team\", \"value\": \"proctor-other-key-not-a-secret\"}]}, {\"type\": \"http\", \"name\": \"open\", \"url\": \"${open}\", \"headers\": []}]}}}, {\"wait\": {\"id\": 3}, \"as\": \"resumed\"}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "mk11-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\", \"mcpServers\": [{\"type\": \"http\", \"name\": \"same\", \"url\": \"${same}\", \"headers\": [{\"name\": \"x-team\", \"value\": \"proctor-other-key-not-a-secret\"}, {\"name\": \"authorization\", \"value\": \"Bearer proctor-other-key-not-a-secret\"}]}, {\"type\": \"http\", \"name\": \"open\", \"url\": \"${open}\", \"headers\": []}]}}}, {\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"Your config file and the editor both have an MCP server named open, so the editor's is open-editor here; both run.\"}, \"as\": \"both\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server open is off for this session: its X-Api-Key header takes its key from the environment variable PROCTOR_UNSET_KEY, which isn't set or is empty; set it, then start Zest again (if that name is the key itself, take it out of the config file)\"}, \"as\": \"off\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server same: connected, 5 tools\"}, \"as\": \"same\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.title\": \"MCP server open-editor: connected, 5 tools\"}, \"as\": \"editor\"}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"{{sid}}\", \"cwd\": \"${proj}\", \"mcpServers\": [{\"type\": \"http\", \"name\": \"same\", \"url\": \"${same}\", \"headers\": [{\"name\": \"authorization\", \"value\": \"Bearer proctor-other-key-not-a-secret\"}, {\"name\": \"x-team\", \"value\": \"proctor-other-key-not-a-secret\"}]}, {\"type\": \"http\", \"name\": \"open\", \"url\": \"${open}\", \"headers\": []}]}}}, {\"wait\": {\"id\": 3}, \"as\": \"resumed\"}]}"}}
+      - id: before
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: talk
+        do: services.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/mk11-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/mk11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "excludes": {"$.stdout_json.messages": ["same-editor"]}, "absent": ["$.stdout_json.error", "$.stdout_json.got.new.error", "$.stdout_json.got.resumed.error"]}
+      - id: same-log
+        do: files.read
+        with: {"root": "state", "path": "mk11-${run.id}/same.log"}
+        expect: {"contains": {"$.text": "initialize"}}
+      - id: no-requests
+        do: anthropic.received
+        with: {"after": "${mark}", "text_contains": "${run.id}"}
+        expect: {"equal": {"$.count": 0}}
+  - id: mk-12-one-way-out
+    name: "a server that is off for a missing or refused key says to start Zest again and doesn't name /reload, which can't bring another key, while /reload with another variable in the config connects to it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk12-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk12-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: web
+        do: zest.start
+        as: web
+        with: {"command": "mcp-http", "args": ["--log", "${state}/keys/mk12-${run.id}/web.log", "--open", "--key", "Authorization: Bearer second-value-${run.id}"]}
+        expect: {"equal": {"$.started": true}}
+      - id: web-listening
+        do: zest.output
+        on: web
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.stdout_text": "(?s)listening on http://127\\.0\\.0\\.1:[0-9]+/mcp\\n.*"}}
+        save: {"web": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk12-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk12-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { X-Api-Key = { env = \"PROCTOR_UNSET_KEY\" } }\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: shell
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-shell", "mk12-${run.id}", "400", "50"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shell-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=$"]}}
+      - id: type-start
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk12-${run.id}", "FIRST_KEY=first-value-${run.id} SECOND_KEY=second-value-${run.id} ZEST_HOME=\"$ZEST_HOME/keys/mk12-${run.id}\" zest --autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: missing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["MCP server web is off: its X-Api-Key header takes its key from the environment variable PROCTOR_UNSET_KEY, which isn't set or is empty; set it, then start Zest again (if that name is the key itself, take it out of the config file)", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}, "excludes": {"$.stdout_text": ["is off until"]}}
+      - id: refused-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk12-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { Authorization = { env = \"FIRST_KEY\", scheme = \"Bearer\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk12-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { Authorization = { env = \"FIRST_KEY\", scheme = \"Bearer\" } }\n"}}
+      - id: type-refuse
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk12-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refuse
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refuseed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["MCP server web is off: it refused the key in the environment variable FIRST_KEY, which its Authorization header sends, with HTTP 401 Unauthorized: set the variable to a key it takes, then start Zest again", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}, "excludes": {"$.stdout_text": ["is off until"]}}
+      - id: good-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk12-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { Authorization = { env = \"SECOND_KEY\", scheme = \"Bearer\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: good-config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk12-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.web]\nurl = \"${web}\"\nheaders = { Authorization = { env = \"SECOND_KEY\", scheme = \"Bearer\" } }\n"}}
+      - id: type-connect
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk12-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: connect
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: connected
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["MCP server web: connected, 5 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}, "excludes": {"$.stdout_text": ["is off until"]}}
+      - id: server-log
+        do: files.read
+        with: {"root": "state", "path": "keys/mk12-${run.id}/web.log"}
+        expect: {"contains": {"$.text": ["POST /mcp without the key", "POST /mcp with the key"]}}
+  - id: mk-13-no-provider-key-in-settings
+    name: "the API key variable of /settings doesn't take a variable that a server's headers name: it says what the variable would be for, and writes nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk13-${run.id}/keep", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk13-${run.id}/keep"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk13-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nenabled = false\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk13-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nenabled = false\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: shell
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-shell", "mk13-${run.id}", "400", "50"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shell-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=$"]}}
+      - id: type-start
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk13-${run.id}", "FIRST_KEY=first-value-${run.id} SECOND_KEY=second-value-${run.id} ZEST_HOME=\"$ZEST_HOME/keys/mk13-${run.id}\" zest"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: type-field
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk13-${run.id}", "/api-key-variable"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: field
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› /api-key-variable\n", "\n› ANTHROPIC_API_KEY\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk13-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: type-name
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "mk13-${run.id}", "GATEWAY_KEY"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: save
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "mk13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["mk13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› GATEWAY_KEY\n"]}, "matches": {"$.stdout_text": "(?s).*mcp\\.servers\\.a\\.headers\\.X-Api-Key\\.env\\s+can't\\s+be\\s+GATEWAY_KEY:\\s+that\\s+variable\\s+is\\s+for\\s+the\\s+API\\s+key\\s+of\\s+the\\s+provider\\s+anthropic,\\s+which\\s+Zest\\s+sends\\s+nowhere\\s+else;\\s+if\\s+the\\s+server\\s+really\\s+needs\\s+that\\s+key,\\s+put\\s+it\\s+in\\s+a\\s+variable\\s+of\\s+its\\s+own;\\s+nothing\\s+was\\s+written\\n.*"}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/mk13-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.a]\nurl = \"https://mcp.example.com/mcp\"\nenabled = false\nheaders = { X-Api-Key = { env = \"GATEWAY_KEY\" } }\n"}}
+  - id: mk-14-key-header-count
+    name: "zest config check takes 16 key headers for one MCP server and refuses 17, naming the setting, the limit and the count"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: most
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kh-16-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.gh]\nurl = \"https://example.invalid/mcp\"\nheaders = { X-Key-1 = { env = \"TEAM_KEY\" }, X-Key-2 = { env = \"TEAM_KEY\" }, X-Key-3 = { env = \"TEAM_KEY\" }, X-Key-4 = { env = \"TEAM_KEY\" }, X-Key-5 = { env = \"TEAM_KEY\" }, X-Key-6 = { env = \"TEAM_KEY\" }, X-Key-7 = { env = \"TEAM_KEY\" }, X-Key-8 = { env = \"TEAM_KEY\" }, X-Key-9 = { env = \"TEAM_KEY\" }, X-Key-10 = { env = \"TEAM_KEY\" }, X-Key-11 = { env = \"TEAM_KEY\" }, X-Key-12 = { env = \"TEAM_KEY\" }, X-Key-13 = { env = \"TEAM_KEY\" }, X-Key-14 = { env = \"TEAM_KEY\" }, X-Key-15 = { env = \"TEAM_KEY\" }, X-Key-16 = { env = \"TEAM_KEY\" } }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-16
+        do: files.read
+        with: { root: state, path: "keys/kh-16-${run.id}/config.toml" }
+        expect: { contains: { $.text: "X-Key-16 = " } }
+      - id: most-check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/kh-16-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "is valid." } }
+      - id: over
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kh-17-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.gh]\nurl = \"https://example.invalid/mcp\"\nheaders = { X-Key-1 = { env = \"TEAM_KEY\" }, X-Key-2 = { env = \"TEAM_KEY\" }, X-Key-3 = { env = \"TEAM_KEY\" }, X-Key-4 = { env = \"TEAM_KEY\" }, X-Key-5 = { env = \"TEAM_KEY\" }, X-Key-6 = { env = \"TEAM_KEY\" }, X-Key-7 = { env = \"TEAM_KEY\" }, X-Key-8 = { env = \"TEAM_KEY\" }, X-Key-9 = { env = \"TEAM_KEY\" }, X-Key-10 = { env = \"TEAM_KEY\" }, X-Key-11 = { env = \"TEAM_KEY\" }, X-Key-12 = { env = \"TEAM_KEY\" }, X-Key-13 = { env = \"TEAM_KEY\" }, X-Key-14 = { env = \"TEAM_KEY\" }, X-Key-15 = { env = \"TEAM_KEY\" }, X-Key-16 = { env = \"TEAM_KEY\" }, X-Key-17 = { env = \"TEAM_KEY\" } }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-17
+        do: files.read
+        with: { root: state, path: "keys/kh-17-${run.id}/config.toml" }
+        expect: { contains: { $.text: "X-Key-17 = " } }
+      - id: over-check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/kh-17-${run.id}" } }
+        expect: { equal: { $.exit_code: 2 }, contains: { $.stderr_text: "mcp.servers.gh.headers may hold at most 16 headers, got 17" } }
+
+tables:
+  - id: mk-03-config-refused
+    name: "a server's headers and lists of tools that Zest can't use are refused with exit code 2 and a message that says what to write, and never shows a value that may be a key"
+    steps:
+      - id: write
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/mk03-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.a]\n${row.lines}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: there
+        do: files.read
+        with: {"root": "state", "path": "keys/mk03-${row.key}-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: check
+        do: zest.run
+        with: {"command": "config-home", "args": ["check"], "env": {"ZEST_HOME": "${instance.dir}/run/zest-home/keys/mk03-${row.key}-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "${row.says}\n"}, "excludes": {"$.stderr_text": "s3cret"}}
+    columns: [case, key, lines, says]
+    rows:
+      - [mk-03-value, value, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = \"Bearer s3cret\" }", "mcp.servers.a.headers.Authorization can't be used: write { env = \"A_KEY\" }, the environment variable that holds the key, with scheme = \"Bearer\" for a word before it; the key itself never goes into this file"]
+      - [mk-03-literal, literal, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { env = \"sk-s3cret\" } }", "mcp.servers.a.headers.Authorization.env must be the name of an environment variable, 1 to 64 capital letters, digits and _ that don't start with a digit, never the key itself"]
+      - [mk-03-lowercase, lowercase, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { env = \"ghp_s3cret\" } }", "mcp.servers.a.headers.Authorization.env must be the name of an environment variable, 1 to 64 capital letters, digits and _ that don't start with a digit, never the key itself"]
+      - [mk-03-number, number, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { env = 5 } }", "mcp.servers.a.headers.Authorization.env must be the name of an environment variable, 1 to 64 capital letters, digits and _ that don't start with a digit, never the key itself"]
+      - [mk-03-no-env, no-env, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { scheme = \"Bearer\" } }", "mcp.servers.a.headers.Authorization can't be used: write { env = \"A_KEY\" }, the environment variable that holds the key, with scheme = \"Bearer\" for a word before it; the key itself never goes into this file"]
+      - [mk-03-scheme, scheme, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { env = \"A_KEY\", scheme = \"Bearer s3cret\" } }", "mcp.servers.a.headers.Authorization.scheme must be one word of 1 to 20 letters and -, such as \"Bearer\"; Zest puts the space behind it"]
+      - [mk-03-unknown, unknown, "url = \"https://mcp.example.com/mcp\"\nheaders = { Authorization = { value = \"s3cret\" } }", "mcp.servers.a.headers.Authorization: unknown key \"value\"; it takes env and scheme"]
+      - [mk-03-array, array, "url = \"https://mcp.example.com/mcp\"\nheaders = [\"Authorization: Bearer s3cret\"]", "mcp.servers.a.headers must be a table of header names, such as { Authorization = { env = \"A_KEY\", scheme = \"Bearer\" } }"]
+      - [mk-03-bad-name, bad-name, "url = \"https://mcp.example.com/mcp\"\nheaders = { \"X Key s3cret\" = { env = \"A_KEY\" } }", "mcp.servers.a.headers holds a name that isn't an HTTP header name: use letters, digits and !#$%&'*+-.^_`|~"]
+      - [mk-03-host, host, "url = \"https://mcp.example.com/mcp\"\nheaders = { host = { env = \"A_KEY\" } }", "mcp.servers.a.headers can't set host: Zest or HTTP sets that header itself"]
+      - [mk-03-session, session, "url = \"https://mcp.example.com/mcp\"\nheaders = { Mcp-Session-Id = { env = \"A_KEY\" } }", "mcp.servers.a.headers can't set Mcp-Session-Id: Zest or HTTP sets that header itself"]
+      - [mk-03-proxy, proxy, "url = \"https://mcp.example.com/mcp\"\nheaders = { Proxy-Authorization = { env = \"A_KEY\" } }", "mcp.servers.a.headers can't set Proxy-Authorization: Zest or HTTP sets that header itself"]
+      - [mk-03-twice, twice, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"A_KEY\" }, x-key = { env = \"B_KEY\" } }", "mcp.servers.a.headers names x-key twice: the case of its letters makes no difference"]
+      - [mk-03-program, program, "command = \"a-mcp\"\nheaders = { X-Key = { env = \"A_KEY\" } }", "mcp.servers.a.headers is for a remote server, one with url"]
+      - [mk-03-both-lists, both-lists, "command = \"a-mcp\"\ntools = [\"one\"]\nexclude_tools = [\"two\"]", "mcp.servers.a takes tools, the only ones to offer, or exclude_tools, the ones to leave out, not both"]
+      - [mk-03-empty-list, empty-list, "command = \"a-mcp\"\nexclude_tools = []", "mcp.servers.a.exclude_tools is empty; leave the key out to offer every tool"]
+      - [mk-03-empty-table, empty-table, "url = \"https://mcp.example.com/mcp\"\nheaders = {}", "mcp.servers.a.headers is empty, so the server would get no key; leave headers out if it needs none"]
+      - [mk-03-provider-key, provider-key, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"ANTHROPIC_API_KEY\" } }", "mcp.servers.a.headers.X-Key.env can't be ANTHROPIC_API_KEY: that variable is for the API key of the provider anthropic, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own"]
+      - [mk-03-other-provider, other-provider, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"GEMINI_API_KEY\" } }", "mcp.servers.a.headers.X-Key.env can't be GEMINI_API_KEY: that variable is for the API key of the provider gemini, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own"]
+      - [mk-03-key-variable, key-variable, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"GATEWAY_KEY\" } }\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"", "mcp.servers.a.headers.X-Key.env can't be GATEWAY_KEY: that variable is for the API key of the provider openai, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own"]
+      - [mk-03-replaced-default, replaced-default, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"OPENAI_API_KEY\" } }\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"", "mcp.servers.a.headers.X-Key.env can't be OPENAI_API_KEY: that variable is for the API key of the provider openai, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own"]
+      - [mk-03-telemetry, telemetry, "url = \"https://mcp.example.com/mcp\"\nheaders = { X-Key = { env = \"OTEL_EXPORTER_OTLP_HEADERS\" } }", "mcp.servers.a.headers.X-Key.env can't be OTEL_EXPORTER_OTLP_HEADERS: that variable is for the credentials of your telemetry collector, which Zest sends nowhere else; if the server really needs that key, put it in a variable of its own"]

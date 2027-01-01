@@ -34,16 +34,18 @@ const (
 	diffHeaderLines = 2
 	failedPrefix    = "edit failed, nothing written: "
 	inputSchema     = `{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`
-	description     = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
-		"With a non-empty `old_text`, the file must contain `old_text` exactly once, and that occurrence is replaced by `new_text`; " +
-		"include enough surrounding text to make it unique, and copy it exactly, whitespace included. " +
-		"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff, unless the user asks for that very command. " +
-		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet, or be empty. " +
-		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, files with more than one hard link, symbolic links and anything that isn't a regular file are refused. " +
-		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +
-		"The file's permissions are kept, except setuid and setgid. " +
-		"A file outside the session root, one with a secret-looking name such as .env, and one in Zest's own folders aren't read until the edit is approved."
 )
+
+var description = fmt.Sprintf("Edits one text file by exact replacement. `path` is relative to the session root, or absolute. "+
+	"With a non-empty `old_text`, the file must contain `old_text` exactly once, and that occurrence is replaced by `new_text`; "+
+	"include enough surrounding text to make it unique, and copy it exactly, whitespace included. "+
+	"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff, unless the user asks for that very command. "+
+	"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet, or be empty. "+
+	"Files over %d MiB, files with NUL bytes or invalid UTF-8, files with more than one hard link, symbolic links and anything that isn't a regular file are refused. "+
+	"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. "+
+	"The file's permissions are kept, except setuid and setgid. "+
+	"A file outside the session root, one with a secret-looking name such as .env, and one in Zest's own folders aren't read until the edit is approved.",
+	maxFileBytes>>20)
 
 type Config struct {
 	Files       executionports.FileEditor
@@ -117,7 +119,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check where %s leads: %v", path, err))
 	}
 	resolved := filepath.Join(realRoot, loc.Resolved)
-	protected, err := t.protected(loc)
+	protected, err := t.protected(loc, realRoot)
 	if err == nil && !protected {
 		protected, err = t.inAny(loc, t.cfg.Guarded)
 	}
@@ -224,7 +226,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	}
 	if oldText == "" && state.Kind == execution.FileMissing {
 		if len(newText) > maxFileBytes {
-			return execution.EditPlan{}, path + " would be larger than 1 MiB"
+			return execution.EditPlan{}, fmt.Sprintf("%s would be larger than %d MiB", path, maxFileBytes>>20)
 		}
 		return execution.EditPlan{Location: loc, Expect: state, Content: []byte(newText)}, ""
 	}
@@ -240,7 +242,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	oldText, newText = strings.TrimPrefix(oldText, mark), strings.TrimPrefix(newText, mark)
 	switch {
 	case state.TooLarge:
-		return execution.EditPlan{}, path + " is larger than 1 MiB"
+		return execution.EditPlan{}, fmt.Sprintf("%s is larger than %d MiB", path, maxFileBytes>>20)
 	case state.Links > 1 && slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "node_modules"):
 		return execution.EditPlan{}, fmt.Sprintf("%s has %d hard links, so other projects may share it through a package manager's store, and changing it would change it there too; change the project's own code, or patch the package with the package manager instead", path, state.Links)
 	case state.Links > 1:
@@ -249,7 +251,7 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 		return execution.EditPlan{}, path + " already exists; to change it, give old_text from its content"
 	case oldText == "":
 		if len(mark)+len(newText) > maxFileBytes {
-			return execution.EditPlan{}, path + " would be larger than 1 MiB"
+			return execution.EditPlan{}, fmt.Sprintf("%s would be larger than %d MiB", path, maxFileBytes>>20)
 		}
 		return execution.EditPlan{Location: loc, Expect: state, Content: []byte(mark + newText)}, ""
 	case bytes.IndexByte(state.Content, 0) >= 0:
@@ -257,16 +259,19 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	case !utf8.Valid(state.Content):
 		return execution.EditPlan{}, path + " is not valid UTF-8"
 	}
-	oldText, newText, n := match(content, oldText, newText)
-	switch {
-	case n == 0:
+	replaced, found := replaceIn(content, oldText, newText)
+	switch found {
+	case fitsOnce:
+	case fitsNothing:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
-	case n > 1:
+	case fitsMore:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched more than once in %s; add nearby lines to old_text so it matches once", path)
+	case fitsMixed:
+		return execution.EditPlan{}, fmt.Sprintf(`old_text matched one place in %s, but that place mixes both kinds of line break, \n and \r\n, so new_text can't get the right ones; edit fewer lines at a time`, path)
 	}
-	result := mark + replaceOnce(content, oldText, newText)
+	result := mark + replaced
 	if len(result) > maxFileBytes {
-		return execution.EditPlan{}, path + " would be larger than 1 MiB"
+		return execution.EditPlan{}, fmt.Sprintf("%s would be larger than %d MiB", path, maxFileBytes>>20)
 	}
 	return execution.EditPlan{Location: loc, Expect: state, Content: []byte(result)}, ""
 }

@@ -94,7 +94,7 @@ func (l *Loader) describe(ctx context.Context, name string, compiled wazero.Comp
 		return domain.ExtensionDescription{}, err
 	}
 	if stdout.overflow {
-		return domain.ExtensionDescription{}, domain.RefuseExtension(name, "answered describe with more than 4 MiB")
+		return domain.ExtensionDescription{}, domain.RefuseExtension(name, "answered describe with more than %d MiB", describeAnswerBytes>>20)
 	}
 	description, err := decodeDescribe(stdout.data)
 	if err != nil {
@@ -169,7 +169,7 @@ func validateDescribe(w *describeWire) (domain.ExtensionDescription, error) {
 	case w.Doors == nil:
 		return d, errors.New("describe has no doors; write [] for none")
 	}
-	resources, err := validateResources(w.Resources)
+	resources, err := domain.ExtensionResourcesAsk(*w.Resources).Resources()
 	if err != nil {
 		return d, err
 	}
@@ -193,26 +193,6 @@ func validateDescribe(w *describeWire) (domain.ExtensionDescription, error) {
 	return d, nil
 }
 
-func validateResources(r *resourcesWire) (domain.ExtensionResources, error) {
-	for _, field := range []struct {
-		name     string
-		value    *int
-		low, top int
-	}{
-		{"memory_mib", r.MemoryMiB, domain.MinExtensionMemoryMiB, domain.MaxExtensionMemoryMiB},
-		{"timeout_seconds", r.TimeoutSeconds, domain.MinExtensionTimeout, domain.MaxExtensionTimeout},
-		{"max_input_bytes", r.MaxInputBytes, domain.MinExtensionInputBytes, domain.MaxExtensionInputBytes},
-	} {
-		if field.value == nil {
-			return domain.ExtensionResources{}, fmt.Errorf("describe's resources have no %s", field.name)
-		}
-		if *field.value < field.low || *field.value > field.top {
-			return domain.ExtensionResources{}, fmt.Errorf("describe's resources.%s is %d; it must be %s to %s", field.name, *field.value, permission.GroupDigits(uint64(field.low)), permission.GroupDigits(uint64(field.top)))
-		}
-	}
-	return domain.ExtensionResources{MemoryMiB: *r.MemoryMiB, TimeoutSeconds: *r.TimeoutSeconds, MaxInputBytes: *r.MaxInputBytes}, nil
-}
-
 func validateKinds(d *domain.ExtensionDescription, kinds map[string]jsontext.Value) error {
 	for _, kind := range domain.ExtensionKindNames {
 		raw, ok := kinds[kind]
@@ -233,7 +213,7 @@ func validateKinds(d *domain.ExtensionDescription, kinds map[string]jsontext.Val
 			if len(d.Sources) == 0 {
 				return fmt.Errorf("describe's kinds.output_filter names no source this Zest has (%s)", strings.Join(domain.FilterSources, ", "))
 			}
-		case domain.KindCommandCheck, domain.KindEditCheck:
+		case domain.KindCommandCheck, domain.KindEditCheck, domain.KindView, domain.KindAnswer:
 			var e emptyWire
 			if err := strict(raw, &e); err != nil {
 				return fmt.Errorf("describe's kinds.%s must be {} in revision %d", kind, domain.ExtensionRevision)
@@ -244,6 +224,24 @@ func validateKinds(d *domain.ExtensionDescription, kinds map[string]jsontext.Val
 				return err
 			}
 			d.Tools = tools
+		case domain.KindPanel:
+			items, err := validatePanel(raw)
+			if err != nil {
+				return err
+			}
+			d.Items = items
+		case domain.KindCommand:
+			commands, err := validateCommands(raw)
+			if err != nil {
+				return err
+			}
+			d.Commands = commands
+		case domain.KindCompletion:
+			sign, err := validateCompletion(raw)
+			if err != nil {
+				return err
+			}
+			d.Sign = sign
 		}
 		d.Kinds = append(d.Kinds, kind)
 	}
@@ -259,22 +257,17 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 		return nil, errors.New("describe's kinds.tool must be {\"tools\": [...]}")
 	}
 	list := *kind.Tools
-	if len(list) == 0 || len(list) > domain.MaxExtensionTools {
-		return nil, fmt.Errorf("describe declares %d tools; it may declare 1 to %d", len(list), domain.MaxExtensionTools)
+	if err := domain.CheckExtensionToolCount(len(list)); err != nil {
+		return nil, err
 	}
 	tools := make([]domain.ExtensionTool, 0, len(list))
 	for i, t := range list {
 		if t.Name == nil || t.Description == nil || t.InputSchema == nil {
 			return nil, fmt.Errorf("describe's tool %d needs name, description and input_schema", i+1)
 		}
-		if !domain.ValidExtensionToolName(*t.Name) {
-			return nil, fmt.Errorf("describe's tool name %q must be 1 to %d lowercase letters, digits and _, starting with a letter, without __", domain.ExtensionShown(*t.Name), domain.MaxExtensionToolName)
-		}
-		if slices.ContainsFunc(tools, func(o domain.ExtensionTool) bool { return o.Name == *t.Name }) {
-			return nil, fmt.Errorf("describe names the tool %s twice", *t.Name)
-		}
-		if len(*t.Description) == 0 || len(*t.Description) > domain.MaxExtensionToolText {
-			return nil, fmt.Errorf("describe's tool %s has a description of %d bytes; it must be 1 to %s", *t.Name, len(*t.Description), permission.GroupDigits(domain.MaxExtensionToolText))
+		tool := domain.ExtensionTool{Name: *t.Name, Description: *t.Description, InputSchema: t.InputSchema}
+		if err := domain.CheckExtensionTool(tool, tools); err != nil {
+			return nil, err
 		}
 		if err := validateSchema(*t.Name, t.InputSchema); err != nil {
 			return nil, err
@@ -283,15 +276,13 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 		if err := schema.Compact(jsontext.PreserveRawStrings(false)); err != nil {
 			return nil, fmt.Errorf("describe's tool %s has an input_schema Zest can't read: %w", *t.Name, err)
 		}
-		tools = append(tools, domain.ExtensionTool{Name: *t.Name, Description: *t.Description, InputSchema: schema})
+		tool.InputSchema = schema
+		tools = append(tools, tool)
 	}
 	return tools, nil
 }
 
 func validateSchema(name string, schema jsontext.Value) error {
-	if len(schema) > domain.MaxExtensionToolSchema {
-		return fmt.Errorf("describe's tool %s has an input_schema of %s bytes; it may have at most %s", name, permission.GroupDigits(uint64(len(schema))), permission.GroupDigits(domain.MaxExtensionToolSchema))
-	}
 	var top struct {
 		Type string `json:"type"`
 	}

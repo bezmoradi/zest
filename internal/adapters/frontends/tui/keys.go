@@ -15,18 +15,20 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
-	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it; your text stays in the input"
-	hintQuit             = "press Ctrl+C again to quit"
-	hintSameConversation = "the conversation goes on; /new starts a new one"
-	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"
-	hintSendOnOpen       = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
-	hintInputFull        = "the input is full at 10,000 lines: send it, or paste the rest, which becomes a chip"
-	hintQuitOnOpen       = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
+	hintRunActive  = "a run is in progress, and `%s` %s: wait for it, or press Ctrl+C to stop it; your text stays in the input"
+	hintQuit       = "press Ctrl+C again to exit"
+	hintStarting   = "a session is opening: wait for it, or press Ctrl+C to stop it"
+	hintSendOnOpen = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
+	hintTypeExit   = "type `exit` to leave"
+	hintQuitOnOpen = "a session is opening: Zest exits once it opens, or press Ctrl+C to stop it"
 )
+
+var hintInputFull = "the input is full at " + conversation.GroupDigits(inputMaxLines) + " lines: send it, or paste the rest, which becomes a chip"
 
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
@@ -69,9 +71,10 @@ func (m *model) bufferKey(text string) tea.Cmd {
 
 func (m *model) bufferTyped(text string) tea.Cmd {
 	m.lengthenPaste()
+	m.noteJoins()
 	m.burst = typedBurst{on: m.inBurst(), at: m.arrived}
 	m.quitArm = time.Time{}
-	if m.hint == hintQuit {
+	if m.hintUntilTyped {
 		m.clearHint()
 	}
 	first := len(m.typed) == 0
@@ -108,6 +111,7 @@ func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
+		m.warnHiddenBurst(msg.Content)
 		m.insertTyped(msg.Content)
 	case tea.KeyPressMsg:
 		if slices.Contains(m.input.KeyMap.InsertNewline.Keys(), msg.String()) {
@@ -122,11 +126,15 @@ func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	if m.input.Value() != m.at.closed {
 		m.at.closed = ""
 	}
-	return tea.Batch(cmd, m.listFiles())
+	if m.input.Value() != m.words.closed {
+		m.words.closed = ""
+	}
+	return cmd
 }
 
 func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
-	if k.Keystroke() == "ctrl+z" {
+	action := m.actionOf(k)
+	if action == screen.Suspend {
 		return m.suspend()
 	}
 	if m.approval != nil {
@@ -135,11 +143,11 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.panel != nil {
 		return m.panelKey(k)
 	}
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	if m.detail != nil {
-		return m.detailKey(stroke)
+		return m.detailKey(stroke, action)
 	}
-	if stroke == "ctrl+o" {
+	if action == screen.OpenOutput {
 		return m.openDetail()
 	}
 	if m.picking {
@@ -152,7 +160,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.openCommands()
 	}
 	if items := m.menuItems(); len(items) > 0 {
-		if cmd, done := m.menuKey(stroke, items); done {
+		if cmd, done := m.menuKey(stroke, action, items); done {
 			return cmd
 		}
 	}
@@ -163,8 +171,11 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 		if m.fileKey(stroke, items) {
-			return m.listFiles()
+			return nil
 		}
+	}
+	if items := m.wordItems(); len(items) > 0 && m.wordKey(stroke, items) {
+		return nil
 	}
 	if stroke == "tab" && m.takeSuggestion() {
 		return nil
@@ -174,39 +185,16 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.interrupt()
 	case "esc":
 		return m.escape()
-	case "ctrl+d":
-		if m.run == nil && m.input.Value() == "" {
-			if m.undoing != "" {
-				return m.setHint(m.undoing, true)
-			}
-			if m.opening != nil {
-				if m.opening.purpose == openFork {
-					return m.setHint(hintStarting, true)
-				}
-				m.opening.then = stroke
-				return m.setHint(hintQuitOnOpen, true)
-			}
-			return m.quit(agentdomain.ExitSuccess)
-		}
 	case "enter":
 		if cmd, done := m.enterBreaksLine(); done {
 			return cmd
 		}
 		return m.submit(false)
-	case "alt+enter":
-		return m.submit(true)
-	case "ctrl+v":
-		return m.readClipboard()
 	case "tab":
 		if m.canPick() {
 			m.startPicking()
 			return nil
 		}
-	case "shift+tab":
-		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
-			m.toggleAutopilot()
-		}
-		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
 			return m.takeBack()
@@ -223,16 +211,49 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 	}
-	if m.deletes(stroke) {
+	switch action {
+	case screen.LeaveZest:
+		if m.run == nil && m.input.Value() == "" {
+			return m.leaveZest()
+		}
+	case screen.QueuePrompt:
+		return m.submit(true)
+	case screen.PasteImage:
+		return m.readClipboard()
+	case screen.SwitchAutopilot:
+		if m.opening == nil && m.ready && len(m.menuItems()) == 0 {
+			m.toggleAutopilot()
+		}
 		return nil
 	}
-	if m.hint == hintQuit {
+	k, edits := m.editorKey(k)
+	if !edits || m.deletes(strokeOf(k)) {
+		return nil
+	}
+	if m.hintUntilTyped {
 		m.clearHint()
 	}
 	if k.Text == "/" && m.input.Value() != "" && strings.TrimSpace(m.input.Value()) == "" {
 		m.input.Reset()
 	}
 	return m.editInput(k)
+}
+
+func (m *model) leaveZest() tea.Cmd {
+	if m.builderAtWork() {
+		return m.setHint(fmt.Sprintf(hintCantLeave, m.keyOf(screen.LeaveZest)), true)
+	}
+	if m.undoing != "" {
+		return m.setHint(m.undoing, true)
+	}
+	if m.opening != nil {
+		if m.opening.purpose == openFork {
+			return m.setHint(hintStarting, true)
+		}
+		m.opening.then = thenLeave
+		return m.setHint(hintQuitOnOpen, true)
+	}
+	return m.quit(agentdomain.ExitSuccess)
 }
 
 func erasesBack(stroke string) bool {
@@ -260,7 +281,7 @@ func (m *model) deletes(stroke string) bool {
 }
 
 func (m *model) enterBreaksLine() (tea.Cmd, bool) {
-	if m.endsInBackslash() {
+	if m.endsInBackslash() && !m.typesOwnCommand() {
 		if m.inputFull() {
 			return m.setHint(hintInputFull, true), true
 		}
@@ -313,6 +334,9 @@ func (m *model) interrupt() tea.Cmd {
 		m.stopOpening()
 		return nil
 	}
+	if cmd, done := m.interruptBesideBuilder(); done {
+		return cmd
+	}
 	if m.run != nil {
 		if m.run.stopping {
 			m.cfg.Kill()
@@ -334,20 +358,11 @@ func (m *model) interrupt() tea.Cmd {
 		return m.quit(agentdomain.ExitSuccess)
 	}
 	m.quitArm = time.Now()
-	m.hint = hintQuit
-	m.hintWarn = true
+	m.hint, m.hintWarn, m.hintUntilTyped = hintQuit, true, true
 	m.hintGen++
 	gen := m.hintGen
 	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
-
-var commandsDuringRun = []string{permissionsCommandName, promptsCommandName}
-
-var duringRunLines = func() []string {
-	atOnce := append(slices.Clone(commandsDuringRun), queueCommandName)
-	except := ", except " + conversation.JoinAnd(atOnce)
-	return []string{"available when the model finishes" + except, "after this run" + except, "now: " + strings.Join(atOnce, ", "), "after this run"}
-}()
 
 func commandLine(line string) bool {
 	if line == exitWord || line == quitWord {
@@ -359,7 +374,7 @@ func commandLine(line string) bool {
 
 func (m *model) noteHiddenKey(typed, sent string) {
 	if typed != sent {
-		m.commitNotice(agentdomain.KeyInPromptNotice)
+		m.commitWarning(agentdomain.KeyInPromptNotice)
 	}
 }
 
@@ -373,6 +388,9 @@ func (m *model) pathsToSend() []string {
 	}
 	text, message := queueMessage(m.typedText())
 	trimmed := strings.TrimSpace(text)
+	if _, own := agentdomain.ParseOwnCommand(trimmed); own && !message {
+		return nil
+	}
 	if trimmed == "" || (!message && commandLine(trimmed) && !m.skillCommand(trimmed)) {
 		return nil
 	}
@@ -380,11 +398,11 @@ func (m *model) pathsToSend() []string {
 }
 
 func (m *model) send(queue bool, named pictures) tea.Cmd {
+	if c, ok := m.withoutArgument(); ok {
+		return m.askForArgument(c)
+	}
 	text, message := queueMessage(m.typedText())
 	if message {
-		if strings.TrimSpace(text) == "" {
-			return m.showQueueUsage()
-		}
 		queue = true
 	}
 	typed := m.expandPastes(text)
@@ -392,17 +410,37 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	text, full := m.cfg.HideKeys(text), m.cfg.HideKeys(typed)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
-		return nil
+		return m.openWork()
+	}
+	own, isOwn := agentdomain.ParseOwnCommand(raw)
+	isOwn = isOwn && !message
+	if isOwn && own.Command == "" {
+		return m.setHintUntilTyped(own.Missing())
+	}
+	if isOwn {
+		own.Command = m.expandPastes(own.Command)
+	}
+	if !message && trimmed == quitWord {
+		m.emptyInput()
+		return m.setHintUntilTyped(hintTypeExit)
+	}
+	if isOwn && m.builderAtWork() {
+		return m.refusedBesideBuilder(agentdomain.OwnCommandMark, runsBesideIt)
 	}
 	slash, loaded := !message && commandLine(trimmed) && !m.skillCommand(trimmed), m.loaded
 	if m.run != nil {
-		if slash && slices.Contains(commandsDuringRun, strings.Fields(trimmed)[0]) {
-			m.emptyInput()
-			m.noteHiddenKey(typed, full)
-			return m.sendCommand(trimmed, full, loaded)
+		if isOwn {
+			m.queueOwnCommand(text, own)
+			return nil
 		}
 		if slash {
-			return m.setHint(hintRunActive, true)
+			if why := m.waitsFor(trimmed); why != "" {
+				return m.setHint(fmt.Sprintf(hintRunActive, m.sanitize(strings.Fields(trimmed)[0]), why), true)
+			}
+			m.emptyInput()
+			m.clearHint()
+			m.noteHiddenKey(typed, full)
+			return m.sendCommand(trimmed, full, loaded)
 		}
 		if att, ok := m.collect(raw, named); ok {
 			m.noteHiddenKey(typed, full)
@@ -412,6 +450,11 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 		}
 		return nil
 	}
+	if slash {
+		if why := m.waitsFor(trimmed); why != "" {
+			return m.refusedBesideBuilder(strings.Fields(trimmed)[0], why)
+		}
+	}
 	if m.undoing != "" {
 		return m.setHint(m.undoing, true)
 	}
@@ -419,14 +462,19 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 		if m.opening.purpose == openFork {
 			return m.setHint(hintStarting, true)
 		}
-		m.opening.then = "enter"
+		m.opening.then = thenSend
 		if queue {
-			m.opening.then = "alt+enter"
+			m.opening.then = thenQueue
 		}
 		return m.setHint(hintSendOnOpen, true)
 	}
 	if !m.ready {
 		return nil
+	}
+	if isOwn {
+		m.emptyInput()
+		m.clearHint()
+		return m.runOwnCommand(text, own)
 	}
 	var att attached
 	if !slash {
@@ -437,7 +485,7 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	}
 	if !slash && m.session.Runner != nil {
 		if err := m.session.Runner.CanSend(agentdomain.Prompt{Text: full, Images: att.images}); err != nil {
-			m.commitError(m.sanitize(err.Error()))
+			m.commitError(m.errorText(err))
 			return nil
 		}
 	}
@@ -461,7 +509,8 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	if m.approval != nil && !m.approval.isLocal() {
 		m.answer(permission.ChoiceDeny)
 	}
-	if m.run == nil || m.quitting || m.quitAfterRun {
+	asked := &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply}
+	if !m.mayAsk(asked) {
 		msg.reply <- permission.Answer{Choice: permission.ChoiceDeny}
 		return nil
 	}
@@ -469,13 +518,13 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 		m.commitWarning(m.sanitize(msg.req.Notice))
 	}
 	closed := m.closeDetail()
-	flushed := m.openPrompt(&pendingApproval{id: msg.id, req: msg.req, reply: msg.reply})
+	flushed := m.openPrompt(asked)
 	m.notify(notifyApproval)
 	return tea.Batch(closed, flushed)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	a := m.approval
 	if stroke == "ctrl+c" {
 		a.held = nil
@@ -490,13 +539,14 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
 			m.stopOpening()
-		case promptDefaults:
-			m.answerDefaults(false)
 		case promptLeftovers:
 			return m.answerLeftovers(false)
 		case promptLeave:
 			m.answerLeave(false)
 		default:
+			if cmd, done := m.interruptBesideBuilder(); done {
+				return cmd
+			}
 			m.stopRun()
 			m.closeApproval()
 		}
@@ -524,13 +574,12 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if a.takesWords() {
-		m.answerWords(stroke, k)
-		return nil
+		return m.answerWords(stroke, k)
 	}
 	if printable(k) {
 		return m.promptLetter(stroke, k)
 	}
-	if a.held != nil && stroke == "enter" && !a.scrollsBy(a.held.Keystroke()) {
+	if a.held != nil && stroke == "enter" && !a.scrollsBy(strokeOf(*a.held)) {
 		return m.answerHeld()
 	}
 	a.held = nil
@@ -546,11 +595,13 @@ func later(a, b time.Time) time.Time {
 
 func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.kind == promptQuestion {
-		m.questionKey(stroke)
-		return nil
+		return m.questionKey(stroke)
 	}
 	if m.scrollKey(stroke) {
 		return nil
+	}
+	if stroke == "enter" && m.enterMayMislead() {
+		return m.tellAtPrompt("press y to " + m.approval.allowsWhat())
 	}
 	switch m.approval.kind {
 	case promptRecovery:
@@ -558,33 +609,23 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 			m.chooseRecovery(choice)
 		}
 		return nil
-	case promptDefaults:
-		switch stroke {
-		case "y", "shift+y", "enter":
-			if m.mayApprove() {
-				m.answerDefaults(true)
-			}
-		case "n", "shift+n", "esc":
-			m.answerDefaults(false)
-		}
-		return nil
 	case promptLeftovers:
 		switch stroke {
-		case "y", "shift+y", "enter":
+		case "y", "enter":
 			if m.mayApprove() {
 				return m.answerLeftovers(true)
 			}
-		case "n", "shift+n", "esc":
+		case "n", "esc":
 			return m.answerLeftovers(false)
 		}
 		return nil
 	case promptLeave:
 		switch stroke {
-		case "y", "shift+y":
+		case "y":
 			if m.mayApprove() {
 				return m.answerLeave(true)
 			}
-		case "n", "shift+n", "esc":
+		case "n", "esc":
 			m.answerLeave(false)
 		}
 		return nil
@@ -595,18 +636,24 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.session {
 		return m.sessionKey(stroke)
 	}
+	if m.approval.stopping {
+		return m.stopAskingKey(stroke)
+	}
 	if m.approval.batch {
 		return m.batchKey(stroke)
+	}
+	if stroke == "d" {
+		return m.openStopAsking()
 	}
 	if m.approval.isEdit() {
 		return m.editKey(stroke)
 	}
 	switch stroke {
-	case "y", "shift+y", "enter":
+	case "y", "enter":
 		if m.mayApprove() {
 			m.answer(permission.ChoiceAllowOnce)
 		}
-	case "a", "shift+a":
+	case "a":
 		if m.mayApprove() && m.offersAlways() && m.approval.isTool() {
 			m.answer(permission.ChoiceAlwaysAllow)
 			return nil
@@ -615,14 +662,14 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 			m.approval.always = &alwaysChoice{choices: m.approval.req.Offer.Entries}
 			return m.resetApprovalView()
 		}
-	case "s", "shift+s":
+	case "s":
 		if m.mayApprove() && m.offersSession() {
 			m.approval.session = true
 			return m.resetApprovalView()
 		}
-	case "b", "shift+b":
+	case "b":
 		return m.openBatch()
-	case "n", "shift+n", "esc":
+	case "n", "esc":
 		m.answer(permission.ChoiceDeny)
 	}
 	return nil
@@ -631,13 +678,13 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 func (m *model) editKey(stroke string) tea.Cmd {
 	approvable := m.mayApprove() && m.approval.req.Action.Edit.Path != ""
 	switch stroke {
-	case "y", "shift+y", "enter":
+	case "y", "enter":
 		if approvable {
 			m.answer(permission.ChoiceAllowOnce)
 		}
-	case "b", "shift+b":
+	case "b":
 		return m.openBatch()
-	case "n", "shift+n", "esc":
+	case "n", "esc":
 		m.answer(permission.ChoiceDeny)
 	}
 	return nil
@@ -653,14 +700,14 @@ func (m *model) openBatch() tea.Cmd {
 
 func (m *model) batchKey(stroke string) tea.Cmd {
 	switch stroke {
-	case "y", "shift+y", "enter":
+	case "y", "enter":
 		if m.mayApprove() && m.batchPathsKnown() {
 			m.answer(permission.ChoiceAllowBatch)
 		}
-	case "o", "shift+o":
+	case "o":
 		m.approval.batch = false
 		return m.resetApprovalView()
-	case "n", "shift+n", "esc":
+	case "n", "esc":
 		m.answer(permission.ChoiceDenyBatch)
 	}
 	return nil
@@ -669,14 +716,14 @@ func (m *model) batchKey(stroke string) tea.Cmd {
 func (m *model) alwaysKey(stroke string) tea.Cmd {
 	a := m.approval
 	switch stroke {
-	case "y", "shift+y", "enter":
+	case "y", "enter":
 		if m.mayApprove() {
 			m.answerAlways()
 		}
-	case "p", "shift+p":
+	case "p":
 		a.always.index = (a.always.index + 1) % len(a.always.choices)
 		return m.resetApprovalView()
-	case "n", "shift+n", "esc":
+	case "n", "esc":
 		a.always = nil
 		return m.resetApprovalView()
 	}
@@ -689,20 +736,38 @@ func (m *model) sessionKey(stroke string) tea.Cmd {
 		if m.mayApprove() {
 			m.answer(permission.ChoiceAllowSession)
 		}
-	case "n", "shift+n", "esc":
+	case "n", "esc":
 		m.approval.session = false
 		return m.resetApprovalView()
 	}
 	return nil
 }
 
+func (m *model) openStopAsking() tea.Cmd {
+	if !m.mayApprove() || !m.offersStopAsking() {
+		return nil
+	}
+	m.approval.stopping = true
+	return m.resetApprovalView()
+}
+
+func (m *model) stopAskingKey(stroke string) tea.Cmd {
+	switch stroke {
+	case "y", "enter":
+		if m.mayApprove() {
+			m.answer(permission.ChoiceStopAsking)
+		}
+	case "n", "esc":
+		m.approval.stopping = false
+		return m.resetApprovalView()
+	}
+	return nil
+}
+
 var recoveryKeys = map[string]session.RecoveryChoice{
-	"w":       session.ChoiceWait,
-	"shift+w": session.ChoiceWait,
-	"t":       session.ChoiceTerminate,
-	"shift+t": session.ChoiceTerminate,
-	"c":       session.ChoiceCarryOn,
-	"shift+c": session.ChoiceCarryOn,
+	"w": session.ChoiceWait,
+	"t": session.ChoiceTerminate,
+	"c": session.ChoiceCarryOn,
 }
 
 func (m *model) scrollKey(stroke string) bool {
@@ -736,9 +801,6 @@ func (m *model) answer(choice permission.Choice) {
 		default:
 		}
 		m.closeApproval()
-		return
-	case promptDefaults:
-		m.answerDefaults(false)
 		return
 	case promptLeftovers, promptLeave:
 		m.closeApproval()
@@ -782,7 +844,7 @@ func (m *model) suspend() tea.Cmd {
 		m.approval.held = nil
 	}
 	if err := m.cfg.JobControl(); err != nil {
-		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
+		m.commitWarning(m.keysHere().Shown(screen.Suspend) + cantSuspend + m.errorText(err))
 		return nil
 	}
 	release, restore := m.releaseTerminal, m.restoreTerminal

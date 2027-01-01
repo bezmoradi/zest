@@ -5,8 +5,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +18,10 @@ const (
 	varCertificate   = "CERTIFICATE"
 	varClientCert    = "CLIENT_CERTIFICATE"
 	varClientKey     = "CLIENT_KEY"
+	varTimeout       = "TIMEOUT"
+	varCompression   = "COMPRESSION"
+	compressionGzip  = "gzip"
+	compressionNone  = "none"
 	tracesSignal     = "TRACES_"
 	metricsSignal    = "METRICS_"
 	idleCollectorFor = 90 * time.Second
@@ -25,16 +31,48 @@ var redirects = []int{http.StatusMovedPermanently, http.StatusFound, http.Status
 
 func collectorClient(s Settings, signal string) (*http.Client, error) {
 	trusted := &tls.Config{MinVersion: tls.VersionTLS12}
+	timeout := exportTimeout
 	for _, prefix := range []string{envCollector, envCollector + signal} {
 		if err := readCertificates(s.Getenv, prefix, trusted); err != nil {
 			return nil, err
 		}
+		if err := checkCompression(s.Getenv, prefix); err != nil {
+			return nil, err
+		}
+		set, err := readTimeout(s.Getenv, prefix)
+		if err != nil {
+			return nil, err
+		}
+		if set > 0 {
+			timeout = set
+		}
 	}
 	return &http.Client{
-		Timeout:       exportTimeout,
+		Timeout:       timeout,
 		Transport:     &http.Transport{Proxy: s.Proxy, TLSClientConfig: trusted, ForceAttemptHTTP2: true, IdleConnTimeout: idleCollectorFor},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil
+}
+
+func checkCompression(getenv func(string) string, prefix string) error {
+	switch text := strings.TrimSpace(getenv(prefix + varCompression)); strings.ToLower(text) {
+	case "", compressionGzip, compressionNone:
+		return nil
+	default:
+		return SettingError(fmt.Sprintf("%s is %q; it must be %q or %q\n%s", prefix+varCompression, text, compressionGzip, compressionNone, wayOff))
+	}
+}
+
+func readTimeout(getenv func(string) string, prefix string) (time.Duration, error) {
+	text := strings.TrimSpace(getenv(prefix + varTimeout))
+	if text == "" {
+		return 0, nil
+	}
+	milliseconds, err := strconv.ParseUint(text, 10, 32)
+	if err != nil || milliseconds == 0 {
+		return 0, SettingError(fmt.Sprintf("%s is %q; it must be a whole number of milliseconds from 1 to %d\n%s", prefix+varTimeout, text, uint32(math.MaxUint32), wayOff))
+	}
+	return time.Duration(milliseconds) * time.Millisecond, nil
 }
 
 func readCertificates(getenv func(string) string, prefix string, into *tls.Config) error {

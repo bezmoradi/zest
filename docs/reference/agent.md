@@ -13,7 +13,7 @@ Only you start an agent; the model can't. A [skill](skills.md) is the other way 
 
 An agent is a Markdown file directly in one of these folders. Zest doesn't look in folders below them, skips files whose name starts with a dot, and stops after 100 files in one folder. It only reads these folders; it never creates them. The project folder is the one [skills](skills.md#where-zest-looks) use.
 
-Zest looks when a session starts, so an agent you add appears in the next new session (`/new`, or the next `zest`). The file itself is read when you start the agent, so a change to its instructions works at once.
+Zest looks when a session starts and at `/reload`, so an agent you add appears after `/reload` or in the next session, and [a line after the next run](commands.md#when-something-new-waits-for-reload) names it. The file itself is read when you start the agent, so a change to its instructions works at once.
 
 **Yours wins** when both folders hold an agent with the same name: Zest runs yours, ignores the project's and says so in a notice, so a repository you clone can't replace an agent you trust.
 
@@ -41,7 +41,7 @@ A file without front matter, a `name` or a `description`, or with a name that br
 
 ## Listing agents
 
-`zest agents list` prints each agent's name, whose it is and its description. In a session, `/agent` alone shows the same list with every notice, and typing `/agent` and a space lists the agents above the input with a short form of their descriptions; Enter or Tab puts one in the input, ready for its task. With no agents, each says where to put a file.
+`zest agents list` prints each agent's name, whose it is and its description. In a session, `/agent` alone opens the same list with every notice, where Enter puts the selected agent in the input, and typing `/` lists the agents below the input too, under the heading Agents, after the commands and your skills, with a short form of their descriptions. The start of a name, or of a word in it, finds one: `slop` and `reviewer`, typed after the `/`, both find `slop-reviewer`. `/agent` and a space lists the agents alone. Enter or Tab puts one in the input, ready for its task; Enter without a task starts nothing and asks for one. With no agents, each says where to put a file.
 
 ## What an agent gets
 

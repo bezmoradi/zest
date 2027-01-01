@@ -1,6 +1,6 @@
 scenarios:
   - id: ba-01-ui-allow-these
-    name: in the UI, a reply with three commands that ask offers b at the first prompt, b shows all three, y runs them all in order, and the journal records each approval on its own with source user and detail allow these 3
+    name: in the UI, a reply with three commands that ask offers B at the first prompt, b shows all three, y runs them all in order, and the journal records each approval on its own with source user and detail allow these 3
     steps:
       - id: state
         do: zest.run
@@ -31,11 +31,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 3.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba01-${run.id}-one.*B(?:\x1b\[[0-9;:]*m|[ ])+all 3.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -53,7 +53,7 @@ scenarios:
       - id: allow
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: three-ran
@@ -80,11 +80,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -155,11 +154,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba02-${run.id}-cmd.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -172,7 +171,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -194,11 +193,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -279,7 +277,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba03-${run.id}-one.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: listed-ran
         do: files.read
         with: { root: project, path: "ba03-${run.id}-listed" }
@@ -287,7 +285,7 @@ scenarios:
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -300,7 +298,7 @@ scenarios:
       - id: allow
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -322,11 +320,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -386,11 +383,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba04-${run.id}-one.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -398,11 +395,11 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*o(?:\x1b\[[0-9;:]*m|[ ])+one at a time.*' }
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*O(?:\x1b\[[0-9;:]*m|[ ])+one at a time.*' }
       - id: back-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "o" }
         expect: { equal: { $.closed: false } }
       - id: back-shown
@@ -414,7 +411,7 @@ scenarios:
       - id: deny-one
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: second-prompt
@@ -426,7 +423,7 @@ scenarios:
       - id: allow-two
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -448,11 +445,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -481,7 +477,7 @@ scenarios:
             $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":false,"source":"user","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_1","allowed":true,"source":"user","reason":"asks: [^"]+"\}.*'
 
   - id: ba-05-line-allow-these
-    name: with --print on a terminal, the first prompt says b shows all 3, b lists each call in full with an edit's diff and asks Allow all 3, y runs and applies them all, and each approval is journaled on its own
+    name: with --print on a terminal, the first prompt says B shows all 3, b lists each call in full with an edit's diff and asks Allow all 3, y runs and applies them all, and each approval is journaled on its own
     steps:
       - id: state
         do: zest.run
@@ -512,7 +508,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer B to see all 3 and allow or deny them together", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -532,7 +528,7 @@ scenarios:
               - "Call 3 of 3: apply an edit"
               - "ba05-${run.id}/three.txt"
               - "+three-${run.id}"
-              - "Allow all 3? [y]es, these 3 once / [n]o to all 3, or Enter / [o]ne at a time:"
+              - "Allow all 3? [Y]es, these 3 once / [N]o to all 3, or Enter / [O]ne at a time:"
       - id: none-ran
         do: files.read
         with: { root: project, path: "ba05-${run.id}-one" }
@@ -611,7 +607,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer B to see all 2 and allow or deny them together", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -622,7 +618,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba06-${run.id}-two", "Allow all 2? [y]es, these 2 once / [n]o to all 2, or Enter / [o]ne at a time:"] }
+          contains: { $.stdout_text: ["touch ba06-${run.id}-two", "Allow all 2? [Y]es, these 2 once / [N]o to all 2, or Enter / [O]ne at a time:"] }
       - id: deny
         do: zest.stdin
         on: tty
@@ -698,7 +694,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer B to see all 2", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -709,7 +705,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "[o]ne at a time:" }
+          contains: { $.stdout_text: "[O]ne at a time:" }
       - id: back
         do: zest.stdin
         on: tty
@@ -720,7 +716,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[y\]es once / \[s\]ame command for this run / \[a\]lways / \[n\]o or Enter: .*' }
+          matches: { $.stdout_text: '(?s).*\[O\]ne at a time: .*touch ba07-${run.id}-one.*Allow\? \[Y\]es once / \[S\]ame command for this run / \[A\]lways / \[N\]o or Enter: .*' }
       - id: allow-one
         do: zest.stdin
         on: tty
@@ -736,7 +732,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\[o\]ne at a time: .*\[n\]o or Enter: .*touch ba07-${run.id}-two.*Allow\? \[y\]es once / \[s\]ame command for this run / \[a\]lways / \[n\]o or Enter: .*' }
+          matches: { $.stdout_text: '(?s).*\[O\]ne at a time: .*\[N\]o or Enter: .*touch ba07-${run.id}-two.*Allow\? \[Y\]es once / \[S\]ame command for this run / \[A\]lways / \[N\]o or Enter: .*' }
       - id: deny-two
         do: zest.stdin
         on: tty
@@ -791,8 +787,8 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba08-${run.id}/Makefile", "inside the project, protected path", "Allow? [y]es once / [n]o or Enter:"] }
-          excludes: { $.stdout_text: "answer b to see all" }
+          contains: { $.stdout_text: ["ba08-${run.id}/Makefile", "inside the project, protected path", "Allow? [Y]es once / [N]o or Enter:"] }
+          excludes: { $.stdout_text: "answer B to see all" }
       - id: allow-makefile
         do: zest.stdin
         on: tty
@@ -803,7 +799,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*ba08-${run.id}/a\.txt.*answer b to see all 2 and allow or deny them together.*Allow\? \[y\]es once / \[n\]o or Enter: .*' }
+          matches: { $.stdout_text: '(?s).*ba08-${run.id}/a\.txt.*answer B to see all 2 and allow or deny them together.*Allow\? \[Y\]es once / \[N\]o or Enter: .*' }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -814,7 +810,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba08-${run.id}/b.txt", "+b-${run.id}", "Allow all 2? [y]es, these 2 once / [n]o to all 2, or Enter / [o]ne at a time:"] }
+          contains: { $.stdout_text: ["ba08-${run.id}/b.txt", "+b-${run.id}", "Allow all 2? [Y]es, these 2 once / [N]o to all 2, or Enter / [O]ne at a time:"] }
       - id: allow
         do: zest.stdin
         on: tty
@@ -888,22 +884,22 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba09-${run.id}.txt", "answer b to see all 2", "Allow? [y]es once / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["ba09-${run.id}.txt", "answer B to see all 2", "Allow? [Y]es once / [N]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
-        with: { text: "b\n" }
+        with: { text: "B\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: batch-shown
         do: zest.output
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["-old", "+edited", "Allow all 2? [y]es, these 2 once / [n]o to all 2, or Enter / [o]ne at a time:"] }
+          contains: { $.stdout_text: ["-old", "+edited", "Allow all 2? [Y]es, these 2 once / [N]o to all 2, or Enter / [O]ne at a time:"] }
       - id: allow
         do: zest.stdin
         on: tty
-        with: { text: "y\n" }
+        with: { text: "Y\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: asked-again
         do: zest.output
@@ -911,7 +907,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           contains: { $.stdout_text: "     more" }
-          matches: { $.stdout_text: '(?s).*\nit changed after you allowed it together with the others, so it asks again on its own\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: .*' }
+          matches: { $.stdout_text: '(?s).*\nit changed after you allowed it together with the others, so it asks again on its own\r\n.*Allow\? \[Y\]es once / \[N\]o or Enter: .*' }
       - id: not-edited-yet
         do: files.read
         with: { root: project, path: "ba09-${run.id}.txt" }
@@ -984,10 +980,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-one.*b +all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-one.*B +all 2.*' }
       - id: batch-key
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "b"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: batch-shown
@@ -1000,7 +996,7 @@ scenarios:
           excludes: { $.stdout_text: ["touch ba11-two"] }
       - id: early-y
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: not-run-before-scrolling
@@ -1022,7 +1018,7 @@ scenarios:
           contains: { $.stdout_text: ["touch ba11-two"] }
       - id: approve
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: two-ran
@@ -1052,12 +1048,10 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: exit-typed
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exit
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exited
@@ -1108,11 +1102,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 30.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*sleep 30.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -1124,7 +1118,7 @@ scenarios:
       - id: allow
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: started
@@ -1143,11 +1137,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*stopped.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*(?:stopped.*\x1b\[5 q(?:[^q]|[^ ]q)*|\x1b\[5 q(?:[^q]|[^ ]q)*stopped(?:[^q]|[^ ]q)*)' }
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 2s
         with: { text: "Try the second again for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: asked-again
@@ -1163,7 +1156,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -1181,11 +1174,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1235,7 +1227,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch ba13-${run.id}-one.*more than this window''s 24: scroll up to read\r\nall of it before you answer\).*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*touch ba13-${run.id}-one.*more than this window''s 24: scroll up to read\r\nall of it before you answer\).*Allow\? \[Y\]es once.*' }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -1326,8 +1318,8 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba14-first", "answer b to see all 2"] }
-          matches: { $.stdout_text: '(?s).*answer b to see all 2.*Allow\? \[y\]es once.*' }
+          contains: { $.stdout_text: ["touch ba14-first", "answer B to see all 2"] }
+          matches: { $.stdout_text: '(?s).*answer B to see all 2.*Allow\? \[Y\]es once.*' }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -1423,11 +1415,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba15-first.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba15-first.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -1439,7 +1431,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -1461,7 +1453,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1484,7 +1475,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: ba-20-ui-reason-after-each-call
-    name: in the UI at 80 columns, the view b opens gives each call's reason line after its command, as a single prompt does, not between the call's heading and its command
+    name: in the UI at 80 columns, the view b opens gives each call's reason line after its command, as a single prompt does, under the note on what the command does, not between the call's heading and its command
     steps:
       - id: answer
         do: anthropic.respond
@@ -1495,7 +1486,7 @@ scenarios:
             - anthropic:
                 content:
                   - { tool_use: { name: bash, input: { command: "touch ba09-${run.id}-one" } } }
-                  - { tool_use: { name: bash, input: { command: "touch ba09-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -f ba09-${run.id}-two" } } }
             - { anthropic: { text: "Batch shown for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1506,7 +1497,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "ba09", "Make two files for ${run.id}"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "ba09", "Make one file and delete one for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: single
         do: zest.run
@@ -1517,7 +1508,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba09-${run.id}-one *\n[^\n]*asks: not on your allowlist.*' }
       - id: batch-key
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "b"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: batch-shown
@@ -1526,7 +1517,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 1 of 2 · command *\n[^\n]*touch ba09-${run.id}-one *\n[^\n]*asks: not on your allowlist *\n[^\n]*call 2 of 2 · command *\n[^\n]*touch ba09-${run.id}-two *\n[^\n]*asks: not on your allowlist *\n.*' }
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 1 of 2 · command *\n[^\n]*touch ba09-${run.id}-one *\n[^\n]*asks: not on your allowlist *\n[^\n]*call 2 of 2 · command *\n[^\n]*rm -f ba09-${run.id}-two *\n[^\n]*note: deletes files *\n[^\n]*asks: not on your allowlist *\n.*' }
       - id: deny
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
@@ -1590,7 +1581,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: end
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", "End"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: at-end
@@ -1669,10 +1660,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo first word"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ► echo first word"] }
       - id: first-end
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1682,7 +1673,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["word last\n", "┃ y or Enter run · a always · s session"] }
+          contains: { $.stdout_text: ["word last\n", "┃ Y or Enter run · A always · S session"] }
       - id: first-deny
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
@@ -1711,10 +1702,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo second word"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ► echo second word"] }
       - id: second-end
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1724,7 +1715,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["word last\n", "┃ y or Enter run · a always · s session"] }
+          contains: { $.stdout_text: ["word last\n", "┃ Y or Enter run · A always · S session"] }
       - id: second-deny
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
@@ -1796,7 +1787,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: first-batch
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", b] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1806,10 +1797,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
+          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ► echo line-01\n"] }
       - id: first-end
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1819,7 +1810,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃   echo first-${run.id}\n", "┃ y or Enter allow these 2"] }
+          contains: { $.stdout_text: ["┃   echo first-${run.id}\n", "┃ Y or Enter allow these 2"] }
       - id: first-deny
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
@@ -1851,7 +1842,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: second-batch
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", b] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1861,10 +1852,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
+          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ► echo line-01\n"] }
       - id: second-end
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1874,7 +1865,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃   echo second-${run.id}\n", "┃ y or Enter allow these 2"] }
+          contains: { $.stdout_text: ["┃   echo second-${run.id}\n", "┃ Y or Enter allow these 2"] }
       - id: second-deny
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
@@ -1941,7 +1932,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo line-01"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ► echo line-01"] }
       - id: down
         do: zest.run
         wait: 500ms
@@ -1967,8 +1958,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo line-01 wide", "┃ lines 1-"] }
-          excludes: { $.stdout_text: ["y or Enter"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ► echo line-01 wide", "┃ lines 1-"] }
+          excludes: { $.stdout_text: ["Y or Enter"] }
       - id: deny
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", "n"] }

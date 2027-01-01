@@ -2,7 +2,7 @@ project: zest-macos
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.28"
+  proctor: "0.32"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -28,6 +28,9 @@ drivers:
               case $op in
               write) mk "$p"; printf '%s' "$v" >"$p";;
               mode) chmod "$v" "$p";;
+              flags) chflags "$v" "$p";;
+              deny) chmod +a "everyone deny $v" "$p";;
+              no-list) chmod -N "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               remove) rm -rf "$p";;
               write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
@@ -74,10 +77,43 @@ drivers:
           timeout: 30s
         print-auto-home:
           program: /bin/sh
-          args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-home]
+          args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; zest config set permissions.autopilot_asks ''["delete-outside","other-user","publish","cloud","disk","zest-rules","unreadable","downloads","git-discard","no-undo","git-hooks","home-settings","protected-files","repeats","changed-tools"]'' >/dev/null || exit; exec zest --print --autopilot "$@"', print-auto-home]
           kind: act
           targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        user-temp:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $2 in */* | *..*) echo "user-temp: $2 must be one name" >&2; exit 2;; zest-al*-*) ;; *) echo "user-temp: not a scenario's folder: $2" >&2; exit 2;; esac;
+              t=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR); p=/tmp/$2;
+              case $1 in
+              make) mkdir "$t$2" "$p"; ln -s /usr "$t$2/away"; cp -R "project/$3/bin" "project/$3/kept" "$p";;
+              remove) unlink "$t$2/away"; rmdir "$t$2"; for f in bin/rm bin/ln bin/cp bin/mv bin/find bin/rsync kept moved; do [ ! -e "$p/$f" ] || unlink "$p/$f"; done; rmdir "$p/bin" "$p";;
+              *) echo "user-temp: unknown operation $1" >&2; exit 2;;
+              esac;
+              printf "%s\n" "$${t%/}"
+            - user-temp
+          kind: act
+          targets: [fixtures]
           extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 30s
+        print-auto-temp:
+          program: /bin/sh
+          args: [-c, 'HOME="$PWD/home"; TMPDIR=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR); export HOME TMPDIR; cd "/tmp/$1" || exit 65; shift; zest config set permissions.autopilot_asks ''["delete-outside","other-user","publish","cloud","disk","zest-rules","unreadable","downloads","git-discard","no-undo","git-hooks","home-settings","protected-files","repeats","changed-tools"]'' >/dev/null || exit; exec zest --print --autopilot "$@"', print-auto-temp]
+          kind: act
+          targets: [model]
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -90,7 +126,7 @@ drivers:
           args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-default-home]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -179,6 +215,47 @@ drivers:
             WX_HOMES: "${instance.dir}/run/zest-home/wx"
             WX_WASM: "${instance.dir}/run/wasm"
             WX_RUN: "${instance.dir}/run"
+        spelled-config:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              m="$WX_WASM/$2.wasm"; h=$(shasum -a 256 "$m"); mkdir -p "$1";
+              printf 'schema_version = 1\n\n[[extensions]]\nname = "x"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$m" "$${h%% *}" "$3" >"$1/config.toml";
+              echo "spelled-config: wrote $1/config.toml"
+            - spelled-config
+          kind: act
+          targets: [extensions]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            WX_WASM: "${instance.dir}/run/wasm"
+        spelled:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              run=$PWD; ZEST_HOME="$run/$2"; export ZEST_HOME; cd "$run/$1"; shift 2;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$run/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              n=$#; while [ "$n" -gt 0 ]; do a=$(map "$1"); shift; set -- "$@" "$a"; n=$((n - 1)); done;
+              code=0; zest "$@" || code=$?;
+              for index in "$ZEST_HOME"/snapshots/*/index; do if [ -e "$index" ]; then GIT_DIR=$(dirname "$index") GIT_INDEX_FILE=$index git ls-files | sed 's/^/snapshot holds: /'; fi; done;
+              exit "$code"
+            - spelled
+          kind: act
+          targets: [model, extensions]
+          extra_args: 12
+          dir: "${instance.dir}/run"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/project/spelled-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            WX_WASM: "${instance.dir}/run/wasm"
         wx-copy:
           program: /bin/sh
           args:

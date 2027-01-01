@@ -51,6 +51,11 @@ type ActiveExtension struct {
 	FilterTools   []string
 	CheckTools    []string
 	EditCheck     bool
+	Items         []string
+	ViewTools     []string
+	Answers       bool
+	Commands      []ExtensionCommand
+	Sign          string
 	MaxInputBytes int
 	Unavailable   string
 	Doors         []permission.Door

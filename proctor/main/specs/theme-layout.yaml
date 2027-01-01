@@ -1,0 +1,789 @@
+scenarios:
+  - id: tl-01-the-default-written-as-a-theme
+    name: "the default places on the page about themes, saved as a theme file, draw the same rows around the input, in the same colors, as no theme does, in a wide, a narrow and a low window"
+    steps:
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/themes.md#the-default-places"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"head": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```json\\n(\\{\\n[^\\n]*\\n  \"name\": \")default\".*?\\n\\}\\n```"}, "rest": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```json\\n\\{\\n[^\\n]*\\n  \"name\": \"default(\".*?\\n\\}\\n)```"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl01b-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"same\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl01b-${run.id}/themes/same.json", "${head}same${rest}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl01b-${run.id}/themes/same.json"}
+        expect: {"contains": {"$.text": ["\"name\": \"same\"", "\"low_window\"", "\"model:effort\""]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "a-${run.id}", "110", "30", "tl01a-${run.id}", "--autopilot", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "read-only · autopilot on", "Opus 5.6 (default) · $0.00"]}}
+      - id: start-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "b-${run.id}", "110", "30", "tl01b-${run.id}", "--autopilot", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "read-only · autopilot on", "Opus 5.6 (default) · $0.00"]}}
+      - id: wide-a-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{110}\n[^\n]*›.*"}}
+      - id: wide-b-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{110}\n[^\n]*›.*"}}
+      - id: wide-without
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot on"]}}
+        save: {"wide": {"from": "$.stdout_text", "capture": "(?s)\n([^\n]*autopilot on[^\n]*\n[^\n]*›.*)$"}}
+      - id: wide-same
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${wide}"]}}
+      - id: narrow-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "a-${run.id}", "34", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-a-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "\ncursor-row=› Describe a task"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{34}\n[^\n]*›.*"}}
+      - id: narrow-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "b-${run.id}", "34", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-b-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "\ncursor-row=› Describe a task"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{34}\n[^\n]*›.*"}}
+      - id: narrow-without
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot on"]}}
+        save: {"narrow": {"from": "$.stdout_text", "capture": "(?s)\n([^\n]*autopilot on[^\n]*\n[^\n]*›.*)$"}}
+      - id: narrow-same
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${narrow}"]}}
+      - id: low-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "a-${run.id}", "70", "11"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: low-a-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{70}\n[^\n]*›.*"}}
+      - id: low-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "b-${run.id}", "70", "11"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: low-b-drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\n[^\n]{70}\n[^\n]*›.*"}}
+      - id: low-without
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot on"]}}
+        save: {"low": {"from": "$.stdout_text", "capture": "(?s)\n([^\n]*autopilot on[^\n]*\n[^\n]*›.*)$"}}
+      - id: low-same
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${low}"]}}
+
+  - id: tl-02-items-moved-hidden-and-giving-way
+    name: "a theme file moves the model to a line of its own above the input and the cost to the left, and /reload shows a changed file at once: a hidden item goes, and what gives way first in a narrow and in a low window is what the file says"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl02-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"quiet\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"quiet\"\n"}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl02-${run.id}/themes/quiet.json", "{\"schema_version\": 2, \"name\": \"quiet\", \"appearance\": \"dark\", \"lines\": {\"above\": [{\"left\": [\"model\"]}, {\"left\": [\"draft\"], \"right\": [\"shells\"], \"rule\": true}], \"below\": [{\"left\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true, \"gives_way\": [\"cost\", \"folder\"]}]}, \"hidden\": [\"context\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl02-${run.id}/themes/quiet.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"quiet\", \"appearance\": \"dark\", \"lines\": {\"above\": [{\"left\": [\"model\"]}, {\"left\": [\"draft\"], \"right\": [\"shells\"], \"rule\": true}], \"below\": [{\"left\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true, \"gives_way\": [\"cost\", \"folder\"]}]}, \"hidden\": [\"context\"]}\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "30", "tl02-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: moved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n  Opus 5\\.6 \\(default\\) *\n─+ autopilot on ─+\n› Describe a task or hit / for commands *\n─ \\$0\\.00 ─+ [^\n ]*/project ─\n *\n*"}}
+      - id: narrow
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "30", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cost-gives-way-first
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n  Opus 5\\.6 \\(default\\) *\n─+ autopilot on ─+\n›[^\n]*\n(?:  [^\n]*\n)?─+ [^\n$]*/?project ─\n.*"}}
+      - id: wide-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "100", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl02-${run.id}/themes/quiet.json", "{\"schema_version\": 2, \"name\": \"quiet\", \"appearance\": \"dark\", \"lines\": {\"below\": [{\"left\": [\"cost\"]}, {\"left\": [\"model\", \"context\"], \"rule\": true}], \"low_window\": {\"below\": [\"cost\", \"model\"]}}, \"hidden\": [\"folder\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl02-${run.id}/themes/quiet.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"quiet\", \"appearance\": \"dark\", \"lines\": {\"below\": [{\"left\": [\"cost\"]}, {\"left\": [\"model\", \"context\"], \"rule\": true}], \"low_window\": {\"below\": [\"cost\", \"model\"]}}, \"hidden\": [\"folder\"]}\n"}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hidden
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "applied now: theme quiet"]}, "matches": {"$.stdout_text": "(?s).*\n─+ autopilot on ─+\n› Describe a task or hit / for commands *\n  \\$0\\.00 *\n─ Opus 5\\.6 \\(default\\) ─+\n *\n*"}, "excludes": {"$.stdout_text": ["project ─"]}}
+      - id: low
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "20", "10"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cost-gives-way-first-in-low
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n─+ autopilot on ─+\n›[^\n]*\n(?:  [^\n]*\n)?─ Opus 5\\.6 ─+\n*"}}
+
+  - id: tl-03-an-item-left-out-is-named-once
+    name: "an item a theme file neither places nor hides, in lines it wrote, stands on the side where the default has it; Zest names it once, and not again at the next start, and says nothing about lines the file leaves to the default"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl03-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"part\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"part\"\n"}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl03-${run.id}/themes/part.json", "{\"schema_version\": 2, \"name\": \"part\", \"appearance\": \"dark\", \"lines\": {\"below\": [{\"left\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true}]}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl03-${run.id}/themes/part.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"part\", \"appearance\": \"dark\", \"lines\": {\"below\": [{\"left\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true}]}}\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "110", "30", "tl03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "! theme part neither places nor hides model, context, so they stand where the default theme has them\n", "─ $0.00 ─"]}, "matches": {"$.stdout_text": "(?s).* [^\n ]*/project · Opus 5\\.6 \\(default\\) ─\n.*"}, "excludes": {"$.stdout_text": ["shells", "draft"]}}
+      - id: exit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: exit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ended
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "t-${run.id}", "110", "30", "tl03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: not-named-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["t-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "─ $0.00 ─"]}, "excludes": {"$.stdout_text": ["neither places"]}}
+
+  - id: tl-04-a-question-shows-what-the-theme-hides
+    name: "a folder and a model that the theme file hides stay away in the rows around the input and in the row under a list, and show again, in the default places and in Zest's own colors, under a question about a command and about a rule and under /permissions"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl04-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"bare\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"bare\"\n"}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl04-${run.id}/themes/bare.json", "{\"schema_version\": 2, \"name\": \"bare\", \"appearance\": \"dark\", \"colors\": {\"muted\": \"#405060\", \"accent\": \"#102030\"}, \"lines\": {\"below\": [{\"right\": [\"cost\"], \"rule\": true}]}, \"hidden\": [\"folder\", \"model\", \"context\", \"shells\", \"draft\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl04-${run.id}/themes/bare.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"bare\", \"appearance\": \"dark\", \"colors\": {\"muted\": \"#405060\", \"accent\": \"#102030\"}, \"lines\": {\"below\": [{\"right\": [\"cost\"], \"rule\": true}]}, \"hidden\": [\"folder\", \"model\", \"context\", \"shells\", \"draft\"]}\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "sudo -n true tl04"}}}}, {"anthropic": {"text": "Left tl04."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "120", "36", "tl04-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hidden
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*─ autopilot on ─+\n[^\n]*\n─+ \\$0\\.00 ─\n *\n*"}, "excludes": {"$.stdout_text": ["Opus 5.6", "project ─"]}}
+      - id: settings
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: under-a-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ API address", "Model and provider"]}, "matches": {"$.stdout_text": "(?s).*\n  autopilot on · \\$0\\.00 *\n*"}}
+      - id: settings-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["API address"]}}
+      - id: rules
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/permissions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: under-the-permissions
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Add a rule", "Autopilot asks about"]}, "matches": {"$.stdout_text": "(?s).*\n *\\x1b\\[38;2;142;145;135m[^\\s·\\x1b]+ · autopilot on · Opus 5\\.6 \\(default\\) · \\$[0-9.]+(?:\\x1b\\[[0-9;]*m)*\n*"}}
+      - id: a-kind
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rule-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["deleting outside the project · ↑↓ to move", "▸ on\n"]}}
+      - id: under-a-question-about-a-rule
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\n *\\x1b\\[38;2;142;145;135m[^\\s·\\x1b]+ · autopilot on · Opus 5\\.6 \\(default\\) · \\$[0-9.]+(?:\\x1b\\[[0-9;]*m)*\n*"}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back-in-the-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Autopilot asks about", "Esc to close"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: run
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Run tl04"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: run-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: command-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ ► sudo -n true tl04\n"]}}
+      - id: under-a-question-about-a-command
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\n *\\x1b\\[38;2;142;145;135m[^\\s·\\x1b]+ · autopilot on · Opus 5\\.6 \\(default\\) · \\$[0-9.]+(?:\\x1b\\[[0-9;]*m)*\n*"}}
+      - id: refuse
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "✗ denied", "Left tl04.\n"]}, "excludes": {"$.stdout_text": ["Opus 5.6"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+
+  - id: tl-05-the-place-of-the-modes
+    name: "ui.modes_place moves read-only and autopilot on together to the left, the center or the right of the line above the input, from the shell with /reload and in the session at once; they stay whole in a narrow window where everything else on their line gives way, and another word is refused"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl05-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"busy\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"busy\"\n"}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl05-${run.id}/themes/busy.json", "{\"schema_version\": 2, \"name\": \"busy\", \"appearance\": \"dark\", \"lines\": {\"above\": [{\"left\": [\"model\"], \"center\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true}], \"below\": []}, \"hidden\": [\"context\", \"shells\", \"draft\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl05-${run.id}/themes/busy.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"busy\", \"appearance\": \"dark\", \"lines\": {\"above\": [{\"left\": [\"model\"], \"center\": [\"cost\"], \"right\": [\"folder\"], \"rule\": true}], \"below\": []}, \"hidden\": [\"context\", \"shells\", \"draft\"]}\n"}}
+      - id: refused
+        do: zest.run
+        with: {"command": "config-set", "args": ["ui.modes_place", "top"], "env": {"ZEST_HOME": "${state}/keys/tl05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["ui.modes_place must be \"left\", \"center\" or \"right\", got \"top\""]}}
+      - id: nothing-written
+        do: files.read
+        with: {"root": "state", "path": "keys/tl05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"busy\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "110", "30", "tl05-${run.id}", "--autopilot", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: center
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n─ Opus 5\\.6 \\(default\\) ─+ read-only · \\$0\\.00 · autopilot on ─+ [^\n ]*/project ─\n› Describe a task or hit / for commands *\n *\n*"}}
+      - id: left
+        do: zest.run
+        with: {"command": "config-set", "args": ["ui.modes_place", "left"], "env": {"ZEST_HOME": "${state}/keys/tl05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: left-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/tl05-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "modes_place = \"left\""}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-the-left
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "applied now: modes place left"]}, "matches": {"$.stdout_text": "(?s).*\n─ read-only · Opus 5\\.6 \\(default\\) · autopilot on ─+ \\$0\\.00 ─+ [^\n ]*/project ─\n›.*"}}
+      - id: right
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/modes-place right"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: right-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-the-right
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n─ Opus 5\\.6 \\(default\\) ─+ \\$0\\.00 ─+ read-only · [^\n ]*/project · autopilot on ─\n›.*"}}
+      - id: narrow
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "30", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: modes-stay
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\n─+ read-only · autopilot on ─\n›.*"}}
+
+  - id: tl-06-older-themes-rewritten-once
+    name: "the terminal UI rewrites each theme file of version 1 as version 2 when it opens, keeps the old one beside the folder and says so once; --print, zest config get and zest config check change nothing, and a file that can't be used stays as it is and shows its problem"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl06-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"ocean\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"ocean\"\n"}}
+      - id: ocean
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl06-${run.id}/themes/ocean.json", "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ocean-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: paper
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl06-${run.id}/themes/paper.json", "{\"schema_version\": 1, \"name\": \"paper\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: paper-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/paper.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"paper\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl06-${run.id}/themes/broken.json", "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"red\", \"rule\": \"#445566\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: broken-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/broken.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"red\", \"rule\": \"#445566\"}}\n"}}
+      - id: new
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl06-${run.id}/themes/new.json", "{\"schema_version\": 2, \"name\": \"new\", \"appearance\": \"dark\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/new.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"new\", \"appearance\": \"dark\"}\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Printed tl06."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: print
+        do: zest.run
+        with: {"command": "print-home", "args": ["Print tl06"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Printed tl06.\n"}}
+      - id: printed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+      - id: get
+        do: zest.run
+        with: {"command": "config-home", "args": ["get", "ui.theme"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "\"ocean\"\n"}}
+      - id: check
+        do: zest.run
+        with: {"command": "config-home", "args": ["check"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["ocean.json: schema_version must be 2, got 1; Zest rewrites an older theme when its screen opens"]}}
+      - id: still-old
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: nothing-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes-version-1/ocean.json"}
+        expect: {"equal": {"$.exists": false}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "300", "36", "tl06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "! Zest rewrote the themes ocean, paper in the new format; the old files are in ${state}/keys/tl06-${run.id}/themes-version-1\n"]}}
+      - id: its-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\u001b[1m\u001b[38;2;161;178;195mZest"]}}
+      - id: ocean-new
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: paper-new
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/paper.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"paper\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: ocean-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes-version-1/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: paper-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes-version-1/paper.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"paper\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#ff0000\", \"rule\": \"#445566\"}}\n"}}
+      - id: broken-as-it-was
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/broken.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\",\n  \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"red\", \"rule\": \"#445566\"}}\n"}}
+      - id: new-as-it-was
+        do: files.read
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes/new.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"new\", \"appearance\": \"dark\"}\n"}}
+      - id: only-two-kept
+        do: files.tree
+        with: {"root": "state", "path": "keys/tl06-${run.id}/themes-version-1", "depth": 1}
+        expect: {"equal": {"$.count": 2}}
+      - id: picker
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picker-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: problem-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["colors.error must be #RGB or #RRGGBB, or \"terminal\" for the terminal"]}, "matches": {"$.stdout_text": "(?s).*▸ ocean +dark.*"}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: exit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: exit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ended
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "t-${run.id}", "300", "36", "tl06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: not-said-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["t-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["rewrote"]}}
+
+  - id: tl-08-two-start-together
+    name: "two Zests that open at the same time with a theme of version 1 take turns to rewrite it: both open with it, and the old file is kept once"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"ocean\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"ocean\"\n"}}
+      - id: ocean
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/themes/ocean.json", "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ocean-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\"}}\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: lock
+        do: zest.start
+        as: holder
+        with: {"command": "sd-lock-writer", "args": ["zest-home/keys/tl08-${run.id}/themes-version-1", "", "zest-home/keys/tl08-${run.id}/release"]}
+        expect: {"equal": {"$.started": true}}
+      - id: held
+        do: zest.output
+        on: holder
+        eventually: { within: 10s, every: 100ms }
+        expect: {"equal": {"$.exited": false}, "contains": {"$.stdout_text": "lock held"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "a-${run.id}", "300", "36", "tl08-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "b-${run.id}", "300", "36", "tl08-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-waits
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        consistently: { for: 2s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nexited=0\n"]}, "excludes": {"$.stdout_text": ["Describe a task"]}}
+      - id: two-waits
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nexited=0\n"]}, "excludes": {"$.stdout_text": ["Describe a task"]}}
+      - id: still-old
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\"}}\n"}}
+      - id: release
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/release", "go"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-opens
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["rewrite every theme", "must be 2"]}}
+      - id: two-opens
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["rewrite every theme", "must be 2"]}}
+      - id: rewritten
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\"}}\n"}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/themes-version-1/ocean.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\"}}\n"}}
+      - id: kept-once
+        do: files.tree
+        with: {"root": "state", "path": "keys/tl08-${run.id}/themes-version-1", "depth": 1}
+        expect: {"equal": {"$.count": 1}}
+      - id: released
+        do: zest.output
+        on: holder
+        eventually: { within: 10s, every: 100ms }
+        expect: {"equal": {"$.exited": true, "$.exit_code": 0}}
+
+  - id: tl-07-places-without-colors
+    name: "with NO_COLOR a theme file's places hold, and nothing around the input has a color"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl07-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl07-${run.id}/themes/plain.json", "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#ff0000\"}, \"lines\": {\"below\": [{\"left\": [\"cost\"], \"right\": [\"model\", \"context\"], \"rule\": true}]}, \"hidden\": [\"folder\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/tl07-${run.id}/themes/plain.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#ff0000\"}, \"lines\": {\"below\": [{\"left\": [\"cost\"], \"right\": [\"model\", \"context\"], \"rule\": true}]}, \"hidden\": [\"folder\"]}\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nocolor", "s-${run.id}", "100", "30", "tl07-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: placed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*\n─+ autopilot on ─+\n[^\n]*\n─ \\$0\\.00 ─+ Opus 5\\.6 \\(default\\) ─\n.*"}}
+      - id: no-color
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Opus 5.6 (default)"]}, "excludes": {"$.stdout_text": ["\u001b[38;", "\u001b[3", "\u001b[9"]}}

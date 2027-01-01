@@ -1,0 +1,725 @@
+scenarios:
+  - id: df-01-what-the-last-task-changed
+    name: "in a folder without a git repository /diff shows each file the last task changed with its lines: changed, new, deleted, renamed as a deleted and a new one, a mode, a link and an empty file, with control codes as visible escapes and the API key hidden; a binary file and one with a secret-looking name are named without their lines, an ignored file the task edited is named as not covered, and what you change afterwards isn't shown and stays"
+    steps:
+      - id: write-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/a.txt", "one\ntwo\nthree\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-env
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/.env", "TOKEN=before\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/gone.txt", "bye\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-old
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/old.txt", "same\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-mode
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/mode.txt", "m\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-bin
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/data.bin", "plain\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-ignored
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/notes.log", "log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/.gitignore", "*.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-script
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/change.sh", "set -e\nprintf 'one\\n2\\nthree\\n' > a.txt\nprintf 'TOKEN=verysecret\\n' > .env\nrm gone.txt\nmv old.txt renamed.txt\nchmod 600 mode.txt\nprintf 'x\\000y' > data.bin\nmkdir -p dir\nprintf '#!/bin/sh\\n' > dir/run.sh\nchmod 755 dir/run.sh\n: > empty.txt\nln -s a.txt link\nprintf 'red \\033[31mtext\\033[0m\\n' > codes.txt\nprintf 'key=%s\\n' proctor-dummy-key-not-a-secret > config.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mode-before
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/df01-${run.id}/mode.txt", "644"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sh change.sh" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: notes.log, old_text: "log", new_text: "changed log" } } } }
+            - { anthropic: { text: "Changed." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df01-${run.id}", "120", "100", "df01-${run.id}", "df01-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["df01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "df01-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Changed.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: change-after
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df01-${run.id}/a.txt", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-diff
+        do: zest.run
+        with: { command: tmux, args: ["type", "df01-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-diff
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["df01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /diff\n\n  12 changed files\n    Task +Change for ${run.id}\n    Ran +[^\n]+\n    Not covered +notes\.log\n\n  \.env · changed\n    its name looks secret: its lines aren.t shown\n\n  a\.txt · changed\n    @@ -1,3 \+1,3 @@\n     one\n    -two\n    \+2\n     three\n\n  codes\.txt · new\n    @@ -0,0 \+1 @@\n    \+red \\u001b\[31mtext\\u001b\[0m\n\n  config\.txt · new\n    @@ -0,0 \+1 @@\n    \+key=\[Zest.s API key, hidden\]\n\n  data\.bin · changed\n    a binary file, or one over 10 MiB: its lines aren.t shown\n.*' }
+          excludes: { $.stdout_text: ["verysecret", "proctor-dummy-key", "mine"] }
+      - id: shown-below
+        do: zest.run
+        with: { command: tmux-screen, args: ["df01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  dir/run\.sh · new, executable\n    @@ -0,0 \+1 @@\n    \+#!/bin/sh\n\n  empty\.txt · new · empty\n\n  gone\.txt · deleted\n    @@ -1 \+0,0 @@\n    -bye\n\n  link · new link\n    @@ -0,0 \+1 @@\n    \+a\.txt\n    \\ No newline at end of file\n\n  mode\.txt · permissions from 0644 to 0600\n\n  old\.txt · deleted\n    @@ -1 \+0,0 @@\n    -same\n\n  renamed\.txt · new\n    @@ -0,0 \+1 @@\n    \+same\n\n    These are the files as the task found them and as it left them: [^\n]*\n[^\n]*Files git ignores and files outside the project folder aren.t covered\.\n.*' }
+      - id: colored
+        do: zest.run
+        with: { command: tmux-colors, args: ["df01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;5;209m-two\x1b.*\x1b\[38;5;114m\+2\x1b.*' }
+      - id: still-mine
+        do: files.read
+        with: { root: project, path: "df01-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: no-repository
+        do: files.read
+        with: { root: project, path: "df01-${run.id}/.git" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/df01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: df-02-a-long-diff-scrolls
+    name: "at 40 columns a long /diff opens in a view that scrolls: long lines wrap, one file's changes stop at 64 KiB with a line that says so while the file after it still shows, at 20 columns, where the count of all lines has no room beside the last ones, the first line says whole which lines show, and Esc closes the view"
+    steps:
+      - id: write-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df02-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "df02-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"row \" i }' > big.txt; echo 'a line that is longer than forty columns are' > last.txt" } } } }
+            - { anthropic: { text: "Changed." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df02-${run.id}", "40", "40", "df02-${run.id}", "df02-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "df02-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Changed.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-diff
+        do: zest.run
+        with: { command: tmux, args: ["type", "df02-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-diff
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  2 changed files · lines 1-\d+ of \d+\n    Task +Change for\b.*\n  big\.txt · new\n    @@ -0,0 \+1,20000 @@\n    \+row 1\n    \+row 2\n.*\n  ↑↓ to scroll · Esc to close\n.*' }
+      - id: to-the-end
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df02-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: the-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    \+row 6\d+\n    too long, and the rest isn.t shown:\n    /diff shows up to 64 KiB of a file.s\n    changes and 256 KiB in all\n\n  last\.txt · new\n    @@ -0,0 \+1 @@\n    \+a line that is longer than forty co\n    ↬ lumns are\n\n    These are the files as the task\n.*' }
+      - id: to-20
+        do: zest.run
+        with: { command: tmux, args: ["resize", "df02-${run.id}", "20", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: end-at-20
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df02-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lines-at-20
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  lines \d{4}-\d{4}\n.*' }
+      - id: back-to-40
+        do: zest.run
+        with: { command: tmux, args: ["resize", "df02-${run.id}", "40", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lines-at-40
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  [^\n]*lines \d{4}-\d{4} of \d{4}\n.*' }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df02-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["df02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task"] }
+          excludes: { $.stdout_text: ["\n  lines ", "to scroll"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/df02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: df-03-which-task
+    name: "/diff says when nothing changed yet and when only an ignored file did, passes over a task that changed nothing, shows a task continued in a later session, goes to the task before it once that is undone, and says when every task that changed files it covers is undone"
+    steps:
+      - id: write-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df03-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "df03-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: write-ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df03-${run.id}/.gitignore", "*.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore-there
+        do: files.read
+        with: { root: project, path: "df03-${run.id}/.gitignore" }
+        expect: { equal: { $.type: file, $.text: "*.log\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo x > made.log" } } } }
+            - { anthropic: { text: "Logged for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'two\\n' > a.txt" } } } }
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'b\\n' > b.txt" } } } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "ls" } } } }
+            - { anthropic: { text: "Listed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df03-${run.id}", "120", "100", "df03-${run.id}", "df03-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-nothing
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-nothing
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing-yet
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n› /diff\n  no task in this session changed files, so there is nothing to show\n.*' }
+      - id: type-log
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "Log for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-log
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: log-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Logged for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-ignored
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-ignored
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: only-ignored
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*the tasks of this session changed nothing /diff covers\. It covers files in the project folder, except those git\s+ignores and those in a nested git repository, such as a submodule\.\n.*' }
+      - id: type-one
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "Do one for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-one
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "First for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-two
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "Do two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-two
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Second for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-three
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "Do three for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-three
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: three-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-leave
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\nexit-code=0\n"] }
+      - id: startb
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df03b-${run.id}", "120", "100", "df03-${run.id}", "df03-${run.id}", "--autopilot", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: readyb
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n› /diff\n\n  1 changed file\n    Task +Do two for ${run.id}\n    Ran +[^\n]+\n\n  b\.txt · new\n    @@ -0,0 \+1 @@\n    \+b\n\n    These are .*' }
+      - id: type-undo-two
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-two
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-two-planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*Zest can.t take this back\.\n[^›]*› Describe a task.*' }
+      - id: type-undo-two-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-two-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the task \"Do two for ${run.id}\"", "\nbusy=no\n"] }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n› /diff\n\n  1 changed file\n    Task +Do one for ${run.id}\n    Ran +[^\n]+\n\n  a\.txt · changed\n    @@ -1 \+1 @@\n    -one\n    \+two\n.*' }
+      - id: type-undo-one
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-one
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-one-planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n  1 changed file\n    Task +Do one for .*Zest can.t take this back\.\n[^›]*› Describe a task.*' }
+      - id: type-undo-one-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-one-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the task \"Do one for ${run.id}\"", "\nbusy=no\n"] }
+      - id: type-all-undone
+        do: zest.run
+        with: { command: tmux, args: ["type", "df03b-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-all-undone
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df03b-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["df03b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n› /diff\n  every task in this session that changed files /diff covers is undone, so there is nothing to show\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 8, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/df03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: df-04-a-background-command
+    name: "while a background command of the last task still runs, /diff shows what the task had changed when it ended and says that the rest isn't shown yet"
+    steps:
+      - id: write-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df04-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "df04-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'two\\n' > a.txt" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf later > later.txt; sleep 90", background: true } } } }
+            - { anthropic: { text: "Started for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df04-${run.id}", "120", "100", "df04-${run.id}", "df04-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["df04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "df04-${run.id}", "Start for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Started for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-diff
+        do: zest.run
+        with: { command: tmux, args: ["type", "df04-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-diff
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["df04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n› /diff\n\n  \d changed files?\n    Task +Start for ${run.id}\n    Ran +[^\n]+\n    Still running +a background command it started; what that has changed since the task ended isn.t\s+shown yet\n\n  a\.txt · changed\n    @@ -1 \+1 @@\n    -one\n    \+two\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/df04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: df-05-without-snapshots
+    name: "with undo.enabled = false /diff says why it can show nothing, and with an argument it says how it is used"
+    steps:
+      - id: write-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/df05-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "df05-${run.id}/a.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/df05-${run.id}/config.toml", "schema_version = 1\n\n[undo]\nenabled = false\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/df05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "enabled = false" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'two\\n' > a.txt" } } } }
+            - { anthropic: { text: "Changed." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "df05-${run.id}", "120", "100", "df05-${run.id}", "df05-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["df05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "df05-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["df05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nbusy=no\n", "Changed.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-diff
+        do: zest.run
+        with: { command: tmux, args: ["type", "df05-${run.id}", "/diff"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-diff
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off
+        do: zest.run
+        with: { command: tmux-screen, args: ["df05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undo.enabled is false, so this session takes no snapshots of your files and /diff can't show what changed\n", "\nbusy=no\n"] }
+      - id: type-wrong
+        do: zest.run
+        with: { command: tmux, args: ["type", "df05-${run.id}", "/diff a.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-wrong
+        do: zest.run
+        with: { command: tmux, args: ["keys", "df05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: usage
+        do: zest.run
+        with: { command: tmux-screen, args: ["df05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["usage: /diff, with no arguments\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/df05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

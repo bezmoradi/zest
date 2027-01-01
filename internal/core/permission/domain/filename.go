@@ -16,7 +16,14 @@ var ligatureLetters = map[rune]string{
 	'ſ': "s",
 }
 
+func plainASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
 func FoldName(name string) string {
+	if plainASCII(name) {
+		return strings.ToLower(name)
+	}
 	var b strings.Builder
 	b.Grow(len(name))
 	for _, r := range name {

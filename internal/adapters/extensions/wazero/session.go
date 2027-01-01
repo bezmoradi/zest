@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/tetratelabs/wazero"
 
+	"github.com/bezmoradi/zest/internal/adapters/extensions/network"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 )
@@ -37,7 +37,7 @@ type Session struct {
 	loader    *Loader
 	mu        sync.Mutex
 	kept      map[string]*kept
-	transport http.RoundTripper
+	web       *network.Web
 	hidden    hiddenFolders
 	folders   map[string]*grantTop
 	isolation map[string]isolation
@@ -51,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]*kept{}, transport: l.named(newHTTPTransport(l.proxy)),
+		loader: l, kept: map[string]*kept{}, web: network.NewWeb(l.proxy, l.named),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
@@ -149,7 +149,7 @@ func (s *Session) module(e domain.ActiveExtension) (kept, func(context.Context) 
 	}, nil
 }
 
-func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, kind string, payload map[string]any, maxOutput int) (_ jsontext.Value, err error) {
+func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, kind string, payload map[string]any, limit int) (_ jsontext.Value, err error) {
 	k, release, err := s.module(e)
 	if err != nil {
 		return nil, err
@@ -168,19 +168,21 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 	if err != nil {
 		return nil, fmt.Errorf("encoding the %s request for %s: %w", kind, e.Name, err)
 	}
-	select {
-	case s.loader.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started", BeforeStart: true}
+	if !domain.DrawsOnScreen(kind) {
+		select {
+		case s.loader.slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started", BeforeStart: true}
+		}
+		defer func() { <-s.loader.slots }()
 	}
-	defer func() { <-s.loader.slots }()
 	timeout := time.Duration(k.description.Resources.TimeoutSeconds) * time.Second
 	runCtx, timer, stop := newRequestTimer(ctx, timeout)
 	defer stop()
-	door := &doorCall{session: s, scope: scope, keeper: doors, ext: e, timer: timer, ctx: ctx, realRoot: realOr(scope.Root)}
-	stdout := &capturedOutput{limit: max(minAnswerBytes, answerPerOutput*maxOutput)}
-	limit := uint64(k.description.Resources.MemoryMiB) << 20
-	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, door, limit, append(stdin, '\n'), stdout); err != nil {
+	door := &doorCall{session: s, scope: scope, keeper: doors, ext: e, timer: timer, request: domain.NewDoorRequest(e, scope), ctx: ctx, realRoot: realOr(scope.Root)}
+	stdout := &capturedOutput{limit: limit}
+	memory := uint64(k.description.Resources.MemoryMiB) << 20
+	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, door, memory, append(stdin, '\n'), stdout); err != nil {
 		failure, ok := errors.AsType[*runFailure](err)
 		switch {
 		case ctx.Err() != nil:
@@ -196,6 +198,10 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 		return nil, &domain.RunError{Reason: domain.ReasonOutputTooLarge, Detail: fmt.Sprintf("it wrote more than %s to stdout", domain.ByteCount(stdout.limit))}
 	}
 	return answerOf(stdout.data, kind)
+}
+
+func answerLimit(textBytes int) int {
+	return max(minAnswerBytes, answerPerOutput*textBytes)
 }
 
 func badOutput(format string, args ...any) error {

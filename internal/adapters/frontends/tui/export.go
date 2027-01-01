@@ -46,13 +46,13 @@ func (m *model) exportCommand(typed string) {
 	if file != "" {
 		inHome, err := fromHome(file)
 		if err != nil {
-			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			m.commitError("couldn't export the conversation: " + m.errorText(err))
 			return
 		}
 		name = withExportExtension(inHome)
 	}
 	if strings.HasSuffix(name, string(os.PathSeparator)) {
-		m.commitError(m.reveal(name) + " names a folder; /export <file> needs a file name")
+		m.commitError(m.reveal(name) + " names a folder; `/export <file>` needs a file name")
 		return
 	}
 	loaded, err := m.sessions.Transcript(id)
@@ -61,13 +61,13 @@ func (m *model) exportCommand(typed string) {
 		return
 	}
 	if err != nil {
-		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+		m.commitError("couldn't export the conversation: " + m.errorText(err))
 		return
 	}
 	if file == "" {
 		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
 			err = &folderError{path: m.cfg.ExportFolder, err: m.cfg.PlainWrite(err)}
-			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			m.commitError("couldn't export the conversation: " + m.errorText(err))
 			return
 		}
 	}
@@ -75,13 +75,13 @@ func (m *model) exportCommand(typed string) {
 	_, folderFailed := errors.AsType[*folderError](err)
 	switch {
 	case errors.Is(err, fs.ErrExist) && !folderFailed:
-		m.commitError(m.reveal(name) + " already exists; /export <file> names another file")
+		m.commitError(m.reveal(name) + " already exists; `/export <file>` names another file")
 	case err != nil:
-		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+		m.commitError("couldn't export the conversation: " + m.errorText(err))
 	case created != "":
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}}, m.exportHolds())
+		m.commitDone([]cell{{"exported the conversation to ", asDetail}, {m.reveal(name), asValue | exact}, {"; created ", asDetail}, {m.reveal(created), asValue | exact}}, m.exportHolds())
 	default:
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}}, m.exportHolds())
+		m.commitDone([]cell{{"exported the conversation to ", asDetail}, {m.reveal(name), asValue | exact}}, m.exportHolds())
 	}
 }
 
@@ -221,6 +221,10 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			if e.Assistant.Kept {
 				section(&b, "", "*The conversation was compacted here.*")
 			}
+		case session.RecordUserCommand:
+			b.WriteString("\n## You ran\n")
+			fence(&b, "sh", "", s.Reveal(e.OwnCommand.Command))
+			writeResult(&b, e.OwnCommand.Result, s)
 		case session.RecordHookRun:
 			if strings.TrimSpace(e.Text) != "" {
 				b.WriteString("\n## Hook\n")
@@ -293,6 +297,14 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 			fence(b, "", "", s.Sanitize(a.Question))
 		}
 		return
+	case session.ActionQuestion:
+		lines := []string{a.Question}
+		for _, c := range a.Choices {
+			lines = append(lines, "- "+permission.QuestionChoice{Text: c.Text, Detail: c.Detail}.Line())
+		}
+		fmt.Fprintf(b, "\n**%s**\n", tool)
+		fence(b, "", "", s.Sanitize(strings.Join(lines, "\n")))
+		return
 	case session.ActionNotes:
 		fmt.Fprintf(b, "\n**%s** updated the session notes\n", tool)
 		return
@@ -303,6 +315,10 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		}
 		fmt.Fprintf(b, "\n**%s**\n", tool)
 		fence(b, "", "", s.Sanitize(agentdomain.BuilderHandoff(a.Question, tasks)))
+		return
+	case session.ActionBuildMessage:
+		fmt.Fprintf(b, "\n**%s**\n", tool)
+		fence(b, "", "", s.Sanitize(a.Question))
 		return
 	case session.ActionBuildReport:
 		fmt.Fprintf(b, "\n**%s**\n", tool)
@@ -380,6 +396,6 @@ func exportHelperLabel(a session.Action) string {
 	return permission.HelperLabel(a.Helper, exportHelperOps[a.Operation])
 }
 
-func (m *model) exportHolds() []span {
-	return []span{{"it holds your messages, command output and file contents", m.th.muted}}
+func (m *model) exportHolds() []cell {
+	return []cell{{"it holds your messages, command output and file contents", asDetail}}
 }

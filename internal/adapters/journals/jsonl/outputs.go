@@ -1,6 +1,8 @@
 package jsonl
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -8,15 +10,19 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-const outputFileSuffix = ".txt"
+const (
+	outputFileSuffix = ".txt"
+	hashedPrefix     = "sha256-"
+)
 
-var callIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var safeName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func (s *Store) OutputFolder(sessionID string) (string, error) {
 	if !domain.ValidSessionID(sessionID) {
@@ -43,18 +49,19 @@ func (s *Store) CreateOriginal(sessionID, callID string) (io.WriteCloser, string
 	return createPrivate(filepath.Join(s.originals, sessionID), callID)
 }
 
-func createPrivate(dir, callID string) (io.WriteCloser, string, error) {
-	if !callIDPattern.MatchString(callID) {
-		return nil, "", fmt.Errorf("the call ID %q can't name a file", callID)
+func outputName(callID string) string {
+	if safeName.MatchString(callID) {
+		return callID
 	}
+	sum := sha256.Sum256([]byte(callID))
+	return hashedPrefix + hex.EncodeToString(sum[:])
+}
+
+func createPrivate(dir, callID string) (io.WriteCloser, string, error) {
 	if err := privateFolder(dir); err != nil {
 		return nil, "", err
 	}
-	path := filepath.Join(dir, callID+outputFileSuffix)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return nil, "", fmt.Errorf("%s already holds an earlier output saved under the call ID %s, so it isn't overwritten", path, callID)
-	}
+	f, path, err := createUnused(filepath.Join(dir, outputName(callID)))
 	if err != nil {
 		return nil, "", fmt.Errorf("create %s: %w", path, err)
 	}
@@ -62,6 +69,17 @@ func createPrivate(dir, callID string) (io.WriteCloser, string, error) {
 		return nil, "", fmt.Errorf("make %s private: %w", path, closeAfter(f, err))
 	}
 	return f, path, nil
+}
+
+func createUnused(name string) (f *os.File, path string, err error) {
+	path = name + outputFileSuffix
+	for used := 1; ; path = name + "-" + strconv.Itoa(used) + outputFileSuffix {
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+		if !errors.Is(err, fs.ErrExist) {
+			return f, path, err
+		}
+		used++
+	}
 }
 
 func privateFolder(dir string) error {
@@ -102,6 +120,12 @@ func privateOutputs(dir string) error {
 		return fmt.Errorf("read the output folder %s: %w", dir, err)
 	}
 	for _, entry := range entries {
+		if name := entry.Name(); entry.IsDir() && (name == mainChatFolder || name == builderChatFolder) {
+			if err := privateOutputs(filepath.Join(dir, name)); err != nil {
+				return err
+			}
+			continue
+		}
 		if !entry.Type().IsRegular() {
 			continue
 		}

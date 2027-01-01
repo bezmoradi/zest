@@ -11,6 +11,7 @@ type Workspace struct {
 	OS            string
 	ShellPath     string
 	ShellVersion  string
+	OwnShell      OwnShell
 	Skills        domain.Skills
 	SkillCommands SkillCommands
 	Agents        domain.Agents

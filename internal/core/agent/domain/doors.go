@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -37,29 +36,33 @@ const (
 	doorRecordFrame        = 1 << 10
 	doorRecordCutMark      = 64
 	MaxDoorTranscriptLines = 20
-	MinDoorTimeout         = 1
-	MaxDoorTimeout         = 600
-	MaxDoorExecOutput      = 16 << 20
+	minDoorTimeout         = 1
+	maxDoorTimeout         = 600
+	defaultDoorExecOutput  = 1 << 20
+	maxDoorExecOutput      = 16 << 20
 	MaxDoorHTTPBody        = 16 << 20
 	MaxDoorHTTPHeaders     = 64 << 10
 	MaxDoorHTTPRedirects   = 5
-	MaxDoorRequestBytes    = 22 << 20
-	MaxDoorFilePaths       = 1000
+	maxDoorHTTPMethod      = 32
+	MaxDoorDialWait        = 30 * time.Second
+	MaxDoorTLSWait         = 10 * time.Second
+	MaxDoorIdleWait        = 90 * time.Second
+	maxDoorRequestBytes    = 22 << 20
+	maxDoorFilePaths       = 1000
 	MaxDoorNetHandles      = 64
 	MaxDoorNetPeers        = 1000
-	MaxDoorNetData         = 1 << 20
-	MaxDoorNetDatagram     = 65507
-	MaxDoorNetPEM          = 1 << 20
-	MaxDoorNetALPN         = 8
-	MaxDoorNetTimeoutMS    = 600000
+	maxDoorNetData         = 1 << 20
+	maxDoorNetPEM          = 1 << 20
+	maxDoorNetALPN         = 8
+	maxDoorNetTimeoutMS    = 600000
+	doorNetNoWait          = time.Millisecond
 	minHiddenEnvValue      = 8
-	MaxDoorModelCalls      = 20
-	MaxDoorModelTokens     = 16384
-	MaxDoorModelBytes      = 1 << 20
-	MaxDoorShowBytes       = 2 << 10
-	MaxDoorAnswerBytes     = 4 << 10
-	MaxDoorChoices         = 9
-	StateCapBytes          = 256 << 20
+	maxDoorModelCalls      = 20
+	maxDoorModelTokens     = 16384
+	maxDoorModelBytes      = 1 << 20
+	maxDoorShowBytes       = 2 << 10
+	maxDoorChoices         = 9
+	stateCapBytes          = 256 << 20
 	stateSizeUnit          = 1 << 20
 )
 
@@ -94,16 +97,37 @@ type DoorScope struct {
 
 func ClosedDoors(kind string, readOnly, changesClosed bool) []permission.DoorKind {
 	var closed []permission.DoorKind
-	if readOnly || changesClosed {
+	if readOnly || changesClosed || DrawsOnScreen(kind) {
 		closed = append(closed, changingDoors...)
 	}
-	if readOnly && kind == KindTool {
+	if readOnly && (kind == KindTool || DrawsOnScreen(kind)) {
 		closed = append(closed, networkDoors...)
+	}
+	if DrawsOnScreen(kind) {
+		closed = append(closed, permission.DoorUser)
 	}
 	return closed
 }
 
 func (s DoorScope) Closes(kind permission.DoorKind) bool { return slices.Contains(s.Closed, kind) }
+
+func (s DoorScope) MayWrite(door permission.Door) bool {
+	return door.Kind == permission.DoorState || door.Writes() && !s.Closes(permission.DoorFilesWrite)
+}
+
+func WithheldVariable(doors []permission.Door, keys []string) string {
+	i := slices.IndexFunc(doors, func(d permission.Door) bool {
+		return d.Kind == permission.DoorEnv && (slices.Contains(keys, d.Target) || strings.HasPrefix(d.Target, execution.OwnVariables) || telemetryHeaders(d.Target))
+	})
+	if i < 0 {
+		return ""
+	}
+	return fmt.Sprintf("grants %s, a variable no extension may get", doors[i])
+}
+
+func telemetryHeaders(name string) bool {
+	return strings.HasPrefix(name, "OTEL_EXPORTER_OTLP_") && strings.HasSuffix(name, "HEADERS")
+}
 
 func (s DoorScope) Asker(entry string) string {
 	switch s.Kind {
@@ -111,6 +135,16 @@ func (s DoorScope) Asker(entry string) string {
 		return fmt.Sprintf("%s (a filter on %s)", entry, s.Tool)
 	case KindCommandCheck, KindEditCheck:
 		return fmt.Sprintf("%s (a check on %s)", entry, s.Tool)
+	case KindPanel:
+		return entry + " (its items beside the input)"
+	case KindView:
+		return fmt.Sprintf("%s (its view of %s)", entry, s.Tool)
+	case KindAnswer:
+		return entry + " (its look of answers)"
+	case KindCommand:
+		return fmt.Sprintf("%s (its command /%s)", entry, s.Tool)
+	case KindCompletion:
+		return entry + " (its completions)"
 	}
 	return fmt.Sprintf("%s (its tool %s)", entry, s.Tool)
 }
@@ -157,18 +191,6 @@ const (
 	DoorUserAsk  = "ask"
 )
 
-var (
-	ErrNoUser            = errors.New("nobody can answer")
-	ErrQuestionCancelled = errors.New("the question was cancelled")
-)
-
-type DoorQuestion struct {
-	CallID   string
-	Entry    string
-	Question string
-	Choices  []string
-}
-
 type DoorAnswer struct {
 	Answer  string
 	Refused *DoorError
@@ -195,14 +217,15 @@ func ModelStop(kind conversation.StopKind) string {
 }
 
 type DoorFile struct {
-	Entry     string
-	Write     bool
-	Change    string
-	Path      string
-	Reached   string
-	RealRoot  string
-	GitDirs   []string
-	OverLimit string
+	Entry      string
+	Write      bool
+	Change     string
+	Path       string
+	Reached    string
+	RealRoot   string
+	GitDirs    []string
+	GitUnclear error
+	OverLimit  string
 }
 
 type DoorFileAnswer struct {
@@ -279,6 +302,7 @@ type DoorUse struct {
 	Message       string
 	Argv          []string
 	Dir           string
+	Stdin         string
 	ExitCode      int
 	Ran           bool
 	Decision      string
@@ -384,8 +408,8 @@ func (u DoorUse) Target() string {
 }
 
 func StateSize(n int64) string {
-	if n >= StateCapBytes {
-		return fmt.Sprintf("%d MiB (full)", StateCapBytes/stateSizeUnit)
+	if n >= stateCapBytes {
+		return fmt.Sprintf("%d MiB (full)", stateCapBytes/stateSizeUnit)
 	}
 	if n == 0 {
 		return "empty"
@@ -397,14 +421,14 @@ func StateSize(n int64) string {
 }
 
 func StorageFull(entry string) DoorUse {
-	return DoorUse{Entry: entry, Door: permission.DoorState, Error: DoorNoSpace, Message: fmt.Sprintf("storage full (%d MiB)", StateCapBytes/stateSizeUnit)}
+	return DoorUse{Entry: entry, Door: permission.DoorState, Error: DoorNoSpace, Message: fmt.Sprintf("storage full (%d MiB)", stateCapBytes/stateSizeUnit)}
 }
 
 func (u DoorUse) Line(root string) string {
 	switch {
 	case u.Door == permission.DoorState:
-		return fmt.Sprintf("%s: %s; run zest extension clear %s to empty it", u.Entry, u.Message, u.Entry)
-	case u.Door == permission.DoorUser && u.Error != "":
+		return fmt.Sprintf("%s: %s; run `zest extension clear %s` to empty it", u.Entry, u.Message, u.Entry)
+	case u.User.Op == DoorUserAsk && u.Error != "":
 		return fmt.Sprintf("%s asked: %s (%s: %s)", u.Entry, u.User.Text, u.Error, u.Message)
 	case u.Refused():
 		return u.refusedLine(root)
@@ -421,7 +445,7 @@ func (u DoorUse) Line(root string) string {
 	case u.Door == permission.DoorModel && u.Error != "":
 		return fmt.Sprintf("%s asked the model (%s: %s)", u.Entry, u.Error, u.Message)
 	case u.Door == permission.DoorModel:
-		return fmt.Sprintf("%s asked the model: %s input and %s output tokens%s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), CostAfter(", ", u.Model.CostMicroUSD))
+		return fmt.Sprintf("%s asked the model: %s input and %s output tokens%s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), CostAfter(", ", conversation.Usage{CostMicroUSD: u.Model.CostMicroUSD, CostUnknown: u.Model.CostUnknown}.Spent()))
 	case u.Door == permission.DoorUser && u.User.Op == DoorUserShow:
 		return u.Entry + ": " + u.User.Text
 	case u.Door == permission.DoorUser:
@@ -439,8 +463,11 @@ func (u DoorUse) refusedLine(root string) string {
 	if u.Path != "" && (u.Door == permission.DoorFilesRead || u.Door == permission.DoorFilesWrite) {
 		target = projectRelative(root, u.Path)
 	}
-	head := fmt.Sprintf("%s was refused %s ", u.Entry, u.Door)
 	tail := fmt.Sprintf(" (%s)", u.Message)
+	if target == string(u.Door) {
+		return fmt.Sprintf("%s was refused %s%s", u.Entry, u.Door, tail)
+	}
+	head := fmt.Sprintf("%s was refused %s ", u.Entry, u.Door)
 	room := max(ExtensionShownChars-utf8.RuneCountInString(head)-utf8.RuneCountInString(tail), refusedTargetChars)
 	return head + keepEnd(lineBreaksShown.Replace(target), room) + tail
 }
@@ -497,14 +524,14 @@ func RecordedURL(raw string) string {
 	return u.String()
 }
 
-func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
-	clean := func(text string) string { return RecordText(HideEnv(ExtensionText(text, keys), env)) }
+func (u DoorUse) ForRecord(env []EnvValue, hide func(string) string) DoorUse {
+	clean := func(text string) string { return RecordText(HideEnv(strings.ToValidUTF8(hide(text), "�"), env)) }
 	out := u
-	out.Method, out.Dir, out.URL, out.Message, out.Path = clean(u.Method), clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
+	out.Method, out.Dir, out.URL, out.Message, out.Path, out.Stdin = clean(u.Method), clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path), clean(u.Stdin)
 	out.Net.Host, out.Net.ServerName = clean(u.Net.Host), clean(u.Net.ServerName)
 	out.User.Text, out.User.Answer = clean(u.User.Text), clean(u.User.Answer)
 	budget := MaxDoorRecord - doorRecordFrame - doorRecordCutMark
-	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path, out.Net.Host, out.Net.ServerName, out.User.Text, out.User.Answer} {
+	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path, out.Stdin, out.Net.Host, out.Net.ServerName, out.User.Text, out.User.Answer} {
 		budget -= recordedSize(text)
 	}
 	if u.Argv != nil {

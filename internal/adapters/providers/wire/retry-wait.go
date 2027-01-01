@@ -7,14 +7,17 @@ import (
 
 const (
 	shortestRetryWait = 500 * time.Millisecond
-	longestRetryWait  = 8 * time.Second
+	retryDoublings    = 4
 	retryJitter       = 0.25
+
+	defaultMaxRetryWait = 60 * time.Second
+	maxRetryWaitLimit   = 50 * time.Minute
 )
 
 func RetryWait(failures int, asked time.Duration) time.Duration {
 	if asked > 0 {
 		return asked
 	}
-	wait := min(shortestRetryWait<<(failures-1), longestRetryWait)
+	wait := shortestRetryWait << min(failures-1, retryDoublings)
 	return wait - time.Duration(rand.Float64()*retryJitter*float64(wait))
 }

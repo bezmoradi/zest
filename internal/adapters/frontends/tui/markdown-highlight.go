@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
 )
@@ -72,8 +71,8 @@ func init() {
 	chroma.MatchTimeout = highlightMatchLimit
 }
 
-func highlightedLines(lang string, lines []string, final bool, th theme) ([][]span, bool) {
-	if lang == "" || th.noColor || th.plainCode {
+func highlightedLines(lang string, lines []string, final bool, l *look) ([][]span, bool) {
+	if lang == "" || !l.colorsCode() {
 		return nil, false
 	}
 	code := strings.Join(lines, "\n")
@@ -105,7 +104,7 @@ func highlightedLines(lang string, lines []string, final bool, th theme) ([][]sp
 				line[len(line)-1].text += part
 				continue
 			}
-			out[len(out)-1] = append(line, span{part, class.style(th)})
+			out[len(out)-1] = append(line, l.code(class, part))
 			last = class
 		}
 	}
@@ -168,22 +167,4 @@ func classify(t chroma.TokenType) syntaxClass {
 		return deletedCode
 	}
 	return plainCode
-}
-
-func (c syntaxClass) style(th theme) lipgloss.Style {
-	switch c {
-	case keywordCode:
-		return th.keyword
-	case nameCode:
-		return th.name
-	case stringCode:
-		return th.str
-	case numberCode:
-		return th.number
-	case commentCode:
-		return th.comment
-	case deletedCode:
-		return th.danger
-	}
-	return th.code
 }

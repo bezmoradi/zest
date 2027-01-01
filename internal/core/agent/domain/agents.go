@@ -1,25 +1,24 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
 	AgentCommand  = "agent"
-	AgentUsage    = "/" + AgentCommand + " <name> <task>"
-	AgentListHere = "/" + AgentCommand + " alone lists the agents"
-	AgentListCLI  = "zest agents list lists the agents"
-	AgentsOff     = "agents are off for this run: Zest started with --clean"
+	AgentUsage    = "`/" + AgentCommand + " <name> <task>`"
+	AgentListHere = "`/" + AgentCommand + "` alone lists the agents"
+	AgentListCLI  = "`zest agents list` lists the agents"
+	AgentsOff     = "agents are off for this run: Zest started with `--clean`"
 
 	agentTaskShown = 300
+	userScope      = "user"
 )
 
 type AgentEntry struct {
@@ -56,7 +55,7 @@ type AgentAnswer struct {
 func (a Agents) Request(input, lists string) (AgentRequest, error) {
 	name, task := AgentWords(input)
 	if name == "" {
-		return AgentRequest{}, errors.New("/" + AgentCommand + " needs an agent and a task: " + AgentUsage + "; " + lists)
+		return AgentRequest{}, conversation.OwnText("`/" + AgentCommand + "` needs an agent and a task: " + AgentUsage + "; " + lists)
 	}
 	if len(a.Entries) == 0 {
 		return AgentRequest{}, fmt.Errorf("no agent is named %s, since none is installed; %s", name, a.WhereToPut())
@@ -65,7 +64,7 @@ func (a Agents) Request(input, lists string) (AgentRequest, error) {
 	for _, e := range a.Entries {
 		if e.Name == name {
 			if task == "" {
-				return AgentRequest{}, fmt.Errorf("the agent %s needs a task: /%s %s <task>", name, AgentCommand, name)
+				return AgentRequest{}, conversation.OwnErrorf("the agent %s needs a task: `/%s %s <task>`", name, AgentCommand, name)
 			}
 			return AgentRequest{Name: name, Task: task}, nil
 		}
@@ -78,12 +77,20 @@ func (a Agents) Request(input, lists string) (AgentRequest, error) {
 }
 
 func (a Agents) WhereToPut() string {
-	folders := slices.DeleteFunc([]string{a.UserFolder, a.ProjectFolder}, func(folder string) bool { return folder == "" })
-	return "put a Markdown file with a name and a description in " + strings.Join(folders, " or ")
+	return "put a Markdown file with a name and a description in " + eitherFolder(a.UserFolder, a.ProjectFolder)
+}
+
+func eitherFolder(user, project string) string {
+	folders := slices.DeleteFunc([]string{user, project}, func(folder string) bool { return folder == "" })
+	return strings.Join(slices.Compact(folders), " or ")
 }
 
 func (e AgentEntry) Whose() string {
-	if e.Scope == "user" {
+	return whose(e.Scope)
+}
+
+func whose(scope string) string {
+	if scope == userScope {
 		return "yours"
 	}
 	return "this project's"
@@ -97,12 +104,14 @@ func AgentWords(input string) (name, task string) {
 	return input, ""
 }
 
+const AgentStarts = "`/" + AgentCommand + "` starts "
+
 func AgentStart(name string, file AgentFile) string {
-	whose := "yours"
-	if file.Scope != "user" {
-		whose = "the project's"
+	owner := "yours"
+	if file.Scope != userScope {
+		owner = "the project's"
 	}
-	return "/" + AgentCommand + " starts " + name + ", " + whose + " in " + file.Path
+	return AgentStarts + name + ", " + owner + " in " + file.Path
 }
 
 func AgentUnused(name string, keys []string) string {
@@ -139,15 +148,11 @@ func (a AgentAnswer) Attachment() string {
 }
 
 func shortTask(task string) string {
-	line := OneLine(task)
-	if utf8.RuneCountInString(line) <= agentTaskShown {
-		return line
-	}
-	return string([]rune(line)[:agentTaskShown]) + "…"
+	return cutTo(OneLine(task), agentTaskShown)
 }
 
-func AgentSummary(name, limited string, elapsed time.Duration, costMicroUSD int64) string {
-	took := FormatElapsed(elapsed) + CostAfter(", ", costMicroUSD)
+func AgentSummary(name, limited string, elapsed time.Duration, cost conversation.Spent) string {
+	took := FormatElapsed(elapsed) + CostAfter(", ", cost)
 	if limited != "" {
 		return name + " ended after " + took + ": " + limited
 	}

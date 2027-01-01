@@ -20,21 +20,30 @@ const (
 	insufficientQuota     = "insufficient_quota"
 	modelNotFound         = "model_not_found"
 	modelParam            = "model"
-	refusedKey            = "the API refused the API key"
 )
 
 var contextWords = []string{"prompt is too long", "maximum context length", "maximum prompt length", "exceeds the available context size", "longer than the context length"}
 
 type apiError struct {
 	Message string    `json:"message"`
-	Type    string    `json:"type"`
+	Type    looseText `json:"type"`
 	Code    errorCode `json:"code"`
 	Param   any       `json:"param"`
 
-	Metadata struct {
-		ErrorType   string `json:"error_type"`
-		LimitSource string `json:"limit_source"`
-	} `json:"metadata"`
+	Metadata listed[struct {
+		ErrorType   looseText      `json:"error_type"`
+		LimitSource listed[string] `json:"limit_source"`
+	}] `json:"metadata"`
+	Window count `json:"n_ctx"`
+}
+
+type looseText string
+
+func (t *looseText) UnmarshalJSON(raw []byte) error {
+	var text listed[string]
+	err := text.UnmarshalJSON(raw)
+	*t = looseText(text.value)
+	return err
 }
 
 type errorCode string
@@ -56,23 +65,50 @@ func readFailure(raw []byte) (apiError, bool) {
 	var body struct {
 		Error  jsontext.Value `json:"error"`
 		Code   errorCode      `json:"code"`
-		Type   string         `json:"error_type"`
+		Type   looseText      `json:"error_type"`
 		Detail jsontext.Value `json:"detail"`
 	}
 	if json.Unmarshal(raw, &body) != nil {
 		return apiError{}, false
 	}
 	var e apiError
-	if len(body.Error) == 0 && body.Detail.Kind() == '"' {
-		return e, json.Unmarshal(body.Detail, &e.Message) == nil && e.Message != ""
+	if len(body.Error) == 0 && len(body.Detail) > 0 {
+		e.Message = detailText(body.Detail)
+		return e, e.Message != ""
+	}
+	if len(body.Error) == 0 {
+		return e, json.Unmarshal(raw, &e) == nil && e.Message != ""
 	}
 	if body.Error.Kind() == '"' {
 		e.Code = body.Code
 		return e, json.Unmarshal(body.Error, &e.Message) == nil && e.Message != ""
 	}
 	read := json.Unmarshal(body.Error, &e) == nil && e.Message != ""
-	e.Type = cmp.Or(body.Type, e.Metadata.ErrorType, e.Type)
+	e.Type = cmp.Or(body.Type, e.Metadata.value.ErrorType, e.Type)
 	return e, read
+}
+
+func detailText(detail jsontext.Value) string {
+	var text listed[string]
+	if json.Unmarshal(detail, &text) == nil && text.value != "" {
+		return text.value
+	}
+	var problems []listed[struct {
+		Where   listed[[]any]  `json:"loc"`
+		Message listed[string] `json:"msg"`
+	}]
+	if json.Unmarshal(detail, &problems) != nil {
+		return ""
+	}
+	said := make([]string, 0, len(problems))
+	for _, p := range problems {
+		var where []string
+		for _, part := range p.value.Where.value {
+			where = append(where, fmt.Sprint(part))
+		}
+		said = append(said, strings.Join(where, ".")+": "+p.value.Message.value)
+	}
+	return strings.Join(said, "; ")
 }
 
 var kindsByCode = map[errorCode]domain.ErrorKind{
@@ -100,9 +136,10 @@ var kindsByCode = map[errorCode]domain.ErrorKind{
 func (s *Service) streamFailure(e apiError) *domain.ProviderError {
 	if s.explain != nil {
 		if kind, message, known := s.explain(e); known {
-			return &domain.ProviderError{Kind: kind, Message: message}
+			return &domain.ProviderError{Kind: kind, Message: message, Own: planWords, SignIn: s.signIn != ""}
 		}
 	}
+	e.Type = cmp.Or(e.Metadata.value.ErrorType, e.Type)
 	code, message := string(e.Code), e.Message
 	kind, named := s.kindOf(e)
 	switch {
@@ -123,11 +160,7 @@ func (s *Service) streamFailure(e apiError) *domain.ProviderError {
 	case code != "":
 		reason = code + ": " + reason
 	}
-	said := "the stream reported an error: " + reason
-	if kind == domain.ErrorBilling {
-		said = wire.BillingProblem(said)
-	}
-	return &domain.ProviderError{Kind: kind, Message: said}
+	return &domain.ProviderError{Kind: kind, Message: wire.InPlainWords(kind, "the stream reported an error: "+reason), SignIn: s.signIn != ""}
 }
 
 func (s *Service) kindOf(e apiError) (domain.ErrorKind, bool) {
@@ -136,13 +169,16 @@ func (s *Service) kindOf(e apiError) (domain.ErrorKind, bool) {
 			return kind, true
 		}
 	}
+	if e.Type == insufficientQuota {
+		return domain.ErrorBilling, true
+	}
 	kind, named := kindsByCode[e.Code]
 	return kind, named
 }
 
 func (s *Service) cannotPay(status int, e apiError) bool {
 	kind, _ := s.kindOf(e)
-	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kind == domain.ErrorBilling
+	return status == http.StatusPaymentRequired || kind == domain.ErrorBilling
 }
 
 func missingModel(status int, e apiError, model string) bool {
@@ -166,6 +202,13 @@ func (e apiError) passesContext() bool {
 	return e.Code == contextLengthExceeded || slices.ContainsFunc(contextWords, func(words string) bool { return strings.Contains(message, words) })
 }
 
+func notAllowed(withKey bool) string {
+	if withKey {
+		return "the server doesn't allow this request with the API key Zest sent"
+	}
+	return "the server doesn't allow this request without an API key"
+}
+
 func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, wire.MaxErrorBytes)
 	refusal, read := readFailure(raw)
@@ -179,11 +222,11 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	case len(raw) > 0:
 		message += wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
 	}
-	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
+	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom, ForeignBody: !read, SignIn: a.service.signIn != ""}
 	retry := false
 	if a.service.explain != nil {
 		if kind, message, known := a.service.explain(refusal); known {
-			pe.Kind, pe.Message = kind, message
+			pe.Kind, pe.Message, pe.Own = kind, message, planWords
 			return attemptResult{err: pe, retry: pe.Unavailable(), wait: wire.RetryAfter(res.Header)}
 		}
 	}
@@ -191,24 +234,35 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	if a.service.failureKind != nil {
 		kind, named = a.service.failureKind(refusal)
 	}
+	if kind == domain.ErrorNotFound && missingModel(status, refusal, model) {
+		kind = domain.ErrorModelUnavailable
+	}
+	if refusal.Window > 0 {
+		a.loaded.learn(map[string]loadedSize{model: {window: int64(refusal.Window)}})
+	}
+	ownForbids := status == http.StatusForbidden && a.service.ownServer
 	switch {
 	case status < 400:
 		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	case status == http.StatusUnauthorized && a.service.signIn != "":
-		pe.Kind, pe.Message = domain.ErrorAuthentication, a.service.signIn
+		pe.Kind, pe.Message, pe.Own = domain.ErrorAuthentication, a.service.signIn, []string{a.service.signIn}
+	case status == http.StatusUnauthorized && !hidden.HasKey():
+		pe.Kind, pe.Message = domain.ErrorAuthentication, "the server asks for an API key, and Zest has none for it"
 	case status == http.StatusUnauthorized:
-		pe.Kind, pe.Message = domain.ErrorAuthentication, refusedKey
-	case named && kind == domain.ErrorAuthentication:
-		pe.Kind, pe.Message = kind, refusedKey
-	case named && kind != domain.ErrorBilling:
+		pe.Kind, pe.Message = domain.ErrorAuthentication, wire.RefusedKey
+	case named && kind == domain.ErrorAuthentication && !ownForbids:
+		pe.Kind, pe.Message = kind, wire.RefusedKey
+	case named && kind != domain.ErrorBilling && (!ownForbids || kind != domain.ErrorAuthentication && kind != domain.ErrorPermission):
 		pe.Kind = kind
 		retry = pe.Unavailable()
 	case (status == http.StatusBadRequest || a.service.cannotPay(status, refusal)) && wire.SaysCreditTooLow(refusal.Message):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
 	case a.service.cannotPay(status, refusal):
-		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
+		pe.Kind, pe.Message = domain.ErrorBilling, wire.InPlainWords(domain.ErrorBilling, message)
 	case missingModel(status, refusal, model):
 		pe.Kind = domain.ErrorModelUnavailable
+	case ownForbids:
+		pe.Kind, pe.Message = domain.ErrorAuthentication, notAllowed(hidden.HasKey())+": "+message
 	case status == http.StatusForbidden:
 		pe.Kind = domain.ErrorPermission
 	case status == http.StatusNotFound:
@@ -224,9 +278,13 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	case status == http.StatusConflict:
 		pe.Kind, retry = domain.ErrorConflict, true
 	case status == http.StatusRequestTimeout || status >= 500:
-		pe.Kind, retry = domain.ErrorServer, true
+		pe.Kind, retry = domain.ErrorServer, status != http.StatusNotImplemented
 	default:
 		pe.Kind = domain.ErrorInvalidRequest
+	}
+	pe.NoKey = pe.Kind == domain.ErrorAuthentication && !hidden.HasKey()
+	if read && pe.Message == refusal.Message {
+		pe.Message = wire.InPlainWords(pe.Kind, pe.Message)
 	}
 	return attemptResult{err: pe, retry: wire.ShouldRetry(res.Header, retry), wait: wire.RetryAfter(res.Header)}
 }

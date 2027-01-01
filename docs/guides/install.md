@@ -22,6 +22,17 @@ zest version
 
 `latest` is the newest published release that isn't a prerelease; `releases/download/v<version>/install.sh` installs that version, such as `releases/download/v0.2.0/install.sh`.
 
+## Complete commands with Tab
+
+To let Tab complete Zest's commands and options, add a line to your shell's profile, below the `export PATH=...` line, and open a new terminal. For zsh, in `~/.zshrc`:
+
+```sh
+autoload -U compinit && compinit
+source <(zest completion zsh)
+```
+
+Leave out the first line when your profile already has it. [`zest completion`](../reference/commands.md#zest-completion) has the line for bash, fish and PowerShell, and what Tab offers.
+
 ## Install somewhere else
 
 Set `ZEST_INSTALL_DIR` to the folder to install into:
@@ -56,23 +67,23 @@ make build
 ./zest version
 ```
 
-Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it to a folder on your `PATH`, such as `~/.local/bin`. Without `make`, run `go build -o zest ./cmd/zest`. A build reports the version written in `cmd/zest/version.go`, which a release sets at its tag. [Development](../development.md) covers checking a change and running the specifications.
+Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it to a folder on your `PATH`, such as `~/.local/bin`. Without `make`, run `go build -o zest ./cmd/zest`. `make build` stamps the version from the newest tag; a plain `go build` reports the one Go records for the commit. [Development](../development.md) covers checking a change and running the specifications.
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)), or that of [OpenRouter](../reference/openrouter.md), [Vercel AI Gateway](../reference/vercel.md) or [Grok (xAI)](../reference/grok.md). [Ollama](../reference/ollama.md) needs none. The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. With OpenAI and OpenRouter you can sign in with your browser instead: to [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), or for [a key that OpenRouter makes](../reference/openrouter.md#sign-in-with-your-browser). `/settings` in a session changes these later. To store only the key:
+Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)), or xAI's with `provider.name = "grok"` ([Grok](../reference/grok.md)). [Another server](../reference/other-servers.md), such as Ollama on your own computer, needs one only if it asks for it. The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. With OpenAI you can sign in to [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan) with your browser instead. `/settings` in a session changes these later. To store only the key:
 
 ```sh
 zest key set
 ```
 
-`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI, `gemini-api-key` for Google Gemini, `openrouter-api-key` for OpenRouter, `vercel-api-key` for Vercel AI Gateway, `grok-api-key` for Grok. Or set the provider's variable instead:
+`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI, `gemini-api-key` for Google Gemini and `grok-api-key` for Grok. Or set the provider's variable instead:
 
 ```sh
 export ANTHROPIC_API_KEY=<your-key>
 ```
 
-For OpenAI the variable is `OPENAI_API_KEY`, for Google Gemini `GEMINI_API_KEY`, for OpenRouter `OPENROUTER_API_KEY`, for Vercel AI Gateway `AI_GATEWAY_API_KEY` and for Grok `XAI_API_KEY`.
+For OpenAI the variable is `OPENAI_API_KEY`, for Google Gemini `GEMINI_API_KEY` and for Grok `XAI_API_KEY`.
 
 When both exist, Zest uses the key file. Check which one it uses; it never prints the key:
 
@@ -87,8 +98,7 @@ The key file is plain text: any program running as you can read it, including a 
 Start Zest in a project folder:
 
 ```sh
-cd ~/projects/my-app
-zest
+cd ~/projects/my-app && zest
 ```
 
 With no API key yet, Zest first opens the welcome screen, then the session. At the top of the session, Zest shows these notices, each only when it applies:
@@ -96,8 +106,8 @@ With no API key yet, Zest first opens the welcome screen, then the session. At t
 - once per state folder, a notice that Zest isn't a sandbox (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
 - once per state folder, when the key comes from the provider's variable, such as `ANTHROPIC_API_KEY`, rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
 - once per state folder, with [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), that Zest uses the plan, and where to see its usage;
-- when `base_url` in the config file or a variable such as `ANTHROPIC_BASE_URL` or `OLLAMA_HOST` sends requests to an endpoint other than the provider's own, that endpoint, on every start;
-- when a spending limit is set with Ollama or your ChatGPT plan, that it can't stop a run, since they report no cost, on every start.
+- when `base_url` in the config file or a variable such as `ANTHROPIC_BASE_URL` sends requests to an endpoint other than the provider's own, that endpoint, on every start;
+- when a spending limit is set with your ChatGPT plan, that it can't stop a run, since the plan reports no cost, on every start.
 
 When a newer release exists, the [release check](#update)'s line follows as soon as GitHub answers. [Getting started](getting-started.md) goes on from here.
 
@@ -130,8 +140,7 @@ Do these first, while `zest` is still there:
 
 - With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored keys for several providers, set `provider.name` to each of them in turn and run it again.
 - With a [ChatGPT sign-in](../reference/openai.md#your-chatgpt-plan), run `zest key logout` with `provider.name = "openai"`: it ends the sign-in at OpenAI too, which deleting Zest's folders doesn't.
-- A key that a [browser sign-in to OpenRouter](../reference/openrouter.md#sign-in-with-your-browser) made stays valid until you delete it on [OpenRouter's keys page](https://openrouter.ai/keys).
-- A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `y`.
+- A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `Y`.
 
 Then print Zest's folders and delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
 
@@ -152,4 +161,4 @@ On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:
 rm -r ~/.config/zest ~/.local/state/zest
 ```
 
-Remove the `export PATH=...` line from your shell's profile if you added one only for Zest. Skills in `~/.agents/skills/` and your `~/.agents/AGENTS.md` belong to every agent that reads them, so Zest's uninstall leaves them.
+Remove the `export PATH=...` line from your shell's profile if you added one only for Zest, and the `zest completion` line. Skills in `~/.agents/skills/` and your `~/.agents/AGENTS.md` belong to every agent that reads them, so Zest's uninstall leaves them.

@@ -5,23 +5,17 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 const (
 	signInWay      = "Continue with "
 	keyWay         = "Use an API key"
 	signInWaiting  = "waiting for your browser"
-	signInForCode  = "waiting for the code"
 	signInStarting = "starting"
-	signInEnding   = "signing in"
 	signInOpen     = "To sign in to %s, open this address:"
-	signInPaste    = "Open it on any computer, sign in there, paste the code it shows and press Enter:"
-	signInKeys     = "Tab copies the address · Esc to go back"
-	signInCopied   = "address copied, if your terminal allows it · Esc to go back"
+	signInKeys     = "Tab to copy the address" + separator + keysBack
+	signInCopied   = "address copied, if your terminal allows it" + separator + keysBack
 	signInEvents   = 8
-	codeMaxText    = 4096
 )
 
 type Account struct {
@@ -50,7 +44,6 @@ type SignIn struct {
 	InUse    bool
 	Run      func(ctx context.Context, screen SignInScreen) (SignedIn, error)
 	Another  func(ctx context.Context, screen SignInScreen) (SignedIn, error)
-	Key      *ProviderKey
 	UseKey   func(ctx context.Context) (*ProviderKey, error)
 	SignOut  func(ctx context.Context) (string, error)
 }
@@ -70,11 +63,9 @@ func (p Plan) With() string {
 type SignInScreen struct {
 	Show func(address string)
 	Note func(text string)
-	Code func(ctx context.Context) (string, error)
 }
 
 type SignedIn struct {
-	Key        string
 	Account    *Account
 	Note       string
 	Models     []ModelChoice
@@ -84,15 +75,12 @@ type SignedIn struct {
 
 type signInRun struct {
 	service string
-	clean   contracts.Sanitizer
+	clean   outsideText
 	stop    context.CancelFunc
 	events  chan any
-	codes   chan string
 	address string
 	notes   []string
-	code    *lineField
 	copied  bool
-	ending  bool
 }
 
 type (
@@ -102,28 +90,18 @@ type (
 	}
 	signInAddress string
 	signInNote    string
-	signInAsks    struct{}
 	signInDone    struct {
 		result SignedIn
 		err    error
 	}
 )
 
-func startSignIn(parent context.Context, service string, run func(ctx context.Context, screen SignInScreen) (SignedIn, error), clean contracts.Sanitizer) (*signInRun, tea.Cmd) {
+func startSignIn(parent context.Context, service string, run func(ctx context.Context, screen SignInScreen) (SignedIn, error), clean outsideText) (*signInRun, tea.Cmd) {
 	ctx, stop := context.WithCancel(parent)
-	r := &signInRun{service: service, clean: clean, stop: stop, events: make(chan any, signInEvents), codes: make(chan string, 1)}
+	r := &signInRun{service: service, clean: clean, stop: stop, events: make(chan any, signInEvents)}
 	screen := SignInScreen{
 		Show: func(address string) { r.events <- signInAddress(address) },
 		Note: func(text string) { r.events <- signInNote(text) },
-		Code: func(ctx context.Context) (string, error) {
-			r.events <- signInAsks{}
-			select {
-			case code := <-r.codes:
-				return code, nil
-			case <-ctx.Done():
-				return "", ctx.Err()
-			}
-		},
 	}
 	work := func() tea.Msg {
 		result, err := run(ctx, screen)
@@ -143,71 +121,46 @@ func (r *signInRun) take(event any) (*signInDone, tea.Cmd) {
 	case signInAddress:
 		r.address = string(e)
 	case signInNote:
-		r.notes = append(r.notes, r.clean.Sanitize(string(e)))
-	case signInAsks:
-		r.code = &lineField{limit: codeMaxText}
+		r.notes = append(r.notes, r.clean.sanitize(string(e)))
 	case signInDone:
 		return &e, nil
 	}
 	return nil, r.next()
 }
 
-func (r *signInRun) paste(text string) {
-	if r.code != nil {
-		r.code.insert(text)
-	}
-}
-
 func (r *signInRun) press(k tea.KeyPressMsg) tea.Cmd {
-	stroke := k.Keystroke()
-	switch {
-	case stroke == "tab" && r.address != "":
-		r.copied = true
-		return tea.SetClipboard(r.address)
-	case r.code == nil:
-	case stroke != "enter":
-		r.code.key(k)
-	case strings.TrimSpace(r.code.text()) != "":
-		r.codes <- strings.TrimSpace(r.code.text())
-		r.code, r.ending = nil, true
+	if strokeOf(k) != "tab" || r.address == "" {
+		return nil
 	}
-	return nil
+	r.copied = true
+	return tea.SetClipboard(r.address)
 }
 
 func (r *signInRun) state() string {
-	switch {
-	case r.ending:
-		return signInEnding
-	case r.address == "":
+	if r.address == "" {
 		return signInStarting
-	case r.code != nil:
-		return signInForCode
 	}
 	return signInWaiting
 }
 
 func (r *signInRun) lines(th theme, width int) []string {
-	if r.address == "" || r.ending {
+	if r.address == "" {
 		return nil
 	}
-	lines := inMargin([]span{{strings.Replace(signInOpen, "%s", r.clean.Reveal(r.service), 1), th.plain}}, width)
+	lines := messageLines(th, width, noMark, []cell{{strings.Replace(signInOpen, "%s", r.clean.reveal(r.service), 1), asValue}})
 	lines = append(lines, r.addressRows(th, width)...)
-	if r.code != nil {
-		lines = append(lines, inMargin([]span{{signInPaste, th.plain}}, width)...)
-		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+r.code.view(width-2, th.plain.Reverse(true)))
-	}
 	for _, note := range r.notes {
-		lines = append(lines, inMargin([]span{{note, th.warning}}, width)...)
+		lines = append(lines, warningLines(th, width, note)...)
 	}
 	keys := signInKeys
 	if r.copied {
 		keys = signInCopied
 	}
-	return append(lines, inMargin([]span{{keys, th.muted}}, width)...)
+	return append(lines, noteLines(th, width, keys)...)
 }
 
 func (r *signInRun) addressRows(th theme, width int) []string {
-	rest := r.clean.Sanitize(r.address)
+	rest := r.clean.sanitize(r.address)
 	style := th.accentRegular.Hyperlink(rest, linkID(rest))
 	var rows []string
 	for len(rest) > 0 {
@@ -218,17 +171,17 @@ func (r *signInRun) addressRows(th theme, width int) []string {
 	return rows
 }
 
-func wayChoices(way *SignIn, key string, clean contracts.Sanitizer) []settingChoice {
+func wayChoices(way *SignIn, key string, clean outsideText) []settingChoice {
 	account, about := way.About, way.KeyAbout
 	if way.Account != nil {
-		account = clean.Reveal(way.Account.shown())
+		account = clean.reveal(way.Account.shown())
 	}
 	if key != "" {
 		about = key
 	}
 	return []settingChoice{
-		{value: waySignIn, cols: []string{signInWay + clean.Reveal(way.Service), account}},
-		{value: wayKey, cols: []string{keyWay, about}},
+		choiceOf(waySignIn, signInWay+clean.reveal(way.Service), account),
+		choiceOf(wayKey, keyWay, about),
 	}
 }
 

@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	requestTimeout  = 60 * time.Minute
-	longestAskedFor = 60 * time.Second
+	requestTimeout = 60 * time.Minute
 
 	MaxErrorBytes     = 64 << 10
 	MaxModelListBytes = 8 << 20
@@ -51,8 +50,8 @@ func Interrupted(ctx, reqCtx context.Context, silence *SilenceWatch, cause error
 	return pe
 }
 
-func AsksTooLong(wait time.Duration) (note string, tooLong bool) {
-	if wait <= longestAskedFor {
+func (t Tuning) AsksTooLong(wait time.Duration) (note string, tooLong bool) {
+	if wait <= t.MaxRetryWait {
 		return "", false
 	}
 	return "; the API asks to wait " + waitText(wait) + " before trying again", true

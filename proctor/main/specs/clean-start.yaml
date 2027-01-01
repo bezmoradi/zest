@@ -52,7 +52,7 @@ scenarios:
         with: { command: clean-print, args: ["cln01-${run.id}", --clean, "/write-docs the README for ${run.id}"], env: { ZEST_HOME: "${state}/cln01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Clean for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --clean: skills, agents, hooks, MCP servers, command tools and extensions are off for this run\n" }
+          contains: { $.stderr_text: "zest: `--clean`: skills, agents, hooks, MCP servers, command tools and extensions are off for this run\n" }
           excludes: { $.stderr_text: ["MCP server fake", "hook turn_end", "loaded skill"] }
       - id: request
         do: anthropic.received
@@ -65,7 +65,7 @@ scenarios:
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.messages[0].content[0].text": "/write-docs the README for ${run.id}"
-          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages[0].content": 1 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[0].body.messages[0].content": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln01-${run.id}/proj/hook-ran" }
@@ -212,11 +212,10 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "--clean: skills, agents, hooks, MCP servers, command tools and extensions are off for this run" }
+          matches: { $.stdout_text: '(?s).*--clean(?:\x1b\[[0-9;:]*m)*: skills, agents, hooks, MCP servers, command tools, (?:\x1b\[[0-9;:]*m)*\[\[ui\.items\]\](?:\x1b\[[0-9;:]*m)*, extensions, your theme and your own keys are off for this run.*' }
       - id: list
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/skills\r" }
         expect: { equal: { $.closed: false } }
       - id: listed
@@ -224,12 +223,11 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "skills are off for this run: Zest started with --clean" }
-          excludes: { $.stdout_text: ["No skills found", "Yours (", "write-docs"] }
+          matches: { $.stdout_text: '(?s).*skills are off for this run: Zest started with (?:\x1b\[[0-9;:]*m)*--clean(?:\x1b\[[0-9;:]*m)*.*' }
+          excludes: { $.stdout_text: ["No skills found", "No other skills found", "Yours · ", "write-docs"] }
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "First clean question for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -243,11 +241,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First clean answer for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First clean answer for ${run.id}\..*\x07.*' }
       - id: reload
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded
@@ -259,7 +256,6 @@ scenarios:
       - id: new
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/new\r" }
         expect: { equal: { $.closed: false } }
       - id: second-prompt
@@ -289,7 +285,7 @@ scenarios:
             "$.entries[2].body.tools[1].name": edit
             "$.entries[2].body.tools[2].name": read
             "$.entries[2].body.messages[0].content[0].text": "Second clean question for ${run.id}"
-          length: { "$.entries[0].body.tools": 13, "$.entries[2].body.tools": 13, "$.entries[2].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 15, "$.entries[2].body.tools": 15, "$.entries[2].body.messages": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln03-${run.id}/proj/hook-ran" }
@@ -303,11 +299,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second clean answer for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second clean answer for ${run.id}\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -318,7 +313,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: cln-04-continue-clean
-    name: zest --print --continue --clean on a session started with an MCP server and a command tool keeps the session's recorded tool list, rejects a call to the MCP tool and to the command tool as unknown tools, never starts the server and runs no hook
+    name: zest --print --continue --clean on a session started with an MCP server and a command tool keeps the session's recorded tool list, tells the model that the tools are gone, rejects a call to the MCP tool and to the command tool as unknown tools, never starts the server and runs no hook
     steps:
       - id: skills
         do: zest.run
@@ -392,7 +387,7 @@ scenarios:
         with: { command: clean-print, args: ["cln04-${run.id}", --continue, --clean, "Call the tools for ${run.id}"], env: { ZEST_HOME: "${state}/cln04-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Continued clean for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --clean: skills, agents, hooks, MCP servers, command tools and extensions are off for this run\n" }
+          contains: { $.stderr_text: "zest: `--clean`: skills, agents, hooks, MCP servers, command tools and extensions are off for this run\n" }
           excludes: { $.stderr_text: ["MCP server fake", "hook turn_end"] }
       - id: requests
         do: anthropic.received
@@ -401,14 +396,18 @@ scenarios:
           equal:
             $.count: 6
             $.unmatched: 0
-            "$.entries[3].body.messages[6].content[0].is_error": true
-            "$.entries[4].body.messages[8].content[0].is_error": true
+            "$.entries[3].body.messages[7].content[0].is_error": true
+            "$.entries[4].body.messages[9].content[0].is_error": true
+            "$.entries[2].body.messages[5].role": system
           present:
             - "$.entries[2].body.tools[?@.name=='toolbox']"
             - "$.entries[2].body.tools[?@.name=='show_args']"
+          any:
+            "$.entries[2].body.messages[5].content": [{ tool: { type: tool_reference, name: toolbox } }, { tool: { type: tool_reference, name: show_args } }]
           contains:
-            "$.entries[3].body.messages[6].content[0].content": 'unknown tool "toolbox"'
-            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "show_args"'
+            "$.entries[2].body.messages[4].content[0].text": ["gone: ", "Call the tools for ${run.id}"]
+            "$.entries[3].body.messages[7].content[0].content": 'unknown tool "toolbox"'
+            "$.entries[4].body.messages[9].content[0].content": 'unknown tool "show_args"'
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln04-${run.id}/proj/hook-ran" }
@@ -427,7 +426,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "--clean           no skills, agents, hooks, MCP, command tools, extensions\n" }
+          contains: { $.stdout_text: "--clean           no skills, agents, hooks, MCP servers or other additions\n" }
       - id: subcommand
         do: zest.run
         with: { command: sessions-list-home, args: [--clean] }

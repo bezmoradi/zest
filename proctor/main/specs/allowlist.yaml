@@ -266,11 +266,11 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Run this command?", "touch a05-${run.id}-marker"] }
-          matches: { $.stdout_text: '(?s).*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: always
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: entry-shown
@@ -305,11 +305,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Always allowed for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Always allowed for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -407,7 +407,7 @@ scenarios:
       - id: always
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: exact-shown
@@ -468,11 +468,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Prefix allowed for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Prefix allowed for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -552,7 +551,7 @@ scenarios:
       - id: always-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: nothing-offered
@@ -576,11 +575,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch a07-${uuid.a07}-simple.*a(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*touch a07-${uuid.a07}-simple.*A(?:\x1b\[[0-9;:]*m|[ ])+always(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: deny-simple
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -606,11 +605,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Both declined for ${uuid.a07}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Both declined for ${uuid.a07}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -677,7 +675,7 @@ scenarios:
       - id: deny-network
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: deletes
@@ -689,7 +687,7 @@ scenarios:
       - id: deny-deletes
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: outside
@@ -701,7 +699,7 @@ scenarios:
       - id: deny-outside
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: project-code
@@ -713,7 +711,7 @@ scenarios:
       - id: deny-project-code
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -733,11 +731,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Hints seen for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Hints seen for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -747,17 +744,12 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: al-09-allowlist-defaults
-    name: the first UI start in a state folder doesn't mention /allowlist-defaults, which shows each entry in plain words, n adds nothing, y writes all three, /allowlist-defaults then says the allowlist has them all without asking
+  - id: al-08b-trash-hint
+    name: the approval prompt says "deletes files" for trash, srm, trash-put, rmtrash, gio trash and gio remove, as for rm
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: fresh
+      - id: before
         do: files.read
-        with: { root: state, path: "a09-${run.id}" }
+        with: { root: project, path: "a08b-${run.id}" }
         expect: { equal: { $.exists: false } }
       - id: answer
         do: anthropic.respond
@@ -765,14 +757,21 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "pwd" } } } }
-            - { anthropic: { text: "Defaults used for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "trash a08b-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "srm a08b-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "trash-put a08b-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "rmtrash a08b-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "gio trash a08b-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "gio remove a08b-${run.id}" } } }
+            - { anthropic: { text: "Trash seen for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/a09-${run.id}" } }
+        with: { command: ui }
         expect: { equal: { $.started: true } }
       - id: ready
         do: zest.output
@@ -780,88 +779,105 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
-          excludes: { $.stdout_text: "/allowlist-defaults" }
-      - id: offer
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
         do: zest.stdin
         on: zest
-        with: { text: "/allowlist-defaults\r" }
+        with: { text: "Trash it for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
-      - id: entries-shown
+      - id: trash
         do: zest.output
         on: zest
-        eventually: { within: 10s, every: 100ms }
+        eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Add these to the allowlist?", "ls *", "pwd", "git status --porcelain", "/a09-${run.id}/config.toml"] }
-          matches: { $.stdout_text: '(?s).*y(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Enter(?:\x1b\[[0-9;:]*m)* add them(?:\x1b\[[0-9;:]*m|[ ·])*n(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Esc(?:\x1b\[[0-9;:]*m)* don''t.*' }
-          excludes: { $.stdout_text: ["{ prefix = [", "[\"pwd\"]", "[\"git\", \"status\"", "(any arguments)"] }
-      - id: decline
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
-      - id: declined-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          contains: { $.stdout_text: nothing added }
-      - id: nothing-written
-        do: files.read
-        with: { root: state, path: "a09-${run.id}/config.toml" }
-        expect: { equal: { $.exists: false } }
-      - id: offer-again
+          matches: { $.stdout_text: '(?s).*trash a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-trash
         do: zest.stdin
         on: zest
         wait: 500ms
-        with: { text: "/allowlist-defaults\r" }
+        with: { text: "n" }
         expect: { equal: { $.closed: false } }
-      - id: entries-shown-again
+      - id: srm
         do: zest.output
         on: zest
-        eventually: { within: 10s, every: 100ms }
+        eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*nothing added.*Add these to the allowlist\?.*' }
-      - id: accept
+          matches: { $.stdout_text: '(?s).*srm a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-srm
         do: zest.stdin
         on: zest
-        wait: 1s
-        with: { text: "y" }
+        wait: 500ms
+        with: { text: "n" }
         expect: { equal: { $.closed: false } }
-      - id: added-shown
+      - id: trash-put
         do: zest.output
         on: zest
-        eventually: { within: 10s, every: 100ms }
+        eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*added 3 entries to the allowlist in [^\r\n]*/a09-${run.id}/config\.toml.*' }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "a09-${run.id}/config.toml" }
-        expect:
-          equal: { $.type: file, $.mode: "0600" }
-          contains: { $.text: ["schema_version = 1\n", "[permissions]\n", "{ prefix = [\"ls\"] }", "[\"pwd\"]", "[\"git\", \"status\", \"--porcelain\"]"] }
-        save: { written: $.text }
-      - id: offer-when-complete
+          matches: { $.stdout_text: '(?s).*trash-put a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-trash-put
         do: zest.stdin
         on: zest
-        wait: 1s
-        with: { text: "/allowlist-defaults\r" }
+        wait: 500ms
+        with: { text: "n" }
         expect: { equal: { $.closed: false } }
-      - id: complete-said
+      - id: rmtrash
         do: zest.output
         on: zest
-        eventually: { within: 10s, every: 100ms }
+        eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*added 3 entries.*nothing to add: the allowlist already has ls \*, pwd and git status --porcelain.*' }
-      - id: complete-unchanged
-        do: files.read
-        with: { root: state, path: "a09-${run.id}/config.toml" }
-        expect: { equal: { $.text: "${written}" } }
+          matches: { $.stdout_text: '(?s).*rmtrash a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-rmtrash
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: gio-trash
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*gio trash a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-gio-trash
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: gio-remove
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*gio remove a08b-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-gio-remove
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Trash seen for ${run.id}.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          length: { "$.entries[1].body.messages[2].content": 6 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Trash seen for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -870,21 +886,113 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-      - id: run-pwd
-        do: zest.run
-        with: { command: print-home, args: ["Use a default entry for ${run.id}"], env: { ZEST_HOME: "${state}/a09-${run.id}" } }
+
+  - id: al-08c-delete-forms-hint
+    name: the approval prompt says "deletes files" for git clean, git reset --hard and find with -delete, as for rm
+    steps:
+      - id: before
+        do: files.read
+        with: { root: project, path: "a08c-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git clean -fd a08c-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "git reset --hard a08c-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "find a08c-${run.id} -delete" } } }
+            - { anthropic: { text: "Cleaning seen for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Defaults used for ${run.id}.\n" }
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Clean up for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: clean
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*git clean -fd a08c-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-clean
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: reset
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*git reset --hard a08c-${run.id}.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-reset
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: find
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*find a08c-${run.id} -delete.*note:(?:\x1b\[[0-9;:]*m|[ ])+deletes files.*' }
+      - id: deny-find
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answer-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Cleaning seen for ${run.id}.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "/run/project" }
-          absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+          length: { "$.entries[1].body.messages[2].content": 3 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Cleaning seen for ${run.id}.*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: r9m-08-offer-after-a-covered-approval
-    name: in the UI the offer of /allowlist-defaults isn't there at the start, nor after an approval that none of its entries would cover, nor inside a question; it shows once, after the answer to the first command one of them covers, and never again with the same state folder
+  - id: r9m-08-hint-after-a-harmless-command
+    name: in the UI the hint that names /permissions isn't there at the start, nor after an approval of a command such as date, nor inside a question; it shows once, after the answer to the first ls, pwd or git status --porcelain, and never again with the same state folder
     steps:
       - id: answer
         do: anthropic.respond
@@ -915,14 +1023,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-          excludes: { $.stdout_text: ["/allowlist-defaults"] }
+          excludes: { $.stdout_text: ["/permissions"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Look around for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: date-asked
@@ -931,10 +1038,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ date\n"] }
+          contains: { $.stdout_text: ["┃ ► date\n"] }
       - id: date-allowed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ls-asked
@@ -943,11 +1050,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ ls\n"] }
-          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+          contains: { $.stdout_text: ["┃ ► ls\n"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
       - id: ls-allowed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: offered
@@ -956,10 +1063,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ ls\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          contains: { $.stdout_text: ["► ls\n! /permissions can let a command you often use, such as ls, run without asking\n", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: stamp
         do: files.read
-        with: { root: state, path: "keys/r9m08-${run.id}/allowlist-offer-shown" }
+        with: { root: state, path: "keys/r9m08-${run.id}/permissions-hint-shown" }
         expect: { equal: { $.exists: true } }
       - id: start-again
         do: zest.run
@@ -979,7 +1086,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send-again
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: pwd-asked
@@ -988,10 +1094,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ pwd\n"] }
+          contains: { $.stdout_text: ["┃ ► pwd\n"] }
       - id: pwd-allowed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: placed
@@ -1008,14 +1114,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Placed for ${run.id}."] }
-          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
 
-  - id: r9m-09-offer-after-the-last-of-several-answers
-    name: in the UI, when one reply asks for several commands and the first is one that /allowlist-defaults would cover, the offer waits for the answer to the last, and a no counts as an answer
+  - id: r9m-09-hint-after-the-last-of-several-answers
+    name: in the UI, when one reply asks for several commands and the first is ls, the hint that names /permissions waits for the answer to the last, and a no counts as an answer
     steps:
       - id: answer
         do: anthropic.respond
@@ -1049,7 +1155,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ls-asked
@@ -1058,11 +1163,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ ls\n", "b all 2"] }
-          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+          contains: { $.stdout_text: ["┃ ► ls\n", "B all 2"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
       - id: ls-allowed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: date-asked
@@ -1071,11 +1176,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ date\n"] }
-          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+          contains: { $.stdout_text: ["┃ ► date\n"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
       - id: date-denied
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: offered
@@ -1084,168 +1189,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ denied (user)\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Looked for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          contains: { $.stdout_text: ["✗ denied (user)\n! /permissions can let a command you often use, such as ls, run without asking\n", "Looked for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
-
-  - id: al-11-defaults-offers-only-missing
-    name: /allowlist-defaults offers only the default entries the allowlist lacks, in plain words, and y adds just those
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/a11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: start
-        do: zest.start
-        as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/a11-${run.id}" } }
-        expect: { equal: { $.started: true } }
-      - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
-      - id: offer
-        do: zest.stdin
-        on: zest
-        wait: 500ms
-        with: { text: "/allowlist-defaults\r" }
-        expect: { equal: { $.closed: false } }
-      - id: missing-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Add these to the allowlist\?(?:\x1b\[[0-9;:]*m|\s|┃)*ls \*(?:\x1b\[[0-9;:]*m|\s|┃)*git status --porcelain(?:\x1b\[[0-9;:]*m|\s|┃)*to .*' }
-      - id: accept
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "y" }
-        expect: { equal: { $.closed: false } }
-      - id: added-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*added 2 entries to the allowlist in.*/a11-${run.id}/config\.toml.*' }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "a11-${run.id}/config.toml" }
-        expect:
-          matches: { $.text: '(?s)^(?:(?:[^p]|p[^w])*)\["pwd"\](?:(?:[^p]|p[^w])*)$' }
-          contains: { $.text: ["{ prefix = [\"ls\"] }", "[\"git\", \"status\", \"--porcelain\"]"] }
-      - id: exit
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
-      - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
-        expect:
-          equal: { $.exited: true, $.exit_code: 0 }
-
-  - id: al-190-defaults-added-beside-a-wrong-key
-    name: "/allowlist-defaults, with explore.model no longer a model of the provider since Zest started, adds the entries and warns that something else in the config file is still wrong, once, as zest config add does; when it adds nothing, it warns about nothing"
-    steps:
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/al190-${run.id}/config.toml", "schema_version = 1\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: server
-        do: zest.start
-        as: tmux
-        with: { command: tmux-server }
-        expect: { equal: { $.started: true } }
-      - id: start
-        do: zest.run
-        with: { command: tmux, args: ["start-home", "al190-${run.id}", "250", "60", "al190-${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: ready
-        do: zest.run
-        with: { command: tmux-screen, args: ["al190-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
-      - id: break
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/al190-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: broken
-        do: files.read
-        with: { root: state, path: "keys/al190-${run.id}/config.toml" }
-        expect:
-          contains: { $.text: "gpt-6.2-sol" }
-      - id: command
-        do: zest.run
-        with: { command: tmux, args: ["type", "al190-${run.id}", "/allowlist-defaults"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: command-enter
-        do: zest.run
-        wait: 600ms
-        with: { command: tmux, args: ["keys", "al190-${run.id}", "Enter"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["al190-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Add these to the allowlist?" }
-      - id: add
-        do: zest.run
-        wait: 1s
-        with: { command: tmux, args: ["keys", "al190-${run.id}", "y"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: warned
-        do: zest.run
-        with: { command: tmux-screen, args: ["al190-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: "(?s).*✓ added 3 entries to the allowlist in [^\\n]*\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+[^✗!]*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;[^✗!]*" }
-      - id: written
-        do: files.read
-        with: { root: state, path: "keys/al190-${run.id}/config.toml" }
-        expect:
-          contains: { $.text: ["\"pwd\"", "model = \"gpt-6.2-sol\""] }
-      - id: again
-        do: zest.run
-        with: { command: tmux, args: ["type", "al190-${run.id}", "/allowlist-defaults"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: again-enter
-        do: zest.run
-        wait: 600ms
-        with: { command: tmux, args: ["keys", "al190-${run.id}", "Enter"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: nothing
-        do: zest.run
-        with: { command: tmux-screen, args: ["al190-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: "(?s).*✓ added 3 entries to the allowlist.*nothing to add: the allowlist already has [^!]*" }
 
   - id: al-191-always-allow-beside-a-wrong-key
     name: "always allow at a command's prompt in the terminal UI, with explore.model no longer a model of the provider since Zest started, adds the entry, warns that something else in the config file is still wrong, once, and the run goes on; allowing the command for the session saves nothing and warns about nothing"
@@ -1255,6 +1203,15 @@ scenarios:
         with: { command: fixture, args: ["write", "zest-home/keys/al191-${run.id}/config.toml", "schema_version = 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al191-${run.id}/README.md", "One for ${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "al191-${run.id}/README.md" }
+        expect: { equal: { $.text: "One for ${run.id}.\n" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1273,7 +1230,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-home", "al191-${run.id}", "250", "60", "al191-${run.id}"] }
+        with: { command: tmux, args: ["start-in-home", "al191-${run.id}", "250", "60", "al191-${run.id}", "al191-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ready
@@ -1290,7 +1247,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: prompt-enter
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: ["keys", "al191-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1300,7 +1256,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "┃ ▶ touch a191s-${run.id}\n" }
+          contains: { $.stdout_text: "┃ ► touch a191s-${run.id}\n" }
       - id: break
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/al191-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
@@ -1313,7 +1269,7 @@ scenarios:
           contains: { $.text: "gpt-6.2-sol" }
       - id: session
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["type", "al191-${run.id}", "s"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1323,10 +1279,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Enter run it · n or Esc back" }
+          contains: { $.stdout_text: "Enter run it · N or Esc back" }
       - id: session-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "al191-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1336,11 +1292,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ touch a191-${run.id}\n", "for the rest of this session"] }
+          contains: { $.stdout_text: ["┃ ► touch a191-${run.id}\n", "for the rest of this session"] }
           excludes: { $.stdout_text: "still wrong" }
       - id: always
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["type", "al191-${run.id}", "a"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1353,7 +1309,7 @@ scenarios:
           contains: { $.stdout_text: "adds  touch a191-${run.id}\n" }
       - id: add
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["type", "al191-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1373,6 +1329,206 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
+  - id: al-245-always-allow-in-an-inline-permissions-table
+    name: "always allow at a command's prompt in the terminal UI, with permissions written as an inline table, runs the command once, says that Zest can't change the table safely and to edit the file by hand, and leaves the file as it was"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/al244-${run.id}/config.toml", "schema_version = 1\npermissions = { deny = [[\"rm\"]] }\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al244-${run.id}/README.md", "One for ${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "al244-${run.id}/README.md" }
+        expect: { equal: { $.text: "One for ${run.id}.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch a244-${run.id}" } } } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "al244-${run.id}", "250", "60", "al244-${run.id}", "al244-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["al244-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "al244-${run.id}", "Touch one for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "al244-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["al244-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ► touch a244-${run.id}\n"] }
+      - id: always
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["type", "al244-${run.id}", "a"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: entry
+        do: zest.run
+        with: { command: tmux-screen, args: ["al244-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "adds  touch a244-${run.id}\n" }
+      - id: add
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["type", "al244-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["al244-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*!\\s+couldn't\\s+add\\s+to\\s+the\\s+allowlist:\\s+the\\s+\\[permissions\\]\\s+table\\s+is\\s+written\\s+inline\\s+in\\s+\\S+/config\\.toml,\\s+which\\s+zest\\s+can't\\s+change\\s+safely;\\s+edit\\s+it\\s+by\\s+hand;\\s+running\\s+it\\s+once.*Went on for ${run.id}\\..*" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "keys/al244-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\npermissions = { deny = [[\"rm\"]] }\n" } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "al244-${run.id}/a244-${run.id}" }
+        expect: { equal: { $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r9m-10-no-hint-after-always-allow
+    name: in the UI the hint that names /permissions doesn't show after an always-allow answer, which already put the command on the allowlist
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r9m10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/r9m10-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  [\"pwd\"],\n]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "ls" } } }] } }
+            - { anthropic: { text: "Listed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "r9m10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "List it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ► ls\n"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
+      - id: always
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "a"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: entry
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["adds  ls\n"] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: widen
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "p"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["adds  ls *\n"] }
+      - id: add
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: added
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["added ls * to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["/permissions can let"] }
+      - id: stamp
+        do: files.read
+        with: { root: state, path: "keys/r9m10-${run.id}/permissions-hint-shown" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
 tables:
   - id: al-02-corpus
@@ -1558,11 +1714,10 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["r4p03-${run.id}", "Allow? [y]es once / [s]ame command for this run / "] }
+          contains: { $.stdout_text: ["r4p03-${run.id}", "Allow? [Y]es once / [S]ame command for this run / "] }
       - id: always
         do: zest.stdin
         on: tty
-        wait: 300ms
         with: { text: "a\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: exact-shown
@@ -1574,7 +1729,6 @@ tables:
       - id: shorten
         do: zest.stdin
         on: tty
-        wait: 300ms
         with: { text: "p\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: prefix-shown
@@ -1586,7 +1740,6 @@ tables:
       - id: shorten-again
         do: zest.stdin
         on: tty
-        wait: 300ms
         with: { text: "p\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: last-shown
@@ -1642,6 +1795,9 @@ tables:
       - [netcat, netcat, "nc -N", 'nc -N r4p03-[^\n *]*']
       - [chmod, chmod, "chmod -R", 'chmod -R r4p03-[^\n *]*']
       - [zip, zip, "zip", 'zip r4p03-[^\n *]*']
+      - [b45-02-7z, b4502-7z, "7z", '7z r4p03-[^\n *]*']
+      - [b45-02-rar, b4502-rar, "rar", 'rar r4p03-[^\n *]*']
+      - [b45-02-lrzip, b4502-lrzip, "lrzip", 'lrzip r4p03-[^\n *]*']
       - [i47-33b-gpg, i4733b-gpg, "gpg", 'gpg r4p03-[^\n *]*']
       - [i47-33b-shuf, i4733b-shuf, "shuf -n1", 'shuf -n1 r4p03-[^\n *]*']
       - [link, link, "link", 'link r4p03-[^\n *]*']
@@ -1713,7 +1869,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["${row.command}", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["${row.command}", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -1726,7 +1882,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    ${row.pattern}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    ${row.pattern}\r\n[^\n]*\nAdd it to the allowlist and run\? \[Y\]es / \[P\]refix entry / \[N\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    ${row.command} *'] }
       - id: key-1
         do: zest.stdin
@@ -1740,7 +1896,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    ${row.pattern}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: p\r\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    ${row.pattern}\r\n[^\n]*\nAdd it to the allowlist and run\? \[Y\]es / \[P\]refix entry / \[N\]o or Enter, go back: p\r\nAdd it to the allowlist and run\? \[Y\]es / \[P\]refix entry / \[N\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    ${row.command} *'] }
       - id: back
         do: zest.stdin
@@ -1784,107 +1940,3 @@ tables:
       - [git-config-hooks, git-config-hooks, "git config core.hooksPath hooks", 'git config core\.hooksPath hooks']
       - [git-config-alias, git-config-alias, "git config --global alias.x status", 'git config --global alias\.x status']
       - [git-config-edit, git-config-edit, "git config --edit", 'git config --edit']
-
-  - id: r9m-10-offer-after-always-allow
-    name: in the UI, when the answer itself adds the entry that covers the command, the offer shows after it only if the allowlist still lacks another of the three
-    steps:
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/r9m10-${run.id}-${row.key}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n${row.has}]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: written
-        do: files.read
-        with: { root: state, path: "keys/r9m10-${run.id}-${row.key}/config.toml" }
-        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n${row.has}]\n" } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "ls" } } }] } }
-            - { anthropic: { text: "Listed for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: server
-        do: zest.start
-        as: tmux
-        with: { command: tmux-server }
-        expect: { equal: { $.started: true } }
-      - id: start
-        do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "r9m10-${run.id}-${row.key}"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: ready
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-      - id: prompt
-        do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "List it for ${run.id}"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: send
-        do: zest.run
-        wait: 600ms
-        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ ls\n"] }
-          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
-      - id: always
-        do: zest.run
-        wait: 1s
-        with: { command: tmux, args: [type, "s-${run.id}", "a"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: entry
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["adds  ls\n"] }
-          excludes: { $.stdout_text: ["Run this command?"] }
-      - id: widen
-        do: zest.run
-        wait: 1s
-        with: { command: tmux, args: [type, "s-${run.id}", "p"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: widened
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["adds  ls *\n"] }
-      - id: add
-        do: zest.run
-        wait: 1s
-        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: added
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["added ls * to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-      - id: stamp
-        do: files.read
-        with: { root: state, path: "keys/r9m10-${run.id}-${row.key}/allowlist-offer-shown" }
-        expect: { equal: { $.exists: "${row.offered}" } }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 2, $.unmatched: 0 } }
-    columns: [case, key, has, offered]
-    rows:
-      - [r9m-10-another-lacks, lacks, "  [\"pwd\"],\n", true]
-      - [r9m-10-none-lacks, whole, "  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n", false]

@@ -66,24 +66,23 @@ func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read perm
 		return t.image(f, info, head, read)
 	}
 	if bytes.IndexByte(head, 0) >= 0 {
-		return t.failure(read.Shown + " looks binary: it has a NUL byte in its first 8 KiB")
+		return t.failure(fmt.Sprintf("%s looks binary: it has a NUL byte in its first %d KiB", read.Shown, sniffBytes>>10))
 	}
 	head, marked := bytes.CutPrefix(head, []byte(execution.ByteOrderMark))
 	return t.text(ctx, t.cfg.keys().Reader(io.MultiReader(bytes.NewReader(head), f)), read, window{marked: marked}, raw)
 }
 
 func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.FileRead) domain.Outcome {
-	limit := int64(conversation.MaxImageFileBytes)
-	if info.Size() > limit {
-		return t.failure(fmt.Sprintf("%s is an image of %s, more than the %s Zest reads for one", read.Shown, conversation.FormatSize(int(info.Size())), conversation.FormatSize(int(limit))))
+	if err := conversation.CheckImageFile(info.Size()); err != nil {
+		return t.failure(read.Shown + " " + err.Error())
 	}
-	rest, err := io.ReadAll(io.LimitReader(f, limit+1-int64(len(head))))
+	rest, err := io.ReadAll(io.LimitReader(f, conversation.MaxImageFileBytes+1-int64(len(head))))
 	if err != nil {
 		return t.failure(fmt.Sprintf("%s can't be read: %v", read.Shown, unwrapPath(err)))
 	}
 	data := append(head, rest...)
-	if int64(len(data)) > limit {
-		return t.failure(fmt.Sprintf("%s grew past %s while it was read", read.Shown, conversation.FormatSize(int(limit))))
+	if err := conversation.CheckImageRead(data); err != nil {
+		return t.failure(read.Shown + " " + err.Error())
 	}
 	p, err := conversation.PrepareImage(filepath.Base(read.Path), data, t.cfg.Images)
 	if err != nil {
@@ -218,7 +217,7 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 		case stopLines:
 			footer += ", the most one call shows"
 		case stopBytes:
-			footer += ", cut at 64 KiB"
+			footer += fmt.Sprintf(", cut at %d KiB", maxTextBytes>>10)
 		}
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
@@ -226,7 +225,7 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 		footer += fmt.Sprintf("; lines ending in %s were cut at %s", cutMarker, domain.CountOf(lineChars, "character", "characters"))
 	}
 	if w.cutToFit {
-		footer += fmt.Sprintf("; line %d was cut to fit in 64 KiB", w.first)
+		footer += fmt.Sprintf("; line %d was cut to fit in %d KiB", w.first, maxTextBytes>>10)
 	}
 	if w.marked && w.first == 1 {
 		footer += "; the file starts with a byte order mark, not shown here, which an edit keeps"

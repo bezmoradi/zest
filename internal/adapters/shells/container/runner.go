@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,7 +30,6 @@ const (
 	probeTimeout    = 10 * time.Minute
 	staleSource     = "bind source path does not exist"
 	refreshPoint    = "/zest-refresh"
-	killDelay       = 500 * time.Millisecond
 	maxNameID       = 64
 	interruptedCall = "interrupted"
 	pidsLimit       = 1024
@@ -44,7 +42,7 @@ const probeFilePrefix = ".zest-isolate-probe-"
 type Config struct {
 	Image       string
 	SessionRoot string
-	Env         []string
+	Env         func() []string
 	Host        ports.ShellRunner
 	Guarded     []string
 	Private     []string
@@ -167,7 +165,7 @@ func (r *Runner) CheckLeftovers(ctx context.Context, ownCalls []string) error {
 		}
 		if !own[call] {
 			r.liveMu.Unlock()
-			return fmt.Errorf("container %s still runs a command from another Zest session in this project, and a .git it makes couldn't be checked; stop it with %s rm --force %s once you have looked at it, wait for it to end, or resume the session that started it", clean(name), filepath.Base(r.rt.Path), clean(name))
+			return fmt.Errorf("container %s still runs a command from another Zest session in this project, and a .git it makes couldn't be checked; stop it with `%s rm --force %s` once you have looked at it, wait for it to end, or resume the session that started it", clean(name), filepath.Base(r.rt.Path), clean(name))
 		}
 		ownLeftover = true
 	}
@@ -205,48 +203,16 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	host := opts
 	host.Dir = dir
 	host.Args = nil
+	host.Env = domain.WithoutFunctions(opts.Env)
 	host.Command = r.commandLine(name, dir, opts, program)
 
 	if err := r.track(name); err != nil {
 		return domain.RunResult{}, err
 	}
 	defer r.untrack(name)
-	var killMu sync.Mutex
-	var killErrs []error
-	killContainer := func() {
-		if err := r.kill(name); err != nil {
-			killMu.Lock()
-			killErrs = append(killErrs, err)
-			killMu.Unlock()
-		}
-	}
-	cancelled := make(chan struct{})
-	stopCancel := context.AfterFunc(ctx, func() {
-		defer close(cancelled)
-		killContainer()
-	})
-	var timedOut atomic.Bool
-	var timer *time.Timer
-	expired := make(chan struct{})
-	if opts.Timeout > 0 {
-		timer = time.AfterFunc(opts.Timeout+killDelay, func() {
-			defer close(expired)
-			timedOut.Store(true)
-			killContainer()
-		})
-	}
 	result, err := r.cfg.Host.Run(ctx, host, launched)
 	result.StoppedLeftovers = false
-	if !stopCancel() {
-		<-cancelled
-	}
-	if timer != nil && !timer.Stop() {
-		<-expired
-	}
-	killMu.Lock()
-	err = errors.Join(err, errors.Join(killErrs...))
-	killMu.Unlock()
-	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil || timedOut.Load() {
+	if err != nil || result.Cancelled || result.TimedOut || result.Signal != "" || ctx.Err() != nil {
 		err = errors.Join(err, r.remove(name))
 	}
 	r.untrack(name)
@@ -257,11 +223,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err != nil {
 		return result, err
 	}
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		result.Cancelled, result.TimedOut = true, false
-	case timedOut.Load() && !result.Cancelled:
-		result.TimedOut = true
 	}
 	if marker != "" {
 		if err := domain.StartFailure(result, marker); errors.Is(err, domain.ErrProgramNotFound) {
@@ -329,24 +292,12 @@ func (r *Runner) untrack(name string) {
 	delete(r.live, name)
 }
 
-func (r *Runner) kill(name string) error {
-	err := r.rt.control("kill", name)
-	if err == nil {
-		return nil
-	}
-	running, lerr := r.rt.listed(name, false)
-	if lerr != nil || running {
-		return errors.Join(fmt.Errorf("stopping container %s: %w", name, err), lerr)
-	}
-	return nil
-}
-
 func (r *Runner) remove(name string) error {
 	err := r.rt.control("rm", "--force", name)
 	if err == nil {
 		return nil
 	}
-	exists, lerr := r.rt.listed(name, true)
+	exists, lerr := r.rt.exists(name)
 	if lerr != nil || exists {
 		return errors.Join(fmt.Errorf("removing container %s: %w", name, err), lerr)
 	}
@@ -427,12 +378,18 @@ func (r *Runner) OutsideRepository() (string, error) {
 			if err != nil || !named {
 				return "", err
 			}
-			real, ok := contain.RealPath(gitdir)
-			if ok && contain.Within(r.root, real) {
+			real, err := contain.Disk{}.Follow(gitdir)
+			if err != nil {
+				return filepath.Clean(gitdir), nil
+			}
+			if contain.Within(r.root, real) {
 				return "", nil
 			}
-			return filepath.Clean(gitdir), nil
-		case looksLikeGitDir(dotGit):
+			if shown := filepath.Clean(gitdir); contain.RealOrGiven(shown) == real {
+				return shown, nil
+			}
+			return real, nil
+		case permission.IsGitFolder(dotGit, contain.Disk{}):
 			if dir == r.root {
 				return "", nil
 			}
@@ -633,8 +590,8 @@ func checkNotRepository(root string) error {
 		if permission.SameName(filepath.Base(dir), ".git") {
 			return refuse("the session root %s, which commands must not change; start Zest in the project's own folder", gitFolderRelation(root, dir, "the git folder", "a git folder"))
 		}
-		if looksLikeGitDir(dir) {
-			return refuse("the session root %s git treats as a repository (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
+		if permission.IsGitFolder(dir, contain.Disk{}) {
+			return refuse("the session root %s git treats as a repository (it holds git's objects and refs, or HEAD and a commondir), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
 		}
 		if filepath.Dir(dir) == dir {
 			return nil
@@ -650,19 +607,6 @@ func gitFolderRelation(root, dir, kind, itself string) string {
 		return root + " is inside " + dir
 	}
 	return root + " is inside " + kind + " " + dir
-}
-
-func looksLikeGitDir(dir string) bool {
-	head, err := os.Stat(filepath.Join(dir, "HEAD"))
-	if err != nil || !head.Mode().IsRegular() {
-		return false
-	}
-	for _, sub := range []string{"objects", "refs"} {
-		if info, err := os.Stat(filepath.Join(dir, sub)); err != nil || !info.IsDir() {
-			return false
-		}
-	}
-	return true
 }
 
 func bindMount(rt Runtime, path string, readOnly bool) string {

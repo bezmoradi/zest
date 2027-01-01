@@ -9,35 +9,35 @@ import (
 
 const shownOutputLines = 6
 
-func summary(o agentdomain.Outcome, firstLine func(string) string) (string, string) {
+func summary(o agentdomain.Outcome, firstLine func(string) string) (string, kind) {
 	switch o.Status {
 	case agentdomain.StatusCompleted:
 		text := "completed"
-		kind := "ok"
+		how := asDone
 		if o.HasExitCode {
 			text = fmt.Sprintf("exit %d", o.ExitCode)
 			if o.ExitCode != 0 {
-				kind = "bad"
+				how = asError
 			}
 		} else if o.Signal != "" {
-			text, kind = "ended by signal "+o.Signal, "bad"
+			text, how = endedBySignal+o.Signal, asError
 		}
 		if o.Truncated {
 			text += ", output truncated"
 		}
-		return text, kind
+		return text, how
 	case agentdomain.StatusTimedOut:
-		return o.TimedOut(), "warn"
+		return o.TimedOut(), asWarning
 	case agentdomain.StatusCancelled:
-		return "cancelled", "warn"
+		return "cancelled", asWarning
 	case agentdomain.StatusNotRun:
-		return "not run (" + string(o.NotRun) + ")", "warn"
+		return "not run (" + string(o.NotRun) + ")", asWarning
 	case agentdomain.StatusRejected:
-		return "rejected: " + firstLine(o.Reason()), "bad"
+		return "rejected: " + firstLine(o.Reason()), asError
 	case agentdomain.StatusFailed:
-		return "failed: " + firstLine(o.Reason()), "bad"
+		return "failed: " + firstLine(o.Reason()), asError
 	}
-	return fmt.Sprintf("unknown result %d", o.Status), "bad"
+	return fmt.Sprintf("unknown result %d", o.Status), asError
 }
 
 func succeeded(o agentdomain.Outcome) bool {
@@ -66,10 +66,10 @@ func commandOutput(o agentdomain.Outcome) []string {
 	}
 	lines := strings.Split(o.OwnContent(), "\n")
 	i := 0
-	for i < len(lines) && i < 2 && isStatusLine(lines[i]) {
+	for i < len(lines) && !agentdomain.IsStreamHeader(lines[i], "stdout") {
 		i++
 	}
-	if i >= len(lines) || !agentdomain.IsStreamHeader(lines[i], "stdout") {
+	if i >= len(lines) {
 		return nil
 	}
 	stdoutAt := i

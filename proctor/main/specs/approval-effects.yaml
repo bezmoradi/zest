@@ -34,7 +34,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ae01-${run.id}-marker", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: always
         do: zest.stdin
         on: tty
@@ -45,7 +45,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["adds:    touch ae01-${run.id}-marker\r\n", "/ae01-${run.id}/config.toml", "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back:"] }
+          contains: { $.stdout_text: ["adds:    touch ae01-${run.id}-marker\r\n", "/ae01-${run.id}/config.toml", "Add it to the allowlist and run? [Y]es / [P]refix entry / [N]o or Enter, go back:"] }
       - id: prefix
         do: zest.stdin
         on: tty
@@ -94,7 +94,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["added touch ae01-${run.id}-marker to the allowlist in ", "zest permissions remove allow takes it back\r\n", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
+          contains: { $.stdout_text: ["added touch ae01-${run.id}-marker to the allowlist in ", "`zest permissions remove allow` takes it back\r\n", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
       - id: config-after
         do: files.read
         with: { root: state, path: "ae01-${run.id}/config.toml" }
@@ -162,7 +162,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch r1001-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / "] }
+          contains: { $.stdout_text: ["touch r1001-${run.id}-marker", "Allow? [Y]es once / [S]ame command for this run / "] }
       - id: always
         do: zest.stdin
         on: tty
@@ -249,7 +249,6 @@ scenarios:
       - id: mode-off
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/autopilot off\r" }
         expect: { equal: { $.closed: false } }
       - id: still-off
@@ -261,7 +260,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Write two files at home in the UI for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: prompt-shown
@@ -318,11 +316,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Home UI edits asked for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Home UI edits asked for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -367,7 +364,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -410,17 +406,16 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*▶(?:\x1b\[[0-9;:]*m|[ ])+true aaaa[a]*(?:\x1b\[[0-9;:]*m)*···(?:\x1b\[[0-9;:?]*[A-Za-z]|[\r\n])+↪(?:\x1b\[[0-9;:]*m|[ ])+···(?:\x1b\[[0-9;:]*m)*bbbbbbbbbb-${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*►(?:\x1b\[[0-9;:]*m|[ ])+true aaaa[a]*(?:\x1b\[[0-9;:]*m)*···(?:\x1b\[[0-9;:?]*[A-Za-z]|[\r\n])+↬(?:\x1b\[[0-9;:]*m|[ ])+···(?:\x1b\[[0-9;:]*m)*bbbbbbbbbb-${run.id}.*' }
       - id: run-ended
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Long command shown for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Long command shown for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -473,7 +468,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["ae20-${run.id}", "Ask for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
@@ -484,7 +479,7 @@ scenarios:
               - "denied (no-approval-channel): asks: git clean deletes untracked files: git clean -fd; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): asks: it deletes a git stash: git stash drop; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): asks: it deletes a git branch: git branch -D old; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): asks: it deletes what git ignores, which /undo can't bring back: .env; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): asks: it deletes what git ignores, which `/undo` can't bring back: .env; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on"
       - id: kept
@@ -499,8 +494,72 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
+  - id: ae-26-lost-work-where-fd-searches
+    name: "with autopilot off a command fd runs says that it deletes what git ignores only when fd can reach such a file, so one with --base-directory doesn't name a file of the folder above"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/.gitignore", "*.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/x.log", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae26-${run.id}/proj/sub/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "fd --base-directory sub . -x rm" } } }, { tool_use: { name: bash, input: { command: "fd . -x rm" } } }] } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: judge.run
+        with: { command: clean-print, args: ["ae26-${run.id}", "Ask for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "fd --base-directory sub . -x rm\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: no terminal to ask on"
+              - "fd . -x rm\n  denied (no-approval-channel): asks: it deletes what git ignores, which `/undo` can't bring back: x.log; approval is unavailable: no terminal to ask on"
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "ae26-${run.id}/proj/x.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "ae26-${run.id}/proj/sub/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
   - id: ae-21-look-alike-commands-in-a-row
-    name: "two rm commands that look alike, one after the other, each ask below a ▶ line of their own at 80 and 40 columns, so the second prompt can't be taken for the first"
+    name: "two rm commands that look alike, one after the other, each ask below a ► line of their own at 80 and 40 columns, so the second prompt can't be taken for the first"
     steps:
       - id: file-dist
         do: zest.run
@@ -543,7 +602,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter-80
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w80-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-80
@@ -552,11 +610,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ rm -r dist\n"] }
+          contains: { $.stdout_text: ["┃ ► rm -r dist\n"] }
           excludes: { $.stdout_text: ["dist2"] }
       - id: deny-80
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "w80-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-80
@@ -565,10 +623,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ rm -r dist\n  ✗ denied (user)\n▶ rm -r dist2\n\n┃ Run this command?\n┃ ▶ rm -r dist2\n"] }
+          contains: { $.stdout_text: ["► rm -r dist\n  ✗ denied (user)\n► rm -r dist2\n\n┃ Run this command?\n┃ ► rm -r dist2\n"] }
       - id: deny-second-80
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "w80-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done-80
@@ -605,7 +663,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter-40
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w40-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-40
@@ -614,11 +671,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ rm -r dist\n"] }
+          contains: { $.stdout_text: ["┃ ► rm -r dist\n"] }
           excludes: { $.stdout_text: ["dist2"] }
       - id: deny-40
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "w40-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-40
@@ -627,10 +684,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ rm -r dist\n  ✗ denied (user)\n▶ rm -r dist2\n\n┃ Run this command?\n┃ ▶ rm -r dist2\n"] }
+          contains: { $.stdout_text: ["► rm -r dist\n  ✗ denied (user)\n► rm -r dist2\n\n┃ Run this command?\n┃ ► rm -r dist2\n"] }
       - id: deny-second-40
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "w40-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done-40
@@ -706,7 +763,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: cd-asks
@@ -715,10 +771,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ cd api\n"] }
+          contains: { $.stdout_text: ["┃ ► cd api\n"] }
       - id: cd-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: rm-asks
@@ -727,11 +783,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ rm -r dist\n┃ asks: not on your allowlist\n", "/project/ae22-${run.id}\n┃ y or Enter run"] }
+          contains: { $.stdout_text: ["┃ ► rm -r dist\n┃ asks: not on your allowlist\n", "/project/ae22-${run.id}\n┃ Y or Enter run"] }
           excludes: { $.stdout_text: ["/api\n"] }
       - id: rm-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -796,7 +852,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks
@@ -808,7 +863,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?"] }
       - id: always-n
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "a"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: step-n
@@ -820,7 +875,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Always allow this command?\n", "adds  touch ae23-"] }
       - id: back-n
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks-again-n
@@ -829,11 +884,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n", "a always"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n", "A always"] }
           excludes: { $.stdout_text: ["Always allow this command?"] }
       - id: always-esc
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "a"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: step-esc
@@ -845,7 +900,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Always allow this command?\n", "adds  touch ae23-"] }
       - id: back-esc
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks-again-esc
@@ -854,7 +909,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command?\n", "a always"] }
+          contains: { $.stdout_text: ["┃ Run this command?\n", "A always"] }
           excludes: { $.stdout_text: ["Always allow this command?"] }
       - id: config-kept
         do: files.read
@@ -862,7 +917,7 @@ scenarios:
         expect: { equal: { $.text: "schema_version = 1\n" } }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -926,7 +981,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edit-asks
@@ -935,14 +989,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["asks: a protected path", "y or Enter apply"] }
+          contains: { $.stdout_text: ["asks: a protected path", "Y or Enter apply"] }
       - id: not-yet
         do: files.read
         with: { root: project, path: "ae24-${run.id}/ran.txt" }
         expect: { equal: { $.exists: false } }
       - id: apply
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -951,7 +1005,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ make test", "Heard for ${run.id}"] }
+          contains: { $.stdout_text: ["► make test", "Heard for ${run.id}"] }
           excludes: { $.stdout_text: ["Run this command?"] }
       - id: new-ran
         do: files.read
@@ -1000,11 +1054,11 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: judge.run
         with: { command: clean-print, args: ["ae25-${run.id}", "Ask for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          contains: { $.stderr_text: ["▶ rm -rf ../gone; git clean -fd\n  denied (no-approval-channel): asks: git clean deletes untracked files: git clean -fd; approval is unavailable: no terminal to ask on\n", "▶ rm ../gone .env\n  denied (no-approval-channel): asks: it deletes what git ignores, which /undo can't bring back: .env; approval is unavailable: no terminal to ask on\n", "▶ bash -c 'rm -rf ../gone; git checkout -- .'\n  denied (no-approval-channel): asks: it throws away uncommitted git changes: git checkout -- .; approval is unavailable: no terminal to ask on\n", "▶ git push; git reset --hard\n  denied (no-approval-channel): asks: git push always asks; git reset --hard throws away uncommitted work: git reset --hard; approval is unavailable: no terminal to ask on\n", "▶ cd sub && rm .env\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n", "▶ rm -rf ../gone; ls\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n"] }
+          contains: { $.stderr_text: ["► rm -rf ../gone; git clean -fd\n  denied (no-approval-channel): asks: git clean deletes untracked files: git clean -fd; approval is unavailable: no terminal to ask on\n", "► rm ../gone .env\n  denied (no-approval-channel): asks: it deletes what git ignores, which `/undo` can't bring back: .env; approval is unavailable: no terminal to ask on\n", "► bash -c 'rm -rf ../gone; git checkout -- .'\n  denied (no-approval-channel): asks: it throws away uncommitted git changes: git checkout -- .; approval is unavailable: no terminal to ask on\n", "► git push; git reset --hard\n  denied (no-approval-channel): asks: git push needs your yes; git reset --hard throws away uncommitted work: git reset --hard; approval is unavailable: no terminal to ask on\n", "► cd sub && rm .env\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n", "► rm -rf ../gone; ls\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1115,7 +1169,7 @@ scenarios:
           contains: { $.stdout_text: ["Makefile", "asks: a protected path; make test and any command that starts with make lint run this file without asking\n"] }
       - id: makefile-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: package
@@ -1127,7 +1181,7 @@ scenarios:
           contains: { $.stdout_text: ["package.json", "asks: a protected path; any command that starts with npm run runs this file without asking\n"] }
       - id: package-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: script
@@ -1139,7 +1193,7 @@ scenarios:
           contains: { $.stdout_text: ["check.sh", "asks: autopilot is off; ./check.sh runs this file without asking\n"] }
       - id: script-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: interpreted
@@ -1151,7 +1205,7 @@ scenarios:
           contains: { $.stdout_text: ["tools/gen.sh", "asks: autopilot is off; bash tools/gen.sh runs this file without asking\n"] }
       - id: interpreted-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: other-folder
@@ -1163,7 +1217,7 @@ scenarios:
           contains: { $.stdout_text: ["sub/Makefile", "asks: a protected path\n"] }
       - id: other-folder-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: plain
@@ -1175,7 +1229,7 @@ scenarios:
           contains: { $.stdout_text: ["notes.txt", "asks: autopilot is off\n"] }
       - id: plain-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: created
@@ -1187,7 +1241,7 @@ scenarios:
           contains: { $.stdout_text: ["GNUmakefile", "asks: a protected path; make test and any command that starts with make lint run this file without asking\n"] }
       - id: created-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shadowed
@@ -1199,7 +1253,7 @@ scenarios:
           contains: { $.stdout_text: ["newer", "asks: a protected path\n"] }
       - id: shadowed-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -1283,10 +1337,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["0OLD0", "0NEWER0", "… 39,800 characters before the change and 38,800 after it aren't shown: they stay as they are\n", "y or Enter apply"] }
+          contains: { $.stdout_text: ["0OLD0", "0NEWER0", "… 39,800 characters before the change and 38,800 after it aren't shown: they stay as they are\n", "Y or Enter apply"] }
       - id: changed-part-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: context
@@ -1298,7 +1352,7 @@ scenarios:
           contains: { $.stdout_text: ["-last", "+final", "… 1,800 more characters of this line aren't shown: nothing in it changes\n"] }
       - id: context-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: all-shown
@@ -1315,7 +1369,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: all-shown-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -1356,7 +1410,7 @@ tables:
         with: { command: edits-at, args: ["ae03-${row.mode}-${run.id}", "${row.mode}", --autopilot, "Edit at home for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: --autopilot can't be used here", "home folder", "start Zest in a project folder"] }
+          contains: { $.stderr_text: ["zest: `--autopilot` can't be used here", "home folder", "start Zest in a project folder"] }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: nothing-sent
         do: anthropic.received

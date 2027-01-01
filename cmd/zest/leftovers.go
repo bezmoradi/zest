@@ -51,6 +51,6 @@ func leftoverLine(leftovers []session.Leftover, sanitizer contracts.Sanitizer) s
 	if len(leftovers) == 1 {
 		verb = "runs"
 	}
-	return fmt.Sprintf("%s from a session that crashed still %s: %s; Zest leaves them running here: stop each with kill -TERM -<process group>, or start zest in a terminal to be asked",
+	return fmt.Sprintf("%s from a session that crashed still %s: %s; Zest leaves them running here: stop each with `kill -TERM -<process group>`, or start `zest` in a terminal to be asked",
 		agentdomain.CountOf(len(leftovers), "background command", "background commands"), verb, leftoverNames(leftovers, sanitizer))
 }

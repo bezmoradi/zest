@@ -96,7 +96,7 @@ func (c Context) passes(args []string, upstream [][]string) Context {
 	return c
 }
 
-func (s Spot) changedListHold(targets []string, listed []Listed, call Call) string {
+func (s Spot) changedListHold(targets []string, listed []Listed, call Call) Hold {
 	for _, l := range listed {
 		if l.Stages == nil {
 			continue
@@ -106,22 +106,27 @@ func (s Spot) changedListHold(targets []string, listed []Listed, call Call) stri
 			if !starts {
 				continue
 			}
-			if hold := s.changedListedHold(foundPath+rest, l, call); hold != "" {
+			if hold := s.changedListedHold(foundPath+rest, l, call); hold.Asks() {
 				return hold
 			}
 		}
 	}
-	return ""
+	return Hold{}
 }
 
-func (s Spot) changedListedHold(target string, l Listed, call Call) string {
+func (s Spot) changedListedHold(target string, l Listed, call Call) Hold {
 	key := l.Key() + "\x00" + target + call.Key()
 	if hold, judged := s.lists[key]; judged {
 		return hold
 	}
-	hold := ""
-	if list, known := s.listedFiles(l.Stages); known {
-		if hold = s.startWritesHold(target, list.find.starts, call); hold == "" {
+	hold := Hold{}
+	switch list, known := s.listedFiles(l.Stages); {
+	case known && list.unclear:
+		if hold = s.hold(HoldFoundChange, shown(l.Stages[0])); !hold.Asks() {
+			hold = s.startWritesHold(target, list.find.starts, call)
+		}
+	case known:
+		if hold = s.startWritesHold(target, list.find.starts, call); !hold.Asks() {
 			hold = s.changedInGitHold(list, call)
 		}
 	}
@@ -143,13 +148,13 @@ func (s Spot) fedListed(args []string, call Call) ([]string, []Listed) {
 	return args, listed
 }
 
-func (s Spot) listedHold(name string, call Call) string {
+func (s Spot) listedHold(name string, call Call) Hold {
 	if name == keepsContent {
-		return ""
+		return Hold{}
 	}
 	args, listed := s.fedListed(call.Words[1:], call)
 	if len(listed) == 0 {
-		return ""
+		return Hold{}
 	}
 	return s.changedListHold(slices.Collect(changedTargets(name, args)), listed, call)
 }

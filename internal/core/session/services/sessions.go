@@ -63,8 +63,24 @@ func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (port
 	if err != nil {
 		return nil, err
 	}
-	first := []domain.Entry{{Type: domain.RecordConfigSnapshot, Config: snapshot}}
-	return &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, first: first}, nil
+	return &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, first: startingWith(snapshot)}, nil
+}
+
+func (s *Sessions) Unsaved(journal ports.Journal) bool {
+	lazy, ok := journal.(*lazyJournal)
+	return ok && lazy.unsaved()
+}
+
+func (s *Sessions) Renew(journal ports.Journal, header domain.Header, snapshot []domain.Setting) error {
+	unsaved, ok := journal.(*lazyJournal)
+	if !ok {
+		return fmt.Errorf("session %s is already saved", header.SessionID)
+	}
+	return unsaved.renew(header, startingWith(snapshot))
+}
+
+func startingWith(snapshot []domain.Setting) []domain.Entry {
+	return []domain.Entry{{Type: domain.RecordConfigSnapshot, Config: snapshot}}
 }
 
 func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Opened, error) {

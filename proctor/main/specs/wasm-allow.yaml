@@ -40,7 +40,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Zest needs your approval to call an extension tool.", "  tool:    x_x__run", "  doors:   exec", "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["Zest needs your approval to call an extension tool.", "  tool:    x_x__run", "  doors:   exec", "Allow? [Y]es once / [A]lways allow this tool / [N]o or Enter:"] }
       - id: always
         do: zest.stdin
         on: tty
@@ -92,7 +92,7 @@ scenarios:
         on: again
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["Allow? [Y]es once / [A]lways allow this tool / [N]o or Enter:"] }
       - id: again-refuse
         do: zest.stdin
         on: again
@@ -153,7 +153,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["  why:     asks: the extension x changed since you allowed x_x__run: its module's SHA-256 isn't the one saved in permissions.allow_extension_tools", "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["  why:     asks: the extension x changed since you allowed x_x__run: its module's SHA-256 isn't the one saved in permissions.allow_extension_tools", "Allow? [Y]es once / [A]lways allow this tool / [N]o or Enter:"] }
       - id: renew
         do: zest.stdin
         on: tty
@@ -198,7 +198,7 @@ scenarios:
         on: outside
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: [" can read outside the project: ", "\nAllow? [y]es once / [n]o or Enter:"] }
+          contains: { $.stdout_text: [" can read outside the project: ", "\nAllow? [Y]es once / [N]o or Enter:"] }
       - id: refuse
         do: zest.stdin
         on: outside
@@ -218,7 +218,7 @@ scenarios:
           equal: { $.count: 4, "$.entries[3].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call, so it never ran." }
 
   - id: ext-157
-    name: "at 80 columns, /permissions lists permissions.allow_extension_tools under extension, an entry whose extension's SHA-256 changed as changed, will ask again and one no extension offers as such, and the rules panel lists both entries and removes one from the config file"
+    name: "at 80 columns, /permissions lists permissions.allow_extension_tools under Extension tools, an entry whose extension's SHA-256 changed as changed, will ask again and one no extension offers as such, and removes one from the config file"
     steps:
       - id: config
         do: zest.run
@@ -231,7 +231,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "e157-${run.id}", "--config=../zest-home/wx/ext-157-${run.id}/config.toml"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "70", "e157-${run.id}", "--config=../zest-home/wx/ext-157-${run.id}/config.toml"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -246,7 +246,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
@@ -255,16 +254,17 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n  extension    \"x_x__run\"\n  extension    \"x_gone__run\"\n  Enter on an entry removes it after asking;"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a rule\n"] }
       - id: shown
         do: zest.run
-        with: { command: tmux-history, args: ["s-${run.id}"] }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n    mcp           none\n\n    extension     x_x__run · changed, will ask again\n    extension     x_gone__run · no extension in this session offers it\n\n    session       none\n"] }
+          contains: { $.stdout_text: ["\n\n  Extension tools · run without asking\n    x_x__run                   changed, will ask again\n    x_gone__run                no extension in this session offers it\n\n  Saved in "] }
+          excludes: { $.stdout_text: ["MCP tools", "This session"] }
       - id: pick
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: confirm
         do: zest.run
@@ -272,7 +272,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Remove \"x_gone__run\" from permissions.allow_extension_tools?"] }
+          contains: { $.stdout_text: ["Remove \"x_gone__run\" from Allowed extension tools?"] }
       - id: remove
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
@@ -283,7 +283,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ removed \"x_gone__run\" from permissions.allow_extension_tools\n"] }
+          contains: { $.stdout_text: ["✓ removed \"x_gone__run\" from Allowed extension tools\n"] }
       - id: gone
         do: files.read
         with: { root: state, path: "wx/ext-157-${run.id}/config.toml" }
@@ -370,7 +370,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
+          contains: { $.stdout_text: "Allow? [Y]es once / [A]lways allow this tool / [N]o or Enter:" }
       - id: break
         do: zest.run
         with: { command: wx-cfg, args: ["ext-290-${run.id}", "x", "wasm:door-tool-exec", "pin", "grants = [\"exec\"]\ntool = {}\n\n[explore]\nmodel = \"gpt-6.2-sol\""] }

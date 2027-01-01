@@ -18,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -42,15 +43,36 @@ type Server struct {
 	Headers      []Header
 	ClientID     string
 	Issuer       string
-	Tools        []string
+	Tools        conversation.ToolChoice
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
 	Editor       bool
+	Problem      error
 }
 
 type Header struct {
 	Name  string
 	Value string
+	Key   string
+	From  conversation.KeyHeader
+}
+
+func (s Server) keyHeaders() []conversation.KeyHeader {
+	var named []conversation.KeyHeader
+	for _, h := range s.Headers {
+		if h.From.Variable != "" {
+			named = append(named, h.From)
+		}
+	}
+	return named
+}
+
+type KeyError struct {
+	Problem string
+}
+
+func (e *KeyError) Error() string {
+	return e.Problem
 }
 
 type Config struct {
@@ -86,17 +108,24 @@ func (c Config) hiding(secrets func() []string) hide.Keys {
 }
 
 func (c Config) OffFor() string {
-	switch c.Life {
+	return c.Life.OffFor()
+}
+
+func (l Life) OffFor() string {
+	switch l {
 	case LifeOfSession:
 		return "for this session"
 	case LifeOfRun:
 		return "for this run"
 	}
-	return "until you start Zest again"
+	return "until `/reload` or `/new`"
 }
 
-func (c *Client) OffFor() string {
-	return c.cfg.OffFor()
+func (l Life) OffAfter(err error) string {
+	if _, needsNewStart := errors.AsType[*KeyError](err); needsNewStart && l == LifeOfZest {
+		return ""
+	}
+	return " " + l.OffFor()
 }
 
 type State struct {
@@ -116,8 +145,10 @@ type Client struct {
 }
 
 type conn struct {
+	server      string
 	private     *private
 	session     *sdk.ClientSession
+	link        *link
 	group       *group
 	stopHearing context.CancelFunc
 	once        sync.Once
@@ -159,6 +190,32 @@ func (c *Client) NotStopped() error {
 		errs = append(errs, state.StopErr)
 	}
 	return errors.Join(errs...)
+}
+
+func (c *Client) Broken() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.ContainsFunc(c.conns, func(cn *conn) bool { return cn.link.broken.Load() })
+}
+
+func (c *Client) List(ctx context.Context, server Server, maxOutputBytes int) (State, error) {
+	c.mu.Lock()
+	i := slices.IndexFunc(c.conns, func(cn *conn) bool { return cn.server == server.Name })
+	if i < 0 {
+		c.mu.Unlock()
+		return State{}, fmt.Errorf("the MCP server %s isn't connected", server.Name)
+	}
+	connected := c.conns[i]
+	c.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, server.StartTimeout)
+	defer cancel()
+	cfg := c.cfg
+	cfg.MaxOutputBytes = maxOutputBytes
+	tools, skipped, err := listTools(ctx, cfg, server, connected.link)
+	if err != nil {
+		return State{}, plainError{err: err, private: connected.private}
+	}
+	return State{Server: server, Tools: tools, Skipped: skipped}, nil
 }
 
 func (c *Client) Close(ctx context.Context) error {
@@ -220,7 +277,12 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
+	if server.Problem != nil {
+		state.Err = server.Problem
+		return nil, state
+	}
 	private := &private{keys: c.cfg.hiding(func() []string { return domain.KeysInProse(c.cfg.Secrets()) })}
+	private.addKeys(server.Headers)
 	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
@@ -259,8 +321,8 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		}
 		return nil, state
 	}
-	connected := &conn{private: private, session: session, group: started}
-	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
+	connected := &conn{server: server.Name, private: private, session: session, group: started, link: &link{session: session, private: private, stray: stray}}
+	state.Tools, state.Skipped, err = listTools(start, c.cfg, server, connected.link)
 	if err != nil {
 		stopErr := connected.close(start)
 		return nil, State{Server: server, Err: startError(start, server, private, renewing, sending, err, stderr, stray), StopErr: stopErr}
@@ -328,7 +390,7 @@ func (c *Client) transport(server Server, private *private) (sdk.Transport, *std
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           client,
-			OAuthHandler:         &storedSignIn{server: server.Name, editor: server.Editor},
+			OAuthHandler:         &storedSignIn{server: server},
 			DisableStandaloneSSE: true,
 		}, stderr, nil, nil
 	}
@@ -349,7 +411,7 @@ func (c *Client) transport(server Server, private *private) (sdk.Transport, *std
 	return &sdk.CommandTransport{Command: cmd, TerminateDuration: exitWait}, stderr, cmd, nil
 }
 
-func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool, []string, error) {
+func listTools(ctx context.Context, cfg Config, server Server, l *link) ([]*Tool, []string, error) {
 	var tools []*Tool
 	var left leftOut
 	seen := map[string]bool{}
@@ -365,10 +427,10 @@ func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool
 				continue
 			}
 			offered[t.Name] = true
-			if len(server.Tools) > 0 && !slices.Contains(server.Tools, t.Name) {
+			if !server.Tools.Offers(t.Name) {
 				continue
 			}
-			tool, problem := c.newTool(server, l, t)
+			tool, problem := newTool(cfg, server, l, t)
 			if problem == "" && seen[tool.name] {
 				problem = "it has two tools of that name"
 			}
@@ -376,7 +438,7 @@ func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hide(t.Name)))), problem)
+				left.add(cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hide(t.Name)))), problem)
 				continue
 			}
 			seen[tool.name] = true
@@ -431,11 +493,15 @@ func shortName(name string) string {
 	return string(runes[:shownToolName]) + "…"
 }
 
-func unoffered(listed []string, offered map[string]bool) []string {
+func unoffered(choice conversation.ToolChoice, offered map[string]bool) []string {
+	list, named := "tools", choice.Only
+	if len(choice.Except) > 0 {
+		list, named = "exclude_tools", choice.Except
+	}
 	var out []string
-	for _, name := range listed {
+	for _, name := range named {
 		if !offered[name] {
-			out = append(out, fmt.Sprintf("its tools list names %q, which the server doesn't offer", name))
+			out = append(out, fmt.Sprintf("its %s list names %q, which the server doesn't offer", list, name))
 		}
 	}
 	return out

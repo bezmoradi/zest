@@ -22,8 +22,12 @@ const (
 type Prompt struct {
 	Text   string
 	Typed  string
+	ByUser []string
+	Note   string
 	Skill  string
 	Images []conversation.Image
+
+	FromZest bool
 }
 
 func HideKeysInProse(text string, keys []string) string {
@@ -173,6 +177,10 @@ func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
 		notice = KeyInPromptNotice
 	}
 	p.Text, p.Typed = text, typed
+	p.ByUser = slices.Clone(p.ByUser)
+	for i := range p.ByUser {
+		p.ByUser[i] = HideKeysInProse(p.ByUser[i], keys)
+	}
 	p.Images = slices.Clone(p.Images)
 	for i := range p.Images {
 		p.Images[i].Name = HideKeysInProse(p.Images[i].Name, keys)

@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
 	echo "usage: scripts/release.sh VERSION [OUTDIR]" >&2
-	echo "  VERSION like 1.0.0, equal to VERSION in cmd/zest/version.go without the v; OUTDIR defaults to dist" >&2
+	echo "  VERSION like 1.0.0, the newest release in CHANGELOG.md; OUTDIR defaults to dist" >&2
 	exit 2
 }
 
@@ -18,9 +18,9 @@ out=${2:-dist}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-declared=$(sed -n 's/^const VERSION = "v\([^"]*\)"$/\1/p' cmd/zest/version.go)
-if [ "$declared" != "$version" ]; then
-	echo "release: cmd/zest/version.go declares VERSION v$declared, not v$version; bump it first" >&2
+newest=$(sh scripts/newest-release.sh)
+if [ "$newest" != "$version" ]; then
+	echo "release: the newest release in CHANGELOG.md is $newest, not $version; give $version its section first" >&2
 	exit 1
 fi
 

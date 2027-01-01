@@ -6,17 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/keys/signin"
 	"github.com/bezmoradi/zest/internal/adapters/providers/responses"
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
-	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
 const (
@@ -25,7 +22,7 @@ const (
 	planNeedsScreen = "signing in to ChatGPT needs a browser on this computer, and this is an SSH session: sign in from a terminal on the computer itself, or use an API key"
 	planWayAbout    = "Use your Plus or Pro plan; opens the browser"
 	planKeyAbout    = "Pay per use"
-	wayToKeyHint    = "zest config unset " + planSourceKey + " uses an API key"
+	wayToKeyHint    = "`zest config unset " + planSourceKey + "` uses an API key"
 	stillOnPlan     = "Zest still uses your " + responses.PlanName + "; " + wayToKeyHint
 	planSourceKey   = "provider.openai.key_source"
 )
@@ -63,14 +60,21 @@ func withoutPlan(cfg configs.Config) configs.Config {
 }
 
 func newChatGPTWiring() providerWiring {
-	catalogue, listed := responses.NewCatalogue(), &installedModels{}
+	catalogue := responses.NewCatalogue()
 	w := catalogueWiring(responses.ChatGPT, catalogue, openAIKeyFile)
-	w.models, w.countless = listed.choices, true
+	w.models, w.inPlan = w.listed.choices, catalogue.Has
 	w.plan = tui.Plan{Name: responses.PlanName, Usage: responses.PlanUsageURL}
-	w.installed = listed.from(responses.ChatGPT, catalogue, func(cfg configs.Config) (keyports.KeyStore, error) {
+	w.readPlan = func(ctx context.Context, cfg configs.Config) error {
 		account, err := signin.NewChatGPT(cfg.Paths.Config, cfg.BaseURL)
-		return accountKeys{account}, err
-	})
+		if err != nil {
+			return err
+		}
+		plan, err := w.build(cfg, accountKeys{account}, nil, nil, hideReadKeys(), false)
+		if err != nil {
+			return err
+		}
+		return w.listed.read(ctx, w.label, cfg.BaseURL, plan)
+	}
 	return w
 }
 
@@ -79,7 +83,7 @@ func firstPlanNotice(cfg configs.Config) (string, error) {
 	if err != nil || !first {
 		return "", err
 	}
-	return planNotice, markShown(cfg.Paths, planStamp)
+	return planNotice, leaveStamp(cfg.Paths, planStamp)
 }
 
 func chatGPTWay(cfg configs.Config, src configs.Sources) *tui.SignIn {
@@ -114,11 +118,14 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 	if err != nil {
 		return tui.SignedIn{}, err
 	}
+	if err := refuseOtherAddress(cfg, account); err != nil {
+		return tui.SignedIn{}, err
+	}
 	cfg.KeySource = signin.ChatGPTSource
 	signedIn := !another && account.Check() == nil
 	var listing error
 	if signedIn {
-		listing = chatGPTWiring.installed(ctx, cfg)
+		listing = chatGPTWiring.readPlan(ctx, cfg)
 		signedIn = !errors.Is(listing, keydomain.ErrKeyMissing) && !errors.Is(listing, conversation.ErrKeyRejected)
 	}
 	var notes []string
@@ -130,7 +137,7 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 		if warning != "" {
 			notes = append(notes, warning)
 		}
-		listing = chatGPTWiring.installed(ctx, cfg)
+		listing = chatGPTWiring.readPlan(ctx, cfg)
 	}
 	status, err := account.Status()
 	if err != nil {
@@ -159,6 +166,21 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 	return tui.SignedIn{Account: signed, Note: strings.Join(notes, "\n"), Models: uiModels(cfg), Model: model, ModelSaved: changed}, nil
 }
 
+func refuseOtherAddress(cfg configs.Config, account *signin.ChatGPT) error {
+	if account.AtOpenAI() || conversation.OnThisComputer(cfg.BaseURL) {
+		return nil
+	}
+	address, err := conversation.Endpoint(cfg.BaseURL)
+	if err != nil {
+		return fmt.Errorf("the base URL of OpenAI can't be used: %w", err)
+	}
+	host := conversation.ServerOf(address).Address
+	if cfg.BaseURLFrom == responses.OpenAI.BaseURLEnv {
+		return conversation.OwnErrorf("the ChatGPT sign-in works only with OpenAI's own address, and %s names %s: unset that variable, or use an API key", cfg.BaseURLFrom, host)
+	}
+	return conversation.OwnErrorf("the ChatGPT sign-in works only with OpenAI's own address, and base_url names %s: `zest config unset provider.openai.base_url` goes back to OpenAI's, or use an API key", host)
+}
+
 func signInToPlan(ctx context.Context, cfg configs.Config, account *signin.ChatGPT, screen tui.SignInScreen, another bool) (warning string, err error) {
 	if noBrowserHere() {
 		return "", errors.New(planNeedsScreen)
@@ -184,13 +206,13 @@ func signInToPlan(ctx context.Context, cfg configs.Config, account *signin.ChatG
 }
 
 func planModel(cfg configs.Config) string {
-	models := chatGPTWiring.models()
-	for _, wanted := range []string{cfg.Model, responses.ChatGPT.DefaultModel} {
-		if slices.ContainsFunc(models, func(c wire.ModelChoice) bool { return c.ID == wanted }) {
-			return wanted
-		}
+	switch {
+	case chatGPTWiring.inPlan(cfg.Model):
+		return cfg.Model
+	case chatGPTWiring.has(responses.ChatGPT.DefaultModel):
+		return responses.ChatGPT.DefaultModel
 	}
-	return models[0].ID
+	return chatGPTWiring.models()[0].ID
 }
 
 func saveSource(ctx context.Context, src configs.Sources, model string) (modelSaved bool, err error) {

@@ -21,6 +21,11 @@ type buildTask struct {
 	DoneWhen string `json:"done_when"`
 }
 
+type buildMessageAction struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
 type buildDiffAction struct {
 	Kind string `json:"kind"`
 	Path string `json:"path,omitzero"`
@@ -124,21 +129,22 @@ type changedFile struct {
 }
 
 type buildReport struct {
-	Outcome        string         `json:"outcome"`
-	Received       bool           `json:"received"`
-	SentBack       bool           `json:"sent_back"`
-	Unchanged      bool           `json:"unchanged,omitzero"`
-	ChangedCount   int            `json:"changed_count,omitzero"`
-	ChangedFiles   []changedFile  `json:"changed_files,omitzero"`
-	EditedOutside  []string       `json:"edited_outside,omitzero"`
-	Tasks          []reportedTask `json:"tasks"`
-	Missing        []string       `json:"missing"`
-	Unknown        []string       `json:"unknown"`
-	Repeated       []string       `json:"repeated"`
-	NoEvidence     []string       `json:"no_evidence"`
-	Decisions      []string       `json:"decisions"`
-	Found          []string       `json:"found"`
-	OutsideChanges []string       `json:"outside_changes"`
+	Outcome          string         `json:"outcome"`
+	Received         bool           `json:"received"`
+	SentBack         bool           `json:"sent_back"`
+	Unchanged        bool           `json:"unchanged,omitzero"`
+	ChangedCount     int            `json:"changed_count,omitzero"`
+	ChangedFiles     []changedFile  `json:"changed_files,omitzero"`
+	EditedOutside    []string       `json:"edited_outside,omitzero"`
+	CallsAfterReport int            `json:"calls_after_report,omitzero"`
+	Tasks            []reportedTask `json:"tasks"`
+	Missing          []string       `json:"missing"`
+	Unknown          []string       `json:"unknown"`
+	Repeated         []string       `json:"repeated"`
+	NoEvidence       []string       `json:"no_evidence"`
+	Decisions        []string       `json:"decisions"`
+	Found            []string       `json:"found"`
+	OutsideChanges   []string       `json:"outside_changes"`
 }
 
 type notesAction struct {
@@ -197,6 +203,7 @@ type usageRecord struct {
 	CacheWrite1hTokens int64   `json:"cache_write_1h_tokens"`
 	CostUSD            float64 `json:"cost_usd"`
 	RunCostUSD         float64 `json:"run_cost_usd"`
+	RunCostAtLeast     bool    `json:"run_cost_at_least,omitzero"`
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
 	CostUnknown        bool    `json:"cost_unknown,omitzero"`

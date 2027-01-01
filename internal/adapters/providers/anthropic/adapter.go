@@ -19,11 +19,13 @@ const (
 	apiVersion = "2026-10-21"
 
 	betaThinkingBinding = "thinking-binding-controls-2026-08-01"
+	blockBindingField   = "block_binding"
 )
 
 type Config struct {
 	BaseURL      string
 	Keys         keyports.KeyStore
+	Listed       *wire.ListedModels
 	Effort       string
 	Logger       contracts.Logger
 	Tuning       wire.Tuning
@@ -38,6 +40,7 @@ type Adapter struct {
 	endpoint      string
 	cache         cacheControl
 	keys          keyports.KeyStore
+	listed        *wire.ListedModels
 	client        *http.Client
 	effort        atomic.Pointer[string]
 	logger        contracts.Logger
@@ -55,6 +58,9 @@ var _ ports.Provider = (*Adapter)(nil)
 func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("anthropic provider: no key store")
+	}
+	if cfg.Listed == nil {
+		return nil, errors.New("anthropic provider: no place for the model list")
 	}
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("anthropic provider: no sanitizer")
@@ -80,6 +86,7 @@ func New(cfg Config) (*Adapter, error) {
 		endpoint: endpoint,
 		cache:    cacheFiveMinutes,
 		keys:     cfg.Keys,
+		listed:   cfg.Listed,
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},

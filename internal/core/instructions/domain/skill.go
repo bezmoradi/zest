@@ -166,6 +166,10 @@ func CommandBody(body, arguments string) string {
 	if strings.Contains(body, argumentsPlaceholder) {
 		return strings.ReplaceAll(body, argumentsPlaceholder, arguments)
 	}
+	return WithArguments(body, arguments)
+}
+
+func WithArguments(body, arguments string) string {
 	if arguments == "" {
 		return body
 	}

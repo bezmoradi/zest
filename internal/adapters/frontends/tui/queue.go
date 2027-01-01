@@ -2,34 +2,30 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
-	tea "charm.land/bubbletea/v2"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
 	queueCommandName = "/queue"
-	queueUsage       = "usage: /queue <message>"
 	inputBlanks      = " \t\n"
 )
 
 func queueMessage(text string) (string, bool) {
-	rest, ok := strings.CutPrefix(strings.TrimLeft(text, inputBlanks), queueCommandName)
-	if !ok || (rest != "" && strings.TrimLeft(rest, inputBlanks) == rest) {
+	rest, ok := strings.CutPrefix(strings.TrimLeftFunc(text, unicode.IsSpace), queueCommandName)
+	message := strings.TrimLeftFunc(rest, unicode.IsSpace)
+	if !ok || (rest != "" && message == rest) {
 		return text, false
 	}
-	return strings.TrimLeft(rest, inputBlanks), true
+	return message, true
 }
 
 func (m *model) asMessage(text string) string {
 	trimmed := strings.TrimSpace(text)
-	if trimmed == "" || !commandLine(trimmed) || m.skillCommand(trimmed) {
+	_, own := agentdomain.ParseOwnCommand(trimmed)
+	if trimmed == "" || !own && !commandLine(trimmed) || m.skillCommand(trimmed) {
 		return text
 	}
 	return queueCommandName + " " + text
-}
-
-func (m *model) showQueueUsage() tea.Cmd {
-	m.emptyInput()
-	m.remember(queueCommandName)
-	return m.slash(queueCommandName, queueCommandName)
 }

@@ -14,16 +14,17 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
-	autopilotUsage        = "run commands and edits without asking (risky ones ask)"
-	readOnlyUsage         = "let the model run no command and edit none of your files"
-	readOnlyFormat        = "read-only mode is on (%s): no commands, no file changes"
-	autopilotFlagNotice   = "--" + permission.AutopilotOnNotice
-	autopilotConfigNotice = permission.AutopilotOnNotice + " (config file)"
-	autopilotHomeNotice   = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
-	homeFolderNotice      = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and /undo has no snapshots. Start Zest in a project folder"
+	autopilotUsage      = "run commands and edits without asking (risky ones ask)"
+	readOnlyUsage       = "let the model run no command and edit none of your files"
+	readOnlyFormat      = "read-only mode is on%s: no commands, no file changes"
+	autopilotFlagNotice = "`--autopilot` is on"
+	autopilotHomeNotice = "autopilot stays off here, though the config file turns it on: " + permission.HomeRootReason
+	homeFolderNotice    = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and `/undo` has no snapshots. Start Zest in a project folder"
+	homeAutopilotNotice = "this folder is your home folder or holds it: reads and searches ask here while autopilot is off, and `/undo` has no snapshots. Start Zest in a project folder"
 )
 
 func flagOrConfig(flag, set, configured bool) bool {
@@ -33,16 +34,27 @@ func flagOrConfig(flag, set, configured bool) bool {
 	return configured
 }
 
-func autopilotAt(auto, set, home bool) (bool, string, error) {
-	if auto && home && set {
+func homeRefusesAutopilot(home bool, kinds asks.Set) bool {
+	return home && kinds.Has(asks.DeleteOutside)
+}
+
+func homeNoticeWith(kinds asks.Set) string {
+	if homeRefusesAutopilot(true, kinds) {
+		return homeFolderNotice
+	}
+	return homeAutopilotNotice
+}
+
+func autopilotAt(auto, set, refused bool) (bool, string, error) {
+	if auto && refused && set {
 		return false, "", autopilotRefused()
 	}
-	on, notice := configuredAutopilot(auto, home)
+	on, notice := configuredAutopilot(auto, refused)
 	return on, notice, nil
 }
 
-func configuredAutopilot(on, home bool) (bool, string) {
-	if on && home {
+func configuredAutopilot(on, refused bool) (bool, string) {
+	if on && refused {
 		return false, autopilotHomeNotice
 	}
 	return on, ""
@@ -52,16 +64,16 @@ func autopilotNotice(set bool) string {
 	if set {
 		return autopilotFlagNotice
 	}
-	return autopilotConfigNotice
+	return permission.AutopilotOnNotice
 }
 
 func readOnlyNotice(set, configured bool) string {
-	from := "as the session was left"
+	from := " (as the session was left)"
 	switch {
 	case set:
-		from = "--read-only"
+		from = " (`--read-only`)"
 	case configured:
-		from = "config file"
+		from = ""
 	}
 	return fmt.Sprintf(readOnlyFormat, from)
 }
@@ -91,7 +103,7 @@ func rootHoldsHome(root string) bool {
 }
 
 func autopilotRefused() error {
-	return usageError{"--autopilot can't be used here: " + permission.HomeRootReason}
+	return usageError{"`--autopilot` can't be used here: " + permission.HomeRootReason}
 }
 
 func zestFolders(paths configs.Paths) []string {

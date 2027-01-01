@@ -15,5 +15,5 @@ type Runner interface {
 	CanSend(prompt domain.Prompt) error
 	CanRetry() error
 	CanCompact() error
-	Steer(text string) bool
+	Steer(prompt domain.Prompt) bool
 }

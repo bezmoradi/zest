@@ -2,20 +2,21 @@
 
 Zest is a minimalist terminal coding agent in Go: one binary, `zest`, that sends a request to a model and runs the model's `bash` and `edit` calls only after the user approves them.
 
-Before you change a file, read every rule file below that covers it. Your tool may load none of them by itself.
+Before you change a file, read every rule file below that covers it; your tool may load none.
 
 ## Rules that apply everywhere
 
 - **No Go test files.** Never add `*_test.go` or `testdata/`. Proctor specifications under `proctor/` are the only automated tests; what they can't reach is a hand check in `docs/hand-checks.md`.
-- **No comments** in any file: code, configuration, scripts, Python docstrings, HTML comments in Markdown. `scripts/lint.sh comments` fails on any, and on a file type it doesn't know. The reason behind a rule goes into the narrowest rule file or `docs/development.md`. The only exceptions are `go.mod`'s `// indirect` markers and Go directives such as `//go:build`.
+- **No comments** in any file, Python docstrings and HTML comments in Markdown included. `scripts/lint.sh comments` fails on any, and on an unknown file type. A rule's reason goes into the narrowest rule file or `docs/development.md`. Exceptions: `go.mod`'s `// indirect` and Go directives such as `//go:build`.
 - **Never use a real API key.** Runs under test use a dummy key, the provider's address pointing at Proctor's simulator, and their own `ZEST_HOME`. Never read or use `~/.claude` or the maintainer's key; the maintainer runs real-API checks by hand. No secret goes into a file, a log or a commit.
 - **Never weaken a gate to get a green build**: not `.go-arch-lint.yml`, `.golangci.yml`, a script's check, a Proctor spec, a timeout or an assertion. Fix the code, or stop and ask.
 - **The dependency rule**: `cmd → adapters → services → ports ← domain`. `scripts/check-arch.sh` enforces it.
-- **Nothing extra.** No dead code, no option or layer without a use today, no new dependency without the owner's OK, no code copied from another project.
-- **No backward compatibility.** Change every caller in the same change and delete the old version, without shims or aliases. Stored data gets a one-time migration, never code that reads both formats.
+- **Nothing extra.** No dead code, no option or layer without a use today, no new dependency without the owner's OK, no code copied from others' projects.
+- **No backward compatibility.** Change every caller with it and delete the old version: no shims, no aliases. Stored data gets a one-time migration, never code that reads both formats.
 - **No hidden errors.** Handle an error or return it with context, and never fall back silently to a default.
-- **Fix what you find.** A fault you meet, however small or old, gets a commit of its own, or a report when it is too big. Ask the owner before a step that is hard to undo.
+- **Fix what you find.** A fault you meet, however small or old, gets its own commit, or a report if too big. Ask the owner before a step hard to undo.
 - **Prove it.** A change in behavior has a spec, or else a hand check, that failed before it and passes after it, and the docs, usage text and `CHANGELOG.md` change with it. Report what you ran, what failed and what you didn't check.
+- **A subagent runs only the Proctor specs it added or updated,** never a full suite. The main agent runs every suite once, after the last merge.
 
 ## Commands
 
@@ -29,22 +30,24 @@ sh scripts/check-arch.sh  import rules, core tags, WebAssembly gates
 sh scripts/check-build.sh  build and run zest
 ```
 
-Before every commit, run `scripts/lint.sh` for `comments` and `go`, `scripts/check-go.sh modules` and `scripts/check-arch.sh`, and the other `lint.sh` checks for what you touched; CI runs all of them. `docs/development.md` has the setup, the other suites and the reasons for the build.
+Before every commit, run `scripts/lint.sh` for `comments` and `go`, `scripts/check-go.sh modules` and `scripts/check-arch.sh`, and the other `lint.sh` checks for what you touched; CI runs all of them. `docs/development.md` has the setup and the other suites.
 
 ## Rules for a folder
 
 | Read | Before you change |
 |---|---|
-| [internal/core](internal/core/AGENTS.md) | the core: aggregates, ports, the agent loop |
-| [internal/adapters](internal/adapters/AGENTS.md) | any adapter |
-| [internal/adapters/providers](internal/adapters/providers/AGENTS.md) | a model provider |
-| [internal/adapters/tools](internal/adapters/tools/AGENTS.md) | a tool the model calls |
+| [core](internal/core/AGENTS.md) | the core |
+| [adapters](internal/adapters/AGENTS.md) | any adapter |
+| [tui](internal/adapters/frontends/tui/AGENTS.md) | a screen |
+| [providers](internal/adapters/providers/AGENTS.md) | a model provider |
+| [extensions](internal/adapters/extensions/AGENTS.md) | the extension host |
+| [tools](internal/adapters/tools/AGENTS.md) | a tool the model calls |
 | [cmd/zest](cmd/zest/AGENTS.md) | the wiring or a shell command |
 | [proctor](proctor/AGENTS.md) | any spec or suite |
 | [proctor/main](proctor/main/AGENTS.md) | the main suite, its drivers and environment |
-| [proctor/main/tools/splitproxy](proctor/main/tools/splitproxy/AGENTS.md) | a spec that splits, breaks or holds network answers |
+| [splitproxy](proctor/main/tools/splitproxy/AGENTS.md) | a spec that splits, breaks or holds network answers |
 | [scripts](scripts/AGENTS.md) | a script or a linter |
-| [tools/repocheck](tools/repocheck/AGENTS.md) | `repocheck` |
+| [repocheck](tools/repocheck/AGENTS.md) | `repocheck` |
 | [.github](.github/AGENTS.md) | a workflow, CODEOWNERS or a ruleset |
 
 ## Rules for several folders

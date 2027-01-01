@@ -141,7 +141,7 @@ func (r *Repo) answersIn(ctx context.Context, g *git, folder string) (bool, erro
 	defer cancel()
 	answered := make(chan error, 1)
 	go func() {
-		answered <- listSettings(asking, &git{path: g.path, root: folder, environ: projectEnviron(r.env)})
+		answered <- listSettings(asking, &git{path: g.path, root: folder, environ: projectEnviron(r.env())})
 	}()
 	if isDoneIn(answered, usualAnswer) {
 		return true, nil

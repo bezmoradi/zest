@@ -22,14 +22,14 @@ var (
 	worktreeFolders = map[string]int{addCommand: 1, "move": 2}
 )
 
-func (s Spot) checkedOutHold(sub string, own []gitOption, given gitWords, call Call) string {
+func (s Spot) checkedOutHold(sub string, own []gitOption, given gitWords, call Call) Hold {
 	for _, w := range checkedOut(sub, own, given, call.Values.WorkTrees()) {
 		w.Place, w.Globs = call.Place, call.Globs
-		if hold := s.WriteHold(w); hold != "" {
+		if hold := s.WriteHold(w); hold.Asks() {
 			return hold
 		}
 	}
-	return ""
+	return Hold{}
 }
 
 func checkedOut(sub string, own []gitOption, given gitWords, workTrees []string) []Write {
@@ -47,12 +47,16 @@ func checkedOut(sub string, own []gitOption, given gitWords, workTrees []string)
 		return append(out, copiedRepository(given.operands, given.has(bareClones...))...)
 	case sub == "submodule" && wordAt(given.operands, 0) == addCommand:
 		return copiedRepository(given.operands[1:], false)
-	case sub == "worktree":
+	case sub == gitTrees:
 		if at, ok := worktreeFolders[wordAt(given.operands, 0)]; ok && at < len(given.operands) {
 			return []Write{{Path: given.operands[at]}}
 		}
 	}
-	return nil
+	var out []Write
+	for _, prefix := range gitPrefixes(sub, given) {
+		out = append(out, Write{Path: prefix})
+	}
+	return out
 }
 
 func copiedRepository(operands []string, bare bool) []Write {
@@ -79,10 +83,10 @@ func repositoryName(address string, bare bool) string {
 	return name
 }
 
-func (s Spot) gitHubCloneHold(call Call) string {
+func (s Spot) gitHubCloneHold(call Call) Hold {
 	given, clones := gitHubClone(call)
 	if !clones {
-		return ""
+		return Hold{}
 	}
 	return s.checkedOutHold(cloneCommand, nil, given, call)
 }

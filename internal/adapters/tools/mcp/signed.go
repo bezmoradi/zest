@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 
 	"golang.org/x/oauth2"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const refusedGrant = "invalid_grant"
@@ -53,7 +55,7 @@ type signedInTransport struct {
 }
 
 func (t signedInTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if originOf(req.URL) != t.origin {
+	if conversation.Origin(req.URL) != t.origin {
 		return t.base.RoundTrip(req)
 	}
 	token, err := t.token(req.Context())

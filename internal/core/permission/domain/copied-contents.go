@@ -17,25 +17,25 @@ const (
 	copyValueLetter = "St"
 )
 
-func (s Spot) contentsHold(name string, args []string, call Call) string {
+func (s Spot) contentsHold(name string, args []string, call Call) Hold {
 	if slices.Contains(mirrorPrograms, name) {
 		return s.mirroredContentsHold(name, args, call)
 	}
 	if name != copyProgram && name != syncProgram || !slices.ContainsFunc(args, copiesFolders) {
-		return ""
+		return Hold{}
 	}
 	given := writerReadings[name][0].joinedArguments(args)
 	into, sources := given.destination()
-	if into == "" || Unread(into) || s.writesHold(slices.Values([]string{writtenPath{folder: into, name: hiddenNames}.joined()}), call) == "" {
-		return ""
+	if into == "" || Unread(into) || !s.writesHold(slices.Values([]string{writtenPath{folder: into, name: hiddenNames}.joined()}), call).Asks() {
+		return Hold{}
 	}
 	whole := name == copyProgram && slices.ContainsFunc(args, func(arg string) bool {
 		return shortened(arg, noTargetFolder) || shortFlag(arg, noTargetLetter, copyValueLetter)
 	})
 	var kept []string
 	if name == syncProgram {
-		if given.has(optCheck) || given.has(optWholePaths) || onOtherMachine(into) {
-			return ""
+		if given.has(optCheck) || given.keepsPaths() || onOtherMachine(into) {
+			return Hold{}
 		}
 		kept = s.excludedFromSync(args, call)
 		if slices.ContainsFunc(args, func(arg string) bool { return arg == cvsExclude || shortFlag(arg, cvsLetter, rsyncValues) }) {
@@ -54,10 +54,10 @@ func (s Spot) contentsHold(name string, args []string, call Call) string {
 	return s.writesHold(slices.Values(written), call)
 }
 
-func (s Spot) mirroredContentsHold(name string, args []string, call Call) string {
+func (s Spot) mirroredContentsHold(name string, args []string, call Call) Hold {
 	into, sources, mirrors := mirrored(name, writerReadings[name][0].joinedArguments(args))
-	if !mirrors || into == "" || Unread(into) || s.writesHold(slices.Values([]string{writtenPath{folder: into, name: hiddenNames}.joined()}), call) == "" {
-		return ""
+	if !mirrors || into == "" || Unread(into) || !s.writesHold(slices.Values([]string{writtenPath{folder: into, name: hiddenNames}.joined()}), call).Asks() {
+		return Hold{}
 	}
 	var written []string
 	for _, source := range sources {
@@ -72,12 +72,12 @@ func (s Spot) mirroredContentsHold(name string, args []string, call Call) string
 }
 
 func (s Spot) isFile(path string, call Call) bool {
-	places := call.paths(s.Root, path)
+	places := s.paths(call.Place, path)
 	return s.Exists != nil && len(s.foldersAt(path, call)) == 0 && !slices.ContainsFunc(places, func(place string) bool { return !s.Exists(place) })
 }
 
 func (s Spot) foldersAt(source string, call Call) []string {
-	return slices.DeleteFunc(call.paths(s.Root, source), func(folder string) bool {
+	return slices.DeleteFunc(s.paths(call.Place, source), func(folder string) bool {
 		if s.IsFolder == nil || strings.ContainsAny(folder, GlobChars) {
 			return s.IsFolder == nil
 		}

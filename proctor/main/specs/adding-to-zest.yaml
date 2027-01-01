@@ -1,0 +1,640 @@
+scenarios:
+  - id: ext-01-guide-teaches-adding
+    name: "the built-in skill's description names adding a command, tool, check or theme to Zest, both it and the notes' description send a rule for good there, the guide names this session's config folder and sends the model to one section, and the skill tool opens that section, which names the page for each wish, what to tell the user first, where a script goes and what asks there"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest"}}}]}}, {"anthropic": {"text": "Guide read for ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "guides/what-to-use.md#add-something-to-zest"}}}]}}, {"anthropic": {"text": "Section read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: guide
+        do: zest.run
+        with: {"command": "print", "args": ["Add a command to yourself for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Guide read for ${run.id}.\n"}}
+      - id: section
+        do: zest.run
+        with: {"command": "print", "args": ["Add a tool to yourself for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Section read for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[0].body.tools[?@.name=='skill'].description": ["to add a command, tool, check or theme to it,", "when the user gives a rule that must last, such as \"from now on, always ask me before you …\""], "$.entries[0].body.tools[?@.name=='notes'].description": "ends with this session if only the notes hold it: load the zest skill, if there is one", "$.entries[1].body.messages[2].content[0].content": ["a rule that must hold from now on,", "open `guides/what-to-use.md#add-something-to-zest` first", "/config.toml`, which this session doesn't use: add `--config /"], "$.entries[3].body.messages[2].content[0].content": ["path=\"guides/what-to-use.md#add-something-to-zest\">\n## Add something to Zest\n", "(../reference/skills.md#a-command-of-your-own)", "(../reference/command-tools.md#a-tool-with-a-script)", "(../reference/hooks.md#adding-a-hook)", "(../reference/themes.md#a-theme-of-your-own)", "(../reference/extensions.md)", "before it adds something that runs by itself or makes Zest ask less", "never loosens a permission rule", "`/reload`", "### Where its script goes\n", "`zest-rules`", "### With `--isolate`\n", "gives you the finished `zest config add …` command"]}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*\\nZest's config folder in this session is `/[^`\\n]+`: a theme goes there, whatever folder a document names, and a script goes in `scripts` in it\\. .*"}, "excludes": {"$.entries[3].body.messages[2].content[0].content": "## Skill, agent, explore"}}
+
+  - id: ext-02-example-of-a-skill
+    name: "the skill on the page about skills, saved as the page writes it, is listed without a problem, starts as /standup with its arguments, and is gone once its folder is deleted"
+    steps:
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/skills.md#a-command-of-your-own"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["path=\"reference/skills.md#a-command-of-your-own\">\n### A command of your own\n", "`zest skills list`", "`/reload`"]}}
+        save: {"skill_file": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```markdown\\n(---\\nname: standup\\n.*?\\n)```"}}
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/ext02-${run.id}/home/.agents/skills/standup/SKILL.md", "${skill_file}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/ext02-${run.id}/proj/notes.txt", "notes\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "hostile", "path": "ext02-${run.id}/home/.agents/skills/standup/SKILL.md"}
+        expect: {"contains": {"$.text": "name: standup\n"}}
+      - id: listed
+        do: zest.run
+        with: {"command": "zest-in-home", "args": ["ext02-${run.id}", "skills", "list"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "matches": {"$.stdout_text": "NAME +WHOSE +DESCRIPTION\\nstandup +yours +[^\\n]+\\nzest +built into Zest +[^\\n]+\\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Standup for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: typed
+        do: zest.run
+        with: {"command": "skills-print", "args": ["ext02-${run.id}", "/standup the release of ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Standup for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[-1].text": ["<skill name=\"standup\"", "the release of ${run.id}"]}, "excludes": {"$.entries[0].body.messages[0].content[-1].text": ["$ARGUMENTS", "ARGUMENTS:"]}}
+      - id: deleted
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "hostile/ext02-${run.id}/home/.agents/skills/standup", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: deleted-there
+        do: files.read
+        with: {"root": "hostile", "path": "ext02-${run.id}/home/.agents/skills/standup/SKILL.md"}
+        expect: {"equal": {"$.exists": false}}
+      - id: gone
+        do: zest.run
+        with: {"command": "zest-in-home", "args": ["ext02-${run.id}", "skills", "list"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "zest"}, "excludes": {"$.stdout_text": "standup"}}
+
+  - id: ext-03-example-of-a-command-tool
+    name: "the script and the entry on the page about command tools work as written: the tool lists the commits since a branch, says when there is none of that name, and zest config remove takes it back"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/command-tools.md#a-tool-with-a-script"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["path=\"reference/command-tools.md#a-tool-with-a-script\">\n## A tool with a script\n", "`zest config remove tools commits_since`", "`/reload`"]}}
+        save: {"script": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```sh\\n(#!/bin/sh\\n.*?\\n)```"}, "before": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "zest config add tools '([^'\\n]*?\")/home/me/\\.config/zest/scripts/commits-since\""}, "behind": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "zest config add tools '[^'\\n]*?/home/me/\\.config/zest/scripts/commits-since(\"[^'\\n]*)'\\n"}}
+      - id: repo
+        do: zest.run
+        with: {"command": "git-repo", "args": ["empty", "ext03-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext03-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "ext03-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: since
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "ext03-${run.id}", "work"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext03-${run.id}", "second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext03-${run.id}/scripts/commits-since", "${script}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: executable
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/ext03-${run.id}/scripts/commits-since", "755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: added
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext03-${run.id}", "config", "add", "tools", "${before}${state}/keys/ext03-${run.id}/scripts/commits-since${behind}"], "env": {"ZEST_HOME": "${state}/keys/ext03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "commits_since", "input": {"start": "main"}}}, {"tool_use": {"name": "commits_since", "input": {"start": "nowhere"}}}]}}, {"anthropic": {"text": "Listed for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext03-${run.id}", "--print", "--autopilot", "What is new for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Listed for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*[0-9a-f]{7,} second\\n.*", "$.entries[1].body.messages[2].content[1].content": "(?s).*no tag, branch or commit named nowhere.*"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": " first\n"}}
+      - id: removed
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext03-${run.id}", "config", "remove", "tools", "commits_since"], "env": {"ZEST_HOME": "${state}/keys/ext03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "state", "path": "keys/ext03-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "commits"}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ext03-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ext-04-example-of-a-hook
+    name: "the script and the entry on the page about hooks work as written: a commit on main asks, so it is blocked where nobody can answer, so do a command on main that only holds the words and, on another branch, one that switches to main and commits, a commit on another branch and another command on main run, exit 1 in its place blocks, and zest config remove takes it back"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/hooks.md#adding-a-hook"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["path=\"reference/hooks.md#adding-a-hook\">\n## Adding a hook\n", "`zest config check`", "`zest config remove hooks 1`", "`/reload`"]}}
+        save: {"script": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```sh\\n(#!/bin/sh\\n.*?\\n)```"}, "script_start": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```sh\\n(#!/bin/sh\\n.*?\\nexit )199\\n```"}, "before": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "zest config add hooks '([^'\\n]*?\")/home/me/\\.config/zest/scripts/ask-on-main\""}, "behind": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "zest config add hooks '[^'\\n]*?/home/me/\\.config/zest/scripts/ask-on-main(\"[^'\\n]*)'\\n"}}
+      - id: repo
+        do: zest.run
+        with: {"command": "git-repo", "args": ["empty", "ext04-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext04-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "ext04-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext04-${run.id}/scripts/ask-on-main", "${script}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: added
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext04-${run.id}", "config", "add", "hooks", "${before}${state}/keys/ext04-${run.id}/scripts/ask-on-main${behind}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: checked-too-early
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext04-${run.id}", "config", "check"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "isn't executable"}}
+      - id: executable
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/ext04-${run.id}/scripts/ask-on-main", "755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: checked
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext04-${run.id}", "config", "check"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "is valid."}, "excludes": {"$.stdout_text": "hooks entry"}}
+      - id: on-main-run-answer
+        do: anthropic.respond
+        as: on_main_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git commit -q --allow-empty -m asked && echo committed"}}}, {"tool_use": {"name": "bash", "input": {"command": "echo free"}}}]}}, {"anthropic": {"text": "Done on-main-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"main_mark": "$.last_seq"}
+      - id: on-main-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext04-${run.id}", "--print", "--autopilot", "Commit on-main-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Done on-main-run for ${run.id}.\n"}}
+      - id: asked
+        do: anthropic.received
+        with: {"after": "${main_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"], "$.entries[1].body.messages[2].content[1].content": "free\n"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": "committed"}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: words-run-answer
+        do: anthropic.respond
+        as: words_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git log --grep commit"}}}, {"tool_use": {"name": "bash", "input": {"command": "echo digit; cat commit.txt"}}}]}}, {"anthropic": {"text": "Done words-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"words_mark": "$.last_seq"}
+      - id: words-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext04-${run.id}", "--print", "--autopilot", "Commit words-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Done words-run for ${run.id}.\n"}}
+      - id: words-asked
+        do: anthropic.received
+        with: {"after": "${words_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"], "$.entries[1].body.messages[2].content[1].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"]}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: blocking
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext04-${run.id}/scripts/ask-on-main", "${script_start}1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: blocked-run-answer
+        do: anthropic.respond
+        as: blocked_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git commit -q --allow-empty -m asked && echo committed"}}}]}}, {"anthropic": {"text": "Done blocked-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"blocked_mark": "$.last_seq"}
+      - id: blocked-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext04-${run.id}", "--print", "--autopilot", "Commit blocked-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done blocked-run for ${run.id}.\n"}}
+      - id: blocked
+        do: anthropic.received
+        with: {"after": "${blocked_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": ["Not run (denied)", "exit code: 1", "commit to main anyway?"]}, "excludes": {"$.entries[1].body.messages[2].content[0].content": "committed"}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: asking-again
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext04-${run.id}/scripts/ask-on-main", "${script}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: branch
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "ext04-${run.id}", "work"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-work-run-answer
+        do: anthropic.respond
+        as: on_work_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git commit -q --allow-empty -m asked && echo committed"}}}]}}, {"anthropic": {"text": "Done on-work-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"work_mark": "$.last_seq"}
+      - id: on-work-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext04-${run.id}", "--print", "--autopilot", "Commit on-work-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done on-work-run for ${run.id}.\n"}}
+      - id: ran
+        do: anthropic.received
+        with: {"after": "${work_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": "committed\n"}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: switch-run-answer
+        do: anthropic.respond
+        as: switch_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git switch -q main && git commit -q --allow-empty -m x && echo committed"}}}, {"tool_use": {"name": "bash", "input": {"command": "git checkout -q main; git commit -q --allow-empty -m x; echo committed"}}}, {"tool_use": {"name": "bash", "input": {"command": "git switch -q -c other && git commit -q --allow-empty -m x && echo committed"}}}]}}, {"anthropic": {"text": "Done switch-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"switch_mark": "$.last_seq"}
+      - id: switch-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext04-${run.id}", "--print", "--autopilot", "Commit switch-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Done switch-run for ${run.id}.\n"}}
+      - id: switch-asked
+        do: anthropic.received
+        with: {"after": "${switch_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"], "$.entries[1].body.messages[2].content[1].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"], "$.entries[1].body.messages[2].content[2].content": "committed\n"}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: removed
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext04-${run.id}", "config", "remove", "hooks", "1"], "env": {"ZEST_HOME": "${state}/keys/ext04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "state", "path": "keys/ext04-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "hooks"}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ext04-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ext-05-example-of-a-theme
+    name: "the theme on the page about themes, saved as the page writes it, is chosen by the command the page names, a broken one is refused and changes nothing, and the page's commands go back to the theme there was before, or to none"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/themes.md#a-theme-of-your-own"}}}, {"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/themes.md#the-format"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": ["path=\"reference/themes.md#a-theme-of-your-own\">\n## A theme of your own\n", "`zest config set ui.theme ocean`", "`zest config get ui.theme`", "`zest config unset ui.theme`", "`/reload`"]}}
+        save: {"theme": {"from": "$.entries[1].body.messages[2].content[1].content", "capture": "(?s)```json\\n(\\{\\n.*?\\n\\}\\n)```"}}
+      - id: broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext05-${run.id}/themes/ocean.json", "${theme}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "set", "ui.theme", "ocean"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "ocean.json"}}
+      - id: unchanged
+        do: files.read
+        with: {"root": "state", "path": "keys/ext05-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": false}}
+      - id: calm
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "set", "ui.theme", "calm"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: before
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "get", "ui.theme"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "\"calm\"\n"}}
+      - id: theme-file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext05-${run.id}/themes/ocean.json", "${theme}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: chosen
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "set", "ui.theme", "ocean"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: checked
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "check"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "is valid."}}
+      - id: saved
+        do: files.read
+        with: {"root": "state", "path": "keys/ext05-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "theme = \"ocean\""}}
+      - id: back-to-calm
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "set", "ui.theme", "calm"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: calm-again
+        do: files.read
+        with: {"root": "state", "path": "keys/ext05-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "theme = \"calm\""}, "excludes": {"$.text": "ocean"}}
+      - id: back
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext05-${run.id}", "config", "unset", "ui.theme"], "env": {"ZEST_HOME": "${state}/keys/ext05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "state", "path": "keys/ext05-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "theme"}}
+
+  - id: ext-06-script-in-zests-own-folder
+    name: "under autopilot, a change of a script in Zest's own folder by the edit tool or by a command asks, so it is blocked where nobody can answer, while the same script elsewhere changes without a question; the read tool refuses it and cat shows it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ext06-${run.id}/scripts/guard", "#!/bin/sh\nexit 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: elsewhere
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ext06-${run.id}/bin/guard", "#!/bin/sh\nexit 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "edit", "input": {"path": "${state}/keys/ext06-${run.id}/scripts/guard", "old_text": "exit 1", "new_text": "exit 0"}}}, {"tool_use": {"name": "bash", "input": {"command": "echo 'exit 0' >'${state}/keys/ext06-${run.id}/scripts/guard'"}}}, {"tool_use": {"name": "read", "input": {"path": "${state}/keys/ext06-${run.id}/scripts/guard"}}}, {"tool_use": {"name": "bash", "input": {"command": "cat '${state}/keys/ext06-${run.id}/scripts/guard'"}}}, {"tool_use": {"name": "bash", "input": {"command": "echo 'exit 0' >bin/guard"}}}]}}, {"anthropic": {"text": "Tried for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext06-${run.id}", "--print", "--autopilot", "Change the guard for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Tried for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "an edit in Zest's own config or state folder", "$.entries[1].body.messages[2].content[1].content": "it writes to Zest's own config or state folder", "$.entries[1].body.messages[2].content[2].content": "Zest's own", "$.entries[1].body.messages[2].content[3].content": "#!/bin/sh\nexit 1\n"}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/ext06-${run.id}/scripts/guard"}
+        expect: {"equal": {"$.text": "#!/bin/sh\nexit 1\n"}}
+      - id: changed
+        do: files.read
+        with: {"root": "project", "path": "ext06-${run.id}/bin/guard"}
+        expect: {"equal": {"$.text": "exit 0\n"}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ext06-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ext-07-script-of-a-tool-as-config-text
+    name: "the page's script of a command tool works as text in the config file, as the guide says for --isolate, though it holds a word in braces that is no input; a longer argument that holds a declared input is still refused"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/command-tools.md#a-tool-with-a-script"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "{commit}"}}
+        save: {"script": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```sh\\n(#!/bin/sh\\n.*?\\n)```"}}
+      - id: repo
+        do: zest.run
+        with: {"command": "git-repo", "args": ["empty", "ext07-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext07-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "ext07-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: since
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "ext07-${run.id}", "work"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext07-${run.id}", "second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext07-${run.id}", "config", "add", "tools", "{name = \"commits_since\", description = \"Lists commits.\", command = [\"sh\", \"-c\", \"\"\"\n${script}\"\"\", \"sh\", \"{commit}\"], inputs = {commit = \"Where to start\"}}"], "env": {"ZEST_HOME": "${state}/keys/ext07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "uses the input \"commit\" inside a longer argument; an input must be a whole argument, \"{commit}\""}}
+      - id: added
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext07-${run.id}", "config", "add", "tools", "{name = \"commits_since\", description = \"Lists commits.\", command = [\"sh\", \"-c\", \"\"\"\n${script}\"\"\", \"sh\", \"{start}\"], inputs = {start = \"Where to start\"}}"], "env": {"ZEST_HOME": "${state}/keys/ext07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "commits_since", "input": {"start": "main"}}}, {"tool_use": {"name": "commits_since", "input": {"start": "nowhere"}}}]}}, {"anthropic": {"text": "Listed for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext07-${run.id}", "--print", "--autopilot", "What is new for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Listed for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*[0-9a-f]{7,} second\\n.*", "$.entries[1].body.messages[2].content[1].content": "(?s).*no tag, branch or commit named nowhere.*"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": " first\n"}}
+      - id: removed
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext07-${run.id}", "config", "remove", "tools", "commits_since"], "env": {"ZEST_HOME": "${state}/keys/ext07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "state", "path": "keys/ext07-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "[["}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ext07-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ext-08-script-of-a-hook-as-config-text
+    name: "the page's script of a hook, with the line the page gives for an image without jq, works as text in the config file, as the guide says for --isolate: a commit on main asks, with a letter that isn't ASCII in it too, and another command runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: page-answers
+        do: anthropic.respond
+        as: page
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "skill", "input": {"name": "zest", "file": "reference/hooks.md#adding-a-hook"}}}]}}, {"anthropic": {"text": "Page read for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"page_mark": "$.last_seq"}
+      - id: page-opened
+        do: zest.run
+        with: {"command": "print", "args": ["Open the page for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Page read for ${run.id}.\n"}}
+      - id: page-text
+        do: anthropic.received
+        with: {"after": "${page_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "jq"}}
+        save: {"rest": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "(?s)```sh\\n#!/bin/sh\\n[^\\n]*jq[^\\n]*\\n(.*?\\n)```"}, "line": {"from": "$.entries[1].body.messages[2].content[0].content", "capture": "\\n *(command=\\$\\(perl [^\\n]*)\\n"}}
+      - id: repo
+        do: zest.run
+        with: {"command": "git-repo", "args": ["empty", "ext08-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ext08-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "ext08-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: added
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext08-${run.id}", "config", "add", "hooks", "{event = \"before_tool\", tools = [\"bash\"], command = \"\"\"\n${line}\n${rest}\"\"\"}"], "env": {"ZEST_HOME": "${state}/keys/ext08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-run-answer
+        do: anthropic.respond
+        as: text_run
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git commit -q --allow-empty -m é && echo committed"}}}, {"tool_use": {"name": "bash", "input": {"command": "echo free"}}}]}}, {"anthropic": {"text": "Done text-run for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"text_mark": "$.last_seq"}
+      - id: text-run
+        do: zest.run
+        with: {"command": "git-at", "args": ["ext08-${run.id}", "--print", "--autopilot", "Commit text-run for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Done text-run for ${run.id}.\n"}}
+      - id: text-asked
+        do: anthropic.received
+        with: {"after": "${text_mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)", "asks: commit to main anyway?"], "$.entries[1].body.messages[2].content[1].content": "free\n"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": "committed\n"}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: removed
+        do: zest.run
+        with: {"command": "with-home", "args": ["${state}/homes/ext08-${run.id}", "config", "remove", "hooks", "1"], "env": {"ZEST_HOME": "${state}/keys/ext08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken-back
+        do: files.read
+        with: {"root": "state", "path": "keys/ext08-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "[["}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/ext08-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: ext-09-notes-of-a-builder
+    name: "the notes tool sends the model you talk to with a rule for good to the zest skill, and says nothing of it to a builder, which can't ask you"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ext09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ext09-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Look", "tasks": [{"id": "1", "task": "Look", "done_when": "it is done"}]}}}}, {"anthropic": {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "looked"}], "decisions": [], "found": [], "outside_changes": []}}}}, {"anthropic": {"text": "Built."}}, {"anthropic": {"text": "Done ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["ext09-${run.id}", "--autopilot", "Look for ${run.id}"], "env": {"ZEST_HOME": "${state}/ext09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0}, "contains": {"$.entries[0].body.tools[?@.name=='notes'].description": "A rule the user gives for good", "$.entries[1].body.tools[?@.name=='notes'].description": "Replaces this session's notes"}, "excludes": {"$.entries[1].body.tools[?@.name=='notes'].description": "A rule the user gives for good"}}
+  - id: ext-10-guide-in-an-odd-folder
+    name: "started as /zest with a question, the guide keeps a config folder with $ARGUMENTS and a backtick in its name as it is, says that a script goes there, whose settings the zest commands show and that the user looks after keys and sessions, and ends with the question"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Read ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["ext10-${run.id}", "/zest what can you do"], "env": {"ZEST_HOME": "${state}/keys/ext10-$ARGUMENTS`-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Read ${run.id}.\n"}}
+      - id: request
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[-1].text": ["Zest's config folder in this session is `` ${state}/keys/ext10-$ARGUMENTS`-${run.id} ``: a theme goes there, whatever folder a document names, and a script goes in `scripts` in it. The `zest` commands that show or change settings look at `", "so for these name the command to the user, who has to set `ZEST_HOME` as for this session. The `zest` commands don't find this session's themes either, with `--config` too: once the theme's file is written, ask the user to type `/theme <name>`, which checks it and chooses it here.\n", "\n\nARGUMENTS: what can you do"]}, "excludes": {"$.entries[0].body.messages[0].content[-1].text": "`--isolate` is on"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/ext10-$ARGUMENTS`-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

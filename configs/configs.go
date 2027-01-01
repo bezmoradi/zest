@@ -16,6 +16,12 @@ import (
 )
 
 const (
+	providerTable   = "provider"
+	providerPrefix  = providerTable + "."
+	ProviderNameKey = "provider.name"
+)
+
+const (
 	DefaultModel           = "claude-opus-5-6"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
@@ -42,8 +48,14 @@ const (
 	ContextUsageAuto       = "auto"
 	ContextUsageAlways     = "always"
 	ContextUsageOff        = "off"
+	ModesLeft              = "left"
+	ModesCenter            = "center"
+	ModesRight             = "right"
 	DefaultPromptHistory   = 1000
 	DefaultResumedMessages = 6
+	DefaultResumedLines    = 3
+	DefaultMostUsed        = 3
+	DefaultInstructions    = 32 * 1024
 	DefaultPasteChipLines  = 3
 	DefaultPasteChipChars  = 800
 	DefaultReadMaxLines    = 2000
@@ -59,6 +71,7 @@ type ProviderSettings struct {
 	Provider           string
 	Model              string
 	ExploreModel       string
+	BuilderModel       string
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
 	KeySource          string
@@ -67,47 +80,56 @@ type ProviderSettings struct {
 	BaseURLFrom        string
 	Effort             string
 	MaxRetries         int
+	MaxRetryWait       time.Duration
+	SilenceTimeout     time.Duration
+	Server             ServerSettings
 }
 
 type Config struct {
 	ProviderSettings
-	MaxOutputTokens    int
-	MaxTurns           int
-	MaxToolCalls       int
-	MaxRunCostMicroUSD int64
-	Builder            bool
-	Autopilot          bool
-	ReadOnly           bool
-	Shell              string
-	ShellRunner        string
-	ShellTimeout       time.Duration
-	MaxOutputBytes     int
-	WatchNotice        time.Duration
-	WatchRepeat        time.Duration
-	ReadMaxLines       int
-	ReadMaxLineChars   int
-	RetentionDays      int
-	Compaction         string
-	CompactAtTokens    int
-	IsolateImage       string
-	UpdatesCheck       bool
-	Web                bool
-	Theme              string
-	Notify             string
-	SettingsScope      string
-	Verbosity          string
-	ContextUsage       string
-	Suggestions        bool
-	HighlightCode      bool
-	PasteChipLines     int
-	PasteChipChars     int
-	PromptHistory      int
-	ResumedMessages    int
-	CommandsKey        string
-	MCPServers         []MCPServer
-	Telemetry          Telemetry
-	Paths              Paths
-	User               User
+	MaxOutputTokens      int
+	MaxTurns             int
+	MaxToolCalls         int
+	MaxRunCostMicroUSD   int64
+	Builder              bool
+	Autopilot            bool
+	ReadOnly             bool
+	Shell                string
+	ShellRunner          string
+	ShellTimeout         time.Duration
+	MaxOutputBytes       int
+	WatchNotice          time.Duration
+	WatchRepeat          time.Duration
+	ReadMaxLines         int
+	ReadMaxLineChars     int
+	RetentionDays        int
+	Compaction           string
+	CompactAtTokens      int
+	IsolateImage         string
+	UpdatesCheck         bool
+	Web                  bool
+	Theme                string
+	Notify               string
+	SettingsScope        string
+	Verbosity            string
+	ContextUsage         string
+	ModesPlace           string
+	Suggestions          bool
+	HighlightCode        bool
+	PasteChipLines       int
+	PasteChipChars       int
+	PromptHistory        int
+	ResumedMessages      int
+	ResumedLines         int
+	MostUsed             int
+	Undo                 bool
+	InstructionsMaxBytes int
+	CommandsKey          string
+	Keys                 []KeySetting
+	MCPServers           []MCPServer
+	Telemetry            Telemetry
+	Paths                Paths
+	User                 User
 }
 
 func (c Config) AutoCompaction() bool { return c.Compaction != CompactionOff }
@@ -153,18 +175,29 @@ type ProviderFacts struct {
 	Effort      string
 	MaxRetries  int
 	Model       string
+
+	MaxRetryWait   time.Duration
+	SilenceTimeout time.Duration
+	Server         ServerSettings
 }
 
 type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
 
 type Sources struct {
-	Getenv        func(string) string
-	File          string
-	Providers     map[string]ProviderDecoder
-	KeySources    func(provider string) []string
-	OwnTools      []string
-	CheckShortcut func(keys string) error
-	Startable     func(changed string, wasLoadable bool, cfg Config) error
+	Getenv           func(string) string
+	File             string
+	Providers        map[string]ProviderDecoder
+	Server           func(name string) ProviderDecoder
+	KeySources       func(provider string) []string
+	TelemetrySecrets func(getenv func(string) string) []string
+	OwnTools         []string
+	CheckItem        func(name string) error
+	OwnKeys          []KeySetting
+	CheckKeys        func(keyOfCommands string, keys []KeySetting) (setting string, problem error)
+	UnsetCommand     func(key string) string
+	Startable        func(changed string, wasLoadable bool, cfg Config) error
+	Writing          func(before, after User) (done func(wrote bool))
+	InUse            func() User
 }
 
 func Locate(src Sources) (Paths, error) {
@@ -175,7 +208,7 @@ func Locate(src Sources) (Paths, error) {
 	if src.File != "" {
 		file, err := filepath.Abs(src.File)
 		if err != nil {
-			return Paths{}, fmt.Errorf("--config %q: %w", src.File, err)
+			return Paths{}, conversation.OwnErrorf("`--config` %q: %w", src.File, err)
 		}
 		paths.File = file
 	}
@@ -198,6 +231,15 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	cfg, err := settle(src, paths, user)
+	return cfg, src.withWayBack(err)
+}
+
+func Settle(src Sources, user User) (Config, error) {
+	paths, err := Locate(src)
+	if err != nil {
+		return Config{}, err
+	}
 	return settle(src, paths, user)
 }
 
@@ -208,59 +250,82 @@ func (c Config) WithProvider(src Sources, name string) (Config, error) {
 }
 
 func settle(src Sources, paths Paths, user User) (Config, error) {
+	src, err := src.withServers(paths.UserConfig(), user)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := Defaults(paths)
 	cfg.User = user
 	cfg.apply(user)
+	if err := checkItems(paths.UserConfig(), user, src.CheckItem); err != nil {
+		return Config{}, err
+	}
 	if err := checkToolNames(paths.UserConfig(), user, src.OwnTools); err != nil {
 		return Config{}, err
 	}
-	if src.CheckShortcut != nil && cfg.CommandsKey != "" {
-		if err := src.CheckShortcut(cfg.CommandsKey); err != nil {
-			return Config{}, userError(paths.UserConfig(), "%s can't be %q: %v", commandsKey, cfg.CommandsKey, err)
-		}
+	if err := cfg.applyKeys(paths.UserConfig(), src); err != nil {
+		return Config{}, err
 	}
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
+	}
+	secrets, err := secretVariables(paths.UserConfig(), user, src)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := checkKeyVariables(paths.UserConfig(), user.MCPServers, secrets); err != nil {
+		return Config{}, err
+	}
+	for _, server := range user.MCPServers {
+		for _, header := range server.Headers {
+			cfg.OtherKeyEnvs = append(cfg.OtherKeyEnvs, header.Variable)
+		}
 	}
 	return cfg, nil
 }
 
 func Defaults(paths Paths) Config {
 	return Config{
-		Model:            DefaultModel,
-		Provider:         DefaultProvider,
-		MaxOutputTokens:  DefaultMaxOutputTokens,
-		Shell:            DefaultShell,
-		ShellRunner:      RunnerLocal,
-		ShellTimeout:     DefaultShellTimeout,
-		MaxOutputBytes:   DefaultMaxOutputBytes,
-		Compaction:       CompactionAuto,
-		CompactAtTokens:  DefaultCompactAtTokens,
-		IsolateImage:     DefaultIsolateImage,
-		UpdatesCheck:     true,
-		Web:              true,
-		Theme:            DefaultTheme,
-		Notify:           NotifyAuto,
-		SettingsScope:    ScopeAsk,
-		Verbosity:        VerbosityMinimal,
-		WatchNotice:      DefaultWatchNotice,
-		WatchRepeat:      DefaultWatchRepeat,
-		ReadMaxLines:     DefaultReadMaxLines,
-		ReadMaxLineChars: DefaultReadLineChars,
-		ContextUsage:     ContextUsageAuto,
-		Suggestions:      true,
-		HighlightCode:    true,
-		PasteChipLines:   DefaultPasteChipLines,
-		PasteChipChars:   DefaultPasteChipChars,
-		PromptHistory:    DefaultPromptHistory,
-		ResumedMessages:  DefaultResumedMessages,
-		Paths:            paths,
+		Model:                DefaultModel,
+		Provider:             DefaultProvider,
+		MaxOutputTokens:      DefaultMaxOutputTokens,
+		Shell:                DefaultShell,
+		ShellRunner:          RunnerLocal,
+		ShellTimeout:         DefaultShellTimeout,
+		MaxOutputBytes:       DefaultMaxOutputBytes,
+		Compaction:           CompactionAuto,
+		CompactAtTokens:      DefaultCompactAtTokens,
+		IsolateImage:         DefaultIsolateImage,
+		UpdatesCheck:         true,
+		Web:                  true,
+		Theme:                DefaultTheme,
+		Notify:               NotifyAuto,
+		SettingsScope:        ScopeAsk,
+		Verbosity:            VerbosityMinimal,
+		WatchNotice:          DefaultWatchNotice,
+		WatchRepeat:          DefaultWatchRepeat,
+		ReadMaxLines:         DefaultReadMaxLines,
+		ReadMaxLineChars:     DefaultReadLineChars,
+		ContextUsage:         ContextUsageAuto,
+		ModesPlace:           ModesCenter,
+		Suggestions:          true,
+		HighlightCode:        true,
+		PasteChipLines:       DefaultPasteChipLines,
+		PasteChipChars:       DefaultPasteChipChars,
+		PromptHistory:        DefaultPromptHistory,
+		ResumedMessages:      DefaultResumedMessages,
+		ResumedLines:         DefaultResumedLines,
+		MostUsed:             DefaultMostUsed,
+		Undo:                 true,
+		InstructionsMaxBytes: DefaultInstructions,
+		Paths:                paths,
 	}
 }
 
 func (c *Config) apply(u User) {
 	setString(&c.Model, u.Model)
 	setString(&c.ExploreModel, u.ExploreModel)
+	setString(&c.BuilderModel, u.BuilderModel)
 	setInt(&c.MaxOutputTokens, u.MaxOutputTokens)
 	setString(&c.Provider, u.Provider)
 	setInt(&c.MaxTurns, u.MaxTurns)
@@ -296,33 +361,29 @@ func (c *Config) apply(u User) {
 	setInt(&c.ReadMaxLines, u.ReadMaxLines)
 	setInt(&c.ReadMaxLineChars, u.ReadMaxLineChars)
 	setString(&c.ContextUsage, u.ContextUsage)
+	setString(&c.ModesPlace, u.ModesPlace)
 	setBool(&c.Suggestions, u.Suggestions)
 	setBool(&c.HighlightCode, u.HighlightCode)
 	setInt(&c.PasteChipLines, u.PasteChipLines)
 	setInt(&c.PasteChipChars, u.PasteChipChars)
 	setCount(&c.PromptHistory, u.PromptHistory)
 	setCount(&c.ResumedMessages, u.ResumedMessages)
+	setCount(&c.ResumedLines, u.ResumedLines)
+	setCount(&c.MostUsed, u.MostUsed)
+	setBool(&c.Undo, u.Undo)
+	setInt(&c.InstructionsMaxBytes, u.InstructionsMaxBytes)
 	setString(&c.CommandsKey, u.CommandsKey)
 	c.MCPServers = u.MCPServers
 	c.Telemetry = u.Telemetry
 }
 
 func (c *Config) applyProvider(path string, u User, src Sources) error {
-	names := make([]string, 0, len(src.Providers))
-	for name := range src.Providers {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range sortedKeys(u.Providers) {
-		if _, ok := src.Providers[name]; !ok {
-			return userError(path, "unknown table [provider.%s]: this Zest has no provider named %q%s", name, name, knownList(name, names))
-		}
-	}
 	decode, ok := src.Providers[c.Provider]
 	if !ok {
-		return userError(path, "provider.name %q is not a provider this Zest has%s", c.Provider, knownList(c.Provider, names))
+		return userError(path, "provider.name %q is not a provider this Zest has, and no [provider.<name>] table describes a server of that name%s", c.Provider, knownList(c.Provider, sortedKeys(src.Providers)))
 	}
 	c.ProviderKeySources = make(map[string]string, len(u.Providers)+1)
+	fromFile := func(string) string { return "" }
 	for _, name := range sortedKeys(u.Providers) {
 		if name == c.Provider {
 			continue
@@ -330,7 +391,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if err := checkKeySourceKind(path, name, u.Providers[name], src); err != nil {
 			return err
 		}
-		other, err := src.Providers[name](u.Providers[name], src.getenv())
+		other, err := src.Providers[name](u.Providers[name], fromFile)
 		if err != nil {
 			return providerError(path, err)
 		}
@@ -357,10 +418,35 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
 	c.MaxRetries = facts.MaxRetries
+	c.MaxRetryWait = facts.MaxRetryWait
+	c.SilenceTimeout = facts.SilenceTimeout
+	c.Server = facts.Server
 	if u.Model == "" {
 		c.Model = facts.Model
 	}
 	return nil
+}
+
+func secretVariables(path string, u User, src Sources) ([]conversation.SecretVariable, error) {
+	var secrets []conversation.SecretVariable
+	fromFile := func(string) string { return "" }
+	for _, name := range sortedKeys(src.Providers) {
+		for _, table := range []map[string]any{u.Providers[name], nil} {
+			facts, err := src.Providers[name](table, fromFile)
+			if err != nil {
+				return nil, providerError(path, err)
+			}
+			if facts.APIKeyEnv != "" {
+				secrets = append(secrets, conversation.SecretVariable{Name: facts.APIKeyEnv, For: "the API key of the provider " + name})
+			}
+		}
+	}
+	if src.TelemetrySecrets != nil {
+		for _, name := range src.TelemetrySecrets(src.getenv()) {
+			secrets = append(secrets, conversation.SecretVariable{Name: name, For: "the credentials of your telemetry collector"})
+		}
+	}
+	return secrets, nil
 }
 
 func providerError(path string, err error) error {
@@ -428,12 +514,15 @@ func setCount(dst *int, v *int) {
 func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
 	userHome := getenv("HOME")
 	if userHome == "" {
-		return Paths{}, errors.New("HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files")
+		return Paths{}, &EnvironmentError{Problem: "HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files"}
+	}
+	if !filepath.IsAbs(userHome) {
+		return Paths{}, &EnvironmentError{Problem: fmt.Sprintf("HOME must be an absolute path, got %q", userHome)}
 	}
 	paths := standardPaths(getenv, goos, userHome)
 	if home := getenv("ZEST_HOME"); home != "" {
 		if !filepath.IsAbs(home) {
-			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
+			return Paths{}, &EnvironmentError{Problem: fmt.Sprintf("ZEST_HOME must be an absolute path, got %q", home)}
 		}
 		return Paths{Config: home, State: home, Home: home, UserHome: userHome, StandardConfig: paths.StandardConfig}, nil
 	}

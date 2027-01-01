@@ -13,6 +13,7 @@ var hookStatuses = map[domain.HookStatus]string{
 	domain.HookNotStarted: "not_started",
 	domain.HookKilled:     "killed",
 	domain.HookCancelled:  "cancelled",
+	domain.HookAsked:      "asked",
 }
 
 type hookRunRecord struct {

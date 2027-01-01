@@ -10,12 +10,16 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-var _ ports.BuilderSwitch = (*Runner)(nil)
+var (
+	_ ports.BuilderSwitch      = (*Runner)(nil)
+	_ ports.BuilderModelSwitch = (*Runner)(nil)
+)
 
 const (
 	buildReportKind = "build_report"
@@ -24,8 +28,6 @@ const (
 	snapshotAfterBuild  = "the project after the build"
 	snapshotAfterChecks = "the project after the checks"
 	comparisonOfBuild   = "the files the build changed"
-
-	maxRecordedFiles = 100
 )
 
 type builder struct {
@@ -43,7 +45,7 @@ func (r *Runner) BuilderOn() bool {
 func (r *Runner) SetBuilder(_ context.Context, on bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun != "" {
+	if r.busy() {
 		return ErrBusy
 	}
 	if on == r.builderOn {
@@ -51,6 +53,21 @@ func (r *Runner) SetBuilder(_ context.Context, on bool) error {
 	}
 	r.builderOn = on
 	return nil
+}
+
+func (r *Runner) SetBuilderModel(model string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.busy() {
+		return ErrBusy
+	}
+	r.cfg.BuilderModel = model
+	return nil
+}
+
+func (rn *run) builderModel() string {
+	model, _ := domain.HelperModel(rn.cfg.BuilderModel, rn.cfg.Model)
+	return model
 }
 
 func (r *Runner) recordPendingBuilder() error {
@@ -66,54 +83,6 @@ func (r *Runner) recordPendingBuilder() error {
 	return nil
 }
 
-func (rn *run) build(ctx context.Context, callID string, a permission.Action) domain.BuildResult {
-	b, start, err := rn.builderFor(callID, a.Fresh)
-	if err != nil {
-		return domain.BuildResult{End: domain.RunEnd{Reason: domain.EndError, Message: err.Error()}}
-	}
-	task := domain.BuilderHandoff(a.Task, a.Handoff.List())
-	switch start {
-	case startAfterContextLimit:
-		task = domain.BuilderFreshTask(task)
-	case startRestarted:
-		task = domain.BuilderRestartTask(task)
-	}
-	fresh := start == startAfterContextLimit
-	h := &handoff{tasks: a.Handoff.List(), snapshot: func() string { return rn.projectNow(snapshotAfterChecks) }}
-	b.start(callID, rn, h)
-	rn.setActiveBuilder(b)
-	before := rn.projectNow(snapshotBeforeBuild)
-	end := rn.runBuilder(ctx, b, task)
-	if end.Reason == domain.EndFinished && h.missing() {
-		end = rn.runBuilder(ctx, b, domain.ReportMissingPrompt(h.tasks))
-	}
-	rn.setActiveBuilder(nil)
-	b.runner.endActiveRun()
-	if h.checks != nil {
-		rn.builderChecks = h.checks
-	}
-	if b.sink.err != nil && end.Reason != domain.EndCancelled {
-		end = outputError(b.sink.err)
-	}
-	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
-	rn.noteBuildChanges(&result.Handoff.BuildChanges, before)
-	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged, "changed_files", result.Handoff.ChangedCount, "edited_outside", len(result.Handoff.EditedOutside))
-	switch end.Reason {
-	case domain.EndContextLimit:
-		rn.dropBuilder()
-	case domain.EndLimit:
-		rn.builderLimit = end.Limit
-	}
-	return result
-}
-
-func (rn *run) runBuilder(ctx context.Context, b *builder, text string) domain.RunEnd {
-	end := b.runner.Run(ctx, domain.Prompt{Text: text})
-	rn.noChannel += end.NoChannelDenials
-	rn.unasked = domain.MergeUnasked(rn.unasked, end.Unasked)
-	return end
-}
-
 type handoff struct {
 	mu       sync.Mutex
 	tasks    []permission.BuildTask
@@ -121,8 +90,13 @@ type handoff struct {
 	gaps     domain.ReportGaps
 	sentBack bool
 	outside  []string
+	late     int
 	snapshot func() string
 	checks   *passedChecks
+
+	corrections *corrections
+	voided      bool
+	wasSentBack bool
 }
 
 type passedChecks struct {
@@ -134,7 +108,7 @@ func (h *handoff) receive(r permission.BuildReport) (string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	gaps := domain.CheckReport(h.tasks, r)
-	h.report, h.gaps = &r, gaps
+	h.report, h.gaps, h.voided, h.late = &r, gaps, false, 0
 	if !gaps.Empty() && !h.sentBack {
 		h.sentBack = true
 		return domain.ReportSentBack(gaps, h.tasks), true
@@ -142,20 +116,33 @@ func (h *handoff) receive(r permission.BuildReport) (string, bool) {
 	return domain.ReportAccepted(gaps), false
 }
 
-func (h *handoff) missing() bool {
+func (h *handoff) missing() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.report != nil || h.sentBack {
-		return false
+		return ""
 	}
 	h.sentBack = true
-	return true
+	if h.voided {
+		return domain.CorrectedReportPrompt(h.tasks)
+	}
+	return domain.ReportMissingPrompt(h.tasks)
+}
+
+func (h *handoff) corrected() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.report == nil {
+		return
+	}
+	h.report, h.gaps, h.voided, h.late = nil, domain.ReportGaps{}, true, 0
+	h.wasSentBack, h.sentBack = h.wasSentBack || h.sentBack, false
 }
 
 func (h *handoff) result() domain.HandoffReport {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack, EditedOutside: h.outside}
+	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack || h.wasSentBack, EditedOutside: h.outside, CallsAfterReport: h.late, Voided: h.voided}
 }
 
 func (h *handoff) editedOutside(path string) {
@@ -163,6 +150,20 @@ func (h *handoff) editedOutside(path string) {
 	defer h.mu.Unlock()
 	if !slices.Contains(h.outside, path) {
 		h.outside = append(h.outside, path)
+	}
+}
+
+func (h *handoff) worked() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.report != nil {
+		h.late++
+	}
+}
+
+func (rn *run) noteBuilderWork(a permission.Action, out domain.Outcome) {
+	if h := rn.currentHandoff(); h != nil && domain.CouldChangeSomething(a, out) {
+		h.worked()
 	}
 }
 
@@ -186,7 +187,7 @@ func (rn *run) noteBuildChanges(c *domain.BuildChanges, before string) {
 	if before == "" {
 		return
 	}
-	after := rn.projectNow(snapshotAfterBuild)
+	after := rn.projectNow(rn.ctx, snapshotAfterBuild)
 	if c.Unchanged = after == before; c.Unchanged || after == "" {
 		return
 	}
@@ -200,8 +201,10 @@ func (rn *run) noteBuildChanges(c *domain.BuildChanges, before string) {
 		return deletedFirst(a) - deletedFirst(b)
 	})
 	c.ChangedCount = len(changed)
-	for _, f := range changed[:min(len(changed), maxRecordedFiles)] {
-		c.ChangedFiles = append(c.ChangedFiles, domain.ChangedFile{Path: rn.shownPath(f.Path), How: string(f.Change)})
+	for i, f := range changed {
+		if domain.RecordsChangedFile(i, f.Path) {
+			c.ChangedFiles = append(c.ChangedFiles, domain.ChangedFile{Path: rn.shownPath(f.Path), How: string(f.Change)})
+		}
 	}
 }
 
@@ -212,12 +215,12 @@ func deletedFirst(f session.ChangedFile) int {
 	return 1
 }
 
-func (rn *run) projectNow(moment string) string {
+func (rn *run) projectNow(ctx context.Context, moment string) string {
 	if rn.deps.Snapshots == nil {
 		return ""
 	}
 	started := time.Now()
-	id, err := rn.deps.Snapshots.Take(rn.ctx)
+	id, err := rn.deps.Snapshots.Take(ctx)
 	rn.trace("snapshot", "of", moment, "ok", err == nil, "duration_ms", since(started))
 	if err != nil {
 		return ""
@@ -239,13 +242,13 @@ func (rn *run) noteBuilderChecks(passed bool) {
 
 func (rn *run) builderChecksHold() bool {
 	c := rn.builderChecks
-	if c == nil || c.snapshot == "" || rn.projectNow(snapshotAfterChecks) != c.snapshot {
+	if c == nil || c.snapshot == "" || rn.projectNow(rn.ctx, snapshotAfterChecks) != c.snapshot {
 		return false
 	}
 	for _, hook := range c.hooks {
 		rn.noteCheckHook(hook)
 	}
-	if rn.task != nil {
+	if rn.task != nil || rn.reopenTask() {
 		rn.task.checked = c.snapshot
 	}
 	return true
@@ -253,17 +256,40 @@ func (rn *run) builderChecksHold() bool {
 
 func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
 	if rn.deps.Snapshots == nil {
-		return "", errors.New("this session takes no snapshots of the project, so build_diff can't show changes")
+		return "", errors.New(noSnapshots + " of the project and build_diff can't show changes")
 	}
-	if rn.task == nil || rn.task.before == "" {
+	before, began, unfinished := rn.diffStart()
+	switch {
+	case !began:
 		return "", nil
+	case before == "":
+		return "", errors.New(domain.NoSnapshotBefore)
 	}
 	now, err := rn.deps.Snapshots.Take(ctx)
 	if err != nil {
 		return "", fmt.Errorf("taking a snapshot of the project: %w", err)
 	}
-	diff, err := rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
-	return rn.hideAsShown(diff), err
+	diff, err := rn.deps.Snapshots.Diff(ctx, before, now, path)
+	diff = rn.hideAsShown(diff)
+	if unfinished && err == nil {
+		diff = domain.UnfinishedDiff(diff)
+	}
+	return diff, err
+}
+
+func (rn *run) diffStart() (before string, began, unfinished bool) {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	if j := rn.job; j != nil {
+		return j.since, true, !j.ended
+	}
+	switch {
+	case rn.delivered != nil:
+		return rn.delivered.Before, true, false
+	case rn.task != nil:
+		return rn.task.before, true, false
+	}
+	return "", false, false
 }
 
 type builderStart int
@@ -273,6 +299,7 @@ const (
 	startNew
 	startAfterContextLimit
 	startRestarted
+	startAfterCrash
 )
 
 func (rn *run) builderFor(callID string, restart bool) (*builder, builderStart, error) {
@@ -284,12 +311,12 @@ func (rn *run) builderFor(callID string, restart bool) (*builder, builderStart, 
 	}
 	start := startNew
 	switch {
-	case restart && (r.builder != nil || r.builderResume != nil || r.builderFresh):
+	case restart && (r.builder != nil || r.builderResume != nil || r.builderLost != startKept):
 		start = startRestarted
 	case r.builder != nil:
 		return r.builder, startKept, nil
-	case r.builderFresh:
-		start = startAfterContextLimit
+	case r.builderLost != startKept:
+		start = r.builderLost
 	}
 	resumed := r.builderResume
 	if restart {
@@ -300,21 +327,32 @@ func (rn *run) builderFor(callID string, restart bool) (*builder, builderStart, 
 		return nil, startNew, err
 	}
 	r.builder = b
-	r.builderResume, r.builderFresh = nil, false
+	r.builderResume, r.builderLost = nil, startKept
 	return r.builder, start, nil
 }
 
 func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, error) {
+	oldChat, err := rn.deps.BuilderOldChats.ChatFolder(rn.cfg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	oldChats := rn.deps.BuilderOldChats
+	unkept := oldChats.KeepChats(rn.cfg.SessionID, compactionsOf(resumed))
+	if unkept != nil {
+		oldChat, oldChats = "", nil
+	}
 	sink := &builderSink{outer: rn.deps.Sink}
 	b := &builder{sink: sink}
 	deps := Deps{
 		Provider:     rn.deps.Provider,
 		Tools:        rn.deps.BuilderTools,
-		Approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Agent = domain.BuilderAgent }},
-		Asker:        rn.deps.Asker,
+		Approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Agent, req.Asks = domain.BuilderAgent, sink.asks }},
+		Turns:        rn.deps.Turns,
+		Asker:        builderAsker{inner: rn.deps.Asker, asks: sink.asks},
 		Sink:         sink,
 		Hooks:        rn.deps.Hooks,
 		Outputs:      rn.deps.Outputs,
+		OldChats:     oldChats,
 		Tracer:       rn.deps.Tracer,
 		Notes:        rn.deps.BuilderNotes,
 		Watch:        rn.deps.Watch,
@@ -324,30 +362,33 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		Checks:       rn.deps.Checks,
 		DoorCommands: rn.deps.DoorCommands,
 		Sanitizer:    rn.deps.Sanitizer,
+		TypedText:    rn.deps.TypedText,
 	}
 	if rn.deps.Journal != nil {
 		b.journal = &builderJournal{inner: rn.deps.Journal}
 		deps.Journal = b.journal
 	}
 	cfg := Config{
-		Model:                 rn.cfg.Model,
+		Model:                 rn.builderModel(),
 		System:                domain.BuilderSystemPrompt(rn.cfg.System),
 		MaxOutputTokens:       rn.maxOutputTokens,
+		InstructionsMaxBytes:  rn.cfg.InstructionsMaxBytes,
 		Limits:                rn.limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
 		RootSpellings:         rn.cfg.RootSpellings,
 		SavedOutput:           rn.cfg.SavedOutput,
+		OldChat:               oldChat,
 		Hooks:                 rn.cfg.Hooks,
-		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
+		ResendInterruptedOnce: true,
 		Tools:                 rn.deps.BuilderTools.Specs(),
 		Instructions:          rn.cfg.Instructions,
 		Skills:                rn.cfg.Skills,
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
-		WaysOn:                rn.cfg.WaysOn,
 		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
+		OwnServer:             rn.cfg.OwnServer,
 	}
 	if resumed != nil {
 		cfg.History = resumed.History
@@ -356,10 +397,12 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.LastEnd = resumed.LastEnd
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
+		cfg.JustCompacted = resumed.JustCompacted
+		cfg.Compactions = resumed.Compactions
 		cfg.Effort = resumed.Effort
 		cfg.DropThinking = resumed.DropThinking
 		cfg.ToldBefore = resumed.ToldBefore
-		cfg.System, cfg.Tools = resumed.System, resumed.Tools
+		cfg.System, cfg.ToolsDeclared = resumed.System, conversation.ToolsAtStart(resumed.History, resumed.Tools)
 	} else if b.journal != nil {
 		b.journal.parent = callID
 		if _, err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {
@@ -367,13 +410,27 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		}
 	}
 	b.runner = NewRunner(deps, cfg)
-	b.runner.parent = rn.Runner
-	b.runner.changedTools = rn.changedTools
+	b.runner.parent, b.runner.changing = rn.Runner, rn.changing
+	b.runner.changedTools, b.runner.cutTold = rn.changedTools, rn.cutTold
+	if unkept != nil {
+		b.runner.blockWarnings = []string{domain.BuilderOldChatWarning(unkept)}
+	}
 	return b, nil
 }
 
-func (b *builder) start(callID string, rn *run, h *handoff) {
-	b.sink.start(callID)
+func compactionsOf(resumed *session.Resumed) []int64 {
+	if resumed == nil {
+		return nil
+	}
+	seqs := make([]int64, len(resumed.Compactions))
+	for i, c := range resumed.Compactions {
+		seqs[i] = c.Seq
+	}
+	return seqs
+}
+
+func (b *builder) start(callID string, rn *run, j *job) {
+	b.sink.start(j)
 	if b.journal != nil {
 		b.journal.parent = callID
 	}
@@ -382,9 +439,10 @@ func (b *builder) start(callID string, rn *run, h *handoff) {
 	br.mu.Lock()
 	defer br.mu.Unlock()
 	br.cfg.ParentRunID, br.cfg.ParentCallID = rn.id, callID
-	br.handoff = h
-	br.awaitsRun = true
-	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
+	j.handoff.corrections = j.corrections
+	br.handoff, br.asked = j.handoff, nil
+	br.cfg.Model, br.recordedModel = rn.builderModel(), rn.builderModel()
+	br.cfg.WaysOn = rn.cfg.WaysOn.ForModel(rn.cfg.BuilderModel != "")
 	br.maxOutputTokens = rn.maxOutputTokens
 	br.lent = rn.budget
 	br.pendingUndo = session.JoinNotices(br.pendingUndo, undone)
@@ -404,53 +462,53 @@ func (rn *run) currentHandoff() *handoff {
 	return rn.handoff
 }
 
-func (rn *run) setActiveBuilder(b *builder) {
-	rn.mu.Lock()
-	defer rn.mu.Unlock()
-	rn.activeBuilder = b
+func lostBuilder(atContextLimit bool) builderStart {
+	if atContextLimit {
+		return startAfterContextLimit
+	}
+	return startKept
 }
 
-func (rn *run) dropBuilder() {
+func (rn *run) dropBuilder(next builderStart) {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
-	rn.builder, rn.builderFresh = nil, true
-}
-
-func (r *Runner) steerBuilder(text string) bool {
-	r.mu.Lock()
-	b := r.activeBuilder
-	r.mu.Unlock()
-	return b != nil && b.runner.Steer(text)
+	rn.builder, rn.builderLost = nil, next
 }
 
 type builderSink struct {
 	outer  ports.EventSink
 	mu     sync.Mutex
 	parent string
+	job    *job
 	answer string
-	steers []string
 	calls  int
 	err    error
 }
 
-func (s *builderSink) start(callID string) {
+func (s *builderSink) start(j *job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.parent, s.answer, s.steers, s.calls, s.err = callID, "", nil, 0, nil
+	s.parent, s.job, s.answer, s.calls, s.err = j.callID, j, "", 0, nil
+}
+
+func (s *builderSink) asks(on bool) {
+	s.mu.Lock()
+	j := s.job
+	s.mu.Unlock()
+	j.progress.ask(on)
 }
 
 func (s *builderSink) Emit(ev domain.Event) error {
 	s.mu.Lock()
+	s.job.progress.note(ev)
 	switch ev.Kind {
 	case domain.EventRunEnd, domain.EventTextDelta, domain.EventSessionStarted:
 		s.mu.Unlock()
 		return nil
 	case domain.EventUserMessage:
-		if !ev.Steer {
-			s.mu.Unlock()
-			return nil
-		}
-		s.steers = append(s.steers, ev.Text)
+		s.job.begun()
+		s.mu.Unlock()
+		return nil
 	case domain.EventAssistantText:
 		s.answer = ev.Text
 	case domain.EventActionRequested:

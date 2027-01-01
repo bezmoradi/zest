@@ -13,7 +13,7 @@ func (p *Policy) namingWhatRunsIt(ctx context.Context, req domain.ApprovalReques
 	}
 	names, err := p.cfg.FolderNames(req.SessionRoot)
 	if err != nil {
-		return req.Reason
+		return domain.AsksAlso(req.Reason, domain.RunsUnread(err))
 	}
 	edit := req.Action.Edit
 	if edit.Create {

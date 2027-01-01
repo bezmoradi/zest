@@ -20,7 +20,7 @@ func (rn *run) outputLimit(resp conversation.Response) (domain.RunEnd, bool) {
 	if err := rn.record(session.Entry{Type: session.RecordOutputLimitContinue, Text: domain.OutputLimitContinueText}); err != nil {
 		return journalEnd(err), false
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(domain.OutputLimitContinueText, nil))
+	rn.sayFrom(conversation.SpeakerZest, domain.OutputLimitContinueText)
 	rn.continued++
 	if err := rn.emit(domain.Event{Kind: domain.EventOutputLimitContinue, Continue: domain.OutputLimitContinue{Try: rn.continued}}); err != nil {
 		return outputError(err), false

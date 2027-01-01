@@ -34,34 +34,40 @@ type hookInput struct {
 }
 
 type hookAction struct {
-	Kind        string     `json:"kind"`
-	Command     string     `json:"command,omitzero"`
-	Path        string     `json:"path,omitzero"`
-	RealPath    string     `json:"real_path,omitzero"`
-	Location    string     `json:"location,omitzero"`
-	Pattern     string     `json:"pattern,omitzero"`
-	Query       string     `json:"query,omitzero"`
-	Question    string     `json:"question,omitzero"`
-	Helper      string     `json:"helper,omitzero"`
-	Background  bool       `json:"background,omitzero"`
-	Operation   string     `json:"operation,omitzero"`
-	ID          string     `json:"id,omitzero"`
-	WaitSeconds int        `json:"wait_seconds,omitzero"`
-	Create      bool       `json:"create,omitzero"`
-	OldText     *string    `json:"old_text,omitzero"`
-	NewText     *string    `json:"new_text,omitzero"`
-	Skill       string     `json:"skill,omitzero"`
-	File        string     `json:"file,omitzero"`
-	Offset      int        `json:"offset,omitzero"`
-	Limit       int        `json:"limit,omitzero"`
-	Page        int        `json:"page,omitzero"`
-	Server      string     `json:"server,omitzero"`
-	Name        string     `json:"name,omitzero"`
-	Args        string     `json:"arguments,omitzero"`
-	Text        *string    `json:"text,omitzero"`
-	Task        string     `json:"task,omitzero"`
-	Tasks       []hookTask `json:"tasks,omitzero"`
-	Fresh       bool       `json:"fresh,omitzero"`
+	Kind        string       `json:"kind"`
+	Command     string       `json:"command,omitzero"`
+	Path        string       `json:"path,omitzero"`
+	RealPath    string       `json:"real_path,omitzero"`
+	Location    string       `json:"location,omitzero"`
+	Pattern     string       `json:"pattern,omitzero"`
+	Query       string       `json:"query,omitzero"`
+	Question    string       `json:"question,omitzero"`
+	Helper      string       `json:"helper,omitzero"`
+	Background  bool         `json:"background,omitzero"`
+	Operation   string       `json:"operation,omitzero"`
+	ID          string       `json:"id,omitzero"`
+	WaitSeconds int          `json:"wait_seconds,omitzero"`
+	Create      bool         `json:"create,omitzero"`
+	OldText     *string      `json:"old_text,omitzero"`
+	NewText     *string      `json:"new_text,omitzero"`
+	Skill       string       `json:"skill,omitzero"`
+	File        string       `json:"file,omitzero"`
+	Offset      int          `json:"offset,omitzero"`
+	Limit       int          `json:"limit,omitzero"`
+	Page        int          `json:"page,omitzero"`
+	Server      string       `json:"server,omitzero"`
+	Name        string       `json:"name,omitzero"`
+	Args        string       `json:"arguments,omitzero"`
+	Text        *string      `json:"text,omitzero"`
+	Task        string       `json:"task,omitzero"`
+	Choices     []hookChoice `json:"choices,omitzero"`
+	Tasks       []hookTask   `json:"tasks,omitzero"`
+	Fresh       bool         `json:"fresh,omitzero"`
+}
+
+type hookChoice struct {
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitzero"`
 }
 
 type hookTask struct {
@@ -147,7 +153,8 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 			command, err := json.Marshal(struct {
 				Command string `json:"command"`
 				Cwd     string `json:"cwd,omitzero"`
-			}{in.Action.Command, in.Action.Dir})
+				Stdin   string `json:"stdin,omitzero"`
+			}{in.Action.Command, in.Action.Dir, in.Action.Input.Hidden})
 			if err != nil {
 				return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
 			}
@@ -192,6 +199,12 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "read", Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}, nil
 	case permission.ActionExplore:
 		return &hookAction{Kind: "explore", Question: a.Question, Helper: a.Helper, Operation: hookHelperOps[a.HelperOp]}, nil
+	case permission.ActionQuestion:
+		choices := make([]hookChoice, 0, len(a.Choices.List()))
+		for _, c := range a.Choices.List() {
+			choices = append(choices, hookChoice{Text: c.Text, Detail: c.Detail})
+		}
+		return &hookAction{Kind: "question", Question: a.Question, Choices: choices}, nil
 	case permission.ActionNotes:
 		text := a.Notes
 		return &hookAction{Kind: "notes", Text: &text}, nil
@@ -201,6 +214,9 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 			tasks = append(tasks, hookTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
 		}
 		return &hookAction{Kind: "build", Task: a.Task, Tasks: tasks, Fresh: a.Fresh}, nil
+	case permission.ActionBuildMessage:
+		text := a.Task
+		return &hookAction{Kind: "build_message", Text: &text}, nil
 	case permission.ActionBuildDiff:
 		return &hookAction{Kind: "build_diff", Path: a.DiffPath}, nil
 	case permission.ActionBuildReport:

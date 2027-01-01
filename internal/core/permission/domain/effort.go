@@ -5,16 +5,21 @@ import "time"
 const (
 	judgingSteps = 1_000_000
 	lookingTime  = 2 * time.Second
+	lookingSlice = 100 * time.Millisecond
 )
 
 type Effort struct {
 	left    int
-	lookEnd time.Time
 	stopped <-chan struct{}
+	looks   *looks
 }
 
 func NewEffort(stopped <-chan struct{}) *Effort {
-	return &Effort{left: judgingSteps, stopped: stopped}
+	return &Effort{left: judgingSteps, stopped: stopped, looks: &looks{left: lookingTime}}
+}
+
+func (e *Effort) Fresh() *Effort {
+	return &Effort{left: judgingSteps, stopped: e.stopped, looks: e.looks}
 }
 
 func (e *Effort) Spend(steps int) bool {
@@ -34,13 +39,13 @@ func (e *Effort) Spent() bool {
 	return e != nil && e.left == 0
 }
 
-func (e *Effort) MayLook() bool {
+func (e *Effort) MayLook(place string) bool {
 	if e == nil {
 		return true
 	}
-	now := time.Now()
-	if e.lookEnd.IsZero() {
-		e.lookEnd = now.Add(lookingTime)
+	if e.looks.over || e.looks.left <= 0 {
+		e.endLooks(place)
+		return false
 	}
-	return now.Before(e.lookEnd)
+	return true
 }

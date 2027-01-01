@@ -40,7 +40,7 @@ func newRunID() string {
 func (r *Runner) unsaved(err error) error {
 	if errors.Is(err, session.ErrJournalStopped) {
 		r.journalStopped.Store(true)
-		err = fmt.Errorf("%w; quit and run %s to go on", err, r.cfg.ResumeCommand)
+		err = fmt.Errorf("%w; %w to go on", err, r.cfg.resumes())
 	}
 	return &unsavedError{err: err}
 }
@@ -86,6 +86,9 @@ type toolJournal struct {
 }
 
 func (j *toolJournal) Append(e session.Entry) (int64, error) {
+	if e.Type == session.RecordRequestFailed {
+		return j.inner.Append(e)
+	}
 	if !e.Type.NestedCallRecord() {
 		return 0, nil
 	}
@@ -106,7 +109,11 @@ func (*toolJournal) Close() error {
 }
 
 func journalEnd(err error) domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: err.Error()}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Own: conversation.OwnWords(err), Unsaved: err.Error()}
+}
+
+func (c Config) resumes() error {
+	return conversation.OwnText("exit and run " + c.ResumeCommand)
 }
 
 func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
@@ -121,7 +128,20 @@ func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
 	} else {
 		end.Message += "; " + err.Error()
 	}
+	end.Own = append(end.Own, conversation.OwnWords(err)...)
 	return end
+}
+
+func (rn *run) recordFailedRequest(perr *conversation.ProviderError) error {
+	if perr.Kind == conversation.ErrorCancelled || rn.ctx.Err() != nil {
+		return nil
+	}
+	return rn.record(session.Entry{Type: session.RecordRequestFailed, Failed: session.FailedRequest{
+		RequestID: perr.RequestID,
+		Kind:      perr.Kind.String(),
+		Status:    perr.Status,
+		Message:   perr.Message,
+	}})
 }
 
 func (rn *run) recordResult(callID string, out domain.Outcome) error {
@@ -172,6 +192,7 @@ func resultRecord(o domain.Outcome) session.Result {
 		Images:       o.Images,
 		Instructions: session.InstructionsSent{Folders: o.Instructions.Folders, Files: recordedFiles(o.Instructions.Files), Block: o.Instructions.Block},
 		Report:       recordedReport(o.Report),
+		Started:      o.Started,
 	}
 }
 
@@ -179,7 +200,7 @@ func recordedReport(h *domain.HandoffReport) *session.BuildReport {
 	if h == nil {
 		return nil
 	}
-	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, EditedOutside: h.EditedOutside}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, EditedOutside: h.EditedOutside, CallsAfterReport: h.CallsAfterReport}
 	for _, f := range h.ChangedFiles {
 		r.ChangedFiles = append(r.ChangedFiles, session.ChangedFile{Path: f.Path, Change: session.FileChange(f.How)})
 	}
@@ -238,6 +259,12 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
 	case permission.ActionExplore:
 		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question, Helper: a.Helper, Operation: helperOps[a.HelperOp]}
+	case permission.ActionQuestion:
+		choices := make([]session.QuestionChoice, 0, len(a.Choices.List()))
+		for _, c := range a.Choices.List() {
+			choices = append(choices, session.QuestionChoice{Text: c.Text, Detail: c.Detail})
+		}
+		return session.Action{Kind: session.ActionQuestion, Tool: a.Tool, Question: a.Question, Choices: choices}
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
 	case permission.ActionBuild:
@@ -246,6 +273,8 @@ func actionRecord(a permission.Action) session.Action {
 			tasks = append(tasks, session.HandoffTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
 		}
 		return session.Action{Kind: session.ActionBuild, Tool: a.Tool, Question: a.Task, Tasks: tasks, Fresh: a.Fresh}
+	case permission.ActionBuildMessage:
+		return session.Action{Kind: session.ActionBuildMessage, Tool: a.Tool, Question: a.Task}
 	case permission.ActionBuildDiff:
 		return session.Action{Kind: session.ActionBuildDiff, Tool: a.Tool, Path: a.DiffPath}
 	case permission.ActionBuildReport:

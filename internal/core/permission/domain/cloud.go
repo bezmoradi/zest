@@ -4,14 +4,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
-	HoldTerraform   = autopilotAsks + "it changes or destroys infrastructure"
-	HoldCluster     = autopilotAsks + "it can change a cluster"
-	HoldGitHub      = autopilotAsks + "it can change something on GitHub"
-	HoldCloudDelete = autopilotAsks + "it deletes something in the cloud"
-	HoldAddOn       = autopilotAsks + "it installs or runs an add-on of this tool"
 	graphqlEndpoint = "graphql"
 	graphqlMutation = "mutation"
 	graphqlQuery    = "query"
@@ -22,8 +19,16 @@ const (
 	groupedVerb     = 2
 )
 
+var (
+	HoldTerraform   = asks.Cloud.Reason("it changes or destroys infrastructure")
+	HoldCluster     = asks.Cloud.Reason("it can change a cluster")
+	HoldGitHub      = asks.Cloud.Reason("it can change something on GitHub")
+	HoldCloudDelete = asks.Cloud.Reason("it deletes something in the cloud")
+	HoldAddOn       = asks.Downloads.Reason("it installs or runs an add-on of this tool")
+)
+
 type cloudTool struct {
-	hold     string
+	hold     asks.Reason
 	values   []string
 	flags    []string
 	runsRest []string
@@ -169,27 +174,40 @@ var (
 
 var variable = regexp.MustCompile(`\$(\w+|\{[^{}]*\})`)
 
-func cloudHold(name string, call Call) string {
+func (s Spot) cloudHold(name string, call Call) Hold {
 	tool, ok := cloudTools[name]
 	if !ok {
-		return ""
+		return Hold{}
 	}
 	seen := readCloud(tool, call)
 	if seen.asksHelp() {
-		return ""
+		return Hold{}
 	}
 	switch tool.judge(seen) {
 	case cloudReads:
 		if !slices.ContainsFunc(seen.args, bracesHoldOption) {
-			return ""
+			return Hold{}
 		}
 	case cloudChanges:
-		return HoldOn(tool.hold, call.shown(call.Words))
+		return s.hold(tool.hold, call.shown(call.Words))
 	case cloudAddsOn:
-		return HoldOn(HoldAddOn, call.shown(call.Words))
+		return s.hold(HoldAddOn, call.shown(call.Words))
 	case cloudUnclear:
 	}
-	return HoldOn(HoldUnreadCommand, call.shown(call.Words))
+	if hold := s.hold(HoldUnreadCommand, call.shown(call.Words)); hold.Asks() {
+		return hold
+	}
+	if seen.namesChange() {
+		return s.hold(tool.hold, call.shown(call.Words))
+	}
+	return Hold{}
+}
+
+func (c cloudCall) namesChange() bool {
+	return slices.ContainsFunc(c.ops, func(w cloudWord) bool {
+		first, _, _ := strings.Cut(strings.ToLower(w.text), "-")
+		return !Unread(w.text) && (slices.Contains(terraformChanges, first) || slices.Contains(cloudDeletes, first))
+	})
 }
 
 func readCloud(tool cloudTool, call Call) cloudCall {

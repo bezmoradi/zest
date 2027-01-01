@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,8 +31,12 @@ func (m *model) settingWords(s setting) []settingChoice {
 }
 
 func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
+	if !m.hasSetting(s) {
+		m.commitError(fmt.Sprintf("`/%s` is a setting of a server of your own, and %s is built into Zest", s.typed(), m.providerLabel(m.cfg.Provider)))
+		return nil
+	}
 	if m.cfg.Settings == nil && !slices.Contains([]settingKind{settingAutopilot, settingReadOnly}, s.kind) {
-		m.commitUsage("/" + s.typed() + " isn't available in this session")
+		m.commitError(fmt.Sprintf("`/%s` isn't available in this session", s.typed()))
 		return nil
 	}
 	if len(args) == 0 {
@@ -41,11 +46,15 @@ func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
 		}
 		return nil
 	}
-	if s.key == telemetryHeadersKey {
-		m.commitUsage("usage: /" + s.typed() + ", with no arguments: " + headersByHand)
+	if s.isList() {
+		m.commitError(fmt.Sprintf("usage: `/%s`, with no arguments", s.typed()))
 		return nil
 	}
-	if value == keyDefaultLabel && s.unsets() && m.cfg.Settings != nil {
+	if s.key == telemetryHeadersKey {
+		m.commitError(fmt.Sprintf("usage: `/%s`, with no arguments: %s", s.typed(), headersByHand))
+		return nil
+	}
+	if m.goesToDefault(s, value) {
 		return m.saveTyped(s, keyDefault)
 	}
 	if !m.hasScreen(s.kind) {
@@ -53,7 +62,7 @@ func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
 	}
 	switch s.kind {
 	case settingModel:
-		return m.modelCommand(args)
+		return m.modelCommand(value)
 	case settingEffort:
 		m.effortCommand(args)
 	case settingTheme:
@@ -75,6 +84,11 @@ func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
 	return nil
 }
 
+func (m *model) goesToDefault(s setting, value string) bool {
+	return value == keyDefaultLabel && s.unsets() && m.cfg.Settings != nil && s.kind != settingTheme &&
+		!slices.Contains(m.cfg.Settings.KeyChoices(s.key), value)
+}
+
 func (m *model) keyCommand(s setting, value string) tea.Cmd {
 	if words := m.settingWords(s); len(words) > 0 {
 		if !m.listed(words, value, s.inSentence()) {
@@ -82,10 +96,23 @@ func (m *model) keyCommand(s setting, value string) tea.Cmd {
 		}
 		value = m.cfg.Settings.KeyChoices(s.keyFor(m.cfg.Provider))[pickOf(words, value)]
 	}
+	if isHelperModel(s.key) && m.providerWaiting() == "" {
+		value = modelNamed(m.helperChoices(s, ""), value)
+		if !m.holdsModel(value) {
+			return m.findModel(value, m.savedModel(s))
+		}
+	}
 	return m.saveTyped(s, value)
 }
 
 func (m *model) saveTyped(s setting, value string) tea.Cmd {
+	if namesModel(s.key) && value != keyDefault {
+		return m.testedFirst(value, func() tea.Cmd { return m.writeTyped(s, value) })
+	}
+	return m.writeTyped(s, value)
+}
+
+func (m *model) writeTyped(s setting, value string) tea.Cmd {
 	p := &settingsPanel{direct: true, editing: true, typed: true, use: m.takeUse()}
 	p.show(settingKey, s, s.keyFor(m.cfg.Provider))
 	p.text = true
@@ -113,7 +140,7 @@ func (m *model) providerCommand(s setting, name string) {
 
 func (m *model) limitCommand(dollars string) {
 	if err := m.chooseLimit(dollars); err != nil {
-		m.commitFailure(err, "")
+		m.commitFailure(m.inNames(err), "")
 	}
 }
 
@@ -128,6 +155,6 @@ func (m *model) switchCommand(s setting, value string) {
 		err = m.chooseSetting(s.kind, value)
 	}
 	if err != nil {
-		m.commitFailure(err, "")
+		m.commitFailure(m.inNames(err), "")
 	}
 }

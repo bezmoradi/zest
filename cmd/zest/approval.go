@@ -20,12 +20,16 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func newApprover(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
-	return newPolicy(openPrompter{prompter}, store, cfg, home)
+func newApprover(prompter permissionports.Prompter, store *userConfig, config func() configs.Config, home bool) (*services.Policy, error) {
+	return newPolicy(openPrompter{prompter}, store, config, home)
 }
 
-func newPolicy(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
-	return services.NewPolicy(policyConfig(store, home, cfg), fileCheckingPrompter{Prompter: prompter, src: configSources(cfg.Paths.File)})
+func newPolicy(prompter permissionports.Prompter, store *userConfig, config func() configs.Config, home bool) (*services.Policy, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("find the zest that runs: %w", err)
+	}
+	return services.NewPolicy(policyConfig(store, home, config, program), fileCheckingPrompter{Prompter: prompter, src: configSources(config().Paths.File)}), nil
 }
 
 type fileCheckingPrompter struct {
@@ -35,7 +39,9 @@ type fileCheckingPrompter struct {
 
 func (p fileCheckingPrompter) Report(ctx context.Context, effect permission.Effect) error {
 	if effect.Saved() {
-		effect.Warning, _ = savedWarnings(p.src, "")
+		if warning := errors.Join(savedWarnings(p.src, "")); warning != nil {
+			effect.Warning = warning.Error()
+		}
 	}
 	return p.Prompter.Report(ctx, effect)
 }
@@ -63,17 +69,21 @@ func denyFirst(store *userConfig, inner permissionports.Approver) permissionport
 	return services.NewDenyGate(store, shellparse.New(), inner)
 }
 
-func policyConfig(store *userConfig, home bool, cfg configs.Config) services.PolicyConfig {
+func policyConfig(store *userConfig, home bool, config func() configs.Config, program string) services.PolicyConfig {
+	cfg := config()
+	guarded := places(cfg.Paths)
+	guarded.Program = contain.Spellings(program)
 	return services.PolicyConfig{
 		Allowlist:          store,
 		MCPAllowlist:       store,
 		ExtensionAllowlist: store,
 		Asklist:            store,
 		Denylist:           store,
+		AskKinds:           store,
 		Classifier:         shellparse.ForEnv(commandEnv(cfg), ignoredFiles),
-		GitConfig:          gitconfig.New(commandEnv(cfg), gitConfigGit),
+		GitConfig:          gitconfig.New(childEnv(config), gitConfigGit),
 		RootHoldsHome:      home,
-		Places:             places(cfg.Paths),
+		Places:             guarded,
 		FolderNames:        folderNames,
 	}
 }
@@ -91,7 +101,7 @@ func folderNames(folder string) ([]string, error) {
 }
 
 func ignoredFiles(home, configHome string, roots []string) shellparse.IgnoredFiles {
-	return read.NewIgnoredFiles(home, configHome, roots)
+	return read.NewIgnoredFiles(read.UserExcludes(home, configHome), roots)
 }
 
 func gitConfigGit(ctx context.Context, root string) (string, error) {
@@ -109,8 +119,14 @@ func places(paths configs.Paths) permission.Places {
 	return permission.Places{
 		Home:      paths.UserHome,
 		Own:       zestFolders(paths),
+		Agents:    personalAgents(paths.UserHome),
 		Originals: originalsFolders(paths),
 		Config:    permission.ConfigFiles{Session: paths.UserConfig(), Commands: paths.CommandsConfig()},
+
+		IsRepository: func(folder string) bool { return permission.IsGitFolder(folder, contain.Disk{}) },
+		OwnsFolder:   contain.OwnsFolder,
+		TooLong:      contain.TooLong,
+		Respelled:    contain.Respelled,
 	}
 }
 

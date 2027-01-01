@@ -18,22 +18,50 @@ func usesCRLF(text string) bool {
 	return i > 0 && text[i-1] == '\r'
 }
 
-func match(text, oldText, newText string) (string, string, int) {
-	type form struct{ old, replacement string }
-	given, crlf := form{oldText, newText}, form{toCRLF(oldText), toCRLF(newText)}
-	forms := []form{given, crlf}
-	if usesCRLF(text) {
-		forms = []form{crlf, given}
+type fit int
+
+const (
+	fitsNothing fit = iota
+	fitsOnce
+	fitsMore
+	fitsMixed
+)
+
+func replaceIn(text, oldText, newText string) (string, fit) {
+	inLF, oldInLF := toLF(text), toLF(oldText)
+	at := strings.Index(inLF, oldInLF)
+	if at < 0 {
+		return "", fitsNothing
 	}
-	if !strings.Contains(text, "\r\n") {
-		forms = forms[:1]
+	if strings.Contains(inLF[at+1:], oldInLF) {
+		return "", fitsMore
 	}
-	for _, f := range forms {
-		if matchesUpToTwo(text, f.old) == 1 {
-			return f.old, f.replacement, 1
+	start := lengthBeforeLF(text, at)
+	end := start + lengthBeforeLF(text[start:], len(oldInLF))
+	place := text[start:end]
+	breaks, crlf := strings.Count(place, "\n"), strings.Count(place, "\r\n")
+	switch {
+	case breaks == 0 && usesCRLF(text), breaks > 0 && crlf == breaks:
+		newText = toCRLF(newText)
+	case crlf > 0 && place != oldText:
+		return "", fitsMixed
+	}
+	return text[:start] + newText + text[end:], fitsOnce
+}
+
+func toLF(s string) string {
+	return strings.ReplaceAll(s, "\r\n", "\n")
+}
+
+func lengthBeforeLF(text string, length int) int {
+	at := 0
+	for range length {
+		if strings.HasPrefix(text[at:], "\r\n") {
+			at++
 		}
+		at++
 	}
-	return oldText, newText, matchesUpToTwo(text, forms[0].old)
+	return at
 }
 
 func toCRLF(s string) string {
@@ -47,20 +75,4 @@ func toCRLF(s string) string {
 		b.WriteByte(s[i])
 	}
 	return b.String()
-}
-
-func matchesUpToTwo(text, sub string) int {
-	first := strings.Index(text, sub)
-	switch {
-	case first < 0:
-		return 0
-	case strings.Contains(text[first+1:], sub):
-		return 2
-	}
-	return 1
-}
-
-func replaceOnce(text, old, replacement string) string {
-	i := strings.Index(text, old)
-	return text[:i] + replacement + text[i+len(old):]
 }

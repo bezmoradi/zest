@@ -7,9 +7,8 @@ import (
 )
 
 var (
-	inputName       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	inputReference  = regexp.MustCompile(`^\{([a-z][a-z0-9_]{0,63})\}$`)
-	inputInsideText = regexp.MustCompile(`\{[a-z][a-z0-9_]{0,63}\}`)
+	inputName      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	inputReference = regexp.MustCompile(`^\{([a-z][a-z0-9_]{0,63})\}$`)
 )
 
 func (d *userDecoder) entries(doc map[string]any, key string) ([]map[string]any, error) {

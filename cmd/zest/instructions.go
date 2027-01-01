@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 
 	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
@@ -11,17 +10,17 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func projectInstructions(ctx context.Context, root string, rules instructionRules, withLocal bool) agentdomain.Instructions {
+func projectInstructions(ctx context.Context, files *agentsmd.Kept, root string, rules instructionRules, limits instructions.Limits) agentdomain.Instructions {
 	home, err := os.UserHomeDir()
-	loaded := instructions.Load(ctx, agentsmd.New(), rules, withLocal, home, root)
+	loaded := instructions.Load(ctx, files, rules, limits, home, root)
 	if err != nil {
-		loaded.Notices = append([]string{fmt.Sprintf("not reading your own ~/.agents/AGENTS.md: %v", err)}, loaded.Notices...)
+		loaded.Notices = append([]string{instructions.Notice("not reading your own ~/.agents/AGENTS.md: %v", err)}, loaded.Notices...)
 	}
 	return agentInstructions(loaded, instructions.Loaded.Block)
 }
 
-func folderInstructions(ctx context.Context, root string, folders []string, used int, rules instructionRules, withLocal bool) agentdomain.Instructions {
-	loaded := instructions.LoadFolders(ctx, agentsmd.New(), rules, withLocal, root, folders, used)
+func folderInstructions(ctx context.Context, root string, folders []string, used int, rules instructionRules, limits instructions.Limits) agentdomain.Instructions {
+	loaded := instructions.LoadFolders(ctx, agentsmd.New(), rules, limits, root, folders, used)
 	return agentInstructions(loaded, instructions.Loaded.FolderBlock)
 }
 

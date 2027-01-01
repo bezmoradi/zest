@@ -19,6 +19,7 @@ var hookStatuses = map[domain.HookStatus]string{
 	domain.HookNotStarted: session.HookStatusNotStarted,
 	domain.HookKilled:     session.HookStatusKilled,
 	domain.HookCancelled:  session.HookStatusCancelled,
+	domain.HookAsked:      session.HookStatusAsked,
 }
 
 func (rn *run) hookInput(event domain.HookEvent) domain.HookInput {
@@ -38,20 +39,27 @@ func (rn *run) hooksFor(in domain.HookInput) []domain.Hook {
 	return hooks
 }
 
-func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+type hookVerdict struct {
+	failed []domain.HookRun
+	asked  []domain.HookRun
+}
+
+func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) (hookVerdict, *halt) {
 	hooks := rn.hooksFor(in)
+	var all hookVerdict
 	for i := 0; i < len(hooks); {
 		next := i + 1
 		for hooks[i].Parallel && next < len(hooks) && hooks[next].Parallel {
 			next++
 		}
-		failed, h := rn.runHookGroup(in, hooks[i:next], failClosed, message)
-		if h != nil || len(failed) > 0 {
-			return failed, h
+		group, h := rn.runHookGroup(in, hooks[i:next], failClosed, message)
+		if h != nil || len(group.failed) > 0 {
+			return hookVerdict{failed: group.failed}, h
 		}
+		all.asked = append(all.asked, group.asked...)
 		i = next
 	}
-	return nil, nil
+	return all, nil
 }
 
 type hookResult struct {
@@ -60,41 +68,41 @@ type hookResult struct {
 	elapsed time.Duration
 }
 
-func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed bool, message func([]domain.HookRun) string) (hookVerdict, *halt) {
 	if rn.ctx.Err() != nil {
-		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
+		return hookVerdict{}, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if rn.deps.Hooks == nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", group[0])}
-		return nil, &halt{end: end, rest: domain.NotRunInterrupted}
+		return hookVerdict{}, &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	if in.Event == domain.HookTurnEnd && rn.snapshotsOn() {
 		notice, err := rn.startTask()
 		if err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 		if notice != "" {
-			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
-				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice, Own: undoHints}); err != nil {
+				return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 			}
 		}
 		if rn.task == nil {
-			return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
+			return hookVerdict{}, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 		}
 		if !rn.task.changing {
 			rn.task.checked = rn.task.after
 		}
 		if err := rn.recordTaskBefore(true); err != nil {
-			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 	}
 	for _, hook := range group {
 		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
 		if err := rn.recordSync(start); err != nil {
-			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 		if err := rn.emit(domain.Event{Kind: domain.EventHookStarted, CallID: in.CallID, Hook: domain.HookRun{Hook: hook, CallID: in.CallID}}); err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 	}
 	results := make([]hookResult, len(group))
@@ -104,17 +112,17 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 			started := time.Now()
 			res, err := rn.deps.Hooks.Run(rn.ctx, hook, in)
 			res.Hook, res.CallID = hook, in.CallID
-			results[i] = hookResult{run: res, err: err, elapsed: time.Since(started)}
+			results[i] = hookResult{run: res.Judged(), err: err, elapsed: time.Since(started)}
 		})
 	}
 	wg.Wait()
-	var failed []domain.HookRun
+	var verdict hookVerdict
 	cancelled := false
 	for _, r := range results {
 		rn.trace("hook", "call_id", in.CallID, "event", string(r.run.Hook.Event), "command", r.run.Hook.Command, "status", hookStatuses[r.run.Status], "duration_ms", r.elapsed.Milliseconds())
 		if r.err != nil {
 			end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running %s: %v", r.run.Hook, r.err)}
-			return nil, &halt{end: end, rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: end, rest: domain.NotRunInterrupted}
 		}
 		if r.run.Hook.Event == domain.HookTurnEnd && r.run.Ran() {
 			rn.noteCheckHook(r.run.Hook)
@@ -123,12 +131,14 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		case r.run.Status == domain.HookCancelled:
 			cancelled = true
 		case r.run.Status == domain.HookFailed, !r.run.Ran() && failClosed:
-			failed = append(failed, r.run)
+			verdict.failed = append(verdict.failed, r.run)
+		case r.run.Status == domain.HookAsked:
+			verdict.asked = append(verdict.asked, r.run)
 		}
 	}
 	text := ""
-	if len(failed) > 0 && !cancelled {
-		text = message(failed)
+	if len(verdict.failed) > 0 && !cancelled {
+		text = message(verdict.failed)
 	}
 	last := -1
 	for i, r := range results {
@@ -143,14 +153,14 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		}
 		rec := hookRecord(r.run, own)
 		if err := rn.record(rec); err != nil {
-			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 		if err := rn.emit(domain.Event{Kind: domain.EventHookRun, CallID: in.CallID, Hook: r.run}); err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 		if text := r.run.IgnoredDecision(); text != "" {
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: in.CallID, Text: text}); err != nil {
-				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+				return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 			}
 		}
 		if r.run.Status == domain.HookPassed || r.run.Status == domain.HookCancelled || r.run.Ran() || failClosed {
@@ -160,16 +170,16 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 			rn.unfinishedChecks = append(rn.unfinishedChecks, r.run)
 		}
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: in.CallID, Text: r.run.Warning()}); err != nil {
-			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			return hookVerdict{}, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 	}
 	if cancelled {
-		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
+		return hookVerdict{}, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if text != "" {
-		rn.messages = append(rn.messages, conversation.UserMessage(text, nil))
+		rn.sayFrom(conversation.SpeakerProgram, text)
 	}
-	return failed, nil
+	return verdict, nil
 }
 
 func (rn *run) noteCheckHook(hook domain.Hook) {
@@ -180,19 +190,20 @@ func (rn *run) noteCheckHook(hook domain.Hook) {
 }
 
 func (rn *run) turnEnd() (domain.RunEnd, bool) {
-	if !rn.worked.Load() {
+	if !rn.worked.Load() || rn.hasJob() {
 		return domain.RunEnd{Reason: domain.EndFinished}, false
 	}
 	rn.unfinishedChecks = nil
 	if rn.builderChecksHold() {
 		return domain.RunEnd{Reason: domain.EndFinished}, false
 	}
-	failed, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
+	verdict, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
 		if rn.sentBack == domain.MaxHookSendBacks {
 			return ""
 		}
 		return domain.HookSendBack(failed, rn.sentBack+1)
 	})
+	failed := verdict.failed
 	rn.noteBuilderChecks(h == nil && len(failed) == 0 && len(rn.unfinishedChecks) == 0)
 	switch {
 	case h != nil:
@@ -219,13 +230,24 @@ func (rn *run) toolHookInput(event domain.HookEvent, call conversation.ToolCall,
 
 func noHookMessage([]domain.HookRun) string { return "" }
 
-func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, *domain.HookRun) {
-	failed, h := rn.runHooks(rn.toolHookInput(domain.HookBeforeTool, call, prepared), true, noHookMessage)
+type beforeCall struct {
+	questions []string
+	blocked   bool
+	out       domain.Outcome
+	halt      *halt
+}
+
+func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCall) beforeCall {
+	verdict, h := rn.runHooks(rn.toolHookInput(domain.HookBeforeTool, call, prepared), true, noHookMessage)
 	if h != nil {
-		return notRun(h.rest), h, &domain.HookRun{}
+		return beforeCall{blocked: true, out: notRun(h.rest), halt: h}
 	}
+	failed := verdict.failed
 	if len(failed) == 0 {
-		return domain.Outcome{}, nil, nil
+		return beforeCall{questions: domain.HookQuestions(verdict.asked)}
+	}
+	stopped := func(end domain.RunEnd) beforeCall {
+		return beforeCall{blocked: true, out: notRun(domain.NotRunInterrupted), halt: &halt{end: end, rest: domain.NotRunInterrupted}}
 	}
 	decision := permission.Decision{Allowed: false, Source: permission.SourceHook, Detail: domain.HookDetail(failed)}
 	resolved := session.Entry{
@@ -234,19 +256,25 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 		Approval: session.Approval{Allowed: false, Source: string(decision.Source), Detail: decision.Detail},
 	}
 	if err := rn.record(resolved); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, &failed[len(failed)-1]
+		return stopped(journalEnd(err))
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}, &failed[len(failed)-1]
+		return stopped(outputError(err))
 	}
-	return domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: domain.HookBlocked(failed), IsError: true}, nil, &failed[len(failed)-1]
+	return beforeCall{blocked: true, out: domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: domain.HookBlocked(failed), IsError: true}}
 }
 
 func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCall, out *domain.Outcome) *halt {
 	in := rn.toolHookInput(domain.HookAfterTool, call, prepared)
-	failed, h := rn.runHooks(in, false, noHookMessage)
-	if len(failed) > 0 {
-		*out = out.WithSavedNote().Append("\n\n" + domain.HookAfterFailed(failed))
+	if len(rn.hooksFor(in)) > 0 {
+		if !rn.changing.take(rn.ctx) {
+			return &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
+		}
+		defer rn.changing.give()
+	}
+	verdict, h := rn.runHooks(in, false, noHookMessage)
+	if len(verdict.failed) > 0 {
+		*out = out.WithSavedNote().Append("\n\n" + domain.HookAfterFailed(verdict.failed))
 	}
 	if out.SinceEdit != nil && len(rn.hooksFor(in)) > 0 {
 		if note := out.SinceEdit(); note != "" {

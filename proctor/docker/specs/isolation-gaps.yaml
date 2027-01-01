@@ -99,6 +99,78 @@ scenarios:
           excludes:
             "$.entries[3].body.messages[6].content[0].content": "had already ended"
 
+  - id: isg-16-stopped-command-has-two-seconds
+    name: "under --isolate a stopped command gets SIGTERM and up to 2 seconds to end, whether shell_stop, the time limit or Ctrl+C stops it, so it can still save its work, and its container is gone after"
+    steps:
+      - id: background
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'sleep 1; touch isg16-stop-${run.id}; exit 0' TERM; echo ready; while :; do sleep 0.1; done", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'sleep 1; touch isg16-limit-${run.id}; exit 0' TERM; echo ready; while :; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Both stopped for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'sleep 1; touch isg16-key-${run.id}; exit 0' TERM; touch isg16-started-${run.id}; while :; do sleep 0.1; done" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-extra, args: ["isg16-${run.id}", "[shell]\ntimeout_seconds = 5\n", "Stop two commands for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Both stopped for ${run.id}.\n" }
+      - id: saved-at-stop
+        do: files.read
+        with: { root: project, path: "isg16-stop-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: saved-at-the-limit
+        do: files.read
+        with: { root: project, path: "isg16-limit-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[6].content[0].content": "Stopped bg1."
+            "$.entries[4].body.messages[8].content[0].content": "timed out"
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-isolate-start, args: ["Start one to interrupt for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "isg16-started-${run.id}" }
+        eventually: { within: 30s, every: 100ms }
+        expect: { equal: { $.exists: true } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+        save: { sixth: "$.entries[5].seq" }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exited: true, $.exit_code: 130 } }
+      - id: saved-at-the-key
+        do: files.read
+        with: { root: project, path: "isg16-key-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: container-gone
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${sixth}_0"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "listed\n" } }
+
   - id: isg-03-background-git-quarantined
     name: under --isolate a .git that a background command makes is moved aside once it ends, the read says so, and no later command runs
     steps:
@@ -353,7 +425,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "commands never run on this machine instead"] }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: can''t start isolated: container zest-toolu_sim_${first}_0-[^ ]+ still runs a command from another Zest session in this project, and a \.git it makes couldn''t be checked; stop it with [a-z]+ rm --force zest-toolu_sim_${first}_0-[^ ]+ once you have looked at it, wait for it to end, or resume the session that started it; commands never run on this machine instead\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: can''t start isolated: container zest-toolu_sim_${first}_0-[^ ]+ still runs a command from another Zest session in this project, and a \.git it makes couldn''t be checked; stop it with `[a-z]+ rm --force zest-toolu_sim_${first}_0-[^ ]+` once you have looked at it, wait for it to end, or resume the session that started it; commands never run on this machine instead\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark2}" }
@@ -620,6 +692,73 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
+  - id: isg-17-a-repeat-stays-in-the-container
+    name: under --isolate and --autopilot a command with sudo whose first run a crash cut off runs again in the container without asking, with a line that says it may happen twice, though autopilot asks about sudo on this computer
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sudo true; echo x >>ran-${run.id}; sleep 4" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: isolate-slow-removal, args: ["again-${run.id}", "Run it for ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ran-once
+        do: files.read
+        with: { root: hostile, path: "again-${run.id}/ran-${run.id}" }
+        eventually: { within: 60s, every: 100ms }
+        expect: { equal: { $.text: "x\n" } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+        save: { first: "$.entries[0].seq" }
+      - id: crash
+        do: zest.signal
+        on: zest
+        with: { signal: KILL }
+        expect: { present: [$.running] }
+      - id: crashed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exited: true } }
+      - id: container-gone
+        do: zest.run
+        with: { command: containers, args: ["label=zest.call=toolu_sim_${first}_0"] }
+        eventually: { within: 30s, every: 500ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "listed\n" } }
+      - id: answers-again
+        do: anthropic.respond
+        as: again
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sudo true; echo x >>ran-${run.id}; sleep 4" } } } }
+            - { anthropic: { text: "Twice for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark2: $.last_seq }
+      - id: resume
+        do: zest.run
+        with: { command: session-at, args: ["again-${run.id}", container, --continue, --autopilot, "Run it again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Twice for ${run.id}.\n" }
+          contains: { $.stderr_text: "the last run of this was cut off, so it may happen twice; autopilot runs it all the same\n" }
+      - id: ran-twice
+        do: files.read
+        with: { root: hostile, path: "again-${run.id}/ran-${run.id}" }
+        expect: { equal: { $.text: "x\nx\n" } }
+      - id: asked-the-model
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
 tables:
   - id: isg-04-shared-or-private-root-refused
     name: under --isolate a session root that is or holds a temporary or runtime folder, or sits inside Zest's own folder or a git folder or bare repository, stops Zest at startup with a message, and nothing is sent or run
@@ -646,4 +785,4 @@ tables:
       - [isg-04-root-is-runtime-dir, runtime, "a temporary or runtime folder"]
       - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
       - [isg-04-root-in-git-folder, in-git, "in-git-${run.id}/.git is a git folder, which commands must not change"]
-      - [isg-04-root-is-bare-repository, bare, "bare-${run.id} is a folder git treats as a repository (it holds HEAD, objects and refs)"]
+      - [isg-04-root-is-bare-repository, bare, "bare-${run.id} is a folder git treats as a repository (it holds git's objects and refs, or HEAD and a commondir)"]

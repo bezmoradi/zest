@@ -110,10 +110,23 @@ func targetProblem(kind DoorKind, target string) string {
 		if target == AnyTarget || literalIP(target) {
 			return ""
 		}
-		return hostProblem(strings.TrimPrefix(target, "*."))
+		if problem := mappedProblem(kind, target); problem != "" {
+			return problem
+		}
+		host, subdomains := strings.CutPrefix(target, "*.")
+		if problem := hostProblem(host); problem != "" {
+			return problem
+		}
+		if subdomains && endsInNumber(host) {
+			return "* stands for the subdomains of a name, and no name ends in a number; name each IP address"
+		}
+		return ""
 	case DoorNetListen:
 		if target == AnyTarget || literalIP(target) {
 			return ""
+		}
+		if problem := mappedProblem(kind, target); problem != "" {
+			return problem
 		}
 		return "net.listen takes only a literal IP address, such as 127.0.0.1 or [::1], or *: a name could lead to an address you didn't see"
 	}
@@ -153,10 +166,28 @@ func folderProblem(folder string) string {
 func literalIP(target string) bool {
 	if strings.HasPrefix(target, "[") && strings.HasSuffix(target, "]") {
 		addr, err := netip.ParseAddr(target[1 : len(target)-1])
-		return err == nil && addr.Is6() && addr.Zone() == "" && addr.String() == target[1:len(target)-1]
+		return err == nil && addr.Is6() && !addr.Is4In6() && addr.Zone() == "" && addr.String() == target[1:len(target)-1]
 	}
 	addr, err := netip.ParseAddr(target)
 	return err == nil && addr.Is4() && addr.String() == target
+}
+
+func mappedProblem(kind DoorKind, target string) string {
+	inside, bracketed := strings.CutPrefix(target, "[")
+	addr, err := netip.ParseAddr(strings.TrimSuffix(inside, "]"))
+	if !bracketed || err != nil || !addr.Is4In6() || addr.Zone() != "" {
+		return ""
+	}
+	plain := addr.Unmap().String()
+	return "this is the IPv4 address " + plain + " in its IPv6 form, which matches nothing; write " + string(kind) + ":" + plain
+}
+
+func endsInNumber(host string) bool {
+	last := host[strings.LastIndexByte(host, '.')+1:]
+	digits, hex := strings.CutPrefix(last, "0x")
+	return !strings.ContainsFunc(digits, func(r rune) bool {
+		return (r < '0' || r > '9') && (!hex || r < 'a' || r > 'f')
+	})
 }
 
 func hostProblem(host string) string {

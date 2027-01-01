@@ -11,9 +11,10 @@ import (
 
 const (
 	maxFolderFileBytes = 64 << 10
-	folderFileTooLarge = "it is larger than 64 KiB"
 	onlyRegularFiles   = "; Zest reads only regular files here"
 )
+
+var folderFileTooLarge = fmt.Sprintf("it is larger than %d KiB", maxFolderFileBytes>>10)
 
 func readFolderFile(path string) (data []byte, err error) {
 	info, err := os.Lstat(path)

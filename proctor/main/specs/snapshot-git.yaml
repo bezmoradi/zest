@@ -210,7 +210,7 @@ scenarios:
       - id: approve
         do: zest.run
         with: { command: tmux, args: ["type", "sg04-${run.id}", "y"] }
-        wait: 1s
+        wait: 500ms
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-ended
         do: zest.run
@@ -239,7 +239,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +a\.txt\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +a\.txt\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["sg04-${run.id}"] }
@@ -339,7 +339,7 @@ scenarios:
       - id: approve
         do: zest.run
         with: { command: tmux, args: ["type", "sg05-${run.id}", "y"] }
-        wait: 1s
+        wait: 500ms
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-ended
         do: zest.run
@@ -368,7 +368,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +a\.txt\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +a\.txt\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["sg05-${run.id}"] }
@@ -472,7 +472,7 @@ scenarios:
       - id: approve
         do: zest.run
         with: { command: tmux, args: ["type", "sg06-${run.id}", "y"] }
-        wait: 1s
+        wait: 500ms
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-ended
         do: zest.run
@@ -501,7 +501,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +a\.txt\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +a\.txt\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["sg06-${run.id}"] }
@@ -636,7 +636,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: named-120
@@ -646,7 +645,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  [•·]{3} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
       - id: stop
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -660,7 +658,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: two-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: named-again
@@ -1700,7 +1697,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["sg17-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +one\.txt\n    /undo yes undoes it\..*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +one\.txt\n    /undo yes undoes it\..*' } }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["sg17-${run.id}"] }

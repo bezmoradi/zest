@@ -126,7 +126,7 @@ tables:
       - [ext-04-caps-load-every-cap, every-cap, every-cap]
       - [ext-04-caps-load-code-8mib, code-8mib, code-8mib]
   - id: ext-05
-    name: zest extension add refuses a describe answer that needs a newer revision, lacks or misstates built_revision, needs an unknown door, has no known kind, asks for resources out of range, declares a bad tool name or 33 tools, or starts with more memory than it declares
+    name: zest extension add refuses a describe answer that needs a newer revision, lacks or misstates built_revision, needs an unknown door, has no known kind, asks for resources out of range, declares a bad tool name, 33 tools or a tool whose description or schema is too long, or starts with more memory than it declares
     steps:
       - id: add
         do: zest.run
@@ -144,11 +144,14 @@ tables:
       - [ext-05-built-missing, built-missing, built-missing, "describe has no built_revision"]
       - [ext-05-built-below, built-below, built-below-min, "describe's built_revision -1 is below its min_revision 0"]
       - [ext-05-tcp, tcp, door-tcp, "needs the door `tcp`, which this Zest doesn't have: upgrade Zest"]
-      - [ext-05-no-kind, no-kind, no-kind, "describe declares no kind this Zest knows (output_filter, command_check, edit_check, tool)"]
+      - [ext-05-no-kind, no-kind, no-kind, "describe declares no kind this Zest knows (output_filter, command_check, edit_check, tool, panel, view, answer, command, completion)"]
       - [ext-05-memory, memory, mem4096, "describe's resources.memory_mib is 4096; it must be 16 to 512"]
       - [ext-05-timeout, timeout, timeout601, "describe's resources.timeout_seconds is 601; it must be 1 to 600"]
       - [ext-05-tool-name, tool-name, bad-tool-name, "describe's tool name \"Bad-Name\" must be 1 to 24 lowercase letters, digits and _, starting with a letter, without __"]
       - [ext-05-tools33, tools33, tools33, "describe declares 33 tools; it may declare 1 to 32"]
+      - [ext-05-tool-text, tool-text, tool-text8193, "describe's tool tool_1 has a description of 8193 bytes; it must be 1 to 8,192"]
+      - [ext-05-tool-schema, tool-schema, tool-schema65537, "describe's tool tool_1 has an input_schema of 65,537 bytes; it may have at most 65,536"]
+      - [ext-05-input, input, input65535, "describe's resources.max_input_bytes is 65535; it must be 65,536 to 4,194,304"]
       - [ext-05-initial, initial, mem16, "its memory starts at 35 MiB, more than its memory_mib of 16"]
   - id: ext-08-start
     name: An extension whose describe exits 1 or never ends doesn't stop Zest; the session starts with a warning naming it and the reason
@@ -202,8 +205,8 @@ tables:
     columns: [case, key, module, sum, use, stderr]
     rows:
       - [ext-08-check-exit1, exit1, exit1, pin, "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken can't start: it didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose\n"]
-      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin broken\\. .*"]
-      - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\\. To start without it, run zest extension off broken, or start once with --clean\n"]
+      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned; if you rebuilt it, run `zest extension pin broken`\\. .*"]
+      - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\\. To start without it, run `zest extension off broken`, or start once with `--clean`\n"]
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
     steps:
@@ -248,14 +251,14 @@ tables:
         expect: { equal: { $.count: 0 } }
     columns: [case, key, mode, name, module, sha, lines, message]
     rows:
-      - [ext-10-unknown-key, unknown-key, "600", t, "wasm:filter", pin, "output_filter = { tools = [\"bash\"] }\ncolour = 1", "extensions entry 1: unknown key \"colour\"; it takes name, module, sha256, grants, enabled, output_filter, command_check, edit_check and tool"]
+      - [ext-10-unknown-key, unknown-key, "600", t, "wasm:filter", pin, "output_filter = { tools = [\"bash\"] }\ncolour = 1", "extensions entry 1: unknown key \"colour\"; it takes name, module, sha256, grants, enabled, output_filter, command_check, edit_check, tool, panel, view, answer, command and completion"]
       - [ext-10-relative, relative, "600", t, "wasm/filter.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "extension t: module must be an absolute path to the .wasm file"]
-      - [ext-10-folder, folder, "600", t, "run:project", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "/run/project isn't a regular file. To start without it, run zest extension off t, or start once with --clean\n"]
-      - [ext-10-too-big, too-big, "600", t, "run:zest-home/ext-10-too-big-${run.id}/big.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "big.wasm is larger than 16 MiB, the most ABI 1 allows. To start without it, run zest extension off t, or start once with --clean\n"]
+      - [ext-10-folder, folder, "600", t, "run:project", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "/run/project isn't a regular file. To start without it, run `zest extension off t`, or start once with `--clean`\n"]
+      - [ext-10-too-big, too-big, "600", t, "run:zest-home/ext-10-too-big-${run.id}/big.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "big.wasm is larger than 16 MiB, the most ABI 1 allows. To start without it, run `zest extension off t`, or start once with `--clean`\n"]
       - [ext-10-no-tools, no-tools, "600", t, "wasm:filter", pin, "output_filter = { tools = [] }", "extension t: output_filter.tools must be an array of 1 or more tool names"]
       - [ext-10-check-tool, check-tool, "600", t, "wasm:filter", pin, "command_check = { tools = [\"read\"] }", "extension t: command_check tools names \"read\", which is neither bash nor a command tool of [[tools]]"]
       - [ext-10-duplicate, duplicate, "600", t, "wasm:filter", pin, "output_filter = { tools = [\"bash\"] }\n\n[[extensions]]\nname = \"t\"\nmodule = \"/x/y.wasm\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\ntool = {}", "extensions entry 2: name \"t\" is already the name of extensions entry 1"]
-      - [ext-10-undeclared-kind, undeclared-kind, "600", t, "wasm:filter", pin, "edit_check = {}", "zest: extension t: is set up for edit_check, which it doesn't declare; it declares output_filter. To start without it, run zest extension off t, or start once with --clean\n"]
+      - [ext-10-undeclared-kind, undeclared-kind, "600", t, "wasm:filter", pin, "edit_check = {}", "zest: extension t: is set up for edit_check, which it doesn't declare; it declares output_filter. To start without it, run `zest extension off t`, or start once with `--clean`\n"]
       - [ext-10-no-kind, no-kind, "600", t, "wasm:filter", pin, "grants = []", "extension t: name at least one kind it is used for"]
       - [ext-10-long-name, long-name, "600", a234567890123456789012345678901234, "wasm:filter", pin, "tool = {}", "name \"a234567890123456789012345678901234\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter"]
       - [ext-10-port, port, "600", t, "wasm:filter", pin, "grants = [\"net.connect:db:5432\"]\ntool = {}", "extension t: grants: net.connect:db:5432: a host is a lowercase name of letters, digits, - and ., or a literal IP address, with no scheme, port or path"]
@@ -263,7 +266,7 @@ tables:
       - [ext-10-scheme, scheme, "600", t, "wasm:filter", pin, "grants = [\"net.connect:HTTP://x\"]\ntool = {}", "extension t: grants: net.connect:HTTP://x: a host is a lowercase name"]
       - [ext-10-net, net, "600", t, "wasm:filter", pin, "grants = [\"net:db\"]\ntool = {}", "extension t: grants: unknown door net"]
       - [ext-10-trailing-dot, trailing-dot, "600", t, "wasm:filter", pin, "grants = [\"http:api.github.com.\"]\ntool = {}", "extension t: grants: http:api.github.com.: a host name has no empty part, and no trailing dot"]
-      - [ext-10-world-writable, world-writable, "666", t, "run:zest-home/ext-10-world-writable-${run.id}/open.wasm", pin, "output_filter = { tools = [\"bash\"] }", "open.wasm can be written by other users, so they could replace its code; run chmod o-w on it. To start without it, run zest extension off t, or start once with --clean\n"]
+      - [ext-10-world-writable, world-writable, "666", t, "run:zest-home/ext-10-world-writable-${run.id}/open.wasm", pin, "output_filter = { tools = [\"bash\"] }", "open.wasm can be written by other users, so they could replace its code; run chmod o-w on it. To start without it, run `zest extension off t`, or start once with `--clean`\n"]
   - id: ext-134-overlap
     name: Two files grants on one folder, or one inside the other, refuse the extension at add and at load, naming both
     steps:
@@ -407,7 +410,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-09-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin changed\. To start without it, run zest extension off changed, or start once with --clean\n' }
+          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned; if you rebuilt it, run `zest extension pin changed`\. To start without it, run `zest extension off changed`, or start once with `--clean`\n' }
       - id: fifo
         do: zest.run
         with: { command: fixture, args: [fifo, "project/ext-09-${run.id}.wasm", "-"] }
@@ -425,7 +428,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-09f-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "/ext-09-${run.id}.wasm isn't a regular file. To start without it, run zest extension off fifo, or start once with --clean\n" }
+          contains: { $.stderr_text: "/ext-09-${run.id}.wasm isn't a regular file. To start without it, run `zest extension off fifo`, or start once with `--clean`\n" }
           at_most: { $.duration_ms: 10000 }
       - id: nothing-sent
         do: anthropic.received
@@ -475,12 +478,12 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: [extensions, "x"], env: { ZEST_HOME: "${state}/wx/ext-12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: zest extension add, pin, on, off and remove change it\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: `zest extension add`, `pin`, `on`, `off` and `remove` change it\n" }
       - id: add
         do: zest.run
         with: { command: config-add, args: [extensions, "x"], env: { ZEST_HOME: "${state}/wx/ext-12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: zest extension add, pin, on, off and remove change it\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: `zest extension add`, `pin`, `on`, `off` and `remove` change it\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "wx/ext-12-${run.id}/config.toml" }
@@ -584,7 +587,7 @@ scenarios:
         with: { command: wx, args: ["ext-82-${run.id}", add, "../wasm/filter.wasm", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["Added extension filter to ", "/run/wasm/filter.wasm\n", "This applies from the next session.\n"] }
+          contains: { $.stdout_text: ["Added extension filter to ", "/run/wasm/filter.wasm\n", "This applies when Zest starts, or with `/reload` or `/new` in one that is open.\n"] }
           excludes: { $.stdout_text: "Zest's copy" }
       - id: written
         do: files.read
@@ -663,7 +666,7 @@ scenarios:
         with: { command: wx, args: ["ext-84-${run.id}", add, "wasm:filter", --copy, --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "/wx/ext-84-${run.id}/extensions/filter.wasm already exists; remove it, or pick another --name\n" }
+          contains: { $.stderr_text: "/wx/ext-84-${run.id}/extensions/filter.wasm already exists; remove it, or pick another `--name`\n" }
       - id: add-broken
         do: zest.run
         with: { command: wx, args: ["ext-84b-${run.id}", add, "wasm:no-marker", --copy, --output-filter, bash] }
@@ -744,7 +747,7 @@ scenarios:
         with: { command: wx, args: ["ext-86-${run.id}", pin, filter, --copy, "wasm:exec"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: filter uses your own file ", "not Zest's copy, so --copy has nothing to replace"] }
+          contains: { $.stderr_text: ["zest: filter uses your own file ", "not Zest's copy, so `--copy` has nothing to replace"] }
       - id: config
         do: files.read
         with: { root: state, path: "wx/ext-86-${run.id}/config.toml" }
@@ -862,7 +865,7 @@ scenarios:
       - id: pin
         do: zest.run
         with: { command: wx, args: ["ext-199-${run.id}", "pin", "x"] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with --yes; build not trusted; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with `--yes`; build not trusted; nothing was written\n" } }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-199-${run.id}/config.toml" }
@@ -934,7 +937,7 @@ scenarios:
       - id: pin
         do: zest.run
         with: { command: wx, args: ["ext-201-${run.id}", "pin", "x", "--grant", "exec", "--grant", "state"] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with --yes; build not trusted; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with `--yes`; build not trusted; nothing was written\n" } }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-201-${run.id}/config.toml" }
@@ -962,7 +965,7 @@ scenarios:
       - id: pin
         do: zest.run
         with: { command: wx, args: ["ext-202-${run.id}", "pin", "x", "--yes"] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no --grant confirms: exec, state; without a terminal, confirm each: --grant 'exec' --grant 'state'; doors not confirmed; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no `--grant` confirms: exec, state; without a terminal, confirm each: `--grant 'exec'` `--grant 'state'`; doors not confirmed; nothing was written\n" } }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-202-${run.id}/config.toml" }
@@ -990,7 +993,7 @@ scenarios:
       - id: pin
         do: zest.run
         with: { command: wx, args: ["ext-203-${run.id}", "pin", "x"] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door exec; without a terminal, confirm it with --grant 'exec', and the new build with --yes; doors not confirmed; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door exec; without a terminal, confirm it with `--grant 'exec'`, and the new build with `--yes`; doors not confirmed; nothing was written\n" } }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-203-${run.id}/config.toml" }
@@ -1070,7 +1073,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: "zest: --yes is for runs without a terminal; here Zest shows the new build and asks" }
+          contains: { $.stdout_text: "zest: `--yes` is for runs without a terminal; here Zest shows the new build and asks" }
           excludes: { $.stdout_text: "Trust this build?" }
       - id: unchanged
         do: files.read
@@ -1094,13 +1097,13 @@ scenarios:
         with: { command: print, args: [--autopilot, "Pin it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          matches: { $.stderr_text: '(?s).*\n▶ zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on\n.*' }
+          matches: { $.stderr_text: '(?s).*\n► zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: it changes your extensions: zest extension pin ext206-${run.id} --yes; approval is unavailable: no terminal to ask on\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: zest extension always asks" }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it changes your extensions: zest extension pin ext206-${run.id} --yes" }
   - id: ext-194-pin-no-doors
     name: zest extension pin in a terminal of a new build that asks for no doors asks whether to trust the build, not to allow all of no doors, and on n says the build isn't trusted and writes nothing
     steps:
@@ -1132,7 +1135,6 @@ scenarios:
       - id: answer
         do: zest.stdin
         on: pin
-        wait: 300ms
         with: { text: "n\r" }
         expect: { equal: { $.closed: false } }
       - id: refused
@@ -1232,22 +1234,22 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, exec] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door state; without a terminal, confirm it with --grant 'state'; doors not confirmed; nothing was written\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door state; without a terminal, confirm it with `--grant 'state'`; doors not confirmed; nothing was written\n" }
       - id: all-missing
         do: zest.run
         with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no --grant confirms: exec, state; without a terminal, confirm each: --grant 'exec' --grant 'state'; doors not confirmed; nothing was written\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no `--grant` confirms: exec, state; without a terminal, confirm each: `--grant 'exec'` `--grant 'state'`; doors not confirmed; nothing was written\n" }
       - id: unknown
         do: zest.run
         with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, bogus] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --grant: unknown door bogus; doors not confirmed; nothing was written\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `--grant`: unknown door bogus; doors not confirmed; nothing was written\n" }
       - id: extra
         do: zest.run
         with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, exec, --grant, state, --grant, model] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --grant model names a door the module doesn't ask for; doors not confirmed; nothing was written\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `--grant model` names a door the module doesn't ask for; doors not confirmed; nothing was written\n" }
       - id: none-yet
         do: files.read
         with: { root: state, path: "wx/ext-91-${run.id}/config.toml" }
@@ -1282,7 +1284,7 @@ scenarios:
         do: zest.run
         with: { command: wx-print, args: ["ext-92-${run.id}", project, "Missing for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension tools: asks for the door `exec`, which isn't granted. Run zest extension pin tools to review it. To start without it, run zest extension off tools, or start once with --clean\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension tools: asks for the door `exec`, which isn't granted. Run `zest extension pin tools` to review it. To start without it, run `zest extension off tools`, or start once with `--clean`\n" }
       - id: covered
         do: zest.run
         with: { command: wx-cfg, args: ["ext-94-${run.id}", tools, "wasm:exec-state", pin, "grants = [\"state\", \"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
@@ -1389,7 +1391,7 @@ scenarios:
         do: zest.stdin
         on: again
         wait: 300ms
-        with: { text: "y\r" }
+        with: { text: "Y\r" }
         expect: { equal: { $.closed: false } }
       - id: pinned-again
         do: zest.output
@@ -1467,7 +1469,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
   - id: ext-79
-    name: with autopilot on and no allowlist entry for zest, zest extension asks by every spelling the model can reach it with, with zest extension always asks, only y run and n deny, and --print with no terminal refuses each with exit code 3
+    name: with autopilot on and no allowlist entry for zest, a zest extension command that changes something asks by every spelling the model can reach it with, with it changes your extensions and the command, only Y run and N deny, and --print with no terminal refuses each with exit code 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -1478,7 +1480,7 @@ scenarios:
             - anthropic:
                 content:
                   - { tool_use: { name: bash, input: { command: "zest extension add /tmp/ext79-${run.id}.wasm --tool" } } }
-                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension pin ext79-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "env zest extension off ext79-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "bash -c 'zest extension remove ext79-${run.id}'" } } }
                   - { tool_use: { name: bash, input: { command: "zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}" } } }
@@ -1486,7 +1488,7 @@ scenarios:
             - anthropic:
                 content:
                   - { tool_use: { name: bash, input: { command: "zest extension add /tmp/ext79-${run.id}.wasm --tool" } } }
-                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension pin ext79-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "env zest extension off ext79-${run.id}" } } }
                   - { tool_use: { name: bash, input: { command: "bash -c 'zest extension remove ext79-${run.id}'" } } }
                   - { tool_use: { name: bash, input: { command: "zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}" } } }
@@ -1508,22 +1510,22 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "zest extension add /tmp/ext79-${run.id}.wasm --tool", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["Run this command?", "zest extension add /tmp/ext79-${run.id}.wasm --tool", "\n┃ autopilot asks: it changes your extensions: zest extension add", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
       - id: add-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: list-asks
+      - id: pin-asks
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/usr/local/bin/zest extension list\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
-      - id: list-deny
+          contains: { $.stdout_text: ["/usr/local/bin/zest extension pin ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: /usr/local/bin/zest extension pin", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+      - id: pin-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: env-asks
@@ -1532,10 +1534,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["env zest extension off ext79-${run.id}\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["env zest extension off ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: zest extension off", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
       - id: env-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shell-asks
@@ -1544,10 +1546,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["bash -c 'zest extension remove ext79-${run.id}'\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["bash -c 'zest extension remove ext79-${run.id}'\n", "\n┃ autopilot asks: it changes your extensions: zest extension remove", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
       - id: shell-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-option-asks
@@ -1556,10 +1558,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: zest --config", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
       - id: config-option-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: held
@@ -1586,16 +1588,16 @@ scenarios:
         with: { command: print-auto, args: ["Manage extensions for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Extensions refused for ${run.id}.\n" }
-          contains: { $.stderr_text: ["▶ zest extension add /tmp/ext79-${run.id}.wasm --tool\n  denied (no-approval-channel): it changes ~/", "▶ /usr/local/bin/zest extension list\n  denied (no-approval-channel): autopilot asks: zest extension always asks; ", "▶ env zest extension off ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "▶ bash -c 'zest extension remove ext79-${run.id}'\n  denied (no-approval-channel): it changes ~/", "▶ zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n  denied (no-approval-channel): it changes /tmp/ext79-${run.id}.toml, not the config file this session uses, "] }
-          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): (it changes [^\n;]*\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; )?autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on){5}.*' }
+          contains: { $.stderr_text: ["► zest extension add /tmp/ext79-${run.id}.wasm --tool\n  denied (no-approval-channel): it changes ~/", "► /usr/local/bin/zest extension pin ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "► env zest extension off ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "► bash -c 'zest extension remove ext79-${run.id}'\n  denied (no-approval-channel): it changes ~/", "► zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n  denied (no-approval-channel): it changes /tmp/ext79-${run.id}.toml, not the config file this session uses, "] }
+          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): (it changes [^\n;]*\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; )?autopilot asks: it changes your extensions: [^\n;]*; approval is unavailable: no terminal to ask on){5}.*' }
       - id: print-requests
         do: anthropic.received
         with: { after: "${mark2}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
-            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: zest extension always asks"
-            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: zest extension always asks"
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it changes your extensions: zest extension add"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it changes your extensions: zest --config"
   - id: ext-80
     name: a hand-written allowlist entry for zest extension lets the model's zest extension off and on run without asking, with and without autopilot, decided by the allowlist
     steps:
@@ -1659,12 +1661,12 @@ scenarios:
         with: { command: wx-config, args: ["ext-189-${run.id}", show] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nhooks = []\nextensions = [\"shown\"] (zest extension list shows each one and whether it is on)\nui.theme" }
+          contains: { $.stdout_text: "\nhooks = []\nui.items = []\nextensions = [\"shown\"] (`zest extension list` shows each one and whether it is on)\nui.theme" }
       - id: get
         do: zest.run
         with: { command: wx-config, args: ["ext-189-${run.id}", get, extensions] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: zest config show prints it\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: `zest config show` prints it\n" }
   - id: ext-190-remove-gone-module
     name: zest extension remove of an entry whose own module file is gone removes the entry and says the module was already gone, instead of claiming it kept it
     steps:
@@ -1786,7 +1788,7 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["r4e-08-${run.id}", add, "run:zest-home/r4e-08-${run.id}/Json.wasm", --tool] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the extension's name \"Json\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter; give one with --name\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the extension's name \"Json\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter; give one with `--name`\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "wx/r4e-08-${run.id}/config.toml" }
@@ -1840,12 +1842,10 @@ scenarios:
           contains: { $.stdout_text: "›" }
       - id: type
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
@@ -1854,7 +1854,19 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n    doors        exec\n    unused       clock (granted, but not declared by the module)\n    module " }
+          contains: { $.stdout_text: "unused: clock (granted, but not declared by the module)\n" }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: doors
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    Doors      exec\n    Unused     clock (granted, but not declared by the module)\n    Module     "] }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/r5e-03-${run.id}/config.toml" }
@@ -1871,13 +1883,13 @@ scenarios:
         with: { command: wx-check, args: ["r5e-04-${run.id}"] }
         expect:
           equal: { $.exit_code: 2 }
-          contains: { $.stderr_text: "asks for the door `state`, which isn't granted. Run zest extension pin x to review it" }
+          contains: { $.stderr_text: "asks for the door `state`, which isn't granted. Run `zest extension pin x` to review it" }
       - id: pin-bare
         do: zest.run
         with: { command: wx, args: ["r5e-04-${run.id}", pin, x] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["--grant 'exec' --grant 'state'", "nothing was written\n"] }
+          contains: { $.stderr_text: ["`--grant 'exec'` `--grant 'state'`", "nothing was written\n"] }
           excludes: { $.stderr_text: "--yes" }
       - id: pin
         do: zest.run

@@ -1,0 +1,647 @@
+scenarios:
+  - id: tm-01-marks-and-answers-of-a-theme
+    name: "with a theme that changes every mark and the texts of an answer, the prompt, the answer, a list, a quote, a rule, a table and what a command said have the marks of the file, and headings, code, links and table lines its colors, bold, italic, faint and indent, while a color given as terminal leaves the text in the color of the terminal and code that looks like the words around it stands in backticks"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm01-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"mine\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm01-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#0A0B0C\", \"muted\": \"#111213\", \"command\": \"terminal\", \"rule\": \"#212223\", \"success\": \"#313233\"}, \"marks\": {\"prompt\": {\"mark\": \"❯\", \"ascii\": \">\"}, \"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}, \"done\": {\"mark\": \"○\", \"ascii\": \"+\"}, \"result\": {\"mark\": \"└\", \"ascii\": \"-\"}, \"bullet\": {\"mark\": \"‐\", \"ascii\": \"-\"}, \"quote\": {\"mark\": \"▏\", \"ascii\": \"|\"}, \"line\": {\"mark\": \"═\", \"ascii\": \"=\"}, \"column\": {\"mark\": \"┆\", \"ascii\": \"|\"}, \"cross\": {\"mark\": \"╪\", \"ascii\": \"+\"}}, \"answers\": {\"heading\": {\"role\": \"from-user\", \"bold\": false, \"italic\": true, \"indent\": 3}, \"strong\": {\"role\": \"good\"}, \"link\": {\"role\": \"active\", \"italic\": true}, \"address\": {\"role\": \"rule\"}, \"quote\": {\"role\": \"active\", \"indent\": 4}, \"table-head\": {\"bold\": false, \"faint\": true}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "# Big heading\n\nSome **strong** words, *soft* words, `code` words and [a page](https://example.com/page).\n\n- First item\n\n1. First step\n\n> Said before\n\n---\n\n```text\nplain code\n```\n\n| Left | Right |\n|---|---|\n| one | two |\n\nThe end for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "60", "tm01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: own
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "!echo tm01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ran
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  └ exit 0", "cursor-row=› Describe a task", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["↳"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n❯ Show me\n", "\n●\n", "     Big heading\n", "`code` words", "  ‐ First item\n", "      ▏ Said before\n", "═══", "Left ┆ Right\n", "═╪═", "one  ┆ two\n", "The end for ${run.id}", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["◆", "• First", "↳", "│ Said", "┼"]}}
+      - id: colored
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Big heading"]}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[38;2;49;50;51mexit 0 · 1 line.*\\x1b\\[3m\\x1b\\[38;2;10;11;12mBig heading.*\\x1b\\[1m\\x1b\\[38;2;49;50;51mstrong.*\\x1b\\[3m\\x1b\\[38;2;1;2;3ma page.*\\x1b\\[38;2;33;34;35m\\(.*https://example\\.com/page.*\\x1b\\[38;2;1;2;3m▏.*\\x1b\\[2mLeft.*\\x1b\\[38;2;33;34;35m ┆.*"}}
+      - id: changed
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm01-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#0A0B0C\", \"muted\": \"#111213\", \"command\": \"terminal\", \"rule\": \"#212223\", \"success\": \"#313233\"}, \"marks\": {\"answer\": {\"mark\": \"■\", \"ascii\": \"#\"}}, \"answers\": {\"heading\": {\"role\": \"plain\", \"indent\": 0}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: says
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["theme mine", "\nbusy=no\n"]}}
+      - id: narrower
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "90", "60"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› Show me\n", "\n■ Big heading\n", "  • First item\n", "  │ Said before\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["●", "❯", "‐ First"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm01-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: tm-02-marks-of-a-theme-chosen-in-a-session
+    name: "after a theme is chosen in the list of /theme, the next answer has its mark and the lines above keep theirs, until the width of the window changes and the whole conversation has the marks and the look of the new theme"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm02-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"default\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm02-${run.id}/themes/aaa.json", "{\"schema_version\": 2, \"name\": \"aaa\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}}, \"answers\": {\"heading\": {\"indent\": 5}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "# Big heading\n\nThe end for ${run.id}."}}, {"anthropic": {"text": "Second"}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "40", "tm02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n◆ Big heading\n", "The end for ${run.id}", "\nbusy=no\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ default", "\n    aaa             dark\n"]}}
+      - id: move
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: moved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ aaa "]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ save as the default for this session"]}}
+      - id: save
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ theme aaa now", "\n◆ Big heading\n", "\nbusy=no\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Once more"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-answer
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n◆ Big heading\n", "\n● Second\n", "\nbusy=no\n"]}}
+      - id: narrower
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "90", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n●\n       Big heading\n", "\n● Second\n"]}, "excludes": {"$.stdout_text": ["◆"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm02-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm02-${run.id}/themes/aaa.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: tm-03-marks-without-color
+    name: "with NO_COLOR a theme's marks and indents stay, and bold, italic and faint too, while no color of the theme is drawn"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm03-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"mine\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm03-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#0A0B0C\", \"muted\": \"#111213\", \"command\": \"terminal\", \"rule\": \"#212223\", \"success\": \"#313233\"}, \"marks\": {\"prompt\": {\"mark\": \"❯\", \"ascii\": \">\"}, \"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}, \"done\": {\"mark\": \"○\", \"ascii\": \"+\"}, \"result\": {\"mark\": \"└\", \"ascii\": \"-\"}, \"bullet\": {\"mark\": \"‐\", \"ascii\": \"-\"}, \"quote\": {\"mark\": \"▏\", \"ascii\": \"|\"}, \"line\": {\"mark\": \"═\", \"ascii\": \"=\"}, \"column\": {\"mark\": \"┆\", \"ascii\": \"|\"}, \"cross\": {\"mark\": \"╪\", \"ascii\": \"+\"}}, \"answers\": {\"heading\": {\"role\": \"from-user\", \"bold\": false, \"italic\": true, \"indent\": 3}, \"strong\": {\"role\": \"good\"}, \"link\": {\"role\": \"active\", \"italic\": true}, \"address\": {\"role\": \"rule\"}, \"quote\": {\"role\": \"active\", \"indent\": 4}, \"table-head\": {\"bold\": false, \"faint\": true}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "# Big heading\n\nSome **strong** words, *soft* words, `code` words and [a page](https://example.com/page).\n\n- First item\n\n1. First step\n\n> Said before\n\n---\n\n```text\nplain code\n```\n\n| Left | Right |\n|---|---|\n| one | two |\n\nThe end for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nocolor", "s-${run.id}", "100", "60", "tm03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n❯ Show me\n", "\n●\n", "     Big heading\n", "  ‐ First item\n", "      ▏ Said before\n", "Left ┆ Right\n", "The end for ${run.id}", "\nbusy=no\n"]}}
+      - id: plain
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Big heading"]}, "excludes": {"$.stdout_text": ["[38;", "[48;", ";38;"]}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[3mBig heading.*\\x1b\\[2mLeft.*"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm03-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm03-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: tm-04-marks-where-symbols-are-wide
+    name: "in a terminal that draws symbols two cells wide, each mark of a theme is drawn as the ASCII sign its file names"
+    steps:
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/themes/tm04-${run.id}.json", "{\"schema_version\": 2, \"name\": \"tm04-${run.id}\", \"appearance\": \"dark\", \"marks\": {\"prompt\": {\"mark\": \"❯\", \"ascii\": \">\"}, \"answer\": {\"mark\": \"●\", \"ascii\": \"%\"}, \"done\": {\"mark\": \"○\", \"ascii\": \"#\"}, \"result\": {\"mark\": \"└\", \"ascii\": \"-\"}, \"bullet\": {\"mark\": \"‐\", \"ascii\": \"+\"}, \"quote\": {\"mark\": \"▏\", \"ascii\": \"|\"}, \"line\": {\"mark\": \"═\", \"ascii\": \"=\"}, \"column\": {\"mark\": \"┆\", \"ascii\": \"|\"}, \"cross\": {\"mark\": \"╪\", \"ascii\": \"+\"}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tm04-${run.id}.toml", "schema_version = 1\n\n[ui]\ntheme = \"tm04-${run.id}\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-written
+        do: files.read
+        with: {"root": "state", "path": "themes/tm04-${run.id}.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "tm04-${run.id}"}}
+      - id: config-written
+        do: files.read
+        with: {"root": "project", "path": "tm04-${run.id}.toml"}
+        expect: {"contains": {"$.text": "tm04-${run.id}"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "# Big heading\n\nSome **strong** words, *soft* words, `code` words and [a page](https://example.com/page).\n\n- First item\n\n1. First step\n\n> Said before\n\n---\n\n```text\nplain code\n```\n\n| Left | Right |\n|---|---|\n| one | two |\n\nThe end for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-symbols", "s-${run.id}", "100", "60", "2", "--config", "tm04-${run.id}.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n> Show me\n", "\n% Big heading\n", "  + First item\n", "  | Said before\n", "=====", "Left | Right\n", "=+=", "The end for ${run.id}", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["●", "❯", "▏", "═", "┆"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
+
+  - id: tm-05-questions-failures-and-warnings-stay-the-same
+    name: "under a theme that changes every color, every mark and every text of an answer and hides all it can, a question about a command, its refusal, a failed command, the warning about autopilot and the words autopilot on have the same symbols and colors as with no theme"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm05b-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"all\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm05b-${run.id}/themes/all.json", "{\"schema_version\": 2, \"name\": \"all\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#000000\", \"user\": \"#000000\", \"assistant\": \"#000000\", \"command\": \"#000000\", \"muted\": \"#000000\", \"success\": \"#000000\", \"warning\": \"#000000\", \"error\": \"#000000\", \"rule\": \"#000000\"}, \"marks\": {\"prompt\": {\"mark\": \"❯\", \"ascii\": \">\"}, \"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}, \"done\": {\"mark\": \"○\", \"ascii\": \"+\"}, \"result\": {\"mark\": \"└\", \"ascii\": \"-\"}, \"bullet\": {\"mark\": \"‐\", \"ascii\": \"-\"}, \"quote\": {\"mark\": \"▏\", \"ascii\": \"|\"}, \"line\": {\"mark\": \"═\", \"ascii\": \"=\"}, \"column\": {\"mark\": \"┆\", \"ascii\": \"|\"}, \"cross\": {\"mark\": \"╪\", \"ascii\": \"+\"}}, \"answers\": {\"heading\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"paragraph\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"bullet\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"number\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"quote\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"break\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"strong\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"emphasis\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"code\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"code-block\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"link\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"address\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"table-head\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"table\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}, \"table-lines\": {\"role\": \"rule\", \"bold\": true, \"italic\": true, \"faint\": true}}, \"hidden\": [\"folder\", \"model\", \"context\", \"cost\", \"shells\", \"draft\"]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "zest sessions rm none"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo why && exit 3"}}}}, {"anthropic": {"text": "Asked for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "zest sessions rm none"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo why && exit 3"}}}}, {"anthropic": {"text": "Asked for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "a-${run.id}", "100", "50", "tm05a-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: warning-a
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot is on"]}}
+        save: {"warning": {"from": "$.stdout_text", "capture": "\\n([^\\n]*! [^\\n]*autopilot is on[^\\n]*)\\n"}, "mode": {"from": "$.stdout_text", "capture": "(\\x1b\\[[0-9;]*mautopilot on)"}}
+      - id: ask-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "a-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-a-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it deletes a saved session"]}}
+      - id: question-a
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+        save: {"question": {"from": "$.stdout_text", "capture": "(?s)\\n([^\\n]*┃.*┃[^\\n]*)\\n"}}
+      - id: refuse-a
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "a-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Asked for ${run.id}", "✗ denied", "► echo why && exit 3\n", "exit 3", "\n◆", "\nbusy=no\n"]}}
+      - id: failed-a
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exit 3"]}}
+        save: {"refusal": {"from": "$.stdout_text", "capture": "\\n([^\\n]*► [^\\n]*sessions rm none[^\\n]*\\n[^\\n]*✗ [^\\n]*denied[^\\n]*)\\n"}, "failure": {"from": "$.stdout_text", "capture": "\\n([^\\n]*► [^\\n]*echo why[^\\n]*\\n[^\\n]*exit 3[^\\n]*)\\n"}}
+      - id: start-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "b-${run.id}", "100", "50", "tm05b-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: warning-b
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${warning}", "${mode}"]}}
+      - id: ask-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "b-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-b-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it deletes a saved session"]}}
+      - id: question-b
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${question}"]}}
+      - id: refuse-b
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "b-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Asked for ${run.id}", "✗ denied", "► echo why && exit 3\n", "exit 3", "\n●", "\nbusy=no\n"]}}
+      - id: failed-b
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${refusal}", "${failure}"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 6}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm05b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm05b-${run.id}/themes/all.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: tm-06-zests-own-look-written-as-a-theme
+    name: "Zest's own marks and the look of its answers, as the page about themes lists them, saved as a theme, draw the same conversation in the same colors as no theme does, at 80 columns and at 36"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm06b-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"same\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm06b-${run.id}/themes/same.json", "{\"schema_version\": 2, \"name\": \"same\", \"appearance\": \"dark\", \"marks\": {\"prompt\": {\"mark\": \"›\", \"ascii\": \">\"}, \"answer\": {\"mark\": \"◆\", \"ascii\": \"*\"}, \"done\": {\"mark\": \"✓\"}, \"result\": {\"mark\": \"↳\"}, \"bullet\": {\"mark\": \"•\", \"ascii\": \"*\"}, \"quote\": {\"mark\": \"│\", \"ascii\": \"|\"}, \"line\": {\"mark\": \"─\", \"ascii\": \"-\"}, \"column\": {\"mark\": \"│\", \"ascii\": \"|\"}, \"cross\": {\"mark\": \"┼\", \"ascii\": \"+\"}}, \"answers\": {\"heading\": {\"role\": \"active\", \"bold\": true, \"italic\": false, \"faint\": false, \"indent\": 0}, \"paragraph\": {\"role\": \"plain\", \"bold\": false, \"italic\": false, \"faint\": false, \"indent\": 0}, \"bullet\": {\"role\": \"muted\", \"bold\": false, \"italic\": false, \"faint\": false, \"indent\": 0}, \"number\": {\"role\": \"muted\", \"bold\": false, \"italic\": false, \"faint\": false}, \"quote\": {\"role\": \"muted\", \"bold\": false, \"italic\": false, \"faint\": false, \"indent\": 0}, \"break\": {\"role\": \"rule\", \"bold\": false, \"italic\": false, \"faint\": false, \"indent\": 0}, \"strong\": {\"role\": \"plain\", \"bold\": true, \"italic\": false, \"faint\": false}, \"emphasis\": {\"role\": \"plain\", \"bold\": false, \"italic\": true, \"faint\": false}, \"code\": {\"role\": \"code\", \"bold\": false, \"italic\": false, \"faint\": false}, \"code-block\": {\"role\": \"code\", \"bold\": false, \"italic\": false, \"faint\": false, \"indent\": 2}, \"link\": {\"role\": \"plain\", \"bold\": false, \"italic\": false, \"faint\": false}, \"address\": {\"role\": \"muted\", \"bold\": false, \"italic\": false, \"faint\": false}, \"table-head\": {\"role\": \"plain\", \"bold\": true, \"italic\": false, \"faint\": false}, \"table\": {\"role\": \"plain\", \"bold\": false, \"italic\": false, \"faint\": false}, \"table-lines\": {\"role\": \"rule\", \"bold\": false, \"italic\": false, \"faint\": false}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo tm06"}}}}, {"anthropic": {"text": "# Big heading\n\nSome **strong** words, *soft* words, `code` words and [a page](https://example.com/page).\n\n- First item\n\n1. First step\n\n> Said before\n\n---\n\n```text\nplain code\n```\n\n| Left | Right |\n|---|---|\n| one | two |\n\nThe end for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo tm06"}}}}, {"anthropic": {"text": "# Big heading\n\nSome **strong** words, *soft* words, `code` words and [a page](https://example.com/page).\n\n- First item\n\n1. First step\n\n> Said before\n\n---\n\n```text\nplain code\n```\n\n| Left | Right |\n|---|---|\n| one | two |\n\nThe end for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "a-${run.id}", "80", "60", "tm06a-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "a-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-a-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› Show me\n", "\n◆ Big heading\n", "The end for ${run.id}", "\nbusy=no\n"]}}
+      - id: start-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "b-${run.id}", "80", "60", "tm06b-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "b-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-b-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› Show me\n", "\n◆ Big heading\n", "The end for ${run.id}", "\nbusy=no\n"]}}
+      - id: wide-a
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Show me"]}}
+        save: {"wide": {"from": "$.stdout_text", "capture": "(?s)\\n([^\\n]*Show me.*The end for[^\\n]*)\\n"}}
+      - id: wide-b
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${wide}"]}}
+      - id: narrow-a
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "a-${run.id}", "36", "60"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-drawn-a
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\\n[^\\n]{36}\\n› Describe a task\\n.*"}}
+      - id: narrow-b
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "b-${run.id}", "36", "60"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-drawn-b
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n"]}, "matches": {"$.stdout_text": "(?s).*screen:.*\\n[^\\n]{36}\\n› Describe a task\\n.*"}}
+      - id: narrow-look-a
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Show me"]}}
+        save: {"narrow": {"from": "$.stdout_text", "capture": "(?s)\\n([^\\n]*Show me.*The end for[^\\n]*)\\n"}}
+      - id: narrow-look-b
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${narrow}"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm06b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm06b-${run.id}/themes/same.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: tm-07-indents-in-a-narrow-window
+    name: "in a window of 40 columns, with a theme that indents every text by 8, each item of a list five levels deep keeps its words in one piece, and code that has the color of the words around it stands in backticks"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm07-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"mine\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tm07-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"colors\": {\"command\": \"#010203\"}, \"answers\": {\"heading\": {\"indent\": 8}, \"paragraph\": {\"role\": \"code\", \"indent\": 8}, \"bullet\": {\"indent\": 8}, \"quote\": {\"indent\": 8}, \"break\": {\"indent\": 8}, \"code-block\": {\"indent\": 8}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "- One alpha\n  - Two bravo\n    - Three charlie\n      - Four delta\n        - Five echo\n\nRun `make it` for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "40", "60", "tm07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Show me"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One alpha", "Two bravo", "• Three charlie\n", "• Four delta\n", "• Five echo\n", "`make it`", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/tm07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/tm07-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}

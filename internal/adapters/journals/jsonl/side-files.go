@@ -76,9 +76,13 @@ func (s *Store) writeSideFile(f sideFile, sessionID, text string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.real, "."+sessionID+f.infix+"*")
+	return replaceFile(f.name, filepath.Join(s.real, "."+sessionID+f.infix+"*"), path, text)
+}
+
+func replaceFile(name, pattern, path, text string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(pattern), filepath.Base(pattern))
 	if err != nil {
-		return fmt.Errorf("create the %s next to %s: %w", f.name, path, err)
+		return fmt.Errorf("create the %s for %s: %w", name, path, err)
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		return errors.Join(fmt.Errorf("make %s private: %w", tmp.Name(), closeAfter(tmp, err)), os.Remove(tmp.Name()))
@@ -93,10 +97,10 @@ func (s *Store) writeSideFile(f sideFile, sessionID, text string) error {
 		return errors.Join(fmt.Errorf("close %s: %w", tmp.Name(), err), os.Remove(tmp.Name()))
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return errors.Join(fmt.Errorf("save the %s %s: %w", f.name, path, err), os.Remove(tmp.Name()))
+		return errors.Join(fmt.Errorf("save the %s %s: %w", name, path, err), os.Remove(tmp.Name()))
 	}
-	if err := syncDir(s.real); err != nil {
-		return fmt.Errorf("save the %s %s: %w", f.name, path, err)
+	if err := syncDir(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("save the %s %s: %w", name, path, err)
 	}
 	return nil
 }

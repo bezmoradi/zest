@@ -138,7 +138,7 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 		if m.approval != nil {
 			return nil, false
 		}
-		if msg.Keystroke() == "ctrl+c" {
+		if strokeOf(msg) == "ctrl+c" {
 			m.held = slices.DeleteFunc(m.held, func(h heldMsg) bool { return typedByUser(h.msg) })
 			var stopped []tea.Cmd
 			for _, job := range m.takePictureJobs() {
@@ -150,7 +150,7 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 		if m.approval != nil {
 			return nil, false
 		}
-	case clipboardMsg, runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg, sessionMsg, watchReadyMsg:
+	case clipboardMsg, runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg, ownCommandDoneMsg, sessionMsg, watchReadyMsg:
 	default:
 		return nil, false
 	}
@@ -171,7 +171,7 @@ func (m *model) holdForPanel(msg tea.Msg) bool {
 	if m.approval != nil || !typedByUser(msg) {
 		return false
 	}
-	if k, ok := msg.(tea.KeyPressMsg); ok && (k.Keystroke() == "esc" || k.Keystroke() == "ctrl+c") {
+	if k, ok := msg.(tea.KeyPressMsg); ok && (strokeOf(k) == "esc" || strokeOf(k) == "ctrl+c") {
 		m.held = slices.DeleteFunc(m.held, func(h heldMsg) bool { return typedByUser(h.msg) })
 		return false
 	}

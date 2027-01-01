@@ -606,7 +606,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t\s+write\s+e5-.*/inner/a+.*file\s+name\s+too\s+long.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t\s+write\s+e5-.*/inner/\n  a+.*file\s+name\s+too\s+long.*' }
       - id: file-fails-nothing
         do: files.read
         with: { root: project, path: "e5-file-${run.id}" }

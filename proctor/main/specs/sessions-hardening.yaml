@@ -104,7 +104,6 @@ scenarios:
       - id: type
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "proctor-typed-key-not-a-secret\r" }
         expect: { equal: { $.closed: false } }
       - id: stored
@@ -197,7 +196,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Start a session with retention ${run.id}" }
 
   - id: sh-05-older-journal-with-removed-records
-    name: a session journal written by an older Zest, holding a record this Zest no longer writes, is listed with its model and root rather than as damaged, refused on resume as written by an older version with the file unchanged, and deleted by retention once it expires
+    name: a session journal written by an older Zest, holding a record and a header field this Zest no longer writes, is listed with its model and root rather than as damaged, refused on resume as written by an older version with the file unchanged, and deleted by retention once it expires; an unknown header field in this version's own format is named in plain words as damage
     steps:
       - id: state
         do: zest.run
@@ -216,7 +215,7 @@ scenarios:
             - write
             - "zest-home/sh05-${run.id}/sessions/sh05-recent.jsonl"
             - |
-              {"schema_version":1,"type":"header","session_id":"sh05-recent","created":"2099-01-01T00:00:00Z","root":"/nonexistent/sh05","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh05-recent.","tools":[]}
+              {"schema_version":1,"type":"header","session_id":"sh05-recent","created":"2099-01-01T00:00:00Z","root":"/nonexistent/sh05","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh05-recent.","tools":[{"name":"bash","description":"Fixture.","input_schema":"{}","build":"build"}]}
               {"seq":1,"id":"e1","parent_id":"","time":"2099-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh05-recent."}
               {"seq":2,"id":"e2","parent_id":"e1","time":"2099-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
               {"seq":3,"id":"e3","parent_id":"e2","time":"2099-01-01T00:00:01Z","type":"edit_mode_changed","run_id":"","accept_edits":true}
@@ -229,7 +228,7 @@ scenarios:
             - write
             - "zest-home/sh05-${run.id}/sessions/sh05-expired.jsonl"
             - |
-              {"schema_version":1,"type":"header","session_id":"sh05-expired","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh05","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh05-expired.","tools":[]}
+              {"schema_version":1,"type":"header","session_id":"sh05-expired","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh05","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh05-expired.","tools":[{"name":"bash","description":"Fixture.","input_schema":"{}","build":"build"}]}
               {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh05-expired."}
               {"seq":2,"id":"e2","parent_id":"e1","time":"2020-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
               {"seq":3,"id":"e3","parent_id":"e2","time":"2020-01-01T00:00:01Z","type":"edit_mode_changed","run_id":"","accept_edits":true}
@@ -246,6 +245,22 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\) Fixture prompt for sh05-recent\.$.*' }
           excludes: { $.stdout_text: damaged }
+      - id: odd
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sh05-${run.id}/sessions/sh05-odd.jsonl"
+            - |
+              {"schema_version":8,"type":"header","web_access":true,"session_id":"sh05-odd","created":"2099-01-01T00:00:00Z","root":"/nonexistent/sh05","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","shell_runner":"local","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh05-odd.","tools":[{"name":"bash","description":"Fixture.","input_schema":"{}","build":"build"}]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-odd
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?sm).*^sh05-odd [^\n]*\(damaged: line 1: the header is not valid: unknown field "tools\.0\.build"\)$.*' }
       - id: resume
         do: zest.run
         with: { command: print-home, args: [--resume, sh05-recent, "Resume the older session ${run.id}"], env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
@@ -253,7 +268,7 @@ scenarios:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session sh05-recent was written by an older version of Zest (journal schema version 1; this Zest writes version 7), so it can't be continued; the file is unchanged. Run zest to start a new session\n"
+            $.stderr_text: "zest: session sh05-recent was written by an older version of Zest (journal schema version 1; this Zest writes version 8), so it can't be continued; the file is unchanged. Run `zest` to start a new session\n"
       - id: recent-unchanged
         do: files.read
         with: { root: state, path: "sh05-${run.id}/sessions/sh05-recent.jsonl" }
@@ -305,7 +320,7 @@ scenarios:
             - write
             - "zest-home/sh06-${run.id}/sessions/sh06-a.jsonl"
             - |
-              {"schema_version":7,"type":"header","web_access":true,"session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
+              {"schema_version":8,"type":"header","web_access":true,"session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
         expect: { equal: { $.exit_code: 0 } }
       - id: notes
         do: zest.run
@@ -346,7 +361,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
 
   - id: sh-08-unreadable-and-older-listed
-    name: "in the terminal UI, /sessions and /resume list a session file Zest can't open with the reason and one from an older Zest as one that can't be continued, and the log names the file Zest can't open"
+    name: "in the terminal UI, /sessions lists a session file Zest can't open with the reason and one from an older Zest as one that can't be continued, Enter on either says so again and leaves the list open, and the log names the file Zest can't open"
     steps:
       - id: project
         do: zest.run
@@ -356,7 +371,7 @@ scenarios:
         save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: locked
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: locked-private
@@ -401,7 +416,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: sessions-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
@@ -411,7 +425,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["sh08-locked", "sh08-older"] }
-          matches: { $.stdout_text: '(?s).*\n[ →]+sh08-locked [^\n]*\(can.t be read: permission denied\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n[ ▸]+sh08-locked [^\n]*\n +\(can.t be read: permission denied\)\n.*' }
       - id: older-listed
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -419,16 +433,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["sh08-older"] }
-          matches: { $.stdout_text: '(?s).*\n[ →]+sh08-older [^\n]*\(from an older Zest: it can.t be continued\)\n.*' }
-      - id: resume
-        do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: resume-enter
-        do: zest.run
-        wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
-        expect: { equal: { $.exit_code: 0 } }
+          matches: { $.stdout_text: '(?s).*\n[ ▸]+sh08-older [^\n]*\n +\(from an older Zest: it can.t be continued\)\n.*' }
       - id: picker
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -436,6 +441,72 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["can't be read: permission denied", "from an older Zest: it can't be continued"] }
+      - id: locked-part
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "locked"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: locked-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["filter: locked", "▸ sh08-locked"] }
+      - id: locked-pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: locked-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ sh08-locked: can't be read: permission denied\n", "filter: locked"] }
+      - id: locked-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: locked-list-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Esc to close", "sh08-locked", "sh08-older"] }
+      - id: older-part
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "older"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: older-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["filter: older", "▸ sh08-older"] }
+      - id: older-pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: older-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ sh08-older: from an older Zest: it can't be continued\n", "filter: older"] }
+      - id: older-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: older-list-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Esc to close", "sh08-locked", "sh08-older"] }
       - id: log
         do: files.read
         with: { root: state, path: "keys/sh08-${run.id}/logs/zest.log" }
@@ -488,7 +559,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: failed
@@ -507,14 +577,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› "] }
-          matches: { $.stdout_text: '(?s)[^✗]*✗ error: recording the session journal:\s+write\s+tool_completed\s+record:\s+write\s+[^:;✗]+:\s+file\s+too\s+large;\s+quit\s+and\s+run\s+zest\s+--resume\s+${id}\s+to\s+go\s+on\n[^✗]*' }
+          matches: { $.stdout_text: '(?s)[^✗]*✗ error: recording the session journal:\s+write\s+tool_completed\s+record:\s+write\s+[^:;✗]+:\s+file\s+too\s+large;\s+exit\s+and\s+run\s+zest\s+--resume\s+${id}\s+to\s+go\s+on\n[^✗]*' }
       - id: second
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second sh07 ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-refused
@@ -524,7 +593,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› "] }
-          matches: { $.stdout_text: '(?s).*› Second sh07 [^✗]*✗ error: recording the session journal: an\s+earlier\s+write\s+to\s+the\s+journal\s+failed,\s+so\s+it\s+takes\s+no\s+more\s+records;\s+quit\s+and\s+run\s+zest\s+--resume\s+${id}\s+to\s+go\s+on\n[^✗]*' }
+          matches: { $.stdout_text: '(?s).*› Second sh07 [^✗]*✗ error: recording the session journal: an\s+earlier\s+write\s+to\s+the\s+journal\s+failed,\s+so\s+it\s+takes\s+no\s+more\s+records;\s+exit\s+and\s+run\s+zest\s+--resume\s+${id}\s+to\s+go\s+on\n[^✗]*' }
       - id: undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -538,7 +607,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: undo-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: undo-says
@@ -548,7 +616,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["changed files, so there is nothing to undo"] }
-          matches: { $.stdout_text: '(?s).*the last task may have changed files, but its records\s+couldn.t\s+be\s+saved;\s+quit\s+and\s+run\s+zest\s+--resume\s+${id},\s+then\s+/undo\n.*' }
+          matches: { $.stdout_text: '(?s).*the last task may have changed files, but its records\s+couldn.t\s+be\s+saved;\s+exit\s+and\s+run\s+zest\s+--resume\s+${id},\s+then\s+/undo\n.*' }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -558,7 +626,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: quit-done
@@ -585,7 +652,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: third-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: goes-on
@@ -646,7 +712,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -669,7 +734,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› "] }
-          matches: { $.stdout_text: '(?s)[^✗]*\n! stopped\n+✗ error: recording the session journal: [^;✗]*;\s+quit\s+and\s+run\s+zest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+to\s+go\s+on\n[^✗]*' }
+          matches: { $.stdout_text: '(?s)[^✗]*\n! stopped\n+✗ error: recording the session journal: [^;✗]*;\s+exit\s+and\s+run\s+zest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+to\s+go\s+on\n[^✗]*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "messages" } }
@@ -764,7 +829,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -797,7 +861,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: retry-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -956,7 +1019,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -981,7 +1043,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: undo-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1006,7 +1067,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: yes-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1071,3 +1131,109 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 1 }
+
+  - id: sh-110-read-only-session-file
+    name: "a session whose file has mode 0444 is continued, and its file has mode 0600 again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { text: "Again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-at-home, args: ["sh110-${run.id}", "First for ${run.id}"], env: { ZEST_HOME: "${state}/sh110-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First for ${run.id}.\n" }
+      - id: session
+        do: files.tree
+        with: { root: state, path: "sh110-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true } }
+        save: { file: { from: "$.entries[0].path", capture: '([0-9a-f-]+\.jsonl)$' } }
+      - id: read-only
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/sh110-${run.id}/sessions/${file}", "0444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again
+        do: zest.run
+        with: { command: print-at-home, args: ["sh110-${run.id}", "--continue", "Again for ${run.id}"], env: { ZEST_HOME: "${state}/sh110-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Again for ${run.id}.\n" }
+      - id: mode
+        do: files.read
+        with: { root: state, path: "sh110-${run.id}/sessions/${file}" }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[0].content[0].text": "First for ${run.id}" }
+  - id: sh-111-record-chain
+    name: "a saved session whose second record has the wrong number, or doesn't name the record before it, is refused on resume as damaged, with the line and what doesn't follow"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: gap
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/shg-${run.id}/sessions/shg-gap.jsonl"
+            - |
+              {"schema_version":8,"type":"header","session_id":"shg-gap","created":"2099-01-01T00:00:00Z","root":"/nonexistent/shg","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","shell_runner":"local","zest_version":"v0.0.0-fixture","system":"Fixture.","tools":[],"web_access":false}
+              {"seq":1,"id":"e1","parent_id":"","time":"2099-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt."}
+              {"seq":3,"id":"e2","parent_id":"e1","time":"2099-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: parent
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/shg-${run.id}/sessions/shg-parent.jsonl"
+            - |
+              {"schema_version":8,"type":"header","session_id":"shg-parent","created":"2099-01-01T00:00:00Z","root":"/nonexistent/shg","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","shell_runner":"local","zest_version":"v0.0.0-fixture","system":"Fixture.","tools":[],"web_access":false}
+              {"seq":1,"id":"e1","parent_id":"","time":"2099-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt."}
+              {"seq":2,"id":"e2","parent_id":"e9","time":"2099-01-01T00:00:00Z","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gap-there
+        do: files.read
+        with: { root: state, path: "keys/shg-${run.id}/sessions/shg-gap.jsonl" }
+        expect: { contains: { $.text: "shg-gap" } }
+      - id: parent-there
+        do: files.read
+        with: { root: state, path: "keys/shg-${run.id}/sessions/shg-parent.jsonl" }
+        expect: { contains: { $.text: "shg-parent" } }
+      - id: before
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: gap-resume
+        do: zest.run
+        with: { command: print-home, args: [--resume, shg-gap, "Go on with ${run.id}"], env: { ZEST_HOME: "${state}/keys/shg-${run.id}" } }
+        expect: { equal: { $.exit_code: 1, $.stdout_text: "" }, contains: { $.stderr_text: "line 3: sequence number 3 follows 1, so a record is missing or out of order" } }
+      - id: parent-resume
+        do: zest.run
+        with: { command: print-home, args: [--resume, shg-parent, "Go on with ${run.id}"], env: { ZEST_HOME: "${state}/keys/shg-${run.id}" } }
+        expect: { equal: { $.exit_code: 1, $.stdout_text: "" }, contains: { $.stderr_text: "line 3: parent_id \"e9\" doesn't name the previous record \"e1\"" } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+

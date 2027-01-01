@@ -25,18 +25,73 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
-	extensionUsage    = "zest extension takes add, pin, on, off, clear, remove or list"
+	extensionUsage    = "`zest extension` takes add, pin, on, off, clear, remove or list"
 	maxAnswerBytes    = 64
 	copyFileMode      = 0o600
 	shortHashDigits   = 12
-	nextSessionLine   = "applies from the next session"
+	nextSessionLine   = "applies when Zest starts, or with `/reload` or `/new` in one that is open"
 	nothingWritten    = "nothing was written"
 	doorsNotConfirmed = "doors not confirmed; " + nothingWritten
 	buildNotTrusted   = "build not trusted; " + nothingWritten
+)
+
+const (
+	panelGets        = "The panel gets: folder, model of the next message, effort, plan, context, cost and limit, number of shells, whether a draft is kept."
+	viewGets         = "The view gets: the folder, what each call of %s asks for, and its result as the model reads it, without your API keys."
+	answerGets       = "The look of answers gets: the folder, whether the screen is light or dark, and no word of an answer."
+	commandGets      = "Its command `/%s` gets: the folder, and the names of the rows you choose in its screens. It is for: %s."
+	completionGets   = "Its completions get: the folder, and the word you type after %s in the input, and no other word of your text."
+	extensionAddLong = "`zest extension add` checks a .wasm module, asks it what it does, shows the\n" +
+		"doors it asks for and, once you confirm them, adds an [[extensions]] entry\n" +
+		"pinned by the module's SHA-256. Name at least one kind: `--output-filter`,\n" +
+		"which filters the output of the tools named, `--command-check`, which checks\n" +
+		"the commands of the tools named, `--edit-check`, which checks every edit,\n" +
+		"`--tool`, which offers the extension's tools to the model, `--panel`, which\n" +
+		"shows its items beside the input, `--view`, which draws the results of the\n" +
+		"tools named, `--answer`, which changes how headings, lists and other parts\n" +
+		"of answers look, `--command`, which adds the `/` commands it names, each with\n" +
+		"screens of its own, or `--completion`, which completes the word after one sign\n" +
+		"in the input. A name or a sign that is taken is refused.\n\n" +
+		"An extension used for `--panel` gets the folder, the model of the next message,\n" +
+		"its effort, the plan, the context, the cost and limit, the number of shells and\n" +
+		"whether a draft is kept. One used for `--view` gets the folder, what each\n" +
+		"call of its tools asks for and its result as the model reads it, without your\n" +
+		"API keys. One used for `--answer` gets the folder and whether the screen is\n" +
+		"light or dark, and no word of an answer. One used for `--command` gets the\n" +
+		"folder and the names of the rows you choose in its screens. One used for\n" +
+		"`--completion` gets the folder and the word you type after its sign, and no\n" +
+		"other word of your text.\n\n" +
+		"Without a terminal, `--grant` confirms the doors instead, once for each door\n" +
+		"the module asks for."
+	extensionPinLong = "`zest extension pin` trusts a new build of an extension: it loads the module as\n" +
+		"it is now, or with `--copy` the file at that path, shows the pinned and the new\n" +
+		"hash and every door it asks for, marking new ones, and asks, even when no door\n" +
+		"is new, since a new build is new code. Yes writes the new hash, doors, command\n" +
+		"names and sign.\n" +
+		"Without a terminal, `--yes` confirms the new build instead, and `--grant` each\n" +
+		"door it asks for; one doesn't replace the other."
+	extensionOnLong = "`zest extension on` loads the module and checks it against its pin and its\n" +
+		"doors, then turns the extension on. A changed file, a door not granted or a\n" +
+		"command its entry doesn't name is refused: `zest extension pin` trusts the new\n" +
+		"build."
+	extensionOffLong   = "`zest extension off` turns an extension off, so it acts as if it weren't\ninstalled and its module isn't read. Its entry, pin and data stay."
+	extensionClearLong = "`zest extension clear` empties the extension's state folder and keeps the\n" +
+		"extension, its pin and whether it is on. It works on an extension that is off\n" +
+		"or whose module changed, since it doesn't load the module."
+	extensionRemoveLong = "`zest extension remove` deletes the extension's entry and its state folder, and\n" +
+		"Zest's copy of its module when the entry uses one; never your own file. It says\n" +
+		"what it deleted."
+	extensionListLong = "`zest extension list` shows each extension in the config file: whether it is\n" +
+		"on, what it is used for, its doors, the doors it is granted but doesn't\n" +
+		"declare, its module and short hash, whether the file changed since it was\n" +
+		"pinned, and the size of its data."
+	grantUsage = "confirm this `door` with no terminal; once per door"
+	yesUsage   = "confirm the new build with no terminal"
 )
 
 const extensionLong = `Extensions are WebAssembly modules that filter what the model reads from a
@@ -44,42 +99,9 @@ tool, check a command or an edit before it runs, or add tools. They come only
 from [[extensions]] entries in your config file, never from the project, and
 each is pinned by its SHA-256. An extension asks at install for the doors it
 needs (files, the network, commands, ...); you confirm all of them or it isn't
-installed. Changes apply from the next session. Exit codes: 0 done, 2 refused
-or not confirmed with nothing written, 1 when the config file couldn't be
-written.`
-
-const (
-	extensionAddLong = `zest extension add checks a .wasm module, asks it what it does, shows the
-doors it asks for and, once you confirm them, adds an [[extensions]] entry
-pinned by the module's SHA-256. Name at least one kind: --output-filter, which
-filters the output of the tools named, --command-check, which checks the
-commands of the tools named, --edit-check, which checks every edit, or --tool,
-which offers the extension's tools to the model. Without a terminal, --grant
-confirms the doors instead, once for each door the module asks for.`
-	extensionPinLong = `zest extension pin trusts a new build of an extension: it loads the module as
-it is now, or with --copy the file at that path, shows the pinned and the new
-hash and every door it asks for, marking new ones, and asks, even when no door
-is new, since a new build is new code. Yes writes the new hash and doors.
-Without a terminal, --yes confirms the new build instead, and --grant each door
-it asks for; one doesn't replace the other.`
-	extensionOnLong = `zest extension on loads the module and checks it against its pin and its
-doors, then turns the extension on. A changed file or a door not granted is
-refused: zest extension pin trusts the new build.`
-	extensionOffLong = `zest extension off turns an extension off, so it acts as if it weren't
-installed and its module isn't read. Its entry, pin and data stay.`
-	extensionClearLong = `zest extension clear empties the extension's state folder and keeps the
-extension, its pin and whether it is on. It works on an extension that is off
-or whose module changed, since it doesn't load the module.`
-	extensionRemoveLong = `zest extension remove deletes the extension's entry and its state folder, and
-Zest's copy of its module when the entry uses one; never your own file. It
-says what it deleted.`
-	extensionListLong = `zest extension list shows each extension in the config file: whether it is on,
-what it is used for, its doors, the doors it is granted but doesn't declare,
-its module and short hash, whether the file changed since it was pinned, and
-the size of its data.`
-	grantUsage = "confirm this `door` with no terminal; once per door"
-	yesUsage   = "confirm the new build with no terminal"
-)
+installed. Changes apply when Zest starts, or in an open session with
+` + "`/reload` or `/new`" + `. Exit codes: 0 done, 2 refused or not confirmed with
+nothing written, 1 when the config file couldn't be written.`
 
 type scriptAnswers struct {
 	grants []string
@@ -96,7 +118,7 @@ type extensionManager struct {
 	loader    agentports.ExtensionLoader
 	sanitizer contracts.Sanitizer
 	words     managerWords
-	declared  func(configs.Extension) ([]permission.Door, bool, error)
+	declared  func(configs.Extension) (agentdomain.ExtensionDescription, bool, error)
 }
 
 type managerWords struct {
@@ -105,17 +127,19 @@ type managerWords struct {
 	listed      string
 	copyNothing string
 	pinOwn      string
+	applies     string
 	copyAgain   string
 }
 
 var (
 	commandWords = managerWords{
-		giveName:    "give one with --name",
-		otherName:   "pick another --name",
-		listed:      "; zest extension list shows them",
-		copyNothing: "--copy has nothing to replace",
-		pinOwn:      "run zest extension pin %s without --copy",
-		copyAgain:   "--copy",
+		giveName:    "give one with `--name`",
+		otherName:   "pick another `--name`",
+		listed:      "; `zest extension list` shows them",
+		copyNothing: "`--copy` has nothing to replace",
+		pinOwn:      "run `zest extension pin %s` without `--copy`",
+		applies:     nextSessionLine,
+		copyAgain:   "`--copy`",
 	}
 	menuWords = managerWords{
 		giveName:    "type one in Name",
@@ -133,6 +157,11 @@ type addOptions struct {
 	commandCheck []string
 	editCheck    bool
 	tool         bool
+	panel        bool
+	view         []string
+	answer       bool
+	command      bool
+	completion   bool
 	grants       []string
 }
 
@@ -156,7 +185,9 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "add <path> <kind>... [flags]",
 		Short: "Check a module, confirm its doors and add it to the config file",
 		Long:  extensionAddLong,
-		Args:  exactArgs(1, "zest extension add takes the path of one .wasm module"),
+		Example: "  zest extension add ./guard.wasm --command-check bash\n" +
+			"  zest extension add ./redact.wasm --copy --output-filter bash,read",
+		Args: exactArgs(1, "`zest extension add` takes the path of one .wasm module"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).add(args[0], add)
 		},
@@ -167,6 +198,11 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	addCmd.Flags().StringSliceVar(&add.commandCheck, "command-check", nil, "check the commands of these `tools`, such as bash")
 	addCmd.Flags().BoolVar(&add.editCheck, "edit-check", false, "check every edit")
 	addCmd.Flags().BoolVar(&add.tool, "tool", false, "offer the extension's tools to the model")
+	addCmd.Flags().BoolVar(&add.panel, "panel", false, "show the extension's items beside the input")
+	addCmd.Flags().StringSliceVar(&add.view, "view", nil, "draw these `tools`' results, such as bash,read")
+	addCmd.Flags().BoolVar(&add.answer, "answer", false, "let the extension change how parts of answers look")
+	addCmd.Flags().BoolVar(&add.command, "command", false, "add the `/` commands the extension names")
+	addCmd.Flags().BoolVar(&add.completion, "completion", false, "let the extension complete words after its sign")
 	addCmd.Flags().StringArrayVar(&add.grants, "grant", nil, grantUsage)
 	cmd.AddCommand(addCmd)
 	var pinCopy string
@@ -175,7 +211,9 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "pin <name> [flags]",
 		Short: "Trust a new build: show its hash and doors, confirm, and pin it",
 		Long:  extensionPinLong,
-		Args:  exactArgs(1, "zest extension pin takes the name of one extension"),
+		Example: "  zest extension pin guard\n" +
+			"  zest extension pin redact --copy ./redact.wasm",
+		Args: exactArgs(1, "`zest extension pin` takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).pin(args[0], pinCopy, pinAnswers)
 		},
@@ -193,7 +231,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 			Use:   use,
 			Short: short,
 			Long:  long,
-			Args:  exactArgs(1, "zest extension "+strings.Fields(use)[0]+" takes the name of one extension"),
+			Args:  exactArgs(1, fmt.Sprintf("`zest extension %s` takes the name of one extension", strings.Fields(use)[0])),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return m(cmd).turn(args[0], on)
 			},
@@ -203,7 +241,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "clear <name>",
 		Short: "Empty an extension's state folder, keeping the extension",
 		Long:  extensionClearLong,
-		Args:  exactArgs(1, "zest extension clear takes the name of one extension"),
+		Args:  exactArgs(1, "`zest extension clear` takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).clear(args[0])
 		},
@@ -212,7 +250,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "remove <name>",
 		Short: "Remove an extension, its state and Zest's copy of its module",
 		Long:  extensionRemoveLong,
-		Args:  exactArgs(1, "zest extension remove takes the name of one extension"),
+		Args:  exactArgs(1, "`zest extension remove` takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).remove(args[0])
 		},
@@ -221,7 +259,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "list",
 		Short: "List the extensions in the config file",
 		Long:  extensionListLong,
-		Args:  exactArgs(0, "zest extension list takes no arguments"),
+		Args:  exactArgs(0, "`zest extension list` takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return m(cmd).list()
 		},
@@ -254,15 +292,15 @@ func (m *extensionManager) config() (configs.Config, error) {
 func (m *extensionManager) entry(cfg configs.Config, name string) (configs.Extension, error) {
 	i := slices.IndexFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name })
 	if i < 0 {
-		return configs.Extension{}, m.refuse("there is no extension named %s in %s%s", m.sanitizer.Reveal(name), m.sanitizer.Reveal(cfg.Paths.UserConfig()), m.words.listed)
+		return configs.Extension{}, m.refuse("there is no extension named %s in %s%s", m.sanitizer.RevealLine(name), m.sanitizer.RevealLine(cfg.Paths.UserConfig()), m.words.listed)
 	}
 	return cfg.User.Extensions[i], nil
 }
 
 func (o addOptions) use() (configs.ExtensionUse, error) {
-	use := configs.ExtensionUse{FilterTools: o.filter, CheckTools: o.commandCheck, Filter: len(o.filter) > 0, Check: len(o.commandCheck) > 0, EditCheck: o.editCheck, Tool: o.tool}
+	use := configs.ExtensionUse{FilterTools: o.filter, CheckTools: o.commandCheck, Filter: len(o.filter) > 0, Check: len(o.commandCheck) > 0, EditCheck: o.editCheck, Tool: o.tool, Panel: o.panel, ViewTools: o.view, View: len(o.view) > 0, Answer: o.answer, Command: o.command, Completion: o.completion}
 	if len(use.Kinds()) == 0 {
-		return use, usageError{"zest extension add needs what the extension is used for: one or more of --output-filter <tools>, --command-check <tools>, --edit-check and --tool"}
+		return use, usageError{"`zest extension add` needs what the extension is used for: one or more of `--output-filter <tools>`, `--command-check <tools>`, `--edit-check`, `--tool`, `--panel`, `--view <tools>`, `--answer`, `--command` and `--completion`"}
 	}
 	return use, nil
 }
@@ -280,6 +318,9 @@ func (m *extensionManager) add(path string, o addOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := m.sayGets(plan.entry.Use, plan.loaded.Description); err != nil {
+		return err
+	}
 	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, scriptAnswers{grants: o.grants}, false); err != nil {
 		return err
 	}
@@ -294,7 +335,7 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return addPlan{}, m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(path), err)
+		return addPlan{}, m.refuse("can't make %s absolute: %v", m.sanitizer.RevealLine(path), err)
 	}
 	name := o.name
 	if name == "" {
@@ -302,7 +343,7 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 	}
 	if !configs.ValidExtensionName(name) {
 		if o.name == "" {
-			if _, err := m.loader.Load(m.ctx, m.sanitizer.Reveal(name), abs, ""); err != nil {
+			if _, err := m.loader.Load(m.ctx, m.sanitizer.RevealLine(name), abs, ""); err != nil {
 				return addPlan{}, m.failed(err)
 			}
 		}
@@ -321,15 +362,15 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 	copyPath := filepath.Join(cfg.Paths.Config, copiesFolder, name+wasmSuffix)
 	if o.copy {
 		if _, err := os.Lstat(copyPath); err == nil {
-			return addPlan{}, m.refuse("%s already exists; remove it, or %s", m.sanitizer.Reveal(copyPath), m.words.otherName)
+			return addPlan{}, m.refuse("%s already exists; remove it, or %s", m.sanitizer.RevealLine(copyPath), m.words.otherName)
 		}
 	}
 	loaded, err := m.loader.Load(m.ctx, name, abs, "")
 	if err != nil {
 		return addPlan{}, m.failed(err)
 	}
-	entry := configs.Extension{Name: name, Module: abs, SHA256: loaded.SHA256, Grants: loaded.Description.Doors, Enabled: true, Use: use}
-	if err := m.installCheck(cfg, entry, loaded.Description); err != nil {
+	entry := configs.Extension{Name: name, Module: abs, SHA256: loaded.SHA256, Grants: loaded.Description.Doors, Enabled: true, Use: withNames(use, loaded.Description)}
+	if err := m.installCheck(cfg, entry, nil, loaded.Description); err != nil {
 		return addPlan{}, err
 	}
 	return addPlan{entry: entry, loaded: loaded, source: abs, copied: o.copy, copyPath: copyPath}, nil
@@ -353,10 +394,13 @@ func (m *extensionManager) finishAdd(plan addPlan) error {
 	return m.report("Added", entry, plan.loaded, written, plan.source, plan.copied)
 }
 
-func (m *extensionManager) installCheck(cfg configs.Config, entry configs.Extension, d agentdomain.ExtensionDescription) error {
+func (m *extensionManager) installCheck(cfg configs.Config, entry configs.Extension, held []string, d agentdomain.ExtensionDescription) error {
 	check, err := newExtensionCheck(cfg, "", true)
 	if err != nil {
 		return err
+	}
+	if err := check.checkNames(m.ctx, entry, held); err != nil {
+		return m.failed(err)
 	}
 	if v := check.verdict(entry, d); v.refused != nil {
 		*m.exitCode = agentdomain.ExitUsage
@@ -386,10 +430,10 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 		return m.matchAnswers(doors, answers, pin)
 	}
 	if len(answers.grants) > 0 {
-		return m.refuse("--grant is for runs without a terminal; here Zest shows the doors and asks")
+		return m.refuse("`--grant` is for runs without a terminal; here Zest shows the doors and asks")
 	}
 	if answers.yes {
-		return m.refuse("--yes is for runs without a terminal; here Zest shows the new build and asks")
+		return m.refuse("`--yes` is for runs without a terminal; here Zest shows the new build and asks")
 	}
 	if !pin && len(doors) == 0 {
 		return nil
@@ -408,6 +452,32 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 	return nil
 }
 
+func (m *extensionManager) gets(use configs.ExtensionUse, d agentdomain.ExtensionDescription) string {
+	var said strings.Builder
+	say := func(text string) { said.WriteString(m.wrapped("", text, "") + "\n") }
+	if use.Panel {
+		say(panelGets)
+	}
+	if use.View {
+		say(fmt.Sprintf(viewGets, conversation.JoinAnd(use.ViewTools)))
+	}
+	if use.Answer {
+		say(answerGets)
+	}
+	for _, c := range describedCommands(use, d) {
+		say(fmt.Sprintf(commandGets, c.Name, m.sanitizer.RevealLine(c.About)))
+	}
+	if use.Completion {
+		say(fmt.Sprintf(completionGets, use.Sign))
+	}
+	return said.String()
+}
+
+func (m *extensionManager) sayGets(use configs.ExtensionUse, d agentdomain.ExtensionDescription) error {
+	_, err := io.WriteString(m.stdout, m.gets(use, d))
+	return err
+}
+
 func (m *extensionManager) doorList(heading string, doors, old []permission.Door) string {
 	var b strings.Builder
 	b.WriteString(heading + "\n")
@@ -415,7 +485,7 @@ func (m *extensionManager) doorList(heading string, doors, old []permission.Door
 		b.WriteString("  no doors\n")
 	}
 	for _, d := range doors {
-		words := m.sanitizer.Reveal(doorWords(d))
+		words := m.sanitizer.RevealLine(doorWords(d))
 		if old != nil && !slices.Contains(old, d) {
 			words = "(new) " + words
 		}
@@ -444,27 +514,27 @@ func (m *extensionManager) matchAnswers(doors []permission.Door, answers scriptA
 	unconfirmed := pin && !answers.yes
 	given, err := permission.ParseDoors(answers.grants)
 	if err != nil {
-		return m.refuse("--grant: %v; %s", err, doorsNotConfirmed)
+		return m.refuse("`--grant`: %v; %s", err, doorsNotConfirmed)
 	}
 	if missing := permission.UngrantedDoors(doors, given); len(missing) > 0 {
 		flags := make([]string, len(missing))
 		for i, door := range missing {
-			flags[i] = fmt.Sprintf("--grant '%s'", door)
+			flags[i] = fmt.Sprintf("`--grant '%s'`", door)
 		}
 		build := ""
 		if unconfirmed {
-			build = ", and the new build with --yes"
+			build = ", and the new build with `--yes`"
 		}
 		if len(missing) == 1 {
 			return m.refuse("the module asks for the door %s; without a terminal, confirm it with %s%s; %s", missing[0], flags[0], build, doorsNotConfirmed)
 		}
-		return m.refuse("the module asks for %d doors no --grant confirms: %s; without a terminal, confirm each: %s%s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), build, doorsNotConfirmed)
+		return m.refuse("the module asks for %d doors no `--grant` confirms: %s; without a terminal, confirm each: %s%s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), build, doorsNotConfirmed)
 	}
 	if extra := permission.UngrantedDoors(given, doors); len(extra) > 0 {
 		return m.refuse("%s; %s", extraGrants(extra, unconfirmed), doorsNotConfirmed)
 	}
 	if unconfirmed {
-		return m.refuse("without a terminal, confirm the new build with --yes; %s", buildNotTrusted)
+		return m.refuse("without a terminal, confirm the new build with `--yes`; %s", buildNotTrusted)
 	}
 	return nil
 }
@@ -472,7 +542,7 @@ func (m *extensionManager) matchAnswers(doors []permission.Door, answers scriptA
 func extraGrants(extra []permission.Door, unconfirmed bool) string {
 	flags := make([]string, len(extra))
 	for i, door := range extra {
-		flags[i] = fmt.Sprintf("--grant %s", door)
+		flags[i] = fmt.Sprintf("`--grant %s`", door)
 	}
 	names, door, them := "names", "a door", "it"
 	if len(extra) > 1 {
@@ -480,7 +550,7 @@ func extraGrants(extra []permission.Door, unconfirmed bool) string {
 	}
 	text := fmt.Sprintf("%s %s %s the module doesn't ask for", strings.Join(flags, " and "), names, door)
 	if unconfirmed {
-		text += fmt.Sprintf(": leave %s out, and confirm the new build with --yes", them)
+		text += fmt.Sprintf(": leave %s out, and confirm the new build with `--yes`", them)
 	}
 	return text
 }
@@ -488,34 +558,36 @@ func extraGrants(extra []permission.Door, unconfirmed bool) string {
 func (m *extensionManager) report(verb string, entry configs.Extension, loaded agentdomain.LoadedExtension, written, source string, copied bool) error {
 	d := loaded.Description
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s extension %s to %s.\n", verb, entry.Name, m.sanitizer.Reveal(written))
+	fmt.Fprintf(&b, "%s extension %s to %s.\n", verb, entry.Name, m.sanitizer.RevealLine(written))
 	fmt.Fprintf(&b, "  sha256     %s\n", entry.SHA256)
 	if copied {
-		fmt.Fprintf(&b, "  module     %s (Zest's copy of %s)\n", m.sanitizer.Reveal(entry.Module), m.sanitizer.Reveal(source))
+		fmt.Fprintf(&b, "  module     %s (Zest's copy of %s)\n", m.sanitizer.RevealLine(entry.Module), m.sanitizer.RevealLine(source))
 	} else {
-		fmt.Fprintf(&b, "  module     %s\n", m.sanitizer.Reveal(entry.Module))
+		fmt.Fprintf(&b, "  module     %s\n", m.sanitizer.RevealLine(entry.Module))
 	}
 	fmt.Fprintf(&b, "  kinds      %s\n", useText(entry.Use))
-	fmt.Fprintf(&b, "  doors      %s\n", m.sanitizer.Reveal(doorsText(entry.Grants)))
+	fmt.Fprintf(&b, "  doors      %s\n", m.sanitizer.RevealLine(doorsText(entry.Grants)))
 	fmt.Fprintf(&b, "  resources  %d MiB, %d s, %s bytes of input\n", d.Resources.MemoryMiB, d.Resources.TimeoutSeconds, permission.GroupDigits(d.Resources.MaxInputBytes))
 	if !copied {
 		if note := m.copyNote(entry.Module); note != "" {
 			b.WriteString(m.wrapped("", note, "") + "\n")
 		}
 	}
-	b.WriteString("This " + nextSessionLine + ".\n")
+	if m.words.applies != "" {
+		b.WriteString("This " + m.words.applies + ".\n")
+	}
 	_, err := io.WriteString(m.stdout, b.String())
 	return err
 }
 
 func (m *extensionManager) copyNote(module string) string {
 	root, err := sessionRoot()
-	if err == nil && contain.Within(root, module) {
-		return "Note: the module is inside this folder, where the model's commands can change it; a change is refused at load by its pin, and --copy keeps a copy out of reach."
+	if _, inside := contain.Respelled(module, []string{root}); err == nil && inside {
+		return "Note: the module is inside this folder, where the model's commands can change it; a change is refused at load by its pin, and `--copy` keeps a copy out of reach."
 	}
 	for dir := filepath.Dir(module); ; dir = filepath.Dir(dir) {
 		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return "Note: the module is inside a git work tree, where a build can replace it; a change is refused at load by its pin, and --copy keeps a copy out of reach."
+			return "Note: the module is inside a git work tree, where a build can replace it; a change is refused at load by its pin, and `--copy` keeps a copy out of reach."
 		}
 		if filepath.Dir(dir) == dir {
 			return ""
@@ -536,6 +608,21 @@ func useText(u configs.ExtensionUse) string {
 	}
 	if u.Tool {
 		parts = append(parts, "tool")
+	}
+	if u.Panel {
+		parts = append(parts, "panel")
+	}
+	if u.View {
+		parts = append(parts, "view ("+strings.Join(u.ViewTools, ", ")+")")
+	}
+	if u.Answer {
+		parts = append(parts, "answer")
+	}
+	if u.Command {
+		parts = append(parts, "command (/"+strings.Join(u.Commands, ", /")+")")
+	}
+	if u.Completion {
+		parts = append(parts, "completion ("+u.Sign+")")
 	}
 	return strings.Join(parts, ", ")
 }
@@ -687,6 +774,9 @@ func (m *extensionManager) pin(name, copyFrom string, answers scriptAnswers) err
 	if err != nil || pinned {
 		return err
 	}
+	if err := m.sayGets(plan.updated.Use, plan.loaded.Description); err != nil {
+		return err
+	}
 	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, answers, plan.loaded.SHA256 != plan.entry.SHA256); err != nil {
 		return err
 	}
@@ -705,30 +795,30 @@ func (m *extensionManager) planPin(name, copyFrom string) (pinPlan, bool, error)
 	source := entry.Module
 	if copyFrom != "" {
 		if !zestCopy(cfg, entry.Module) {
-			return pinPlan{}, false, m.refuse("%s uses your own file %s, not Zest's copy, so %s: %s after rebuilding it there, or edit module in %s, or remove it and add it again with %s", name, m.sanitizer.Reveal(entry.Module), m.words.copyNothing, fmt.Sprintf(m.words.pinOwn, name), m.sanitizer.Reveal(cfg.Paths.UserConfig()), m.words.copyAgain)
+			return pinPlan{}, false, m.refuse("%s uses your own file %s, not Zest's copy, so %s: %s after rebuilding it there, or edit module in %s, or remove it and add it again with %s", name, m.sanitizer.RevealLine(entry.Module), m.words.copyNothing, fmt.Sprintf(m.words.pinOwn, name), m.sanitizer.RevealLine(cfg.Paths.UserConfig()), m.words.copyAgain)
 		}
 		if source, err = filepath.Abs(copyFrom); err != nil {
-			return pinPlan{}, false, m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(copyFrom), err)
+			return pinPlan{}, false, m.refuse("can't make %s absolute: %v", m.sanitizer.RevealLine(copyFrom), err)
 		}
 	}
 	loaded, err := m.loader.Load(m.ctx, name, source, "")
 	if err != nil {
 		return pinPlan{}, false, m.failed(err)
 	}
+	updated := entry
+	updated.SHA256, updated.Grants, updated.Use = loaded.SHA256, loaded.Description.Doors, withNames(entry.Use, loaded.Description)
 	sameBuild := loaded.SHA256 == entry.SHA256
-	if sameBuild && len(permission.UngrantedDoors(loaded.Description.Doors, entry.Grants)) == 0 {
+	if sameBuild && namesOf(updated.Use).Same(namesOf(entry.Use)) && len(permission.UngrantedDoors(loaded.Description.Doors, entry.Grants)) == 0 {
 		_, err := fmt.Fprintf(m.stdout, "%s is already pinned to %s; nothing was written.\n", name, entry.SHA256)
 		return pinPlan{}, true, err
 	}
-	updated := entry
-	updated.SHA256, updated.Grants = loaded.SHA256, loaded.Description.Doors
-	if err := m.installCheck(cfg, updated, loaded.Description); err != nil {
+	if err := m.installCheck(cfg, updated, entry.Use.Commands, loaded.Description); err != nil {
 		return pinPlan{}, false, err
 	}
 	if sameBuild {
 		return pinPlan{entry: entry, updated: updated, loaded: loaded, source: source, copyFrom: copyFrom, heading: name + " asks for:"}, false, nil
 	}
-	heading := fmt.Sprintf("%s has a new build:\n  pinned     %s\n  now        %s\n  module     %s, modified %s\n%s asks for:", name, entry.SHA256, loaded.SHA256, m.sanitizer.Reveal(source), loaded.ModTime.Local().Format(modTimeShown), name)
+	heading := fmt.Sprintf("%s has a new build:\n  pinned     %s\n  now        %s\n  module     %s, modified %s\n%s asks for:", name, entry.SHA256, loaded.SHA256, m.sanitizer.RevealLine(source), loaded.ModTime.Local().Format(modTimeShown), name)
 	return pinPlan{entry: entry, updated: updated, loaded: loaded, source: source, copyFrom: copyFrom, heading: heading}, false, nil
 }
 
@@ -764,6 +854,9 @@ func (m *extensionManager) turn(name string, on bool) error {
 		if err != nil {
 			return err
 		}
+		if err := check.checkNames(m.ctx, entry, entry.Use.Commands); err != nil {
+			return m.failed(err)
+		}
 		if v := check.verdict(entry, loaded.Description); v.refused != nil {
 			return m.failed(v.refused)
 		}
@@ -777,7 +870,11 @@ func (m *extensionManager) turn(name string, on bool) error {
 	if err != nil {
 		return m.failed(err)
 	}
-	_, err = fmt.Fprintf(m.stdout, "Turned %s %s in %s; this %s.\n", name, onOff(on), m.sanitizer.Reveal(written), nextSessionLine)
+	applies := ""
+	if m.words.applies != "" {
+		applies = "; this " + m.words.applies
+	}
+	_, err = fmt.Fprintf(m.stdout, "Turned %s %s in %s%s.\n", name, onOff(on), m.sanitizer.RevealLine(written), applies)
 	return err
 }
 
@@ -835,16 +932,16 @@ func (m *extensionManager) remove(name string) error {
 		return errors.Join(m.failed(err), held.Release())
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Removed extension %s from %s.\n", name, m.sanitizer.Reveal(written))
+	fmt.Fprintf(&b, "Removed extension %s from %s.\n", name, m.sanitizer.RevealLine(written))
 	deleted, found, err := held.Remove()
 	if err != nil {
 		*m.exitCode = agentdomain.ExitError
-		return fmt.Errorf("the entry was removed, but its state folder %s wasn't: %w", m.sanitizer.Reveal(folder), err)
+		return fmt.Errorf("the entry was removed, but its state folder %s wasn't: %w", m.sanitizer.RevealLine(folder), err)
 	}
 	if found {
-		fmt.Fprintf(&b, "Deleted its state folder %s (%s).\n", m.sanitizer.Reveal(folder), agentdomain.StateSize(deleted))
+		fmt.Fprintf(&b, "Deleted its state folder %s (%s).\n", m.sanitizer.RevealLine(folder), agentdomain.StateSize(deleted))
 	}
-	module := m.sanitizer.Reveal(entry.Module)
+	module := m.sanitizer.RevealLine(entry.Module)
 	switch {
 	case zestCopy(cfg, entry.Module):
 		err := os.Remove(entry.Module)
@@ -887,7 +984,7 @@ func (m *extensionManager) listed() ([]listedExtension, configs.Config, error) {
 	}
 	listed := make([]listedExtension, 0, len(cfg.User.Extensions))
 	for _, e := range cfg.User.Extensions {
-		file := fileState(e)
+		file := m.sanitizer.RevealLine(fileState(e))
 		doors, unused := e.Grants, []permission.Door(nil)
 		if e.Enabled && file == "" {
 			declared, known, err := m.declared(e)
@@ -896,20 +993,20 @@ func (m *extensionManager) listed() ([]listedExtension, configs.Config, error) {
 				if !ok {
 					return nil, configs.Config{}, err
 				}
-				file = ", " + m.sanitizer.Reveal(failed.Problem)
+				file = ", " + m.sanitizer.RevealLine(failed.Problem)
 			}
 			if known {
-				unused = permission.UngrantedDoors(e.Grants, declared)
+				unused = permission.UngrantedDoors(e.Grants, declared.Doors)
 				doors = permission.UngrantedDoors(e.Grants, unused)
 			}
 		}
 		listed = append(listed, listedExtension{
 			name:   e.Name,
 			on:     e.Enabled,
-			kinds:  useText(e.Use),
-			doors:  m.sanitizer.Reveal(doorsText(doors)),
-			unused: m.sanitizer.Reveal(unusedText(unused)),
-			module: m.sanitizer.Reveal(e.Module),
+			kinds:  m.sanitizer.RevealLine(useText(e.Use)),
+			doors:  m.sanitizer.RevealLine(doorsText(doors)),
+			unused: m.sanitizer.RevealLine(unusedText(unused)),
+			module: m.sanitizer.RevealLine(e.Module),
 			copied: zestCopy(cfg, e.Module),
 			hash:   e.SHA256[:shortHashDigits],
 			file:   file,
@@ -925,12 +1022,12 @@ func unusedText(doors []permission.Door) string {
 	return doorsText(doors) + " (granted, but not declared by the module)"
 }
 
-func (m *extensionManager) declaredWhenLoaded(e configs.Extension) ([]permission.Door, bool, error) {
+func (m *extensionManager) declaredWhenLoaded(e configs.Extension) (agentdomain.ExtensionDescription, bool, error) {
 	loaded, err := m.loader.Load(m.ctx, e.Name, e.Module, e.SHA256)
 	if err != nil {
-		return nil, false, err
+		return agentdomain.ExtensionDescription{}, false, err
 	}
-	return loaded.Description.Doors, true, nil
+	return loaded.Description, true, nil
 }
 
 func (m *extensionManager) list() error {
@@ -939,7 +1036,7 @@ func (m *extensionManager) list() error {
 		return err
 	}
 	if len(listed) == 0 {
-		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; zest extension add adds one\n", m.sanitizer.Reveal(cfg.Paths.UserConfig()))
+		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; `zest extension add` adds one\n", m.sanitizer.RevealLine(cfg.Paths.UserConfig()))
 		return err
 	}
 	var b strings.Builder

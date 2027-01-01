@@ -362,7 +362,7 @@ scenarios:
         with: { command: update, args: ["u07-${run.id}", locked] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*can''t write in [^\n]*/update/u07-[^\n]*, so zest update can''t replace [^\n]*/zest.*Install Zest v999\.0\.0 with the install command instead:\n  curl -fsSL https://github\.com/bezmoradi/zest/releases/latest/download/install\.sh \| sh\n.*' }
+          matches: { $.stderr_text: '(?s).*can''t write in [^\n]*/update/u07-[^\n]*, so `zest update` can''t replace [^\n]*/zest.*Install Zest v999\.0\.0 with the install command instead:\n  curl -fsSL https://github\.com/bezmoradi/zest/releases/latest/download/install\.sh \| sh\n.*' }
       - id: asked-only
         do: github.received
         with: { after: "${mark}" }
@@ -405,7 +405,6 @@ scenarios:
       - id: update
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/update\r" }
         expect: { equal: { $.closed: false } }
       - id: updated
@@ -430,7 +429,6 @@ scenarios:
       - id: exit
         do: releases.stdin
         on: zest
-        wait: 500ms
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -466,7 +464,7 @@ scenarios:
         do: zest.run
         with: { command: update, args: ["u10-${run.id}", writable, "u10-extra-${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest update takes no arguments\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `zest update` takes no arguments\n" }
       - id: not-asked
         do: github.received
         with: { after: "${mark}" }
@@ -519,7 +517,7 @@ scenarios:
 
 
   - id: upd-13-in-session-says-each-thing-once
-    name: /update says it downloads and how to stop it, names a failure once, Ctrl+C stops it and leaves the old zest whole without offering to quit, and after an install a second /update says the version is already installed and downloads nothing
+    name: /update says it downloads and how to stop it, names a failure once, Ctrl+C stops it and leaves the old zest whole without offering to exit, and after an install a second /update says the version is already installed and downloads nothing
     steps:
       - id: newer
         do: github.respond
@@ -563,7 +561,6 @@ scenarios:
       - id: fail
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/update\r" }
         expect: { equal: { $.closed: false } }
       - id: failed
@@ -577,7 +574,6 @@ scenarios:
       - id: again
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/update\r" }
         expect: { equal: { $.closed: false } }
       - id: asked
@@ -606,7 +602,6 @@ scenarios:
       - id: install
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/update\r" }
         expect: { equal: { $.closed: false } }
       - id: installed
@@ -624,7 +619,6 @@ scenarios:
       - id: second
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/update\r" }
         expect: { equal: { $.closed: false } }
       - id: already
@@ -641,7 +635,6 @@ scenarios:
       - id: exit
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -801,7 +794,7 @@ scenarios:
           excludes: { $.stdout_text: v999 }
 
   - id: upd-17-other-session-goes-on
-    name: a session that is open while another terminal runs zest update goes on in the old version, quits as usual, and --continue opens it from the replaced file with the whole conversation
+    name: a session that is open while another terminal runs zest update goes on in the old version, exits as usual, and --continue opens it from the replaced file with the whole conversation
     steps:
       - id: newer
         do: github.respond
@@ -841,14 +834,13 @@ scenarios:
       - id: first
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "First ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: first-shown
         do: releases.output
         on: zest
         eventually: { within: 20s, every: 100ms }
-        expect: { contains: { $.stdout_text: "First answer ${run.id}." } }
+        expect: { contains: { $.stdout_text: "First answer ${run.id}." }, matches: { $.stdout_text: '(?s).*First answer ${run.id}\..*\x07.*' } }
       - id: update
         do: zest.run
         with: { command: update, args: ["u17-${run.id}", writable] }
@@ -867,7 +859,6 @@ scenarios:
       - id: second
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "Second ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-shown
@@ -878,18 +869,17 @@ scenarios:
       - id: allow
         do: releases.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: allow-shown
         do: releases.output
         on: zest
         eventually: { within: 20s, every: 100ms }
-        expect: { contains: { $.stdout_text: "Second answer ${run.id}." } }
+        expect: { contains: { $.stdout_text: "Second answer ${run.id}." }, matches: { $.stdout_text: '(?s).*Second answer ${run.id}\..*\x07.*' } }
       - id: exit
         do: releases.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -923,7 +913,8 @@ scenarios:
             "$.entries[3].body.messages[1].content[0].text": "First answer ${run.id}."
             "$.entries[3].body.messages[2].content[0].text": "Second ${run.id}"
             "$.entries[3].body.messages[4].content[0].content": "after-update-${run.id}"
-            "$.entries[3].body.messages[-1].content[0].text": "Third ${run.id}"
+            "$.entries[3].body.messages[-2].content[0].text": "Third ${run.id}"
+            "$.entries[3].body.messages[-1].content[0].type": tool_removal
 
   - id: upd-18-first-on-path-replaced
     name: with two zest files on PATH, zest update replaces the one that runs, the first, names it by its path, and leaves the second as it was
@@ -1007,7 +998,7 @@ tables:
         with: { command: update, args: ["${row.dir}-${run.id}", writable], env: { CI: "${row.ci}", GITHUB_ACTIONS: "${row.gha}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest update doesn't run when CI or GITHUB_ACTIONS is set" }
+          contains: { $.stderr_text: "`zest update` doesn't run when CI or GITHUB_ACTIONS is set" }
       - id: not-asked
         do: github.received
         with: { after: "${mark}" }

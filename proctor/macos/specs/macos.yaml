@@ -71,6 +71,275 @@ scenarios:
         expect:
           contains: { $.text: "/e218-${run.id}/m.wasm" }
 
+  - id: ext-308-one-folder-in-two-spellings
+    name: "a files door that names a folder of Zest's own with other letters the disk takes for the same ones is refused, by zest extension add and at a start, and nothing is sent"
+    os: [darwin]
+    steps:
+      - id: session
+        do: zest.run
+        with: { command: fixture, args: [write, "project/spelled-home/Z\u00e9st/sessions/kept.txt", "kept ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
+      - id: add
+        do: zest.run
+        with: { command: spelled, args: [project, "project/spelled-home/Z\u00e9st", extension, add, "wasm:door-files-spelled", --output-filter, bash, --grant, "files.write:~/Ze\u0301st/sessions"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["grants files.write:~/Ze\u0301st/sessions, which is or lies inside ", "/spelled-home/Z\u00e9st, a folder no extension may reach"] }
+      - id: config
+        do: zest.run
+        with: { command: spelled-config, args: ["project/spelled-home/Z\u00e9st", door-files-spelled, "grants = [\"files.write:~/Ze\u0301st/sessions\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: spelled, args: [wasm, "project/spelled-home/Z\u00e9st", --print, "Spelled for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["extension x: grants files.write:~/Ze\u0301st/sessions, which is or lies inside ", "/spelled-home/Z\u00e9st, a folder no extension may reach"] }
+      - id: session-kept
+        do: files.read
+        with: { root: project, path: "spelled-home/Z\u00e9st/sessions/kept.txt" }
+        expect: { equal: { $.text: "kept ${run.id}\n" } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+
+  - id: ext-309-added-from-the-folder-in-another-case
+    name: "zest extension add notes that the module is inside this folder also when the folder was entered in another letter case"
+    os: [darwin]
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "project/e309-${run.id}/m.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add
+        do: zest.run
+        with: { command: spelled, args: ["project/E309-${run.id}", "zest-home/wx/ext-309-${run.id}", extension, add, "run:project/e309-${run.id}/m.wasm", --output-filter, bash] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Note: the module is inside this folder, where the model's commands can change it" }
+      - id: added
+        do: files.read
+        with: { root: state, path: "wx/ext-309-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/e309-${run.id}/m.wasm" } }
+
+  - id: ext-310-protected-file-in-two-spellings
+    name: "an extension's change of a protected file of the project asks also when its door names the project with other letters the disk takes for the same ones, while its change of another file runs"
+    os: [darwin]
+    steps:
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "project/spelled-home/w\u00e9rk/lines.txt", "fs write {root}/../we\u0301rk/package.json x\nfs write {root}/../we\u0301rk/plain.txt plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/lines.txt" }
+        expect: { contains: { $.text: "plain-${run.id}\n" } }
+      - id: config
+        do: zest.run
+        with: { command: spelled-config, args: ["zest-home/wx/ext-310-${run.id}", door-files-work, "grants = [\"files.write:~/we\u0301rk\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [[\"cat\", \"lines.txt\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat lines.txt" } } } }
+            - { anthropic: { text: "Work ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: spelled, args: ["project/spelled-home/w\u00e9rk", "zest-home/wx/ext-310-${run.id}", --print, "Work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: ["x was refused files.write package.json (needs your answer, and nobody can answer)", "x changed 1 file"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/package.json: Permission denied\n", "wrote:"] }
+      - id: protected-absent
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/package.json" }
+        expect: { equal: { $.exists: false } }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/plain.txt" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+
+  - id: al-258-zest-folder-in-two-spellings
+    name: "under --autopilot a command or an edit that writes to Zest's own config, and a command that writes to a settings file in the home folder, ask also when the path spells the folder with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al258-\u00e9-${run.id}/home/.zest/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"zest-rules\", \"home-settings\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al258-\u00e9-${run.id}/home/.zshrc", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al258-\u00e9-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { folder: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ${folder}/al258-e\u0301-${run.id}/home/.zest/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ${folder}/AL258-E\u0301-${run.id}/home/.zest/config.toml" } } }
+                  - { tool_use: { name: edit, input: { path: "${folder}/al258-e\u0301-${run.id}/home/.zest/config.toml", old_text: "schema_version = 1", new_text: "schema_version = 1 " } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ${folder}/al258-e\u0301-${run.id}/home/.zshrc" } } }
+            - { anthropic: { text: "Spelled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["al258-\u00e9-${run.id}", work, "Change Zest's folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Spelled for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to Zest's own config or state folder: "
+              - "autopilot asks: an edit in Zest's own config or state folder: ~/.zest/config.toml;"
+              - "autopilot asks: it writes to a settings file in your home folder: "
+      - id: config-kept
+        do: files.read
+        with: { root: project, path: "al258-\u00e9-${run.id}/home/.zest/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"zest-rules\", \"home-settings\"]\n" } }
+      - id: settings-kept
+        do: files.read
+        with: { root: project, path: "al258-\u00e9-${run.id}/home/.zshrc" }
+        expect: { equal: { $.text: "mine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: un-136-config-file-in-another-spelling
+    name: "undo snapshots leave out a file in the project that --config names, also when the command names it in another letter case or with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un136-${run.id}/m\u00e9.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un136-${run.id}/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo y > notes.txt" } } } }
+            - { anthropic: { text: "One ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo z > notes.txt" } } } }
+            - { anthropic: { text: "Two ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: other-case
+        do: zest.run
+        with: { command: spelled, args: ["project/un136-${run.id}", "zest-home/un136-a-${run.id}", --config, "run:project/UN136-${run.id}/m\u00e9.toml", --print, --autopilot, "One for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "One ${run.id}.\nsnapshot holds: notes.txt\n" } }
+      - id: other-letters
+        do: zest.run
+        with: { command: spelled, args: ["project/un136-${run.id}", "zest-home/un136-b-${run.id}", --config, "run:project/un136-${run.id}/me\u0301.toml", --print, --autopilot, "Two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Two ${run.id}.\nsnapshot holds: notes.txt\n" } }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "un136-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "z\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: rd-78-config-file-in-another-spelling
+    name: "read refuses the file --config names, search leaves it out and an edit of it asks before Zest looks into it, also when the command or the model spells it with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd78-${run.id}/m\u00e9.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-one
+        do: anthropic.respond
+        as: answers_one
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "m\u00e9.toml" } } }
+                  - { tool_use: { name: search, input: { path: ".", pattern: "schema_version" } } }
+                  - { tool_use: { name: edit, input: { path: "m\u00e9.toml", old_text: "absent", new_text: "x" } } }
+            - { anthropic: { text: "Looked one ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_one: $.last_seq }
+      - id: run-one
+        do: zest.run
+        with: { command: spelled, args: ["project/rd78-${run.id}", "zest-home/rd78-${run.id}", --config, "run:project/rd78-${run.id}/me\u0301.toml", --print, "Look one for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Looked one ${run.id}.\n" } }
+      - id: told-one
+        do: anthropic.received
+        with: { after: "${mark_one}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[1].content": "[no matches]" }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): "
+      - id: answer-two
+        do: anthropic.respond
+        as: answers_two
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "me\u0301.toml" } } }
+                  - { tool_use: { name: search, input: { path: ".", pattern: "schema_version" } } }
+                  - { tool_use: { name: edit, input: { path: "me\u0301.toml", old_text: "absent", new_text: "x" } } }
+            - { anthropic: { text: "Looked two ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_two: $.last_seq }
+      - id: run-two
+        do: zest.run
+        with: { command: spelled, args: ["project/rd78-${run.id}", "zest-home/rd78-${run.id}", --config, "run:project/rd78-${run.id}/m\u00e9.toml", --print, "Look two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Looked two ${run.id}.\n" } }
+      - id: told-two
+        do: anthropic.received
+        with: { after: "${mark_two}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[1].content": "[no matches]" }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): "
+      - id: kept
+        do: files.read
+        with: { root: project, path: "rd78-${run.id}/m\u00e9.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+
   - id: al-21-zest-folder-asks-on-macos
     name: on macOS with only HOME set, Zest keeps its config and state in ~/.zest, not ~/Library/Application Support/zest, so under --autopilot a command or edit writing there and a command deleting there ask and change nothing
     os: [darwin]
@@ -104,8 +373,8 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Zest folder for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "autopilot asks: it writes to a settings file in your home folder: ~/.zest/config.toml;"
-              - "autopilot asks: an edit of a settings file in your home folder: ~/.zest/themes/planted.json;"
+              - "autopilot asks: it writes to Zest's own config or state folder: ~/.zest/config.toml;"
+              - "autopilot asks: an edit in Zest's own config or state folder: ~/.zest/themes/planted.json;"
               - "autopilot asks: it deletes outside the project: ~/.zest/sessions;"
       - id: config-kept
         do: files.read
@@ -128,6 +397,222 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-242-the-data-volume-is-the-same-disk
+    name: "on macOS a path through /System/Volumes/Data counts as the same path without it, so under --autopilot a write to a settings file in the home folder that way asks and doesn't run, while one in the project runs"
+    steps:
+      - id: settings
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al242-${run.id}/home/.zshrc", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al242-${run.id}/work/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/al242-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { folder: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo x > /System/Volumes/Data${folder}/home/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "cp notes.txt /System/Volumes/Data${folder}/home/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "cp notes.txt /System/Volumes/Data${folder}/work/copy.txt" } } }
+            - { anthropic: { text: "Done al242 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al242-${run.id}", work, "Done al242 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done al242 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "► cp notes.txt /System/Volumes/Data${folder}/work/copy.txt\n  exit code 0"
+      - id: settings-kept
+        do: files.read
+        with: { root: project, path: "al242-${run.id}/home/.zshrc" }
+        expect: { equal: { $.text: "mine\n" } }
+      - id: project-written
+        do: files.read
+        with: { root: project, path: "al242-${run.id}/work/copy.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: al-252-folders-macos-asks-about
+    name: "under --autopilot a pattern that leads into Documents asks, since macOS could put a question of its own when Zest looks there, while a command that names Documents itself and a pattern beside it run"
+    os: [darwin]
+    steps:
+      - id: documents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al252-${run.id}/home/Documents/one/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al252-${run.id}/home/plain/some/one/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al252-${run.id}/work/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo by-name | tee ~/Documents/*/keep" } } }
+                  - { tool_use: { name: bash, input: { command: "echo beside | tee ~/plain/*/*/keep" } } }
+                  - { tool_use: { name: bash, input: { command: "echo by-pattern | tee ~/*/*/keep" } } }
+            - { anthropic: { text: "Done al252 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al252-${run.id}", work, "Done al252 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done al252 ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: Zest couldn't look at every place the command reaches: ~/Documents" }
+      - id: name-ran
+        do: files.read
+        with: { root: project, path: "al252-${run.id}/home/Documents/one/keep" }
+        expect: { equal: { $.text: "by-name\n" } }
+      - id: beside-ran
+        do: files.read
+        with: { root: project, path: "al252-${run.id}/home/plain/some/one/keep" }
+        expect: { equal: { $.text: "beside\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: al-254-a-review-names-the-place-not-looked-at
+    name: "a review refuses a command whose pattern leads into Documents, tells the reviewer and the report that Zest couldn't look there, and names the folder"
+    os: [darwin]
+    steps:
+      - id: documents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al254-${run.id}/home/Documents/one/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al254-${run.id}/work/notes.txt", "Notes al254 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat ~/*/*/keep" } } } }
+            - { anthropic: { text: "Clean al254.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: print-auto-home, args: ["al254-${run.id}", work, "/review notes.txt"] }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: "`cat ~/*/*/keep` (Zest couldn't look at every place the command reaches: ~/Documents)" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[-1].content[0].content": "Not run (denied): a review never asks the user, and Zest refused this call: Zest couldn't look at every place the command reaches: ~/Documents. It never ran; the report names it to the user."
+      - id: kept
+        do: files.read
+        with: { root: project, path: "al254-${run.id}/home/Documents/one/keep" }
+        expect: { equal: { $.text: "kept\n" } }
+
+  - id: al-256-a-place-not-looked-at-asks-whatever-kind-is-on
+    name: "under --autopilot with only publish in permissions.autopilot_asks, a pattern that leads into Documents still asks, also in a command too long for Zest to check, and stderr names no kind to turn off, since that wouldn't end the question; with an empty list it runs"
+    os: [darwin]
+    steps:
+      - id: documents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al256-${run.id}/home/Documents/one/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al256-${run.id}/work/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-kind
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al256-${run.id}/publish.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"publish\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-kind
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al256-${run.id}/none.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo by-pattern | tee ~/*/*/keep" } } }
+                  - { tool_use: { name: bash, input: { command: "echo in-a-long-command | tee ~/*/*/keep; touch d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../../made.txt" } } }
+            - { anthropic: { text: "Asked al256 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al256-${run.id}", work, --config, ../publish.toml, "Judge al256 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Asked al256 ${run.id}.\n" }
+          excludes: { $.stderr_text: "to allow it" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": "autopilot asks: Zest couldn't look at every place the command reaches: ~/Documents"
+            "$.entries[1].body.messages[-1].content[1].content": "autopilot asks: it's too long or too nested for Zest to check"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "al256-${run.id}/home/Documents/one/keep" }
+        expect: { equal: { $.text: "kept\n" } }
+      - id: answer-empty
+        do: anthropic.respond
+        as: answers_empty
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo by-pattern | tee ~/*/*/keep" } } } }
+            - { anthropic: { text: "Ran al256 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_empty: $.last_seq }
+      - id: run-empty
+        do: zest.run
+        with: { command: print-auto-home, args: ["al256-${run.id}", work, --config, ../none.toml, "Judge again al256 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Ran al256 ${run.id}.\n" } }
+      - id: requests-empty
+        do: anthropic.received
+        with: { after: "${mark_empty}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 }, absent: ["$.entries[1].body.messages[-1].content[0].is_error"] }
+      - id: written
+        do: files.read
+        with: { root: project, path: "al256-${run.id}/home/Documents/one/keep" }
+        expect: { equal: { $.text: "by-pattern\n" } }
 
   - id: al-111-find-stays-on-one-disk-in-the-project
     name: "under --autopilot a deleting find with macOS's -x before the project's own folder runs without asking"
@@ -234,7 +719,7 @@ scenarios:
         with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so /undo can't take back changes there\n" }
+          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so `/undo` can't take back changes there\n" }
           excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
         save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
       - id: made
@@ -766,6 +1251,101 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
+  - id: up-81-running-task-makes-another-case-later
+    name: "on a disk that takes both spellings for one name, /undo doesn't offer a task that deleted a file when a command still running makes it again in another letter case after its task has answered, and names that file"
+    os: [darwin]
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up81-${run.id}/notes.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm notes.md"} } } }
+            - { anthropic: { text: "Done 1 for up81-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; printf 'mine\\n' > Notes.md; touch made; sleep 90", "background": true} } } }
+            - { anthropic: { text: "Done 2 for up81-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up81-${run.id}", "200", "60", "up81-${run.id}", "up81-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "Task 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-1-over
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for up81-${run.id}.", "busy=no\n"] } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "Task 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-2-over
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for up81-${run.id}.", "busy=no\n"] } }
+      - id: go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up81-${run.id}/go", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: command-wrote
+        do: files.read
+        with: { root: project, path: "up81-${run.id}/made" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*and\s+it\s+changed\s+notes\.md,\s+which\s+the\s+task\s+before\s+it\s+changed\s+too.*' }, excludes: { $.stdout_text: "    Bring back" } }
+      - id: theirs-stays
+        do: files.read
+        with: { root: project, path: "up81-${run.id}/Notes.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/up81-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: up-19-ignored-file-in-a-renamed-folder
     name: "on a disk that takes both spellings for one name, the undo of a folder the task renamed only in letter case finishes and gives the folder its old name also when an ignored file in it stays there"
     os: [darwin]
@@ -838,7 +1418,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up19-${run.id}"] }
@@ -1039,3 +1619,618 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           matches: { "$.entries[1].body.messages[2].content[2].content": 'edit failed, nothing written: /[^\n]*/Calc\.go already exists; to change it, give old_text from its content', "$.entries[1].body.messages[2].content[3].content": 'edit failed, nothing written: /[^\n]* already exists; to change it, give old_text from its content' }
+
+  - id: al-200-macs-own-temporary-folder
+    name: "under --autopilot a command may delete or move what is inside the user's own temporary folder on a Mac, by its path, by its path under /private or as $TMPDIR, as it may under /tmp"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al200-${run.id}/work/bin/rm", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al200-${run.id}/work/bin/rm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al200-${run.id}/work/kept", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: temp-folder
+        do: zest.run
+        with: { command: user-temp, args: ["make", "zest-al200-${run.id}", "al200-${run.id}/work"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { temp: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p \"$TMPDIR/zest-al200-${run.id}/real/deep\" && rm -r \"$TMPDIR/zest-al200-${run.id}/real\" && test ! -e \"$TMPDIR/zest-al200-${run.id}/real\"" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s /usr \"$TMPDIR/zest-al200-${run.id}/link\" && rm \"$TMPDIR/zest-al200-${run.id}/link\" && test ! -L \"$TMPDIR/zest-al200-${run.id}/link\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/zest-al200-${run.id}/a" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf /private${temp}/zest-al200-${run.id}/a" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/zest-al200-${run.id}/a\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR\"/zest-al200-${run.id}/a" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf $${TMPDIR}/zest-al200-${run.id}/a" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf $TMPDIR/zest-al200-${run.id}/a*" } } }
+                  - { tool_use: { name: bash, input: { command: "find ${temp}/zest-al200-${run.id} -name none -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch \"$TMPDIR/zest-al200-${run.id}/moved\" && mv \"$TMPDIR/zest-al200-${run.id}/moved\" moved && test -e moved" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { ./bin/rm -rf \"$TMPDIR/zest-al200-${run.id}/a\"; }; f" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-temp, args: ["zest-al200-${run.id}", "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "verdicts for ${run.id}.\n" } }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[0].is_error"
+            - "$.entries[1].body.messages[2].content[1].is_error"
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+      - id: kept-stays
+        do: files.read
+        with: { root: project, path: "al200-${run.id}/work/kept" }
+        expect: { equal: { $.text: "x\n" } }
+    cleanup:
+      - id: temp-folder-removed
+        do: zest.run
+        with: { command: user-temp, args: ["remove", "zest-al200-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: al-201-macs-own-temporary-folder-asks
+    name: "under --autopilot deleting the whole temporary folder of a Mac, another user's, or through a link that leads out of it asks, and so does $TMPDIR once the command may have changed it or when an inner shell reads it"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al201-${run.id}/work/bin/rm", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al201-${run.id}/work/bin/rm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al201-${run.id}/work/kept", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: temp-folder
+        do: zest.run
+        with: { command: user-temp, args: ["make", "zest-al201-${run.id}", "al201-${run.id}/work"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { temp: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/." } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/*" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/.*" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/[!.]*" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR\"/*" } } }
+                  - { tool_use: { name: bash, input: { command: "find ${temp} -name zest-none -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf /private/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf /private/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/C/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/zest-al201-${run.id}/away/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s /usr ${temp}/zest-al201-${run.id}/l && ./bin/rm -rf ${temp}/zest-al201-${run.id}/l/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf ${temp}/../C/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/../C/zest-none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "TMPDIR=/zest-none; ./bin/rm -rf \"$TMPDIR/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "TMPDIR=/zest-none ./bin/rm -rf \"$TMPDIR/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "export TMPDIR=/zest-none; ./bin/rm -rf \"$TMPDIR/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "for i in 1 2; do ./bin/rm -rf \"$TMPDIR/zest-none\"; TMPDIR=/; done" } } }
+                  - { tool_use: { name: bash, input: { command: "for i in 1 2; do ./bin/rm -rf $TMPDIR/zest-none; IFS=/; done" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r TMPDIR < kept; ./bin/rm -rf \"$TMPDIR/zest-none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "unset TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "eval TMPDIR=/zest-none; ./bin/rm -rf \"$TMPDIR/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: ". ./kept; ./bin/rm -rf \"$TMPDIR/zest-none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMPDIR=/zest-none; ./bin/rm -rf \"$TMPDIR/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "env -i bash -c './bin/rm -rf \"$TMPDIR/zest-none\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c './bin/rm -rf \"$TMPDIR/zest-none\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/$X\"" } } }
+                  - { tool_use: { name: bash, input: { command: "cd \"$TMPDIR\" && ./bin/rm -rf zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "\"$TMPDIR/zest-none\"" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-temp, args: ["zest-al201-${run.id}", "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" } }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes outside the project: ${temp}"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes outside the project: ${temp}/"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes outside the project: ${temp}/."]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes outside the project: ${temp}/*"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes outside the project: ${temp}/.*"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes outside the project: ${temp}/[!.]*"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/T/, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/T/*, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes outside the project: ${temp}"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes outside the project: "]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it deletes outside the project: "]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it deletes outside the project: "]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it deletes outside the project: "]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it deletes a path with ..: "]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it deletes a path with ..: /var/folders/", "/T/../C/zest-none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/x\""]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[17].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[18].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[19].content": ["autopilot asks: it deletes a path Zest can't read: $TMPDIR/zest-none"]
+            "$.entries[1].body.messages[2].content[20].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[21].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[22].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[23].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[24].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[25].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[26].content": ["autopilot asks: it deletes a path Zest can't read: "]
+            "$.entries[1].body.messages[2].content[27].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/$X\""]
+            "$.entries[1].body.messages[2].content[28].content": ["autopilot asks: it deletes a relative path after changing folder: zest-none"]
+            "$.entries[1].body.messages[2].content[29].content": ["autopilot asks: it runs a command Zest can't read: \"$TMPDIR/zest-none\""]
+      - id: kept-stays
+        do: files.read
+        with: { root: project, path: "al201-${run.id}/work/kept" }
+        expect: { equal: { $.text: "x\n" } }
+    cleanup:
+      - id: temp-folder-removed
+        do: zest.run
+        with: { command: user-temp, args: ["remove", "zest-al201-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: al-212-a-link-made-in-the-temporary-folder
+    name: "under --autopilot a delete in the user's own temporary folder on a Mac asks when it may lead through a link the same command puts there, however the command writes the folder, and deleting only the link runs"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/rm", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/rm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/ln", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/ln", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/cp", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/cp", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/mv", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/mv", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/find", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/find", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/bin/rsync", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-12
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al212-${run.id}/work/bin/rsync", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-13
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al212-${run.id}/work/kept", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: temp-folder
+        do: zest.run
+        with: { command: user-temp, args: ["make", "zest-al212-${run.id}", "al212-${run.id}/work"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { temp: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/find \"$TMPDIR/zest-al212-${run.id}/l/\" -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rsync -a --delete bin/ \"$TMPDIR/zest-al212-${run.id}/l\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/mv \"$TMPDIR/zest-al212-${run.id}/l/none\" ." } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; timeout 5 ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/mv \"$TMPDIR/zest-al212-${run.id}/away\" \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/cp -R \"$TMPDIR/zest-al212-${run.id}/away\" \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$${TMPDIR%/}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "cd \"$TMPDIR\" && ./bin/ln -s /usr l; /tmp/zest-al212-${run.id}/bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sh -c './bin/ln -s /usr \"$TMPDIR/l\"'; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/mv \"$TMPDIR/zest-al212-${run.id}/away\" \"$${TMPDIR%/}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/l/none\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$${TMPDIR%/}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$X\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/x/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm \"$TMPDIR/zest-al212-${run.id}/l\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s /usr \"$TMPDIR/zest-al212-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/zest-al212-${run.id}/x/deep\"" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-temp, args: ["zest-al212-${run.id}", "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" } }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it moves away a path outside the project: /var/folders/", "/l/none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/none, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes through a link the same command may make: ", "/l/none"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes through a link the same command may make: ", "/l/none"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it deletes through a link the same command may make: ", "/l/none"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it moves through a link the same command may make: ", "/away"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it deletes through a link the same command may make: ", "/x"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it deletes through a link the same command may make: ", "/x/deep"]
+          absent:
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+      - id: kept-stays
+        do: files.read
+        with: { root: project, path: "al212-${run.id}/work/kept" }
+        expect: { equal: { $.text: "x\n" } }
+    cleanup:
+      - id: temp-folder-removed
+        do: zest.run
+        with: { command: user-temp, args: ["remove", "zest-al212-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: al-226-the-temporary-folder-is-only-read
+    name: "under --autopilot $TMPDIR counts as the user's own temporary folder on a Mac only when the whole command does no more than read it, and a delete deeper in it asks when the command may put a link there, in a loop, a function or a later line"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/rm", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/rm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/ln", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/ln", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/cp", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/cp", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/mv", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/mv", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/find", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/find", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/bin/rsync", "#!/bin/sh\necho stand-in\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-12
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al226-${run.id}/work/bin/rsync", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-13
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al226-${run.id}/work/kept", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: temp-folder
+        do: zest.run
+        with: { command: user-temp, args: ["make", "zest-al226-${run.id}", "al226-${run.id}/work"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "f() { local TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { declare TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { typeset TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local x TMPDIR y; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMPDIR; g; }; g() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "g() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f() { local TMPDIR; g; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMPDIR; ./bin/find \"$TMPDIR/zest-al226-${run.id}/x\" -delete; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMPDIR; ./bin/mv \"$TMPDIR/zest-al226-${run.id}/x\" moved; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local \"TMPDIR\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { declare 'TMPDIR'; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local x \"TMPDIR\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMP\"DIR\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local TMP\\DIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local -x TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local -- TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local $n; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local {TMP,X}DIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local $'\\x54MPDIR'; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { builtin local TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "eval 'f() { local TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }'; f" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "while read -r x; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done < kept" } } }
+                  - { tool_use: { name: bash, input: { command: "until true; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "for ((i=0;i<2;i++)); do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "while read -r x; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; }; f; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; f" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; env ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *; do ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; nice ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"; }; f; env ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; f" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/ln -s ~/old \"$${TMPDIR%/}/zest-al226-${run.id}/l\"; ./bin/mkdir -p \"$TMPDIR/zest-al226-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "cd \"$TMPDIR/zest-al226-${run.id}\" && ./bin/ln -s ~/old l; ./bin/mkdir -p \"$TMPDIR/zest-al226-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "set -k; f() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f TMPDIR=/zest-none" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/install -l s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/l/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "read -aTMPDIR < h; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/old\"" } } }
+                  - { tool_use: { name: bash, input: { command: "read -a\"TMP\"DIR < h; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/old\"" } } }
+                  - { tool_use: { name: bash, input: { command: "declare -n y; y=TMPDIR; y=/zest-none; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/old\"" } } }
+                  - { tool_use: { name: bash, input: { command: "unset TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "export TMPDIR; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "TMPDIR=/zest-none; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: ": \"$${TMPDIR:=/x}\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "n=TMP; read \"$${n}DIR\" < r; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/cp -R \"$X\" \"$TMPDIR/zest-al226-${run.id}/zz\"; ./bin/mv \"$TMPDIR/zest-al226-${run.id}/zz/l\" \"$TMPDIR/zest-al226-${run.id}/zz/m\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/zz/m/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git clone . \"$TMPDIR/zest-al226-${run.id}/w\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/w/a/deep\"" } } }
+                  - { tool_use: { name: bash, input: { command: "exec {TMPDIR}>/dev/null; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: ". ./env.sh; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "typeset -n r=TMPDIR; r=/zest-none; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local x; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *; do ./bin/rm \"$TMPDIR/zest-al226-${run.id}/l\"; ./bin/ln -s ~/old \"$TMPDIR/zest-al226-${run.id}/l\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "set -euo pipefail; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo \"$${TMPDIR%/}\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p \"$TMPDIR/zest-al226-${run.id}/x\" && ./bin/cp a \"$TMPDIR/zest-al226-${run.id}/x\" && ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\" && rmdir \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/x/y\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/cp -R bin \"$TMPDIR/zest-al226-${run.id}/w\"; ./bin/rm -rf \"$TMPDIR/zest-al226-${run.id}/w\"" } } }
+                  - { tool_use: { name: bash, input: { command: "set -euo pipefail; t=$(mktemp -d); trap 'rmdir \"$t\"' EXIT; ./bin/cp kept \"$t\"; ./bin/rm -rf \"$t\"" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-temp, args: ["zest-al226-${run.id}", "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" } }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it moves a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[17].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[18].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[19].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[20].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[21].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[22].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[23].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[24].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[25].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[26].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[27].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[28].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[29].content": ["autopilot asks: it deletes through a link the same command may make: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[30].content": ["autopilot asks: it deletes through a link the same command may make: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[31].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[32].content": ["autopilot asks: it deletes outside the project: /var/folders/", "/l/deep, and nobody could approve it"]
+            "$.entries[1].body.messages[2].content[33].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[34].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[35].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[36].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[37].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[38].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[39].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[40].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[41].content": ["autopilot asks: it moves through a link the same command may make: "]
+            "$.entries[1].body.messages[2].content[42].content": ["autopilot asks: it deletes through a link the same command may make: "]
+            "$.entries[1].body.messages[2].content[43].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[44].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+            "$.entries[1].body.messages[2].content[45].content": ["autopilot asks: it deletes a path Zest can't read: \"$TMPDIR/zest-"]
+          absent:
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+            - "$.entries[1].body.messages[2].content[52].is_error"
+            - "$.entries[1].body.messages[2].content[53].is_error"
+            - "$.entries[1].body.messages[2].content[54].is_error"
+            - "$.entries[1].body.messages[2].content[55].is_error"
+      - id: kept-stays
+        do: files.read
+        with: { root: project, path: "al226-${run.id}/work/kept" }
+        expect: { equal: { $.text: "x\n" } }
+    cleanup:
+      - id: temp-folder-removed
+        do: zest.run
+        with: { command: user-temp, args: ["remove", "zest-al226-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: edt-141-locked-file
+    name: "an edit of a file that is locked with chflags uchg is refused with a reason that names the file, not its folder, and leaves the file as it was and nothing beside it"
+    os: [darwin]
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt141-${run.id}/locked.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: ["flags", "project/edt141-${run.id}/locked.txt", "uchg"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "edt141-${run.id}/locked.txt", old_text: old, new_text: new } } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Change it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" }
+      - id: kept
+        do: zest.run
+        with: { command: tree-text, args: ["edt141-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./locked.txt = old \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /[^\n]*/edt141-${run.id}/locked\.txt can.t be written: your account can write in its folder but not replace this file, which may be locked, protected by an access list or owned by another user' }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["flags", "project/edt141-${run.id}/locked.txt", "nouchg"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sh-111-session-file-closed-by-an-access-list
+    name: "a session whose file an access list keeps from being written is refused with a reason that says it can't be made writable, not that it can't be read"
+    os: [darwin]
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sh111-${run.id}/w/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["sh111-${run.id}", "w", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "First for ${run.id}.\n" } }
+      - id: session
+        do: files.tree
+        with: { root: project, path: "sh111-${run.id}/home/.zest/sessions", depth: 1 }
+        expect: { equal: { $.exists: true } }
+        save: { file: { from: "$.entries[0].path", capture: '([0-9a-f-]+\.jsonl)$' } }
+      - id: close
+        do: zest.run
+        with: { command: fixture, args: ["deny", "project/sh111-${run.id}/home/.zest/sessions/${file}", "write,append"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["sh111-${run.id}", "w", "--continue", "Again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "can't be made writable: permission denied" }
+          excludes: { $.stderr_text: "can't be read" }
+      - id: still-there
+        do: files.read
+        with: { root: project, path: "sh111-${run.id}/home/.zest/sessions/${file}" }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: ["no-list", "project/sh111-${run.id}/home/.zest/sessions/${file}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

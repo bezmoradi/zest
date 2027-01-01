@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	runsConfigured = "runs programs the repository's own settings name, such as core.fsmonitor, core.pager and diff.external in .git/config, and its --output and --ext-diff options write files and run programs with plain words"
+	runsConfigured = "runs programs the repository's own settings name, such as core.fsmonitor, core.pager and diff.external in .git/config, and its `--output` and `--ext-diff` options write files and run programs with plain words"
 	runsCommands   = "runs any command given in its arguments"
 	runsProject    = "runs the project's own code or scripts"
 )
@@ -69,7 +69,7 @@ var projectCodeWords = map[string]string{
 	"docker":   "runs containers and builds that the project's Dockerfile and compose files define",
 }
 
-func Lint(cfg Config, repositoryTop func(string) (string, error), homeOf func(string) (string, bool)) []string {
+func Lint(cfg Config, repositoryTop func(string) (string, bool, error), homeOf func(string) (string, bool)) []string {
 	var warnings []string
 	for i, entry := range cfg.User.Allow {
 		if len(entry.Words) == 0 {
@@ -110,7 +110,7 @@ func serverWarnings(servers []MCPServer) []string {
 
 const pathStandIn = "so a program there can stand in for an allowlisted command; Zest asks instead of using the allowlist for a command PATH looks for there first"
 
-func pathWarnings(pathList string, repositoryTop func(string) (string, error), homeOf func(string) (string, bool)) []string {
+func pathWarnings(pathList string, repositoryTop func(string) (string, bool, error), homeOf func(string) (string, bool)) []string {
 	if pathList == "" {
 		return []string{"PATH is empty, so bash may look for commands in the folder they run in; Zest asks instead of using the allowlist"}
 	}
@@ -136,14 +136,14 @@ func pathWarnings(pathList string, repositoryTop func(string) (string, error), h
 	return warnings
 }
 
-func checkedFolders(repositoryTop func(string) (string, error)) (here string, hereInfo fs.FileInfo, top string, topInfo fs.FileInfo, err error) {
+func checkedFolders(repositoryTop func(string) (string, bool, error)) (here string, hereInfo fs.FileInfo, top string, topInfo fs.FileInfo, err error) {
 	if here, err = os.Getwd(); err != nil {
 		return "", nil, "", nil, err
 	}
 	if hereInfo, err = os.Stat(here); err != nil {
 		return "", nil, "", nil, err
 	}
-	if top, err = repositoryTop(here); err != nil {
+	if top, _, err = repositoryTop(here); err != nil {
 		return "", nil, "", nil, err
 	}
 	if topInfo, err = os.Stat(top); err != nil {

@@ -228,7 +228,7 @@ func (r *reader) count(what string, limit int) (int, error) {
 
 func preparse(data []byte) (*moduleInfo, error) {
 	if len(data) > maxModuleBytes {
-		return nil, refuse("the module is larger than 16 MiB, the most ABI 1 allows")
+		return nil, refuse("the module is larger than %d MiB, the most ABI 1 allows", maxModuleBytes>>20)
 	}
 	if !bytes.HasPrefix(data, wasmMagic) {
 		return nil, refuse("isn't a WebAssembly module")

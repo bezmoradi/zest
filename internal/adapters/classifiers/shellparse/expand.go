@@ -2,32 +2,32 @@ package shellparse
 
 import (
 	"cmp"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
 	anyFolders     = "**"
+	throughLinks   = "***"
 	runesPerStep   = 8
 	entriesAtATime = 1000
 )
 
 type expansion struct {
+	disk     *disk
+	named    string
 	settings domain.GlobSettings
 	effort   *domain.Effort
 	found    []string
 	cut      bool
-}
-
-func expandPattern(pattern string, settings domain.GlobSettings, effort *domain.Effort) (found []string, whole bool) {
-	e := expansion{settings: settings, effort: effort}
-	root := filepath.VolumeName(pattern) + string(filepath.Separator)
-	e.from(root, strings.Split(strings.TrimPrefix(pattern, root), string(filepath.Separator)))
-	return e.found, !e.cut
 }
 
 func (e *expansion) from(folder string, parts []string) {
@@ -38,55 +38,93 @@ func (e *expansion) from(folder string, parts []string) {
 	}
 	folder = filepath.Join(append([]string{folder}, parts[:literal]...)...)
 	part, rest := []rune(parts[literal]), parts[literal+1:]
-	deep := e.settings.Recursive && parts[literal] == anyFolders
+	followsAll := e.settings.Recursive && parts[literal] == throughLinks
+	deep := followsAll || e.settings.Recursive && parts[literal] == anyFolders
 	if deep {
 		e.from(folder, rest)
 	}
-	e.entries(folder, func(entry os.DirEntry) {
+	e.entries(folder, func(entry fs.DirEntry) {
 		name := entry.Name()
 		if !e.effort.Spend(1+len(part)/runesPerStep) || !e.reads(part, name) {
 			return
 		}
 		path := filepath.Join(folder, name)
+		link := entry.Type()&fs.ModeSymlink != 0
 		switch {
-		case deep && entry.IsDir():
+		case deep && (entry.IsDir() || followsAll && link):
 			e.from(path, parts[literal:])
-		case deep && len(rest) > 0:
+		case deep && len(rest) > 0 && !link:
 		case len(rest) == 0:
 			e.found = append(e.found, path)
+		case !entersInto(entry.Type()):
 		default:
 			e.from(path, rest)
 		}
 	})
 }
 
-func (e *expansion) entries(folder string, visit func(entry os.DirEntry)) {
-	if e.cut || !e.effort.MayLook() {
+func (e *expansion) entries(folder string, visit func(entry fs.DirEntry)) {
+	if e.cut {
+		return
+	}
+	e.named = cmp.Or(e.named, folder)
+	all, whole := e.listed(folder)
+	if !whole {
 		e.cut = true
+		e.effort.Missed(folder)
 		return
 	}
-	f, err := os.Open(folder)
-	if err != nil {
-		return
+	folders := []string{folder}
+	if real, ok := e.disk.links.RealPath(folder); ok && real != folder {
+		folders = append(folders, real)
 	}
-	var all []os.DirEntry
-	for err == nil && e.effort.Spend(1) && e.effort.MayLook() {
-		var some []os.DirEntry
-		some, err = f.ReadDir(entriesAtATime)
-		all = append(all, some...)
-	}
-	e.cut = err == nil
-	if f.Close() != nil {
-		return
-	}
-	slices.SortFunc(all, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
 	for _, entry := range all {
-		e.cut = e.cut || !e.effort.MayLook()
-		if e.cut || e.effort.Spent() {
+		if e.cut = e.cut || !e.effort.MayLook(folder); e.cut || e.effort.Spent() {
 			return
 		}
+		e.disk.lists(entry, folders)
 		visit(entry)
 	}
+}
+
+func (e *expansion) listed(folder string) (all []fs.DirEntry, whole bool) {
+	if !e.effort.MayLook(folder) || !e.disk.mayOpen(folder, e.named) {
+		return nil, false
+	}
+	type opened struct {
+		folder *os.File
+		err    error
+	}
+	at, seen := domain.Look(e.effort, folder, func() opened {
+		f, err := contain.OpenFolder(folder)
+		return opened{folder: f, err: err}
+	})
+	if !seen || at.err != nil {
+		return nil, seen && contain.NeverLists(at.err)
+	}
+	type part struct {
+		entries []fs.DirEntry
+		err     error
+	}
+	ended := false
+	for !ended && e.effort.Spend(1) && e.effort.MayLook(folder) {
+		some, seen := domain.Look(e.effort, folder, func() part {
+			entries, err := at.folder.ReadDir(entriesAtATime)
+			return part{entries: entries, err: err}
+		})
+		if !seen {
+			return nil, false
+		}
+		all, ended = append(all, some.entries...), errors.Is(some.err, io.EOF)
+		if some.err != nil {
+			break
+		}
+	}
+	if closed := at.folder.Close(); closed != nil || !ended {
+		return nil, false
+	}
+	slices.SortFunc(all, func(a, b fs.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
+	return all, true
 }
 
 func (e *expansion) reads(pattern []rune, name string) bool {

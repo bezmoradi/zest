@@ -44,6 +44,7 @@ type Context struct {
 	LastStaysIn bool
 	KeepsTraps  bool
 	Globs       GlobSettings
+	Captured    bool
 
 	WrittenOut bool
 	Pick       int
@@ -54,8 +55,11 @@ type Call struct {
 	Context
 
 	Words      []string
+	Typed      string
 	Patterns   map[string]string
 	Temps      map[string]TempFile
+	Temporary  map[string]string
+	Settled    map[string]string
 	Downloaded []string
 	Files      []string
 	Scripts    []string
@@ -72,33 +76,39 @@ type Write struct {
 	Place
 
 	Path    string
-	After   int
 	Globs   GlobSettings
 	Listed  []Listed
 	Implied bool
 }
 
 type Classification struct {
-	Simple     bool
-	QuotedWord bool
-	Words      []string
-	Hints      []Hint
-	PathTrap   string
-	Unreadable bool
-	Calls      []Call
-	TooDeep    bool
-	Writes     []Write
-	Gives      bool
-	GivenNames GivenNames
-	Ways       int
-	RealRoot   string
-	RealPath   func(path string) (string, bool)
-	IsFolder   func(path string) bool
-	Exists     func(path string) bool
-	ReadText   func(path string) (text string, ok bool)
-	Ignored    func(path string, effort *Effort) IgnoreFinding
-	WalkFolder FolderWalk
-	Expand     func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
+	Start    string
+	ExitTrap bool
+
+	Simple                   bool
+	QuotedWord               bool
+	Words                    []string
+	Hints                    []Hint
+	PathTrap                 string
+	Unreadable               bool
+	Calls                    []Call
+	TooDeep                  bool
+	Writes                   []Write
+	Reads                    []Write
+	Sources                  []string
+	HoldsText, EvaluatesText bool
+	Gives                    bool
+	GivenNames               GivenNames
+	Ways                     int
+	RealRoot                 string
+	RealPath                 func(path string) (string, bool)
+	IsFolder                 func(path string) bool
+	Exists                   func(path string) bool
+	HoldsNothing             func(path string) bool
+	ReadText                 func(path string) (text string, ok bool)
+	Ignored                  func(path string, effort *Effort) IgnoreFinding
+	WalkFolder               FolderWalk
+	Expand                   func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
 }
 
 const (

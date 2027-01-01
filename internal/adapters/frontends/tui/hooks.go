@@ -5,60 +5,98 @@ import (
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
-	glyphHook     = "⚑"
-	hooksNone     = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
-	hooksReadOnly = "Read-only mode is on, so none of these run, before_tool guards included"
-	hooksAbout    = "turn_end runs when the model finishes a run that used a tool, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
+	hooksNone      = "No hooks yet"
+	hooksReadOnly  = "Read-only mode is on, so none of these run, before_tool guards included"
+	hooksOrder     = "Each event's hooks run in this order, parallel ones next to each other at the same time"
+	hookNotRunning = "doesn't run in this session"
+	hookStillRuns  = "still runs in this session"
 )
+
+var hookEventAbout = map[agentdomain.HookEvent]string{
+	agentdomain.HookTurnEnd:    "when the model finishes a run that used a tool",
+	agentdomain.HookBeforeTool: "before each tool call",
+	agentdomain.HookAfterTool:  "after each tool call that ran",
+}
 
 func (m *model) hooksCommand(args []string) {
 	if len(args) > 0 {
-		m.commitUsage("usage: /hooks, with no arguments")
+		m.commitError("usage: `/hooks`, with no arguments")
 		return
 	}
 	if m.cfg.Clean {
-		m.commitInfo([]span{{"hooks are off for this run: Zest started with --clean", m.th.muted}})
+		m.commitNote("hooks are off for this run: Zest started with `--clean`", asDetail)
 		return
 	}
-	file := []reportRow{{cols: []span{{"Config file", m.th.muted}}, value: []span{{shortPath(m.reveal(m.cfg.ConfigFile), m.home), m.th.plain}}}}
-	if len(m.session.Hooks) == 0 {
-		m.commitReport(report{heading: "Hooks", groups: [][]reportRow{file}, closing: hooksNone})
-		m.openRules(true)
-		return
-	}
-	var groups [][]reportRow
-	for _, event := range agentdomain.HookEvents {
-		var group []reportRow
-		for _, h := range m.session.Hooks {
-			if h.Event == event {
-				group = append(group, m.hookRow(h))
-			}
-		}
-		groups = append(groups, group)
-	}
-	closing := hooksAbout
-	if m.readOnly {
-		closing = hooksReadOnly
-	}
-	m.commitReport(report{heading: "Hooks", groups: append(groups, file), closing: closing})
-	m.openRules(true)
+	m.openOrShow(m.hooksScreen, "open `/hooks` once it ends to add or remove a hook")
 }
 
-func (m *model) hookRow(h agentdomain.Hook) reportRow {
-	value := []span{
-		{m.revealLine(h.Line()), m.th.plain},
-		{separator + "timeout " + agentdomain.FormatDuration(h.Timeout), m.th.muted},
+func (m *model) hooksScreen() listScreen {
+	s := listScreen{actions: actions{}}
+	s.rows = []screen.Record{{Name: addHookLabel, Action: s.actions.named("add", m.addHook)}}
+	file, labels, err := m.cfg.Settings.Hooks()
+	if err != nil {
+		s.problem = m.errorText(err)
 	}
+	saved := entriesOf(hooksKey, labels)
+	used := make([]bool, len(file))
+	find := func(h agentdomain.Hook) int {
+		for at, f := range file {
+			if !used[at] && f.Same(h) {
+				return at
+			}
+		}
+		return -1
+	}
+	for _, event := range agentdomain.HookEvents {
+		for _, h := range m.session.Hooks {
+			if h.Event != event {
+				continue
+			}
+			row := m.hookRow(h)
+			if at := find(h); at >= 0 {
+				used[at] = true
+				row.Action = s.actions.named("remove", m.removeRow(saved[at]))
+			} else {
+				row.Text = append(row.Text, quiet(separator), value(screen.Warning, goneFromFile+", "+hookStillRuns))
+				row.Action = s.actions.named("say", m.answerRow("The config file no longer has this hook. It "+hookStillRuns+" and stops after `/reload` or `/new`"))
+			}
+			s.rows = append(s.rows, row)
+		}
+		for at, h := range file {
+			if used[at] || h.Event != event {
+				continue
+			}
+			row := m.hookRow(h)
+			row.Text = append(row.Text, quiet(separator), value(screen.Warning, hookNotRunning))
+			row.Action = s.actions.named("remove", m.removeRow(saved[at]))
+			s.rows = append(s.rows, row)
+		}
+	}
+	if len(s.rows) == 1 {
+		s.facts = append(s.facts, details(hooksNone)...)
+	} else {
+		s.facts = append(s.facts, details(hooksOrder)...)
+	}
+	if m.readOnly {
+		s.facts = append(s.facts, value(screen.Warning, hooksReadOnly))
+	}
+	s.facts = append(s.facts, details(m.savedIn()+appliesItself)...)
+	return s
+}
+
+func (m *model) hookRow(h agentdomain.Hook) screen.Record {
+	limits := "timeout " + agentdomain.FormatDuration(h.Timeout)
 	if len(h.Tools) > 0 {
-		value = append(value, span{separator + "tools " + m.reveal(strings.Join(h.Tools, ", ")), m.th.muted})
+		limits += separator + "tools " + m.reveal(strings.Join(h.Tools, ", "))
 	}
 	if h.Parallel {
-		value = append(value, span{separator + "parallel", m.th.muted})
+		limits += separator + "parallel"
 	}
-	return reportRow{cols: []span{{string(h.Event), m.th.accentRegular}}, value: value}
+	return screen.Record{Group: string(h.Event), GroupNote: hookEventAbout[h.Event], Name: m.revealLine(h.Line()), Text: details(limits)}
 }
 
 func (m *model) hidesHook(run agentdomain.HookRun) bool {
@@ -66,24 +104,20 @@ func (m *model) hidesHook(run agentdomain.HookRun) bool {
 }
 
 func (m *model) commitHook(run agentdomain.HookRun) {
-	draw := m.hookLines(run)
-	m.commit(func() string { return strings.Join(draw(), "\n") })
+	m.commitLines(m.hookLines(run))
 }
 
 func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 	head := "hook " + string(run.Hook.Event) + ": " + m.revealLine(run.Hook.Line())
-	status := m.sanitize(run.Summary())
+	status, how := m.sanitize(run.Summary()), asDone
+	switch {
+	case run.Status == agentdomain.HookFailed:
+		how = asError
+	case run.Status != agentdomain.HookPassed:
+		how = asWarning
+	}
 	return func() []string {
-		th := m.th
-		style := th.success
-		switch {
-		case run.Status == agentdomain.HookFailed:
-			style = th.danger
-		case run.Status != agentdomain.HookPassed:
-			style = th.warning
-		}
-		lines := gutter(span{glyphHook + " ", th.muted}, "  ", wrapLines(head, m.width-2), th.muted)
-		return append(lines, gutter(span{"  " + glyphResult + " ", th.muted}, "    ", wrapLines(status, m.width-4), style)...)
+		return append(callLines(m.th, m.width, hookCall, head, asDetail), m.outcomeLines(status, how)...)
 	}
 }
 
@@ -95,18 +129,14 @@ func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
 	if run.Status == agentdomain.RunBlocked {
 		m.blockedCalls[run.CallID] = true
 	}
-	text := m.sanitize(run.Line())
-	m.commit(func() string {
-		th := m.th
-		style := th.muted
-		switch run.Status {
-		case agentdomain.RunFailed, agentdomain.RunBlocked:
-			style = th.danger
-		case agentdomain.RunWarned:
-			style = th.warning
-		}
-		return strings.Join(gutter(span{glyphHook + " ", style}, "  ", wrapLines(text, m.width-2), style), "\n")
-	})
+	how := asDetail
+	switch run.Status {
+	case agentdomain.RunFailed, agentdomain.RunBlocked:
+		how = asError
+	case agentdomain.RunWarned:
+		how = asWarning
+	}
+	m.commitCall(hookCall, m.sanitize(run.Line()), how)
 }
 
 func (m *model) hookEnded(h agentdomain.Hook) {
@@ -122,12 +152,9 @@ func (m *model) hookEnded(h agentdomain.Hook) {
 }
 
 func (m *model) commitDoorUse(line agentdomain.DoorLine) {
-	text := m.sanitize(line.Text)
-	m.commit(func() string {
-		style := m.th.muted
-		if line.Refused {
-			style = m.th.danger
-		}
-		return strings.Join(gutter(span{glyphHook + " ", style}, "  ", wrapLines(text, m.width-2), style), "\n")
-	})
+	how := asDetail
+	if line.Refused {
+		how = asError
+	}
+	m.commitCall(hookCall, m.sanitize(line.Text), how)
 }

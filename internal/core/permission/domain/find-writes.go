@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Call) string {
+func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Call) Hold {
 	judged := map[string]bool{}
 	for _, at := range slices.Sorted(maps.Keys(started)) {
 		for _, target := range s.writtenWhereFound(started[at], "") {
@@ -15,28 +15,28 @@ func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Cal
 				continue
 			}
 			judged[target] = true
-			if hold := s.startWritesHold(target, starts, call); hold != "" {
+			if hold := s.startWritesHold(target, starts, call); hold.Asks() {
 				return hold
 			}
 		}
 	}
-	return ""
+	return Hold{}
 }
 
-func (s Spot) startWritesHold(target string, starts []string, call Call) string {
+func (s Spot) startWritesHold(target string, starts []string, call Call) Hold {
 	for _, start := range starts {
 		if !s.Effort.Spend(builtSteps(target, start)) {
-			return HoldExhausted
+			return s.ExhaustedHold()
 		}
 		below := strings.TrimRight(start, "/") + "/" + foundPath
-		if hold := s.writesHold(slices.Values([]string{foundAt(target, start), foundAt(target, below)}), call); hold != "" {
+		if hold := s.writesHold(slices.Values([]string{foundAt(target, start), foundAt(target, below)}), call); hold.Asks() {
 			return hold
 		}
-		if s.aboveHome(start, call) {
-			return HoldOn(HoldMayWriteHome, Tilde(start, s.Places.Home))
+		if hold := s.aboveHold(start, call); hold.Asks() {
+			return hold
 		}
 	}
-	return ""
+	return Hold{}
 }
 
 func (s Spot) writtenWhereFound(reached Reached, spared string) []string {
@@ -92,21 +92,36 @@ func foundAt(target, start string) string {
 	return built
 }
 
-func (s Spot) aboveHome(start string, call Call) bool {
-	if Unread(start) || s.Places.Home == "" {
-		return false
+func (s Spot) aboveHold(start string, call Call) Hold {
+	folders := s.withReal(s.startFolders(start, call))
+	holds := func(places []string) bool {
+		return slices.ContainsFunc(folders, func(folder string) bool {
+			return slices.ContainsFunc(places, func(place string) bool { return place != "" && within(place, folder) })
+		})
 	}
-	folders := []string{s.absolute(start)}
-	if call.AfterCd && !filepath.IsAbs(start) {
-		folders = nil
-		for _, folder := range call.Folders {
-			if filepath.IsAbs(folder) {
-				folders = append(folders, filepath.Join(folder, start))
-			}
+	if holds(s.spellings(s.Places.Home)) {
+		if hold := s.hold(HoldMayWriteHome, Tilde(start, s.Places.Home)); hold.Asks() {
+			return hold
 		}
 	}
-	homes := s.spellings(s.Places.Home)
-	return slices.ContainsFunc(s.withReal(folders), func(folder string) bool {
-		return slices.ContainsFunc(homes, func(home string) bool { return within(home, folder) })
-	})
+	if holds(s.ownPlaces().Own) {
+		return s.hold(HoldMayWriteOwn, Tilde(start, s.Places.Home))
+	}
+	return Hold{}
+}
+
+func (s Spot) startFolders(start string, call Call) []string {
+	if Unread(start) {
+		return nil
+	}
+	if !call.AfterCd || filepath.IsAbs(start) {
+		return []string{s.absolute(start)}
+	}
+	var folders []string
+	for _, folder := range call.Folders {
+		if filepath.IsAbs(folder) {
+			folders = append(folders, filepath.Join(folder, start))
+		}
+	}
+	return folders
 }

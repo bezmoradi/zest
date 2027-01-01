@@ -60,8 +60,12 @@ func (s *Store) Load(context.Context) (domain.Key, error) {
 	return key, nil
 }
 
-func (s *Store) Save(_ context.Context, key domain.Key) error {
-	return s.file.Replace([]byte(key.Reveal() + "\n"))
+func (s *Store) Save(_ context.Context, key domain.StorableKey) error {
+	value, err := key.Reveal()
+	if err != nil {
+		return err
+	}
+	return s.file.Replace([]byte(value + "\n"))
 }
 
 func (s *Store) Remove(context.Context) error {

@@ -26,8 +26,15 @@ container)
 loopback)
 	command -v go >/dev/null || fail "go isn't on PATH"
 	"$here/programs.sh" build "$shared/bin" "$checkout"
-	"$here/wasm.sh" "$shared/wasm"
-	echo "prepare: built $("$shared/bin/zest" version) and its helper programs into $shared/bin, and the WebAssembly test modules into $shared/wasm"
+	for run in "$shared"/run-*; do
+		kill -0 "${run##*-}" 2>/dev/null || rm -rf "$run"
+	done
+	run=$shared/run-$PPID
+	rm -rf "$run"
+	mkdir "$run"
+	"$here/clone.sh" -R "$shared/bin" "$run/bin"
+	"$here/wasm.sh" "$run/wasm"
+	echo "prepare: $("$run/bin/zest" version), its helper programs and the WebAssembly test modules are in $run"
 	;;
 *)
 	fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"

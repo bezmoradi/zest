@@ -57,7 +57,8 @@ busy() {
 		return
 		;;
 	esac
-	if printf '%s\n' "$2" | grep -qE '^  (•··|••·|•••|·••|··•|···) |/undo is (working|stopping)|/undo: [0-9]+ of [0-9]+;|/fork is undoing'; then
+	if printf '%s\n' "$2" | grep -qE '^  (•··|••·|•••|·••|··•|···) |/undo is (working|stopping)|/diff is reading|/undo: [0-9]+ of [0-9]+;|/fork is undoing' ||
+		printf '%s\n' "$2" | grep '⊞ builder: ' | grep -qvE '⊞ builder: (finished|stopped (by|at|with)|failed)'; then
 		echo yes
 	else
 		echo no
@@ -171,10 +172,10 @@ start-in-home | start-with-tools | start-gateway)
 	mkdir -p "$home"
 	fresh
 	path=$PATH
-	[ "$op" != start-with-tools ] || path="$dir.tools:$PATH"
+	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
 	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
 	[ -f "$home/zone" ] || set -- "$self" hold "$@"
-	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "$@"
+	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "BROWSER=browser" "$@"
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)
@@ -273,7 +274,7 @@ start-wx | pin-wx)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	;;
-start-home | start-jobs | start-nokey | start-truecolor)
+start-home | start-jobs | start-local | start-nocolor | start-nokey | start-own-address | start-truecolor)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -288,6 +289,10 @@ start-home | start-jobs | start-nokey | start-truecolor)
 	fresh
 	if [ "$op" = start-nokey ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+	elif [ "$op" = start-own-address ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=anthropic-sim BROWSER=/usr/bin/true "ZEST_HOME=$home" "$self" hold "$@"
+	elif [ "$op" = start-local ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" zest-split-proxy --local "$home/config.toml" -- env -u ANTHROPIC_BASE_URL HTTPS_PROXY=http://127.0.0.1:9 "$self" hold "$@"
 	elif [ "$op" = start-jobs ]; then
 		line=zest
 		for word; do
@@ -298,6 +303,8 @@ start-home | start-jobs | start-nokey | start-truecolor)
 		done
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ENV "ZEST_HOME=$home" "PS1=shell> " /bin/sh -i
 		t send-keys -t "$pane" -l -- "$line" \; send-keys -t "$pane" -- Enter
+	elif [ "$op" = start-nocolor ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env NO_COLOR=1 "ZEST_HOME=$home" "$self" hold "$@"
 	elif [ "$op" = start-truecolor ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else
@@ -317,8 +324,8 @@ start-login)
 	shift 3
 	for setting; do
 		case $setting in
-		BROWSER=* | SSH_CONNECTION=* | OPENAI_API_KEY=* | OPENROUTER_API_KEY=*) ;;
-		*) fail "start-login sets only BROWSER, SSH_CONNECTION, OPENAI_API_KEY and OPENROUTER_API_KEY" ;;
+		BROWSER=* | SSH_CONNECTION=* | OPENAI_API_KEY=*) ;;
+		*) fail "start-login sets only BROWSER, SSH_CONNECTION and OPENAI_API_KEY" ;;
 		esac
 	done
 	mkdir -p "$home"
@@ -332,6 +339,14 @@ kill)
 terminate)
 	[ $# -eq 0 ] || fail "usage: terminate SESSION"
 	pkill -TERM -P "$(t display-message -p -t "$pane" '#{pane_pid}')"
+	;;
+record)
+	[ $# -eq 1 ] || fail "usage: record SESSION FILE"
+	case $1 in
+	'' | *[!A-Za-z0-9_.-]*) fail "a file name is letters, digits, dots, - and _, not '$1'" ;;
+	esac
+	mkdir -p "${ZEST_HOME:?ZEST_HOME is not set}/tab"
+	t pipe-pane -O -t "$pane" "exec cat >'$ZEST_HOME/tab/$1'"
 	;;
 type-then-stop)
 	[ $# -eq 1 ] || fail "usage: type-then-stop SESSION TEXT"
@@ -401,6 +416,21 @@ type-stalled | type-after-stall)
 	sleep "$stop"
 	kill -CONT "$pid"
 	[ "$op" = type-stalled ] || t send-keys -t "$pane" -l -- "$4"
+	;;
+press-in-jerks)
+	[ $# -eq 2 ] || fail "usage: press-in-jerks SESSION COUNT KEY"
+	number "$1" count
+	pid=$(pgrep -P "$(t display-message -p -t "$pane" '#{pane_pid}')") || fail "$pane runs no program below its shell"
+	t send-keys -t "$pane" -- "$2"
+	left=$1
+	while [ "$left" -gt 0 ]; do
+		sleep 0.01
+		kill -STOP "$pid"
+		sleep 0.3
+		kill -CONT "$pid"
+		left=$((left - 1))
+	done
+	t capture-pane -p -t "$pane"
 	;;
 tap | tap-cursor)
 	[ $# -eq 3 ] || fail "usage: $op SESSION MILLISECONDS COUNT KEY"
@@ -535,6 +565,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | tap-cursor SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-local SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nocolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-own-address SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | record SESSION FILE | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | press-in-jerks SESSION COUNT KEY | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | tap-cursor SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

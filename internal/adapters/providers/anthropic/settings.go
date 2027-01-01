@@ -12,7 +12,7 @@ const (
 var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 func DecodeSettings(table map[string]any, getenv func(string) string) (wire.Settings, error) {
-	return wire.SettingsReader{Provider: Name, APIKeyEnv: APIKeyEnv, BaseURL: DefaultBaseURL, BaseURLEnv: BaseURLEnv, CheckBaseURL: checkBaseURL, Efforts: Efforts}.Read(table, getenv)
+	return wire.SettingsReader{Provider: Name, APIKeyEnv: APIKeyEnv, BaseURL: DefaultBaseURL, BaseURLEnv: BaseURLEnv, CheckBaseURL: checkBaseURL, Efforts: Efforts, SilenceTimeout: wire.DefaultSilenceTimeout}.Read(table, getenv)
 }
 
 func checkBaseURL(base string) error {

@@ -23,6 +23,7 @@ const (
 	optTarget
 	optTopFolder
 	optRecords
+	optProfiles
 	optMakes
 	optPacks
 	optSources
@@ -35,6 +36,7 @@ const (
 	optCheck
 	optTells
 	optEach
+	optMany
 	optAssign
 	optMethod
 	optField
@@ -64,9 +66,15 @@ const (
 	optPasses
 	optRewrites
 	optPair
+	optLinks
+	optKinds
+	optRuns
+	optAbsolute
+	optDetails
+	optSpells
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites, optAdds, optNamesFile}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optProfiles, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites, optAdds, optNamesFile, optKinds, optRuns, optSpells}
 
 type options struct {
 	short map[byte]option
@@ -121,6 +129,12 @@ func (o options) read(words []string, i int) ([]given, int) {
 			return []given{{kind: kind}}, 3
 		}
 		return []given{{kind: kind}}, 1
+	}
+	for _, name := range o.dashedNames {
+		value, joined := strings.CutPrefix(word, "-"+name)
+		if joined && o.short[name[0]] == optAttached {
+			return []given{{kind: o.named(name), value: value}}, 1
+		}
 	}
 	var found []given
 	for j := 1; j < len(word); j++ {

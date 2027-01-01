@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,8 @@ const (
 	ActionBuildDiff
 	ActionExtension
 	ActionBuildReport
+	ActionQuestion
+	ActionBuildMessage
 )
 
 type Location int
@@ -45,6 +48,20 @@ type EditChange struct {
 	Change   string
 	Added    int
 	Removed  int
+}
+
+type QuestionChoice struct {
+	Text   string
+	Detail string
+}
+
+type QuestionChoices []QuestionChoice
+
+func (c *QuestionChoices) List() []QuestionChoice {
+	if c == nil {
+		return nil
+	}
+	return *c
 }
 
 type SkillRead struct {
@@ -118,14 +135,22 @@ type ToolboxLookup struct {
 }
 
 func (t ToolboxLookup) Describe() string {
+	return t.inWords("opened", "searched", "listed")
+}
+
+func (t ToolboxLookup) asked() string {
+	return t.inWords("open", "search", "list")
+}
+
+func (t ToolboxLookup) inWords(open, search, list string) string {
 	var text string
 	switch t.Operation {
 	case ToolboxOpen:
-		return "opened " + t.Shown
+		return open + " " + t.Shown
 	case ToolboxSearch:
-		text = fmt.Sprintf("searched MCP tools for %q", t.Query)
+		text = fmt.Sprintf("%s MCP tools for %q", search, t.Query)
 	default:
-		text = "listed MCP tools"
+		text = list + " MCP tools"
 	}
 	if t.Group != "" {
 		text += " of " + t.Group
@@ -170,6 +195,17 @@ func (s ShellOp) WaitSeconds() int {
 	return int(s.Wait / time.Second)
 }
 
+func (s ShellOp) asked(tool string) string {
+	call := tool + " " + s.ID
+	switch s.Operation {
+	case ShellWatch:
+		return call + ", to watch it"
+	case ShellUnwatch:
+		return call + ", to stop watching it"
+	}
+	return call
+}
+
 const (
 	ShellOutput  = "output"
 	ShellStop    = "stop"
@@ -181,6 +217,7 @@ type Action struct {
 	Kind       ActionKind
 	Tool       string
 	Command    string
+	Input      CommandInput
 	Dir        string
 	Background bool
 	Shell      ShellOp
@@ -191,6 +228,7 @@ type Action struct {
 	Read       FileRead
 	Search     SearchQuery
 	Question   string
+	Choices    *QuestionChoices
 	Helper     string
 	HelperOp   HelperOp
 	Notes      string
@@ -228,8 +266,12 @@ func HelperLabel(id string, op HelperOp) string {
 }
 
 func (a Action) Script() Script {
-	if a.Dir == "" {
-		return Script{Text: a.Command}
+	script := Script{Text: a.Command}
+	if a.Dir != "" {
+		script.Place = Place{AfterCd: true, Folders: []string{a.Dir}}
 	}
-	return Script{Text: a.Command, AfterCd: true, Folders: []string{a.Dir}}
+	if a.Input.Given() {
+		script.Stdin = Origin{Kind: InputHidden, Text: strings.ReplaceAll(a.Input.Text, unreadMark, "")}
+	}
+	return script
 }

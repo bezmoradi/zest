@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -91,7 +93,7 @@ func mcpParams(list []mcpServerParam) ([]MCPServer, error) {
 			}
 			server.Headers = pairs
 		default:
-			return nil, invalidParams("Invalid params: MCP server %q uses the %q transport; zest acp takes stdio and http", p.Name, p.Type)
+			return nil, invalidParams("Invalid params: MCP server %q uses the %q transport; `zest acp` takes stdio and http", p.Name, p.Type)
 		}
 		out = append(out, server)
 	}
@@ -147,7 +149,7 @@ func (a *Agent) newSession(ctx context.Context, params jsontext.Value) (any, err
 		return nil, err
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
+	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s, TakesForms: a.takesForms})
 	if err != nil {
 		return nil, hostError(err, "")
 	}
@@ -189,7 +191,7 @@ func (a *Agent) resumeSession(ctx context.Context, params jsontext.Value) (any, 
 		return s.resync(root, servers, replay)
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
+	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s, TakesForms: a.takesForms})
 	if err != nil {
 		return nil, hostError(err, id)
 	}
@@ -218,7 +220,7 @@ func replayParam(raw jsontext.Value) (bool, error) {
 		return false, invalidParams("Invalid params: replayFrom must be an object with a type")
 	}
 	if *r.Type != "start" {
-		return false, invalidParams("Invalid params: zest acp can replay only from the start, not from %q", *r.Type)
+		return false, invalidParams("Invalid params: `zest acp` can replay only from the start, not from %q", *r.Type)
 	}
 	return true, nil
 }
@@ -247,7 +249,11 @@ func (s *sess) resync(root string, servers []MCPServer, replay bool) (any, error
 }
 
 func sameServer(a, b MCPServer) bool {
-	return a.Name == b.Name && a.Command == b.Command && a.URL == b.URL && slices.Equal(a.Args, b.Args) && slices.Equal(a.Env, b.Env) && slices.Equal(a.Headers, b.Headers)
+	return a.Name == b.Name && a.Command == b.Command && a.URL == b.URL && slices.Equal(a.Args, b.Args) && slices.Equal(a.Env, b.Env) && maps.Equal(headersSent(a), headersSent(b))
+}
+
+func headersSent(server MCPServer) map[string]string {
+	return conversation.HeadersSent(server.Headers, func(h Pair) (string, string) { return h.Name, h.Value })
 }
 
 func (s *sess) syncInfo(entries []session.Entry) {
@@ -266,7 +272,7 @@ func (s *sess) syncInfo(entries []session.Entry) {
 }
 
 func (a *Agent) title(firstPrompt string) string {
-	return session.FirstLine(a.cfg.Sanitizer.Sanitize(session.FirstLine(firstPrompt, 0)), titleRunes)
+	return session.FirstLine(a.cfg.Sanitizer.Prose(session.FirstLine(firstPrompt, 0)), titleRunes)
 }
 
 func (a *Agent) listSessions(_ context.Context, params jsontext.Value) (any, error) {
@@ -298,7 +304,7 @@ func (a *Agent) listSessions(_ context.Context, params jsontext.Value) (any, err
 	}
 	var matched []session.Summary
 	for _, sum := range summaries {
-		if sum.Unreadable == "" && (root == "" || sum.Root == root) {
+		if sum.Unreadable == nil && (root == "" || sum.Root == root) {
 			matched = append(matched, sum)
 		}
 	}

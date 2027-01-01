@@ -145,7 +145,7 @@ scenarios:
             "$.entries[2].body.messages[1].content[0].type": tool_result
           length: { "$.entries[2].body.messages": 3 }
           contains:
-            "$.entries[2].body.messages[2].content[0].text": ["<session-notes>\n", "Second notes nt03 ${run.id}\n</session-notes>\n\n<current-request>\n", "Exact words nt03 for ${run.id}\n</current-request>"]
+            "$.entries[2].body.messages[2].content[0].text": ["<session-notes>\n", "Second notes nt03 ${run.id}\n</session-notes>\n\n<old-chat>\n", "\n</old-chat>\n\n<current-request>\n", "Exact words nt03 for ${run.id}\n</current-request>"]
 
   - id: nt-04-reminded-before-compaction
     name: once the next request reaches 85% of the compaction trigger, Zest tells the model once to update its notes, after the tool results, and not again before the next compaction
@@ -230,7 +230,6 @@ scenarios:
       - id: notes
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/notes\r" }
         expect: { equal: { $.closed: false } }
       - id: shown
@@ -242,7 +241,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -286,7 +284,6 @@ scenarios:
       - id: notes
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/notes\r" }
         expect: { equal: { $.closed: false } }
       - id: none-yet
@@ -298,7 +295,6 @@ scenarios:
       - id: help
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/help\r" }
         expect: { equal: { $.closed: false } }
       - id: listed

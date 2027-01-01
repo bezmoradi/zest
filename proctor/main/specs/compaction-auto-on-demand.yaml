@@ -81,11 +81,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca01 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca01 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -97,7 +96,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Second question ca01 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-answer
@@ -105,7 +103,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer ca01 for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer ca01 for ${run.id}.*\x07.*' }
           excludes: { $.stdout_text: "compacted automatically" }
       - id: nothing-extra-yet
         do: anthropic.received
@@ -115,7 +113,6 @@ scenarios:
       - id: third-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Third question ca01 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: third-answer
@@ -124,6 +121,13 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*compacted automatically.*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer ca01 for ${run.id}.*' }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[3].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -134,13 +138,13 @@ scenarios:
             "$.entries[3].body.compaction.type": summarize
             "$.entries[3].body.messages[0].role": assistant
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary one ca01 for ${run.id}.", signature: "sig-ca01-a-${run.id}" }]
-            "$.entries[3].body.messages[1].content[0].text": "Second question ca01 for ${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "${old_chat}\n\nSecond question ca01 for ${run.id}"
             "$.entries[3].body.messages[2].content[0].text": "Second answer ca01 for ${run.id}"
             "$.entries[3].body.tools[0].name": bash
             "$.entries[4].body.messages[0].role": assistant
             "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary two ca01 for ${run.id}.", signature: "sig-ca01-b-${run.id}" }]
             "$.entries[4].body.messages[1].role": user
-            "$.entries[4].body.messages[1].content[0].text": "Third question ca01 for ${run.id}"
+            "$.entries[4].body.messages[1].content[0].text": "${old_chat}\n\nThird question ca01 for ${run.id}"
           length: { "$.entries[3].body.messages": 3, "$.entries[4].body.messages": 2 }
           contains:
             "$.entries[3].body.compaction.instructions": "Do not call any tools"
@@ -155,11 +159,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*compacted automatically.*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer ca01 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*compacted automatically.*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer ca01 for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -181,13 +184,14 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
+          matches:
+            "$.entries[5].body.messages[3].content[0].text": '(?s)<tool-changes>\nYour tools changed before this message: gone: ask_user\. [^\n]*\n</tool-changes>\n\nFourth question ca01 for ${run.id}'
           equal:
             $.count: 6
             "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary two ca01 for ${run.id}.", signature: "sig-ca01-b-${run.id}" }]
-            "$.entries[5].body.messages[1].content[0].text": "Third question ca01 for ${run.id}"
+            "$.entries[5].body.messages[1].content[0].text": "${old_chat}\n\nThird question ca01 for ${run.id}"
             "$.entries[5].body.messages[2].content[0].text": "Third answer ca01 for ${run.id}"
-            "$.entries[5].body.messages[3].content[0].text": "Fourth question ca01 for ${run.id}"
-          length: { "$.entries[5].body.messages": 4 }
+          length: { "$.entries[5].body.messages": 5 }
           absent: ["$.entries[5].body.compaction"]
       - id: journal
         do: files.read
@@ -297,11 +301,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca02 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca02 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -313,7 +316,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -336,24 +338,32 @@ scenarios:
             $.stdout_json.records: { type: usage, compactions: 1, input_tokens: 300000, output_tokens: 40 }
           contains: { $.stderr_text: "compacted automatically" }
         save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[4].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
+          matches:
+            "$.entries[3].body.messages[1].content[0].text": '(?s)<old-chat>\n.*\n</old-chat>\n\n<tool-changes>\nYour tools changed before this message: gone: ask_user\. [^\n]*\n</tool-changes>\n\nSecond question ca02 for ${run.id}'
           equal:
             $.count: 5
             $.unmatched: 0
             "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary a ca02 for ${run.id}.", signature: "sig-ca02-a-${run.id}" }]
             "$.entries[3].body.compaction.type": summarize
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca02 for ${run.id}.", signature: "sig-ca02-a-${run.id}" }]
-            "$.entries[3].body.messages[1].content[0].text": "Second question ca02 for ${run.id}"
-            "$.entries[3].body.messages[2].content[0].type": tool_use
-            "$.entries[3].body.messages[3].content[0].type": tool_result
-            "$.entries[3].body.messages[3].content[0].tool_use_id": toolu_hand_ca02_1
+            "$.entries[3].body.messages[3].content[0].type": tool_use
+            "$.entries[3].body.messages[4].content[0].type": tool_result
+            "$.entries[3].body.messages[4].content[0].tool_use_id": toolu_hand_ca02_1
             "$.entries[4].body.messages[0].role": assistant
             "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
-            "$.entries[4].body.messages[1].content[0].text": "<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nSecond question ca02 for ${run.id}\n</current-request>"
-          length: { "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 2 }
+            "$.entries[4].body.messages[1].content[0].text": "${old_chat}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word except where a line says that something is left out:\n\nSecond question ca02 for ${run.id}\n</current-request>"
+          length: { "$.entries[3].body.messages": 5, "$.entries[4].body.messages": 3 }
           contains:
             "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04
             "$.entries[4].headers.anthropic-beta[0]": compact-2026-09-04
@@ -380,10 +390,10 @@ scenarios:
           equal:
             $.count: 6
             "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca02 for ${run.id}.", signature: "sig-ca02-b-${run.id}" }]
-            "$.entries[5].body.messages[1].content[0].text": "<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word, sent again so none of their wording is lost:\n\nSecond question ca02 for ${run.id}\n</current-request>"
-            "$.entries[5].body.messages[2].content[0].text": "Final answer ca02 for ${run.id}."
-            "$.entries[5].body.messages[3].content[0].text": "Third question ca02 for ${run.id}"
-          length: { "$.entries[5].body.messages": 4 }
+            "$.entries[5].body.messages[1].content[0].text": "${old_chat}\n\n<current-request>\nThe conversation was compacted while you worked on this request. These are the user's messages of the current task, word for word except where a line says that something is left out:\n\nSecond question ca02 for ${run.id}\n</current-request>"
+            "$.entries[5].body.messages[3].content[0].text": "Final answer ca02 for ${run.id}."
+            "$.entries[5].body.messages[4].content[0].text": "Third question ca02 for ${run.id}"
+          length: { "$.entries[5].body.messages": 5 }
           absent: ["$.entries[5].body.compaction"]
 
   - id: ca-03-print-below-then-at-trigger
@@ -468,11 +478,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca03 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca03 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -484,7 +493,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -512,9 +520,9 @@ scenarios:
             $.unmatched: 0
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca03 for ${run.id}.", signature: "sig-ca03-a-${run.id}" }]
             "$.entries[4].body.compaction.type": summarize
-            "$.entries[3].body.messages[4].content[0].text": "<zest-notice>\nThe conversation will be compacted soon, and older messages will be replaced by a summary. Before you go on, update your session notes with the notes tool so they hold everything the next part of the task needs.\n</zest-notice>"
+            "$.entries[3].body.messages[5].content[0].text": "<zest-notice>\nThe conversation will be compacted soon, and older messages will be replaced by a summary. Before you go on, update your session notes with the notes tool so they hold everything the next part of the task needs.\n</zest-notice>"
             "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary b ca03 for ${run.id}.", signature: "sig-ca03-b-${run.id}" }]
-          length: { "$.entries[3].body.messages": 5, "$.entries[4].body.messages": 7, "$.entries[5].body.messages": 2 }
+          length: { "$.entries[3].body.messages": 6, "$.entries[4].body.messages": 8, "$.entries[5].body.messages": 3 }
           absent: ["$.entries[3].body.compaction", "$.entries[3].body.context_management", "$.entries[5].body.compaction"]
       - id: journal
         do: files.read
@@ -614,11 +622,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -630,7 +637,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -657,7 +663,7 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary a ca04 for ${run.id}.", signature: "sig-ca04-a-${run.id}" }]
-          length: { "$.entries[3].body.messages": 4 }
+          length: { "$.entries[3].body.messages": 5 }
           absent: ["$.entries[2].body.compaction", "$.entries[3].body.compaction", "$.entries[3].body.context_management"]
       - id: config-auto
         do: zest.run
@@ -687,7 +693,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[5].body.compaction.type": summarize
             "$.entries[6].body.messages[0].content": [{ type: compaction, content: "Summary b ca04 for ${run.id}.", signature: "sig-ca04-b-${run.id}" }]
-          length: { "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 8, "$.entries[6].body.messages": 2 }
+          length: { "$.entries[4].body.messages": 7, "$.entries[5].body.messages": 9, "$.entries[6].body.messages": 3 }
           excludes: { "$.entries[4].body.messages[-1].content[0].text": "The conversation will be compacted soon" }
           absent: ["$.entries[4].body.compaction", "$.entries[6].body.compaction"]
       - id: journal
@@ -772,11 +778,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca05 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca05 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -788,7 +793,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -810,18 +814,26 @@ scenarios:
           contains: { $.stderr_text: ["automatic compaction", "without a summary", "refusal", "declined ca05 for ${run.id}"] }
           excludes: { $.stderr_text: "compacted automatically" }
         save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[4].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
+          matches:
+            "$.entries[4].body.messages[1].content[0].text": '(?s)<old-chat>\n.*\n</old-chat>\n\n<tool-changes>\nYour tools changed before this message: gone: ask_user\. [^\n]*\n</tool-changes>\n\nSecond question ca05 for ${run.id}'
           equal:
             $.count: 5
             $.unmatched: 0
             "$.entries[3].body.compaction.type": summarize
             "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary a ca05 for ${run.id}.", signature: "sig-ca05-a-${run.id}" }]
-            "$.entries[4].body.messages[1].content[0].text": "Second question ca05 for ${run.id}"
-            "$.entries[4].body.messages[3].content[0].type": tool_result
-          length: { "$.entries[4].body.messages": 5 }
+            "$.entries[4].body.messages[4].content[0].type": tool_result
+          length: { "$.entries[4].body.messages": 6 }
           absent: ["$.entries[4].body.compaction", "$.entries[4].body.context_management"]
       - id: journal
         do: files.read
@@ -879,11 +891,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca04 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -895,7 +906,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -918,9 +928,9 @@ scenarios:
             $.count: 5
             $.unmatched: 0
             "$.entries[3].body.compaction.type": summarize
-            "$.entries[3].body.messages[3].content[0].type": tool_result
+            "$.entries[3].body.messages[4].content[0].type": tool_result
             "$.entries[4].body.messages[0].content[0].type": compaction
-          contains: { "$.entries[3].body.messages[3].content[0].content": "ca04-${run.id}" }
+          contains: { "$.entries[3].body.messages[4].content[0].content": "ca04-${run.id}" }
           absent: ["$.entries[4].body.compaction"]
       - id: journal
         do: files.read
@@ -960,7 +970,6 @@ scenarios:
       - id: first-prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "First question ca07 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: run-ended
@@ -968,11 +977,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca07 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca07 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: failed-shown
@@ -984,7 +992,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1048,7 +1055,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-answered
@@ -1064,7 +1070,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: compacted
@@ -1080,7 +1085,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: second-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-answered
@@ -1096,7 +1100,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: third-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: summarizing
@@ -1111,7 +1114,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: steer-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: steering
@@ -1120,7 +1122,7 @@ scenarios:
         eventually: { within: 3s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  steering: Use the blue file r4u16 ${run.id}\n"] }
+          contains: { $.stdout_text: ["  for this task: Use the blue file r4u16 ${run.id}\n"] }
       - id: third-answered
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1128,6 +1130,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Third answer r4u16 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[4].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1139,4 +1148,4 @@ scenarios:
           contains:
             "$.entries[4].body.messages[-1].content[-1].text": "Use the blue file r4u16 ${run.id}"
           any:
-            "$.entries[4].body.messages": [{ role: user, "content[-1].text": "Third r4u16 ${run.id}" }]
+            "$.entries[4].body.messages": [{ role: user, "content[-1].text": "${old_chat}\n\nThird r4u16 ${run.id}" }]

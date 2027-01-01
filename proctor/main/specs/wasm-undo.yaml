@@ -57,7 +57,7 @@ scenarios:
           contains: { $.stdout_text: ["\n┃ Call this extension tool?\n", "\n┃ asks: the extension x can use files.write:{project}\n"] }
       - id: approve
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "u163-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ended
@@ -98,7 +98,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Write for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +kept\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n    Task  +Write for ${run.id}\n    Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +kept\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u163-${run.id}"] }
@@ -216,7 +216,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Read for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n    Task  +Read for ${run.id}\n    Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u164-${run.id}"] }
@@ -305,7 +305,7 @@ scenarios:
         expect: { equal: { $.type: file, $.text: "made-${run.id}" } }
       - id: approve
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "u165-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ended
@@ -342,7 +342,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Check for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n    Task  +Check for ${run.id}\n    Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u165-${run.id}"] }

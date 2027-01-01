@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode"
@@ -47,24 +48,29 @@ func inDiskCase(path string) string {
 }
 
 func nameOnDisk(dir, typed string, info fs.FileInfo) string {
-	other, err := os.Lstat(filepath.Join(dir, strings.Map(otherCase, typed)))
-	if err != nil || !os.SameFile(info, other) {
+	if other, err := os.Lstat(filepath.Join(dir, strings.Map(otherCase, typed))); plainASCII(typed) && (err != nil || !os.SameFile(info, other)) {
 		return typed
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return typed
 	}
-	found := typed
+	if slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == typed }) {
+		return typed
+	}
 	for _, entry := range entries {
-		if entry.Name() == typed {
-			return typed
+		if !strings.EqualFold(entry.Name(), typed) && plainASCII(entry.Name()) && plainASCII(typed) {
+			continue
 		}
-		if strings.EqualFold(entry.Name(), typed) {
-			found = entry.Name()
+		if there, err := entry.Info(); err == nil && os.SameFile(info, there) {
+			return entry.Name()
 		}
 	}
-	return found
+	return typed
+}
+
+func plainASCII(name string) bool {
+	return !strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func otherCase(r rune) rune {

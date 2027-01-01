@@ -21,7 +21,7 @@ func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, doors po
 		"max_output_bytes": domain.FilterOutputCap,
 		"root":             scope.Root,
 	}
-	raw, err := s.run(ctx, scope, doors, e, domain.KindTool, payload, domain.FilterOutputCap)
+	raw, err := s.run(ctx, scope, doors, e, domain.KindTool, payload, answerLimit(domain.FilterOutputCap))
 	if err != nil {
 		return "", false, err
 	}
@@ -32,8 +32,8 @@ func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, doors po
 	if answer.Text == nil || answer.IsError == nil {
 		return "", false, badOutput("tool needs text and is_error")
 	}
-	if n := len(*answer.Text); n > domain.FilterOutputCap {
-		return "", false, &domain.RunError{Reason: domain.ReasonTooLong, Detail: "its result is " + domain.ByteCount(n) + ", over " + domain.ByteCount(domain.FilterOutputCap)}
+	if err := domain.CheckToolText(*answer.Text); err != nil {
+		return "", false, err
 	}
 	return *answer.Text, *answer.IsError, nil
 }

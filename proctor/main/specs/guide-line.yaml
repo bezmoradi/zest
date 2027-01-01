@@ -1,0 +1,551 @@
+scenarios:
+  - id: gdl-01-named-until-it-was-started
+    name: "each new session says under the autopilot line, in the start and after /new, how to ask the guide, until the user has started /zest once; then no session says it again, not after /new nor in a new start with the same state folder, and an unknown command or /help before it doesn't count"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Guide answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "60", "gdl01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  autopilot is off (Shift+Tab to turn on)\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session ", "\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["autopilot is off"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/zest how do I stop a run in ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Guide answered ${run.id}.", "loaded skill zest", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: recorded
+        do: files.read
+        with: { root: state, path: "keys/gdl01-${run.id}/guide-started" }
+        expect: { equal: { $.exists: true, $.type: file, $.text: "" } }
+      - id: clear-2
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-2-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: new-2
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-2-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: quit-ended
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-ended-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nexited=1\nexit-code=0\n"] }
+      - id: start-2
+        do: zest.run
+        with: { command: tmux, args: [start-home, "t-${run.id}", "100", "60", "gdl01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent-start
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  autopilot is off (Shift+Tab to turn on)\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: asked-of-the-model
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+  - id: gdl-02-colors-and-a-narrow-window
+    name: "the line that names the guide is muted, with /zest in the color of a command, and at 40 columns it wraps between words"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "100", "40", "gdl02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  Not sure how to do something in Zest? Type /zest and your question\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[[0-9;]*m| )*\x1b\[38;2;142;145;135mNot sure how to do something in Zest\? Type (?:\x1b\[[0-9;]*m)*\x1b\[38;2;127;200;230m/zest(?:\x1b\[[0-9;]*m)*\x1b\[38;2;142;145;135m and your question.*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [start-home, "n-${run.id}", "40", "40", "gdl02n-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["n-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  Not sure how to do something in Zest?\n  Type /zest and your question\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+  - id: gdl-03-not-in-a-continued-session
+    name: "a session opened with --continue, one that /sessions opens and one that /fork starts don't name the guide, though /zest was never started"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "60", "gdl03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  Not sure how to do something in Zest? Type /zest and your question\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Do the first for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First done ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: fork
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/fork 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ forked session ", "cursor-row=› Do the first for ${run.id}\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: empty
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-u] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: emptied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: quit-ended
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-ended-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nexited=1\nexit-code=0\n"] }
+      - id: start-2
+        do: zest.run
+        with: { command: tmux, args: [start-home, "t-${run.id}", "100", "60", "gdl03-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: continued
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First done ${run.id}.", "\n  autopilot is off (Shift+Tab to turn on)\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: not-recorded
+        do: files.read
+        with: { root: state, path: "keys/gdl03-${run.id}/guide-started" }
+        expect: { equal: { $.exists: false } }
+      - id: clear-3
+        do: zest.run
+        with: { command: tmux, args: [type, "t-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-3-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["First done"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "t-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session ", "\n  Not sure how to do something in Zest? Type /zest and your question\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: clear-4
+        do: zest.run
+        with: { command: tmux, args: [type, "t-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-4-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared-4
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: [type, "t-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · type to filter · Enter to switch", "Do the first for "] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "t-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["t-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First done ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: asked-of-the-model
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+  - id: gdl-04-not-without-the-guide
+    name: "with --clean, which has no /zest, and with a skill of the user's own named zest, the start names no guide; a project's skill of that name, which can't replace the guide, doesn't take the line away"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: clean
+        do: zest.run
+        with: { command: tmux, args: [start-home, "c-${run.id}", "100", "40", "gdl04-${run.id}", --clean] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-silent
+        do: zest.run
+        with: { command: tmux-screen, args: ["c-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  autopilot is off (Shift+Tab to turn on)\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: own-skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gdl04-${run.id}/home/.agents/skills/zest/SKILL.md", "---\nname: zest\ndescription: My notes on Zest.\n---\nOwn notes.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-skill-there
+        do: files.read
+        with: { root: project, path: "gdl04-${run.id}/home/.agents/skills/zest/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: zest\ndescription: My notes on Zest.\n---\nOwn notes.\n" } }
+      - id: own-project
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gdl04-${run.id}/home/work/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-project-there
+        do: files.read
+        with: { root: project, path: "gdl04-${run.id}/home/work/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: own
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "o-${run.id}", "100", "40", "gdl04-${run.id}/home", work] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-silent
+        do: zest.run
+        with: { command: tmux-screen, args: ["o-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  autopilot is off (Shift+Tab to turn on)\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: project-skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gdl04-${run.id}/proj/.agents/skills/zest/SKILL.md", "---\nname: zest\ndescription: My notes on Zest.\n---\nOwn notes.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-skill-there
+        do: files.read
+        with: { root: project, path: "gdl04-${run.id}/proj/.agents/skills/zest/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: zest\ndescription: My notes on Zest.\n---\nOwn notes.\n" } }
+      - id: project
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "p-${run.id}", "100", "40", "gdl04-${run.id}/proj", "gdl04p-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["p-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest: Zest has a built-in skill of this name", "\n  autopilot is off (Shift+Tab to turn on)\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+  - id: gdl-05-where-there-is-no-autopilot-line
+    name: "in a read-only session and in the home folder, which have no autopilot line, the start names the guide where that line would stand"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: read-only
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "gdl05-${run.id}", --read-only] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", " read-only ─"] }
+          excludes: { $.stdout_text: ["autopilot is"] }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/gdl05-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-there
+        do: files.read
+        with: { root: project, path: "gdl05-${run.id}/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: at-home
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "h-${run.id}", "120", "40", "gdl05-${run.id}", "."] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["h-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! this folder is your home folder or holds it", "\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["autopilot is"] }
+      - id: autopilot
+        do: zest.run
+        with: { command: tmux, args: [start-home, "a-${run.id}", "100", "40", "gdl05a-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n! autopilot is on (Shift+Tab to turn off)\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+  - id: gdl-06-started-without-a-screen
+    name: "zest --print /zest counts as starting the guide, so the next session doesn't name it, while a guide the model loads by itself doesn't count"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: zest } } } }
+            - { anthropic: { text: "Guide read for ${run.id}." } }
+            - { anthropic: { text: "Guide started for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: loaded
+        do: zest.run
+        with: { command: print-home, args: ["What does Zest do for ${run.id}"], env: { ZEST_HOME: "${state}/keys/gdl06-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Guide read for ${run.id}.\n" } }
+      - id: loaded-recorded
+        do: files.read
+        with: { root: state, path: "keys/gdl06-${run.id}/guide-started" }
+        expect: { equal: { $.exists: false } }
+      - id: started
+        do: zest.run
+        with: { command: print-home, args: ["/zest what is it for ${run.id}"], env: { ZEST_HOME: "${state}/keys/gdl06-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Guide started for ${run.id}.\n" } }
+      - id: started-recorded
+        do: files.read
+        with: { root: state, path: "keys/gdl06-${run.id}/guide-started" }
+        expect: { equal: { $.exists: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "gdl06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  autopilot is off (Shift+Tab to turn on)\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Not sure how to do something in Zest? Type /zest and your question"] }
+      - id: asked-of-the-model
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }

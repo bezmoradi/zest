@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -15,19 +16,19 @@ import (
 func (r *Runner) RunAgent(ctx context.Context, req domain.AgentRequest) domain.PanelEnd {
 	file, err := r.deps.AgentFiles.Load(ctx, req.Name)
 	if err != nil {
-		return domain.PanelEnd{Refused: err.Error()}
+		return refusedPanel(err)
 	}
 	r.mu.Lock()
 	keys := r.cfg.HiddenKeys()
 	brief := domain.Prompt{Text: domain.AgentBrief(req.Name, file, req.Task, time.Now())}
-	err = domain.CheckPromptSize(brief, r.overheadTokens(), r.deps.Provider.ContextWindow(r.cfg.Model), r.cfg.Model)
+	err = domain.CheckPromptSize(brief, r.overheadTokens(), 0, r.deps.Provider.ContextWindow(r.cfg.Model), r.cfg.Model)
 	r.mu.Unlock()
 	if err != nil {
-		return domain.PanelEnd{Refused: err.Error()}
+		return refusedPanel(err)
 	}
-	rn, err := r.newRun(ctx)
+	rn, err := r.newRunAlone(ctx)
 	if err != nil {
-		return domain.PanelEnd{Refused: err.Error()}
+		return refusedPanel(err)
 	}
 	defer r.endActiveRun()
 	req.Task = domain.HideKeysInProse(req.Task, keys)
@@ -39,13 +40,17 @@ func (r *Runner) RunAgent(ctx context.Context, req domain.AgentRequest) domain.P
 	return end
 }
 
+func refusedPanel(err error) domain.PanelEnd {
+	return domain.PanelEnd{Own: conversation.OwnWords(err), Refused: err.Error()}
+}
+
 func (rn *run) runAgent(req domain.AgentRequest, file domain.AgentFile, brief string) (end domain.PanelEnd) {
-	notices := []string{domain.AgentStart(req.Name, file)}
+	notices := domain.Notices([]string{domain.AgentStart(req.Name, file)}, domain.AgentStarts)
 	if len(file.Unused) > 0 {
-		notices = append(notices, domain.AgentUnused(req.Name, file.Unused))
+		notices = append(notices, domain.Notice{Text: domain.AgentUnused(req.Name, file.Unused)})
 	}
 	for _, notice := range notices {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice.Text, Own: notice.Own}); err != nil {
 			return domain.PanelEnd{RunEnd: outputError(err)}
 		}
 	}
@@ -55,12 +60,12 @@ func (rn *run) runAgent(req domain.AgentRequest, file domain.AgentFile, brief st
 	label := domain.AgentCommand + " " + req.Name
 	p.helper = helperRun{tools: rn.deps.AgentTools, instructions: rn.deps.Instructions, loaded: rn.cfg.Instructions, recordedAs: session.AgentOfUser, beforeChange: rn.coverChange, followsMain: true}
 	p.calls = "agent-"
-	p.label = func(req *permission.ApprovalRequest, _ string) { req.Agent = label }
+	p.label = func(req *permission.ApprovalRequest) { req.Agent = label }
 	p.commandRan = func() {}
 	defer func() { p.tally(&end) }()
 
 	id := p.addRow(domain.AgentRow, req.Name)
-	res := p.guardedAgent(id, label, domain.AgentSystem(rn.cfg.System, req.Name), brief, nil, agentTurn{})
+	res := p.guardedAgent(id, domain.AgentSystem(rn.cfg.System, req.Name), brief, nil, agentTurn{})
 	p.finishAgent(id, res, func(row *domain.PanelRow) {
 		if strings.TrimSpace(res.text) == "" {
 			row.State, row.Why = domain.RowFailed, "it ended without an answer"
@@ -78,7 +83,7 @@ func (rn *run) coverChange() error {
 		return &outputFailure{err}
 	}
 	if notice != "" {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice, Own: undoHints}); err != nil {
 			return &outputFailure{err}
 		}
 	}
@@ -92,7 +97,7 @@ func (p *agentPanel) endAgent(req domain.AgentRequest, row domain.PanelRow, res 
 	p.mu.Unlock()
 	switch {
 	case err != nil:
-		return domain.PanelEnd{Reason: domain.EndError, Message: err.Error()}
+		return domain.PanelEnd{Reason: domain.EndError, Message: err.Error(), Own: conversation.OwnWords(err)}
 	case limit != domain.LimitNone:
 		end := rn.limitEnd(limit)
 		return p.closeAgent(req, domain.PanelAtLimit, "", domain.AgentStoppedSummary(req.Name, "stopped: "+end.Message), end)
@@ -113,7 +118,7 @@ func (p *agentPanel) endAgent(req domain.AgentRequest, row domain.PanelRow, res 
 		end.Message = "the agent " + req.Name + " stopped at " + domain.HelperLimitName(res.end.Limit, res.limits)
 	}
 	rn.usageMu.Lock()
-	cost := rn.budget.CostMicroUSD()
+	cost := rn.budget.Spent()
 	rn.usageMu.Unlock()
 	closed := p.closeAgent(req, domain.PanelFinished, answer, domain.AgentSummary(req.Name, limited, time.Since(p.progress.Started), cost), end)
 	if closed.Unsaved == "" {

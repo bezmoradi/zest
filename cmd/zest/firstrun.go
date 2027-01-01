@@ -11,13 +11,16 @@ import (
 )
 
 const (
-	accountNotice  = `Zest edits files with the permissions of your operating-system account. Review each edit before you approve it: under --isolate only commands run in a container, and --autopilot skips that review.`
-	firstRunNotice = "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate"
+	accountNotice   = "Zest edits files with the permissions of your operating-system account. Review each edit before you approve it: under `--isolate` only commands run in a container, and `--autopilot` skips that review."
+	permissionsHint = "`/permissions` can let a command you often use, such as ls, run without asking"
+	firstRunNotice  = "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use `zest --isolate`"
 )
 
 const (
 	firstRunStamp         = "first-run-notice-shown"
 	firstIsolatedRunStamp = "first-isolated-run-notice-shown"
+	permissionsHintStamp  = "permissions-hint-shown"
+	guideStartedStamp     = "guide-started"
 )
 
 func firstNotice(paths configs.Paths, isolated bool) (text, stamp string, err error) {
@@ -43,7 +46,7 @@ func showFirstRunNotice(paths configs.Paths, isolated bool, stderr io.Writer) er
 	if _, err := fmt.Fprintf(stderr, "zest: %s\n\n", text); err != nil {
 		return fmt.Errorf("writing the first-run notice to stderr: %w", err)
 	}
-	return markShown(paths, stamp)
+	return leaveStamp(paths, stamp)
 }
 
 func takeFirstRunNotice(paths configs.Paths, isolated bool) (string, bool, error) {
@@ -51,7 +54,15 @@ func takeFirstRunNotice(paths configs.Paths, isolated bool) (string, bool, error
 	if err != nil || text == "" {
 		return "", false, err
 	}
-	return text, true, markShown(paths, stamp)
+	return text, true, leaveStamp(paths, stamp)
+}
+
+func takePermissionsHint(paths configs.Paths) (string, error) {
+	first, err := firstTime(paths, permissionsHintStamp)
+	if err != nil || !first {
+		return "", err
+	}
+	return permissionsHint, leaveStamp(paths, permissionsHintStamp)
 }
 
 func firstTime(paths configs.Paths, stampName string) (bool, error) {
@@ -66,7 +77,7 @@ func firstTime(paths configs.Paths, stampName string) (bool, error) {
 	return false, nil
 }
 
-func markShown(paths configs.Paths, stampName string) error {
+func leaveStamp(paths configs.Paths, stampName string) error {
 	path := filepath.Join(paths.State, stampName)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {

@@ -6,20 +6,24 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
 	DefaultMaxRetries = 2
-	MaxRetries        = 10
+	MaxRetries        = 100
+	maxRetryWaitKey   = "max_retry_wait_seconds"
+	silenceTimeoutKey = "silence_timeout_seconds"
 	fromFile          = "the config file"
 	maxKeyEnvBytes    = 128
 )
 
 var (
 	keySettings   = []string{"api_key_env", "key_source"}
-	otherSettings = []string{"base_url", "effort", "max_retries"}
+	otherSettings = []string{"base_url", "effort", "max_retries", maxRetryWaitKey, silenceTimeoutKey}
+	ownServerKeys = []string{serverModelKey, serverFormatKey, serverModelsKey}
 )
 
 type Settings struct {
@@ -29,6 +33,11 @@ type Settings struct {
 	BaseURLFrom string
 	Effort      string
 	MaxRetries  int
+
+	MaxRetryWait   time.Duration
+	SilenceTimeout time.Duration
+
+	Server ServerSettings
 }
 
 type SettingsReader struct {
@@ -37,10 +46,12 @@ type SettingsReader struct {
 	BaseURL    string
 	BaseURLEnv string
 
-	ReadBaseURLEnv func(value string) string
-
 	CheckBaseURL func(base string) error
 	Efforts      []string
+
+	SilenceTimeout time.Duration
+
+	OwnServer bool
 }
 
 type BaseURLEnvError struct {
@@ -53,9 +64,16 @@ func (e *BaseURLEnvError) Error() string { return e.name + " is not usable: " + 
 func (e *BaseURLEnvError) Unwrap() error { return e.err }
 
 func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (Settings, error) {
-	s := Settings{APIKeyEnv: r.APIKeyEnv, BaseURL: r.BaseURL, MaxRetries: DefaultMaxRetries}
+	s := Settings{APIKeyEnv: r.APIKeyEnv, BaseURL: r.BaseURL, MaxRetries: DefaultMaxRetries, MaxRetryWait: defaultMaxRetryWait, SilenceTimeout: r.SilenceTimeout}
 	if err := r.checkKeys(table); err != nil {
 		return Settings{}, err
+	}
+	if r.OwnServer {
+		server, err := r.server(table)
+		if err != nil {
+			return Settings{}, err
+		}
+		s.Server = server
 	}
 	keyEnv, err := r.text(table, "api_key_env", keyEnvProblem)
 	if err != nil {
@@ -77,20 +95,28 @@ func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (
 		}
 		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
+	if r.OwnServer {
+		s.SilenceTimeout = conversation.ServerSilence(base, s.SilenceTimeout)
+	}
 	if s.Effort, err = r.text(table, "effort", func(level string) string { return EffortProblem(r.Efforts, level) }); err != nil {
 		return Settings{}, err
 	}
-	if raw, ok := table["max_retries"]; ok {
-		n, isInt := raw.(int64)
-		if !isInt || n < 0 || n > MaxRetries {
-			return Settings{}, fmt.Errorf("provider.%s.max_retries must be a whole number of retries from 0 (no retry) to %d, got %s", r.Provider, MaxRetries, Written(raw))
-		}
-		s.MaxRetries = int(n)
+	if n, ok, err := r.whole(table, "max_retries", 0, MaxRetries, "retries", " (no retry)"); err != nil {
+		return Settings{}, err
+	} else if ok {
+		s.MaxRetries = n
+	}
+	if n, ok, err := r.whole(table, maxRetryWaitKey, 0, inSeconds(maxRetryWaitLimit), "seconds", " (no such wait)"); err != nil {
+		return Settings{}, err
+	} else if ok {
+		s.MaxRetryWait = time.Duration(n) * time.Second
+	}
+	if n, ok, err := r.whole(table, silenceTimeoutKey, inSeconds(MinSilenceTimeout), inSeconds(MaxSilenceTimeout), "seconds", ""); err != nil {
+		return Settings{}, err
+	} else if ok {
+		s.SilenceTimeout = time.Duration(n) * time.Second
 	}
 	if base := getenv(r.BaseURLEnv); base != "" {
-		if r.ReadBaseURLEnv != nil {
-			base = r.ReadBaseURLEnv(base)
-		}
 		if err := r.CheckBaseURL(base); err != nil {
 			return Settings{}, &BaseURLEnvError{name: r.BaseURLEnv, err: err}
 		}
@@ -105,15 +131,12 @@ func (r SettingsReader) checkKeys(table map[string]any) error {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	settings := otherSettings
-	if r.APIKeyEnv != "" {
-		settings = slices.Concat(keySettings, otherSettings)
+	settings := slices.Concat(keySettings, otherSettings)
+	if r.OwnServer {
+		settings = slices.Concat(ownServerKeys, settings)
 	}
 	last := len(settings) - 1
 	for _, k := range keys {
-		if r.APIKeyEnv == "" && slices.Contains(keySettings, k) {
-			return fmt.Errorf("provider.%s.%s has no use, since %s needs no API key; remove it", r.Provider, k, r.Provider)
-		}
 		if slices.Contains(settings, k) {
 			continue
 		}
@@ -129,6 +152,20 @@ func (r SettingsReader) checkKeys(table map[string]any) error {
 	}
 	return nil
 }
+
+func (r SettingsReader) whole(table map[string]any, key string, least, most int, unit, leastMeans string) (int, bool, error) {
+	raw, ok := table[key]
+	if !ok {
+		return 0, false, nil
+	}
+	n, isInt := raw.(int64)
+	if !isInt || n < int64(least) || n > int64(most) {
+		return 0, false, fmt.Errorf("provider.%s.%s must be a whole number of %s from %d%s to %d, got %s", r.Provider, key, unit, least, leastMeans, most, Written(raw))
+	}
+	return int(n), true, nil
+}
+
+func inSeconds(d time.Duration) int { return int(d / time.Second) }
 
 func (r SettingsReader) text(table map[string]any, key string, problem func(string) string) (string, error) {
 	raw, ok := table[key]

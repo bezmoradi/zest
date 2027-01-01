@@ -1,24 +1,33 @@
 package main
 
 import (
-	"reflect"
+	"context"
 	"slices"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const allowlistOfferNotice = "/allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also runs programs that the repository's .git/config names"
-
 type userConfig struct {
 	writing sync.Mutex
+	own     *ownConfig
 	path    string
 	mu      sync.Mutex
+	userRules
+}
+
+type userRules struct {
 	allowLists
 	deny permission.Denylist
 	ask  permission.Asklist
+	asks asks.Set
+}
+
+func rulesOf(user configs.User) userRules {
+	return userRules{allowLists: listsOf(user), deny: user.Denylist(), ask: user.Asklist(), asks: user.AskKinds()}
 }
 
 var (
@@ -27,10 +36,11 @@ var (
 	_ permissionports.ExtensionAllowlistStore = (*userConfig)(nil)
 	_ permissionports.DenylistStore           = (*userConfig)(nil)
 	_ permissionports.AsklistStore            = (*userConfig)(nil)
+	_ permissionports.AskKindsStore           = (*userConfig)(nil)
 )
 
-func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), allowLists: listsOf(cfg.User), deny: cfg.User.Denylist(), ask: cfg.User.Asklist()}
+func newUserConfig(cfg configs.Config, watch *ruleWatch) *userConfig {
+	return &userConfig{own: newOwnConfig(cfg, watch), path: cfg.Paths.UserConfig(), userRules: rulesOf(cfg.User)}
 }
 
 func (u *userConfig) ExtensionTools() []permission.ExtensionAllowEntry {
@@ -42,18 +52,20 @@ func (u *userConfig) ExtensionTools() []permission.ExtensionAllowEntry {
 func (u *userConfig) AllowExtensionTool(entry permission.ExtensionAllowEntry) (permission.EffectKind, error) {
 	u.writing.Lock()
 	defer u.writing.Unlock()
-	user, kind, err := configs.AddExtensionTool(u.path, entry)
+	kind, err := configs.AddExtensionTool(u.own.sources(), entry)
 	if err != nil {
 		return 0, err
 	}
-	u.useLists(user)
+	u.own.allowsExtensionTool(entry)
+	u.useLists()
 	return kind, nil
 }
 
-func (u *userConfig) useLists(user configs.User) {
+func (u *userConfig) useLists() {
+	lists := listsOf(u.own.known())
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.allowLists = listsOf(user)
+	u.allowLists = lists
 }
 
 func (u *userConfig) Denylist() permission.Denylist {
@@ -68,24 +80,43 @@ func (u *userConfig) Asklist() permission.Asklist {
 	return permission.Asklist{Entries: slices.Clone(u.ask.Entries)}
 }
 
-func (u *userConfig) replaceAsklist(ask permission.Asklist) bool {
+func (u *userConfig) rules() userRules {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if reflect.DeepEqual(u.ask, ask) {
-		return false
-	}
-	u.ask = ask
-	return true
+	return u.userRules
 }
 
-func (u *userConfig) replaceDenylist(deny permission.Denylist) bool {
+func (u *userConfig) named() permission.Rules {
+	return u.rules().named()
+}
+
+func (u *userConfig) AskKinds() asks.Set {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if reflect.DeepEqual(u.deny, deny) {
-		return false
+	return slices.Clone(u.asks)
+}
+
+func (u *userConfig) StopAsking(ctx context.Context, kind asks.Kind) error {
+	u.writing.Lock()
+	defer u.writing.Unlock()
+	if _, err := configs.SetAskKinds(ctx, u.own.sources(), kindSwitch(kind, false).to); err != nil {
+		return err
 	}
-	u.deny = deny
-	return true
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.asks = u.asks.Without(kind)
+	return nil
+}
+
+func (u *userConfig) noLimits() bool {
+	rules := u.rules()
+	return len(rules.asks)+len(rules.ask.Entries)+len(rules.deny.Entries) == 0
+}
+
+func (u *userConfig) replace(rules userRules) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.userRules = rules
 }
 
 func (u *userConfig) MCPTools() []permission.MCPAllowEntry {
@@ -97,11 +128,12 @@ func (u *userConfig) MCPTools() []permission.MCPAllowEntry {
 func (u *userConfig) AllowMCPTool(entry permission.MCPAllowEntry) (permission.EffectKind, error) {
 	u.writing.Lock()
 	defer u.writing.Unlock()
-	user, kind, err := configs.AddMCPTool(u.path, entry)
+	kind, err := configs.AddMCPTool(u.own.sources(), entry)
 	if err != nil {
 		return 0, err
 	}
-	u.useLists(user)
+	u.own.allowsMCPTool(entry)
+	u.useLists()
 	return kind, nil
 }
 
@@ -118,23 +150,11 @@ func (u *userConfig) Path() string {
 func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 	u.writing.Lock()
 	defer u.writing.Unlock()
-	user, added, err := configs.AddAllow(u.path, entries)
+	added, err := configs.AddAllow(u.own.sources(), entries)
 	if err != nil {
 		return 0, err
 	}
-	u.useLists(user)
+	u.own.allows(entries)
+	u.useLists()
 	return added, nil
-}
-
-const allowlistOfferStamp = "allowlist-offer-shown"
-
-func takeAllowlistOffer(paths configs.Paths, allow permission.Allowlist) (string, error) {
-	if len(allow.MissingDefaults()) == 0 {
-		return "", nil
-	}
-	first, err := firstTime(paths, allowlistOfferStamp)
-	if err != nil || !first {
-		return "", err
-	}
-	return allowlistOfferNotice, markShown(paths, allowlistOfferStamp)
 }

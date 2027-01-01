@@ -417,7 +417,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    Grok (xAI)\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  ▸ Anthropic\n", "    Grok (xAI)\n"]}}
       - id: down
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Down", "Down"]}
@@ -426,24 +426,22 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Grok (xAI)"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Grok (xAI)"]}}
       - id: pick
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: key-step
         do: zest.run
         with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Grok (xAI) API key and press Enter; Ctrl+C quits without storing it."]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Grok (xAI) API key and press Enter; Ctrl+C exits without storing it."]}}
       - id: unknown-key
         do: zest.run
         with: {"command": "tmux", "args": ["type", "g06-${run.id}", "proctor-unknown-key-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: unknown-enter
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: unknown
@@ -457,7 +455,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: blocked-enter
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: blocked
@@ -471,7 +468,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: key-enter
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: models
@@ -481,7 +477,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Grok 4.3", "Grok 4.5", "Grok 4.6", "Grok 4.7"]}}
       - id: choose
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: session
@@ -508,12 +503,10 @@ scenarios:
         save: {"mark": "$.last_seq"}
       - id: prompt
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["type", "g06-${run.id}", "Hello ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: prompt-enter
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: greeted
@@ -644,7 +637,7 @@ scenarios:
         expect: {"equal": {"$.count": 1}}
 
   - id: gk-09-price-out-of-range
-    name: "with Grok, a listed price no model can have is no known price: the reply has cost_unknown instead of a wrong cost"
+    name: "with Grok, a listed price no model can have is no known price: the reply is counted at the price of the middle model, and says that it was assumed"
     steps:
       - id: state
         do: zest.run
@@ -682,7 +675,7 @@ scenarios:
       - id: run
         do: services.run
         with: {"command": "jsonl", "args": [".", "Count ${run.id}"], "env": {"ZEST_HOME": "${state}/gk09-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0.005, "price_assumed": true}]}}
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
@@ -742,3 +735,167 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
         expect: {"equal": {"$.count": 1}}
+
+  - id: gk-11-model-list-rate-limited
+    name: "with Grok, a model list that answers 429 is asked for again only after the time in retry-after, and the run then goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/gk11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "gk11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: grok_models, answers: [{ status: 429, headers: { retry-after: "3" }, json: { code: rate_limited, error: "Too many requests for ${run.id}" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: services.run
+        with: { command: home, args: [zest, --print, "Hello ${run.id}"], env: { ZEST_HOME: "${state}/gk11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hello from the Grok simulator.\n" }
+          at_least: { $.duration_ms: 3000 }
+      - id: asked-twice
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: grok_models } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 429, "$.entries[1].status": 200 } }
+
+tables:
+  - id: gk-12-model-list-refused
+    name: "with Grok, a model list that can't be read ends the run with the real reason, never as a connection error: at once after a refusal or a wait that is too long, and after two more tries when the server fails"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: grok_models, answers: ["${row.answer}"], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: services.run
+        with: { command: home, args: [zest, --print, "Hello ${run.id}"], env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["Grok (xAI)'s model list can't be read, and without it Zest knows neither the model's context window nor its price: ", "${row.reason}", "${row.detail}"] }
+          excludes: { $.stderr_text: "connection error" }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: grok_models } }
+        expect: { equal: { $.count: "${row.asked}", $.unmatched: 0 } }
+    columns: [case, home, answer, asked, reason, detail]
+    rows:
+      - [gk-12-wait-too-long, gk12w, { status: 429, headers: { retry-after: "61" }, json: { code: rate_limited, error: "Too many requests today" } }, 1, "you reached the provider's rate limit", "Too many requests today; the API asks to wait 1m1s before trying again"]
+      - [gk-12-forbidden, gk12f, { status: 403, json: { code: forbidden, error: "Your team may not list models" } }, 1, "isn't allowed to do this", "Your team may not list models"]
+      - [gk-12-server-error, gk12s, { status: 500, json: { code: internal, error: "Something broke here" } }, 3, "server error (HTTP 500)", "Something broke here"]
+      - [gk-12-not-a-list, gk12n, { text: "this is no model list" }, 3, "malformed response", "the model list answer isn't valid"]
+
+  - id: gk-13-unreadable-list-kept-safe
+    name: "a model list that can't be read, of Grok or of a server of yours, leaves no API key and no long text in the session file, the log or the output"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/${row.home}-${run.id}/config.toml", "${row.config}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "${row.config}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "${row.route}", answers: ["${row.answer}"], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: services.run
+        with: { command: jsonl, args: ["${row.home}-${run.id}", "Hello ${run.id}"], env: { ZEST_HOME: "${state}/keys/${row.home}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: "${row.exit}", $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: ["${row.key}", THE-END], $.stderr_text: ["${row.key}", THE-END] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["Hello ${run.id}", "${row.journal}"] }
+          excludes: { $.text: ["${row.key}", THE-END] }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["the model list answer isn't valid", "[Zest's API key, hidden]"] }
+          excludes: { $.text: ["${row.key}", THE-END] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "${row.route}" } }
+        expect: { equal: { $.count: "${row.asked}", $.unmatched: 0 } }
+    columns: [case, home, config, route, answer, key, exit, journal, asked]
+    rows:
+      - [gk-13-grok, gk13g, "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n", grok_models, { text: "{\"data\":[{\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxTHE-END\":1,\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxTHE-END\":2}]}" }, proctor-dummy-key-not-a-secret, 1, "[Zest's API key, hidden]", 3]
+      - [gk-13-server-of-yours, gk13s, "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n", catalogue_models, { text: "[{\"proctor-other-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxTHE-END\":1,\"proctor-other-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxTHE-END\":2}]" }, proctor-other-key-not-a-secret, 0, "Hello from the catalogue server.", 1]
+
+  - id: gk-14-check-says-why-a-list-was-refused
+    name: "zest config check gives the reason a model list was refused, with Grok and with a server of yours, without the API key and cut when it is long"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/${row.home}-${run.id}/config.toml", "${row.config}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "${row.config}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "${row.route}", answers: ["${row.answer}"], then: keep }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: check
+        do: services.run
+        with: { command: home, args: [zest, config, check], env: { ZEST_HOME: "${state}/keys/${row.home}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["wasn't checked against the provider's model list: the model list request failed with status 429: ", "Team [Zest's API key, hidden] is over its limit "] }
+          excludes: { $.stdout_text: ["${row.key}", THE-END] }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "${row.route}" } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    columns: [case, home, config, route, answer, key]
+    rows:
+      - [gk-14-grok, gk14g, "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n", grok_models, { status: 429, json: { code: rate_limited, error: "Team proctor-dummy-key-not-a-secret is over its limit xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx THE-END" } }, proctor-dummy-key-not-a-secret]
+      - [gk-14-server-of-yours, gk14s, "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/catalogue/v1\"\nmodel = \"small/coder\"\napi = \"responses\"\napi_key_env = \"OTHER_PROVIDER_KEY\"\n", catalogue_models, { status: 429, json: { error: { message: "Team proctor-other-key-not-a-secret is over its limit xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx THE-END" } } }, proctor-other-key-not-a-secret]

@@ -7,11 +7,12 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
 	shellsNone  = "No background shells: the model starts one with bash's background option, for a command that keeps running, such as a dev server."
-	shellsAbout = "/shells stop <id> stops one; Zest stops them all when the session ends."
+	shellsAbout = "`/shells stop <id>` stops one; Zest stops them all when the session ends."
 )
 
 type BackgroundShell struct {
@@ -46,20 +47,9 @@ func (m *model) runningShells() int {
 	return n
 }
 
-func (m *model) shellsItem() string {
-	switch n := m.runningShells(); n {
-	case 0:
-		return ""
-	case 1:
-		return "1 shell"
-	default:
-		return fmt.Sprintf("%d shells", n)
-	}
-}
-
 func (m *model) shellsCommand(args []string) {
 	if m.cfg.Shells == nil {
-		m.commitInfo([]span{{"background shells are off for this run: they don't run under --isolate", m.th.muted}})
+		m.commitNote("background shells are off for this run: they don't run under `--isolate`", asDetail)
 		return
 	}
 	switch {
@@ -68,47 +58,43 @@ func (m *model) shellsCommand(args []string) {
 	case len(args) == 2 && args[0] == "stop":
 		m.stopShell(args[1])
 	default:
-		m.commitUsage("usage: /shells, or /shells stop <id>")
+		m.commitError("usage: `/shells`, or `/shells stop <id>`")
 	}
 }
 
 func (m *model) listShells() {
 	shells := m.cfg.Shells.List()
 	if len(shells) == 0 {
-		m.commitReport(report{heading: "Background shells", closing: shellsNone})
+		m.showReport(screen.Report{Closing: shellsNone})
 		return
 	}
-	var rows []reportRow
+	var rows []screen.Record
 	for _, s := range shells {
 		state := "running" + separator + elapsedSince(s.Started)
-		style := m.th.success
+		how := screen.Good
 		if !s.Running {
-			state, style = m.sanitize(s.End), m.th.muted
+			state, how = m.sanitize(s.End), screen.Muted
 		}
 		command, _, _ := strings.Cut(m.reveal(s.Command), "\n")
-		rows = append(rows, reportRow{
-			cols:  []span{{s.ID, m.th.accentRegular}, {state, style}},
-			value: []span{{command, m.th.plain}},
-		})
+		rows = append(rows, screen.Record{Name: s.ID, Values: []screen.Value{value(how, state)}, Text: []screen.Value{exactly(screen.Plain, command)}})
 	}
-	m.commitReport(report{heading: "Background shells", groups: [][]reportRow{rows}, closing: shellsAbout})
+	m.showReport(screen.Report{Groups: []screen.ReportGroup{{Records: rows}}, Closing: shellsAbout})
 }
 
 func (m *model) stopShell(id string) {
 	stopped, err := m.cfg.Shells.Stop(id)
 	if err != nil {
-		m.commitUsage(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		return
 	}
 	if stopped.AlreadyEnded {
-		m.commitInfo([]span{{m.sanitize(id + " had already ended: " + stopped.End), m.th.muted}})
+		m.commitNote(m.sanitize(id+" had already ended: "+stopped.End), asDetail)
 		return
 	}
-	m.commitDone([]span{{m.sanitize("stopped " + id), m.th.plain}})
+	m.commitDone([]cell{{m.sanitize("stopped " + id), asValue}})
 }
 
 func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
-	lead := span{"  " + glyphResult + " ", m.th.muted}
 	if o.Status != agentdomain.StatusCompleted || o.IsError {
 		m.commitResult(o)
 		return
@@ -124,7 +110,7 @@ func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
 			return
 		}
 	}
-	m.commitWrapped(lead, text, m.th.success)
+	m.commitOutcome(text, asDone|fixedColors)
 }
 
 type shellPoll struct {
@@ -156,12 +142,12 @@ func (m *model) settlePoll() {
 	}
 	text := m.poll.label()
 	m.poll = nil
-	m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, text, m.th.success)
+	m.commitOutcome(text, asDone|fixedColors)
 }
 
 func (m *model) pollLine() []string {
 	if m.poll == nil {
 		return nil
 	}
-	return gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(m.poll.label(), m.width-4), m.th.success)
+	return m.outcomeLines(m.poll.label(), asDone|fixedColors)
 }

@@ -1,8 +1,6 @@
 package services
 
 import (
-	"cmp"
-
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -54,22 +52,24 @@ func (rn *run) helper(h helperRun) *Runner {
 	if h.findings != nil {
 		tools = append(tools, h.findings.tool.Spec())
 	}
+	model, followsSession := domain.HelperModel(h.model, rn.cfg.Model)
 	cfg := Config{
-		Model:                 cmp.Or(h.model, rn.cfg.Model),
+		Model:                 model,
 		System:                h.system,
 		Tools:                 tools,
 		MaxOutputTokens:       rn.maxOutputTokens,
+		InstructionsMaxBytes:  rn.cfg.InstructionsMaxBytes,
 		Limits:                h.limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
 		Instructions:          h.loaded,
 		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
-		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
+		ResendInterruptedOnce: true,
 		ParentCallID:          h.parentCallID,
 		ParentRunID:           rn.id,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
-		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
+		WaysOn:                rn.cfg.WaysOn.ForHelper(!followsSession),
 		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,

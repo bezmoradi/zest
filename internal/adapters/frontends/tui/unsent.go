@@ -9,22 +9,28 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
 	hintUnsentBack  = "what you hadn't sent is back in the input"
+	privateNotBack  = "a private `!!` command you were typing as Zest ended isn't back, nor what you typed after it: Zest doesn't save those"
 	hintUnsentWaits = "what you hadn't sent waits: Down on the empty input brings it back"
 )
 
 func unsentBack(waiting int) string {
+	return hintUnsentBack + moreWaiting(waiting)
+}
+
+func moreWaiting(waiting int) string {
 	switch waiting {
 	case 0:
-		return hintUnsentBack
+		return ""
 	case 1:
-		return hintUnsentBack + "; 1 more waits: Down on the empty input"
+		return "; 1 more waits: Down on the empty input"
 	}
-	return fmt.Sprintf("%s; %d more wait: Down on the empty input", hintUnsentBack, waiting)
+	return fmt.Sprintf("; %d more wait: Down on the empty input", waiting)
 }
 
 type leftDrafts struct {
@@ -90,6 +96,7 @@ func (l *leftDrafts) replace(drafts []session.Draft) (bool, error) {
 }
 
 func (m *model) unsent() []draft {
+	stood := m.input.Value()
 	m.flushTyped()
 	waiting := make([]heldMsg, 0, len(m.waiting.keys))
 	for _, k := range m.waiting.keys {
@@ -100,6 +107,7 @@ func (m *model) unsent() []draft {
 	m.settlePictures()
 	m.typeBehind(m.late)
 	m.late = nil
+	m.leaveOutLate(stood)
 	m.unsteered()
 	m.leaveCommand()
 	if len(m.queued) > 0 {
@@ -110,6 +118,9 @@ func (m *model) unsent() []draft {
 		m.giveQueueBack(found)
 	}
 	m.putDraftAway()
+	if last := len(m.drafts) - 1; last >= 0 {
+		m.drafts[last].cut = m.drafts[last].cut || m.lateCut
+	}
 	return m.drafts
 }
 
@@ -149,29 +160,31 @@ func (m *model) typeBehind(typed []heldMsg) {
 		switch msg := h.msg.(type) {
 		case tea.PasteMsg:
 			write()
-			m.pasteText(unixLineEndings(msg.Content))
+			m.pasteText(pastedForm(msg.Content))
 		case tea.KeyPressMsg:
-			if typedText, ok := unsentText(typed, i); ok {
+			if typedText, ok := m.unsentText(typed, i); ok {
 				text.WriteString(typedText)
 				continue
 			}
 			write()
-			if !m.deletes(msg.Keystroke()) {
-				m.updateInput(msg)
+			if key, edits := m.editorKey(msg); edits && !m.deletes(strokeOf(key)) {
+				m.updateInput(key)
 			}
 		}
 	}
 	write()
 }
 
-func unsentText(typed []heldMsg, i int) (string, bool) {
+func (m *model) unsentText(typed []heldMsg, i int) (string, bool) {
 	k, ok := typed[i].msg.(tea.KeyPressMsg)
 	if !ok {
 		return "", false
 	}
-	switch k.Keystroke() {
-	case "alt+enter":
+	switch m.actionOf(k) {
+	case screen.QueuePrompt, screen.NewLine:
 		return "\n", true
+	}
+	switch strokeOf(k) {
 	case "tab":
 		if i > 0 && typed[i].at.Sub(typed[i-1].at) < burstGap || i+1 < len(typed) && typed[i+1].at.Sub(typed[i].at) < burstGap {
 			return "\t", true
@@ -185,7 +198,7 @@ func (m *model) waitingTexts() []draft {
 	var texts []draft
 	for _, q := range slices.Concat(m.steering, m.queued) {
 		texts = append(texts, draft{
-			text: m.asMessage(q.shown), chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
+			text: m.asTyped(q), chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
 		})
 	}
 	return slices.Concat(texts, m.drafts, m.asideDrafts(), m.inputDrafts())
@@ -201,7 +214,7 @@ func (m *model) saveWaiting() {
 		return
 	}
 	if err := m.saveDrafts(m.waitingTexts()); err != nil {
-		m.commitWarning("couldn't update what you hadn't sent, so it comes back when this session opens again: " + m.sanitize(err.Error()))
+		m.commitWarning("couldn't update what you hadn't sent, so it comes back when this session opens again: " + m.errorText(err))
 	}
 }
 
@@ -225,15 +238,15 @@ func (m *model) leaveUnsent(old Session, purpose openPurpose) {
 			m.leftBehind = nil
 		}
 		if replaced && !saved {
-			m.drafts = nil
+			m.keepOnlyPrivate()
 		}
 	}
 	switch {
 	case err != nil:
-		m.commitWarning("couldn't keep what you hadn't sent in session " + m.reveal(old.Info.ID) + ", so it comes along: " + m.sanitize(err.Error()))
+		m.commitWarning("couldn't keep what you hadn't sent in session " + m.reveal(old.Info.ID) + ", so it comes along: " + m.errorText(err))
 	case saved:
-		m.drafts = nil
-		m.commitInfo([]span{{"what you hadn't sent waits in session ", m.th.muted}, {m.reveal(old.Info.ID), m.th.plain}})
+		m.keepOnlyPrivate()
+		m.commitInfo([]cell{{"what you hadn't sent waits in session ", asDetail}, {m.reveal(old.Info.ID), asValue}})
 	}
 }
 
@@ -247,7 +260,7 @@ func (m *model) takeUnsentToFork(old Session) {
 		err = m.saveDrafts(m.waitingTexts())
 	}
 	if err != nil {
-		m.commitWarning("couldn't move what you hadn't sent out of session " + m.reveal(old.Info.ID) + ", so it comes back there too: " + m.sanitize(err.Error()))
+		m.commitWarning("couldn't move what you hadn't sent out of session " + m.reveal(old.Info.ID) + ", so it comes back there too: " + m.errorText(err))
 	}
 }
 
@@ -270,7 +283,7 @@ func (m *model) keptDrafts(drafts []draft) []session.Draft {
 }
 
 func (m *model) keptDraft(d draft) session.Draft {
-	kept := session.Draft{Text: m.cfg.HideKeys(d.text)}
+	kept := session.Draft{Text: m.cfg.HideKeys(d.text), Cut: d.cut}
 	for _, path := range d.paths {
 		kept.Paths = append(kept.Paths, m.cfg.HideKeys(path))
 	}
@@ -302,7 +315,7 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 	}
 	kept, err := m.session.Drafts()
 	if err != nil {
-		m.commitWarning("couldn't bring back what you hadn't sent: " + m.sanitize(err.Error()))
+		m.commitWarning("couldn't bring back what you hadn't sent: " + m.errorText(err))
 		return nil
 	}
 	if len(kept) == 0 {
@@ -315,7 +328,7 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 		drafts = append(drafts, d)
 		lookups = append(lookups, pictureLookup{text: d.text, unlabeled: d.named})
 	}
-	if o.then == "ctrl+d" {
+	if o.then == thenLeave {
 		m.draftsSaved = true
 		m.drafts = append(drafts, m.drafts...)
 		return nil
@@ -330,15 +343,35 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 }
 
 func (m *model) showUnsent(o *openingSession, drafts []draft) tea.Cmd {
+	m.warnHiddenDrafts(drafts)
+	m.sayLateCut(drafts)
 	if m.input.Value() != "" || len(m.typed) > 0 || len(m.drafts) > 0 {
 		m.drafts = append(drafts, m.drafts...)
 		return m.setHint(hintUnsentWaits, false)
 	}
 	m.drafts = drafts
 	m.backToDraft()
-	o.then = ""
+	o.then = thenNothing
 	m.pasted = m.arrived
 	return m.setHint(unsentBack(len(m.drafts)), false)
+}
+
+func (m *model) leaveOutLate(stood string) {
+	if left, cut := agentdomain.WithoutLatePrivate(stood, m.input.Value()); cut {
+		m.setInput(left)
+		m.lateCut = true
+	}
+}
+
+func (m *model) sayLateCut(drafts []draft) {
+	cut := false
+	for i := range drafts {
+		cut = cut || drafts[i].cut
+		drafts[i].cut = false
+	}
+	if cut {
+		m.commitWarning(privateNotBack)
+	}
 }
 
 func (d *draft) settle(found stillNamed) {
@@ -354,7 +387,7 @@ func (d *draft) settle(found stillNamed) {
 }
 
 func openedDraft(k session.Draft) draft {
-	d := draft{text: k.Text, paths: k.Paths, named: openedImages(k.Named)}
+	d := draft{text: k.Text, paths: k.Paths, named: openedImages(k.Named), cut: k.Cut}
 	for _, p := range k.Pastes {
 		d.chips = append(d.chips, pastedText{label: p.Label, text: p.Text})
 	}

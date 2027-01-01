@@ -31,10 +31,11 @@ const (
 )
 
 type KeyState struct {
-	Plan    string
-	Present bool
-	Source  string
-	Problem string
+	OldAddress bool
+	Plan       string
+	Present    bool
+	Source     string
+	Problem    string
 }
 
 type Setup struct {
@@ -43,6 +44,7 @@ type Setup struct {
 	Sink       agentports.EventSink
 	Prompter   permissionports.Prompter
 	Asker      agentports.Questioner
+	TakesForms bool
 }
 
 type MCPServer struct {
@@ -63,6 +65,7 @@ type Session struct {
 	Info          agentdomain.SessionInfo
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
+	Extensions    []agentdomain.ActiveExtension
 	Runner        agentports.Runner
 	Agents        agentdomain.Agents
 	Reviewer      agentports.Reviewer
@@ -114,6 +117,7 @@ type Config struct {
 
 	TerminalCommand func(name string) bool
 	SettingName     func(name string) bool
+	NoLimits        func() bool
 	ResumeCommand   func(id string) string
 }
 
@@ -133,6 +137,7 @@ type Agent struct {
 	initialized  bool
 	otherSeen    bool
 	terminalAuth bool
+	takesForms   bool
 	requests     sync.WaitGroup
 
 	mu        sync.Mutex
@@ -357,13 +362,14 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 		return nil, invalidParams("Invalid params: protocolVersion must be an integer from 0 to %d", maxVersion)
 	}
 	if version < protocolVersion {
-		return nil, &rpcError{code: codeVersionMismatch, message: "Unsupported protocol version: zest acp speaks only version 2", data: unsupportedVersion{Requested: version, Supported: []int{protocolVersion}}}
+		return nil, &rpcError{code: codeVersionMismatch, message: "Unsupported protocol version: `zest acp` speaks only version 2", data: unsupportedVersion{Requested: version, Supported: []int{protocolVersion}}}
 	}
 	var p initializeParams
 	if err := json.Unmarshal(params, &p); version == protocolVersion && (err != nil || p.Info == nil) {
 		return nil, invalidParams("Invalid params: initialize needs info naming the client, and capabilities, if any, as version 2 defines them")
 	}
 	a.initialized = true
+	a.takesForms = p.Capabilities.Elicitation != nil && p.Capabilities.Elicitation.Form != nil
 	a.terminalAuth = p.Capabilities.Auth != nil && p.Capabilities.Auth.Terminal != nil
 	methods := []authMethod{{
 		Type:        "agent",
@@ -417,7 +423,7 @@ func (a *Agent) login(ctx context.Context, params jsontext.Value) (any, error) {
 	}
 	key := a.cfg.Host.Key(ctx)
 	if !key.Present {
-		return nil, newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
+		return nil, authRequired(key)
 	}
 	a.mu.Lock()
 	a.loggedOut = false
@@ -445,6 +451,13 @@ func (a *Agent) reportAuth(ctx context.Context) {
 	}
 }
 
+func authRequired(key KeyState) error {
+	if key.OldAddress {
+		return newError(codeAuthRequired, "Authentication required: %s", key.Problem)
+	}
+	return newError(codeAuthRequired, "Authentication required: %s; run `zest acp setup` in a terminal to set one up", key.Problem)
+}
+
 func (a *Agent) requireAuth(ctx context.Context) error {
 	a.mu.Lock()
 	out := a.loggedOut
@@ -453,7 +466,7 @@ func (a *Agent) requireAuth(ctx context.Context) error {
 		return newError(codeAuthRequired, "Authentication required: this connection signed out; sign in again with auth/login")
 	}
 	if key := a.cfg.Host.Key(ctx); !key.Present {
-		return newError(codeAuthRequired, "Authentication required: %s; run zest acp setup in a terminal to set one up", key.Problem)
+		return authRequired(key)
 	}
 	return nil
 }

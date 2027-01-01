@@ -1,19 +1,22 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
-	frameChrome        = 4
+	frameChrome        = 1
+	approvalChrome     = 1
+	leastRowsForUsage  = 12
 	minCommandListRows = 1
 )
 
@@ -61,9 +64,9 @@ func (m *model) view() tea.View {
 		return v
 	}
 	if m.approval != nil {
-		bottom := m.approvalBottom()
-		lines := append([]string{""}, m.approvalLines(m.approvalRoom())...)
-		lines = append(lines, bottom...)
+		lines := m.inFixedColors(func() []string {
+			return m.withRowUnder(append([]string{""}, m.approvalLines(m.approvalRoom())...))
+		})
 		v.SetContent(strings.Join(lines, "\n"))
 		return v
 	}
@@ -72,20 +75,30 @@ func (m *model) view() tea.View {
 		return v
 	}
 	if m.panel != nil {
-		lines := append([]string{""}, m.panelLines()...)
-		lines = append(lines, m.approvalBottom()...)
-		v.SetContent(strings.Join(lines, "\n"))
+		draw := func() []string { return m.withRowUnder(append([]string{""}, m.panelLines()...)) }
+		if m.panel.asksTrust() {
+			v.SetContent(strings.Join(m.inFixedColors(draw), "\n"))
+			return v
+		}
+		v.SetContent(strings.Join(draw(), "\n"))
 		return v
 	}
 	bottom, inputAt := m.bottomLines()
 	poll := m.pollLine()
+	room := m.frameRows() - len(bottom) - len(poll) - 1
+	if m.messagesWait() {
+		room--
+	}
 	var top []string
 	if m.live != nil {
-		top = m.liveLines(m.frameRows() - len(bottom) - len(poll) - 1)
+		top = m.liveLines(room)
 	}
 	lines := []string{""}
 	lines = append(lines, top...)
 	lines = append(lines, poll...)
+	if m.messagesWait() && len(lines) > 1 && room >= len(top) {
+		lines = append(lines, "")
+	}
 	above := len(lines) + inputAt
 	lines = append(lines, bottom...)
 	c := m.input.Cursor()
@@ -101,7 +114,7 @@ func (m *model) view() tea.View {
 	v.SetContent(strings.Join(lines, "\n"))
 	if c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
-		if m.run != nil || m.opening != nil {
+		if m.works() || m.opening != nil {
 			m.cursor.style(c)
 		}
 		v.Cursor = c
@@ -132,20 +145,20 @@ func (m *model) liveLines(room int) []string {
 		room--
 	}
 	if len(lines) > room {
-		return m.answerGutter(false, lines[len(lines)-max(room, 0):])
+		return m.answerLines(false, lines[len(lines)-max(room, 0):])
 	}
-	return m.answerGutter(first, lines)
+	return m.answerLines(first, lines)
 }
 
 func (m *model) renderLive(text string, shown *liveRender) []string {
 	src := strings.Split(expandTabs(closeOpenMarks(text)), "\n")
 	blocks, starts := parseBlocksAt(src)
-	width := max(m.width-2, 1)
+	width := m.answerWidth()
 	if len(shown.settled) > len(blocks) {
 		shown.settled = nil
 	}
 	for i := len(shown.settled); i+1 < len(blocks) && starts[i+1] < len(src)-1; i++ {
-		shown.settled = append(shown.settled, blocks[i].render(m.th, width))
+		shown.settled = append(shown.settled, blocks[i].render(m.look, width))
 	}
 	var lines []string
 	for i, rows := range shown.settled {
@@ -162,14 +175,9 @@ func (m *model) renderLive(text string, shown *liveRender) []string {
 		if t, ok := b.(*tableBlock); ok && i == len(rest)-1 && !strings.HasSuffix(text, "\n") && len(t.lines) > 2 {
 			b = &tableBlock{lines: t.lines[:len(t.lines)-1]}
 		}
-		lines = append(lines, b.render(m.th, width)...)
+		lines = append(lines, b.render(m.look, width)...)
 	}
 	return lines
-}
-
-func (m *model) approvalBottom() []string {
-	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
-	return []string{rule, m.statusLine(false)}
 }
 
 func (m *model) frameRows() int {
@@ -180,7 +188,7 @@ func (m *model) frameRows() int {
 }
 
 func (m *model) approvalRoom() int {
-	return m.frameRows() - len(m.approvalBottom()) - 1
+	return m.frameRows() - approvalChrome - m.rowsUnderCount()
 }
 
 func (m *model) recoveryInfo(bar string, inner int) []string {
@@ -195,38 +203,39 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 }
 
 func (m *model) bottomLines() ([]string, int) {
-	lines := append(m.activityLines(), m.hintLines()...)
-	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-m.input.Height()-m.leastListRows())...)
-	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
-	lines = append(lines, rule)
+	status := append(m.hintLines(), m.activityLines()...)
+	lines := append(m.waitingLines(m.frameRows()-frameChrome-m.rowsAroundCount()-len(m.pollLine())-len(status)-len(m.ownCommandLines())-m.input.Height()-m.leastListRows()), status...)
+	lines = append(lines, m.ownCommandLines()...)
+	texts := m.itemTexts()
+	lines = append(lines, m.linesOf(m.rowsShown().Above, texts)...)
 	inputAt := len(lines)
 	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
-		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
+		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-1-m.rowsBelowCount())...)
 	} else if items := m.fileItems(); len(items) > 0 {
-		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-3)...)
+		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-1-m.rowsBelowCount())...)
+	} else if items := m.wordItems(); len(items) > 0 {
+		lines = append(lines, m.suggestionLines(items, m.frameRows()-len(lines)-1-m.rowsBelowCount())...)
 	} else {
-		lines = append(lines, m.noFileLines(m.frameRows()-len(lines)-3)...)
+		lines = append(lines, m.noFileLines(m.frameRows()-len(lines)-1-m.rowsBelowCount())...)
 	}
-	lines = append(lines, rule, m.statusLine(m.run != nil))
+	lines = append(lines, m.linesOf(m.rowsShown().Below, texts)...)
 	return lines, inputAt
 }
 
 func (m *model) leastListRows() int {
 	switch {
-	case len(m.menuItems()) > 0 && m.run != nil:
-		return minCommandListRows + 1
 	case len(m.menuItems()) > 0:
 		return minCommandListRows
-	case m.fileListOpen():
+	case m.fileListOpen(), len(m.wordItems()) > 0:
 		return minFileListRows
 	}
 	return 0
 }
 
 func (m *model) fitInput() {
-	rows := m.frameRows() - frameChrome - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines())
-	if len(m.steering)+len(m.queued) > 0 {
+	rows := m.frameRows() - frameChrome - m.rowsAroundCount() - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines()) - len(m.ownCommandLines())
+	if m.messagesWait() {
 		rows--
 	}
 	rows -= m.leastListRows()
@@ -254,13 +263,10 @@ func (m *model) hintLines() []string {
 	if m.hint == "" {
 		return nil
 	}
-	style := m.th.muted
-	lead := span{"  ", m.th.plain}
 	if m.hintWarn {
-		style = m.th.warning
-		lead = span{glyphNotice + " ", m.th.warning.Bold(true)}
+		return warningLines(m.th, m.width, m.hint)
 	}
-	return gutter(lead, "  ", wrapLines(m.hint, m.width-2), style)
+	return m.hintRows(m.hint)
 }
 
 func (m *model) activityLines() []string {
@@ -278,285 +284,136 @@ func (m *model) activityDots() string {
 }
 
 func (m *model) runLines() []string {
-	th := m.th
 	frame := m.activityDots()
 	if m.run == nil {
 		return m.openingLines(frame)
 	}
 	if m.run.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
+		return m.stoppingLines(frame, m.stoppingText())
 	}
-	label := runLabelText(m.run.label)
+	label, joint := m.run.label, " "
 	switch {
 	case m.run.awaitsSnapshot:
-		label = "taking the first undo snapshot "
+		label = "taking the first undo snapshot"
 	case len(m.run.hooks) > 0:
-		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
+		label = "running " + m.reveal(m.run.hooks[0].String())
+	case m.run.helpers > 0:
+		label, joint = agentdomain.HelpersWaitingNotice(m.run.helpers), separator
+	}
+	if notice, slow := m.run.reading.Notice(time.Now()); slow {
+		label, joint = notice, separator
 	}
 	if notice, waiting := m.run.waiting.Notice(time.Now()); waiting {
-		label = notice + separator
+		label, joint = notice, separator
 	}
-	return m.workingRows(frame, label, m.run.started)
+	return m.workingLines(frame, label, joint, elapsedSince(m.run.started))
 }
 
-func (m *model) workingRows(frame, label string, started time.Time) []string {
-	th := m.th
-	lead := frame + " "
-	indent := strings.Repeat(" ", cellWidth(lead))
-	rows := wrapSpans([]span{
-		{label, th.plain},
-		{elapsedSince(started), th.muted},
-		{separator, th.rule},
-		{"Ctrl+C to stop", th.muted},
-	}, m.width-cellWidth(lead))
-	for i := range rows {
-		if i == 0 {
-			rows[i] = th.accent.Render(lead) + rows[i]
-			continue
-		}
-		rows[i] = indent + rows[i]
+func (m *model) stoppingText() string {
+	if !m.builderAtWork() {
+		return "stopping"
 	}
-	return rows
+	if does := m.stopDoes(); does == quitsAtOnce {
+		return stoppingAnswer + separator + does.says()
+	}
+	return stoppingAnswer
 }
 
 const unlabeledRun = ""
 
-func runLabelText(label string) string {
-	if label == unlabeledRun {
-		return ""
+func (m *model) readOnlyLabel() placedItem {
+	if !m.readOnly {
+		return placed(nil)
 	}
-	return label + " "
+	return modeLabel(m.th.fixed().accentRegular, screen.Form{Text: readOnlyText})
 }
 
-const (
-	autopilotOnText  = "autopilot on"
-	autopilotOffText = "autopilot off"
-	autopilotOffKey  = " (Shift+Tab to turn off)"
-	autopilotOnKey   = " (Shift+Tab to turn on)"
-	defaultEffort    = " (default)"
-	hintGap          = 2
-	sideMargin       = "  "
-)
-
-type statusLeft struct {
-	runKeys, autopilot, key bool
-}
-
-func (m *model) statusLine(runKeys bool) string {
-	th := m.th
-	info := m.session.Info
-	sep := span{separator, th.rule}
-	name := m.friendlyModel(info.Model)
-	if m.next != "" {
-		name += " → " + m.friendlyModel(m.next)
-	}
-	cost := m.costItem()
-	root := m.reveal(m.folderLabel(info.Root))
-	fill, fillOn := m.contextFlag()
-	shells := m.shellsItem()
-	named := name
-	effort := m.chosenEffort()
-	if effort != "" {
-		named += " (" + effort + ")"
-	}
-	right := cellWidth(named) + cellWidth(separator) + len(sideMargin)
-	if cost != "" {
-		right += cellWidth(separator) + cellWidth(cost)
-	}
-	if fillOn {
-		right += cellWidth(separator) + cellWidth(fill.text)
-	}
-	if shells != "" {
-		right += cellWidth(separator) + cellWidth(shells)
-	}
-	if effort == "" && len(m.cfg.EffortLevels(cmp.Or(m.next, info.Model))) > 0 {
-		everything := leftWidth(m.statusLeftItems(statusLeft{autopilot: true, key: true})) + right + cellWidth(defaultEffort) + cellWidth(root)
-		if m.width >= everything {
-			named += defaultEffort
-			right += cellWidth(defaultEffort)
-		}
-	}
-	left := m.statusLeft(runKeys, right, cellWidth(root))
-	if m.picking && m.approval == nil {
-		left = []span{{firstFitting(reviewPickKeys, m.width-2*len(sideMargin)), th.accentRegular}}
-	}
-	for len(left) > 1 && leftWidth(left) > m.width {
-		left = left[1:]
-	}
-	leftSpans := []span{{sideMargin, th.plain}}
-	for i, item := range left {
-		if i > 0 {
-			leftSpans = append(leftSpans, sep)
-		}
-		leftSpans = append(leftSpans, item)
-	}
-	room := m.width - leftWidth(left)
-	folder := span{folderWithin(root, room-right), th.muted}
-	items := []span{{named, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
-	for _, drop := range []int{statusShells, statusFill, statusCost} {
-		if statusWidth(items) > room {
-			items[drop].text = ""
-		}
-	}
-	for _, shorter := range []string{name, ""} {
-		if statusWidth(items) > room {
-			items[statusModel].text = shorter
-		}
-	}
-	var parts []span
-	for _, item := range items {
-		if item.text == "" {
-			continue
-		}
-		if len(parts) > 0 {
-			parts = append(parts, sep)
-		}
-		parts = append(parts, item)
-	}
-	rightText := spans(append(parts, span{sideMargin, th.plain})...)
-	leftText := spans(leftSpans...)
-	return leftText + strings.Repeat(" ", max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)) + rightText
-}
-
-func (m *model) chosenEffort() string {
-	return m.reveal(m.cfg.Effort.Effort())
-}
-
-const (
-	statusModel = iota
-	statusFolder
-	statusFill
-	statusShells
-	statusCost
-)
-
-func statusWidth(items []span) int {
-	width := len(sideMargin)
-	shown := 0
-	for _, item := range items {
-		if item.text == "" {
-			continue
-		}
-		if shown > 0 {
-			width += cellWidth(separator)
-		}
-		width += cellWidth(item.text)
-		shown++
-	}
-	return width
-}
-
-const shortFolderWidth = 12
-
-func (m *model) statusLeft(runKeys bool, right, root int) []span {
-	last := statusLeft{autopilot: m.autopilotOn}
-	choices := []statusLeft{
-		{runKeys: runKeys, autopilot: true, key: true},
-		{runKeys: runKeys, autopilot: true},
-		{autopilot: true},
-	}
-	if m.run != nil {
-		steer := statusLeft{runKeys: true, autopilot: m.autopilotOn}
-		choices = []statusLeft{choices[0], choices[1], steer}
-		if items, ok := m.firstFit(choices, right+root); ok {
-			return items
-		}
-		if items, ok := m.firstFit([]statusLeft{steer}, right+min(root, shortFolderWidth)); ok {
-			return items
-		}
-		return m.statusLeftItems(last)
-	}
-	if items, ok := m.firstFit(choices, right+root); ok {
-		return items
-	}
-	return m.statusLeftItems(last)
-}
-
-func (m *model) firstFit(choices []statusLeft, rest int) ([]span, bool) {
-	for _, c := range choices {
-		if items := m.statusLeftItems(c); m.width >= leftWidth(items)+rest {
-			return items, true
-		}
-	}
-	return nil, false
-}
-
-func (m *model) statusLeftItems(c statusLeft) []span {
-	th := m.th
-	var items []span
-	if c.runKeys {
-		hint := queueKeysHint
-		if m.steerable() {
-			hint = steerKeysHint
-		}
-		items = append(items, span{hint, th.muted})
-	}
+func (m *model) autopilotLabel() placedItem {
+	style := m.th.warning
 	if m.readOnly {
-		items = append(items, span{readOnlyText, th.accentRegular})
+		style = m.th.fixed().muted
 	}
-	if m.keepsDraft() {
-		items = append(items, span{draftKeptText, th.accentRegular})
+	switch {
+	case !m.autopilotOn:
+		return placed(nil)
+	case m.cfg.NoLimits() && !m.readOnly:
+		return modeLabel(style, screen.Form{Name: screen.NoLimits, Text: autopilotOnText + noLimitsText}, screen.Form{Text: autopilotOnText})
 	}
-	if !c.autopilot {
-		return items
-	}
-	text, key, style := autopilotOffText, autopilotOnKey, th.muted
-	if m.autopilotOn {
-		text, key, style = autopilotOnText, autopilotOffKey, th.warning
-	}
-	if m.readOnly {
-		style = th.muted
-	}
-	if c.key && (m.autopilotOn || !m.cfg.RootHoldsHome) {
-		text += key
-	}
-	return append(items, span{text, style})
+	return modeLabel(style, screen.Form{Text: autopilotOnText})
 }
 
-func leftWidth(items []span) int {
-	if len(items) == 0 {
-		return len(sideMargin)
-	}
-	width := len(sideMargin) + hintGap + (len(items)-1)*cellWidth(separator)
-	for _, item := range items {
-		width += cellWidth(item.text)
-	}
-	return width
+func modeLabel(style lipgloss.Style, forms ...screen.Form) placedItem {
+	label := placed(forms)
+	label.label = &style
+	return label
 }
 
-func (m *model) contextFlag() (span, bool) {
-	fill, warn := m.contextStatus()
-	if fill == "" {
-		return span{}, false
+func (m *model) drawnLine(l screen.Line, texts map[string]screen.ShortText) string {
+	line := m.place(l, texts)
+	left, center, right := len(l.Left), len(l.Center), len(l.Right)
+	free := func() int {
+		return m.width - widthOnLine(line.width(0, left), line.width(left, center), line.width(left+center, right))
 	}
-	if warn {
-		return span{fill, m.th.warning}, true
-	}
-	return span{fill, m.th.muted}, true
+	line.giveWay(l.GivesWay, free, m.width)
+	return lineTexts{
+		left:   line.spans(0, left, m.th.onLine),
+		center: line.spans(left, center, m.th.onLine),
+		right:  line.spans(left+center, right, m.th.onLine),
+	}.drawn(m.th, m.width, l.Rule)
 }
 
-func (m *model) costItem() string {
-	if m.opening != nil || m.cfg.CostUnseen {
-		return m.cfg.Plan.Name
+func (m *model) linesOf(rows []screen.Line, texts map[string]screen.ShortText) []string {
+	lines := make([]string, 0, len(rows))
+	for _, row := range rows {
+		lines = append(lines, m.drawnLine(row, texts))
 	}
-	limit := m.cfg.MaxRunCostMicroUSD
-	if m.run == nil || limit <= 0 {
-		return agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD)
+	return lines
+}
+
+func (m *model) windowIsLow() bool {
+	return m.frameRows() < leastRowsForUsage
+}
+
+func (m *model) rowsNow() screen.Rows {
+	if m.windowIsLow() {
+		return m.layout.Low
 	}
-	return "run " + agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + conversation.FormatDollars(limit)
+	return m.layout.Rows
+}
+
+func (m *model) rowsShown() screen.Rows {
+	rows, texts := m.rowsNow(), m.itemTexts()
+	empty := func(l screen.Line) bool {
+		return !l.Rule && !slices.ContainsFunc(l.Names(), func(name string) bool {
+			return name == screen.ReadOnly || name == screen.Autopilot || len(texts[name].Forms) > 0
+		})
+	}
+	return screen.Rows{Above: slices.DeleteFunc(slices.Clone(rows.Above), empty), Below: slices.DeleteFunc(slices.Clone(rows.Below), empty)}
+}
+
+func (m *model) rowsBelowCount() int {
+	return len(m.rowsShown().Below)
+}
+
+func (m *model) rowsAroundCount() int {
+	return len(m.rowsShown().Above) + m.rowsBelowCount()
 }
 
 const execSame = "same"
 
 func (m *model) openingLines(frame string) []string {
-	th := m.th
 	o := m.opening
 	if o.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
+		return m.stoppingLines(frame, "stopping")
 	}
 	label := "opening the session"
-	if o.waiting != "" {
+	switch {
+	case o.waiting != "":
 		label = o.waiting
+	case o.purpose == openReload:
+		label = "reloading"
+	case o.purpose == openApply:
+		label = "applying what you changed"
 	}
-	return m.workingRows(frame, label+" ", o.started)
+	return m.workingLines(frame, label, " ", elapsedSince(o.started))
 }

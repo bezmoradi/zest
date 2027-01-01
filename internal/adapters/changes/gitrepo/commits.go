@@ -21,7 +21,7 @@ import (
 var committedLine = regexp.MustCompile(`^[0-9a-f]+ ([0-9a-f]{40,64}) [^\t]*\t(?:commit(?: \([a-z-]+\))?|cherry-pick|revert): `)
 
 type Commits struct {
-	Env []string
+	Env func() []string
 	Git func(ctx context.Context, root string) (string, error)
 }
 
@@ -60,7 +60,7 @@ func (c Commits) Added(ctx context.Context, dir string, since domain.CommitMark)
 	if err != nil || len(commits) == 0 {
 		return nil, err
 	}
-	env, err := execution.HardenGit(c.Env)
+	env, err := execution.HardenGit(c.Env())
 	if err != nil {
 		return nil, err
 	}
@@ -95,10 +95,7 @@ func headLog(dir string) (string, error) {
 			if !ok {
 				return "", nil
 			}
-			if !filepath.IsAbs(gitDir) {
-				gitDir = filepath.Join(at, gitDir)
-			}
-			return filepath.Join(gitDir, "logs", "HEAD"), nil
+			return permission.GitPath(at, gitDir) + "/logs/HEAD", nil
 		case err != nil && !errors.Is(err, fs.ErrNotExist):
 			return "", fmt.Errorf("look for the git repository: %w", err)
 		}
@@ -113,9 +110,12 @@ func firstBytes(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the .git file: %w", err)
 	}
-	content, err := io.ReadAll(io.LimitReader(f, permission.GitFileLimit))
+	content, err := io.ReadAll(io.LimitReader(f, permission.GitFileLimit+1))
 	if err := errors.Join(err, f.Close()); err != nil {
 		return "", fmt.Errorf("read the .git file: %w", err)
+	}
+	if err := permission.CheckGitFile(true, int64(len(content))); err != nil {
+		return "", fmt.Errorf("%s %w", path, err)
 	}
 	return string(content), nil
 }

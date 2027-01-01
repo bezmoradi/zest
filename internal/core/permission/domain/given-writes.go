@@ -52,7 +52,7 @@ func (s Survey) each(yield func(Survey) bool) bool {
 	return true
 }
 
-func (s Survey) GivenWriteHold(home string) string {
+func (s Survey) GivenWriteHold(home string) Hold {
 	names := GivenNames{}
 	for survey := range s.all() {
 		for name, climbs := range survey.GivenNames {
@@ -77,7 +77,7 @@ func (s Survey) GivenWriteHold(home string) string {
 	return s.givenLinkHold(given)
 }
 
-func (s Survey) givenLinkHold(given func(path string) bool) string {
+func (s Survey) givenLinkHold(given func(path string) bool) Hold {
 	leads := map[string]string{}
 	for survey := range s.all() {
 		for link, target := range survey.linksMade() {
@@ -87,7 +87,7 @@ func (s Survey) givenLinkHold(given func(path string) bool) string {
 		}
 	}
 	if len(leads) == 0 {
-		return ""
+		return Hold{}
 	}
 	for survey := range s.all() {
 		for path, place := range survey.written() {
@@ -104,7 +104,7 @@ func (s Survey) givenLinkHold(given func(path string) bool) string {
 			}
 		}
 	}
-	return ""
+	return Hold{}
 }
 
 func (s Survey) linksMade() iter.Seq2[string, string] {

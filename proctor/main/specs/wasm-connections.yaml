@@ -1,0 +1,917 @@
+scenarios:
+  - id: cx-01-redirect-asks-for-every-host
+    name: "an extension's request follows a redirect to another host its grants cover, a wildcard one too, and is denied at a redirect to a host they don't cover, straight or behind a granted hop; a redirect to another scheme and a sixth redirect fail, and the refused host never gets a request"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<WX
+                      http {"method":"GET","url":"$HTTP_PROXY/redirect/site.test/first"}
+                      http {"method":"GET","url":"http://site.test/redirect/two.granted.test/second"}
+                      http {"method":"GET","url":"http://site.test/redirect/other.test/refused"}
+                      http {"method":"GET","url":"http://site.test/redirect/two.granted.test/redirect/other.test/refused"}
+                      http {"method":"GET","url":"http://site.test/redirect/granted.test/refused"}
+                      http {"method":"GET","url":"http://site.test/redirect-ftp/site.test/refused"}
+                      http {"method":"GET","url":"http://site.test/redirect/site.test/redirect/site.test/redirect/site.test/redirect/site.test/redirect/site.test/fifth"}
+                      http {"method":"GET","url":"http://site.test/redirect/site.test/redirect/site.test/redirect/site.test/redirect/site.test/redirect/site.test/redirect/site.test/sixth"}
+                      http {"method":"GET","url":"http://site.test/seen"}
+                      WX
+            - { anthropic: { text: "Redirected ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-01-${run.id}", x, "wasm:door-http-sites", pin, "grants = [\"http:127.0.0.1\", \"http:site.test\", \"http:*.granted.test\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/cx-01-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: [http-sites, zest, --print, --autopilot, "Redirect for ${run.id}"], env: { ZEST_HOME: "${state}/wx/cx-01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Redirected ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "⚑ x → GET 127.0.0.1:"
+              - "⚑ x was refused http GET site.test (redirected to other.test, which isn't granted)"
+              - "⚑ x was refused http GET site.test (redirected to granted.test, which isn't granted)"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"status\":200,\"url\":\"http://site.test/first\""
+              - "\"status\":200,\"url\":\"http://two.granted.test/second\""
+              - "\"code\":\"denied\",\"message\":\"redirected to other.test, which isn't granted\""
+              - "\"code\":\"denied\",\"message\":\"redirected to granted.test, which isn't granted\""
+              - "\"code\":\"failed\",\"message\":\"the scheme \\\"ftp\\\" isn't http or https\""
+              - "\"status\":200,\"url\":\"http://site.test/fifth\""
+              - "\"code\":\"failed\",\"message\":\"stopped after 5 redirects\""
+              - " site.test/first "
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content":
+              - " other.test/"
+              - " granted.test/"
+              - " site.test/sixth"
+  - id: cx-02-shared-connection-asks-again
+    name: "two extensions whose requests share one open connection each reach only the hosts of their own grants: the second one's request to its own host goes over the connection the first one opened, and its request to the first one's host is denied"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx02-${run.id}.txt"
+            - |
+              http {"method":"GET","url":"http://other.test/three"}
+              http {"method":"GET","url":"http://other.test/seen"}
+              http {"method":"GET","url":"http://site.test/refused"}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx02-${run.id}.txt" }
+        expect: { contains: { $.text: "other.test/three" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<WX
+                      http {"method":"GET","url":"http://site.test/one"}
+                      http {"method":"GET","url":"http://site.test/two"}
+                      http {"method":"GET","url":"http://other.test/refused"}
+                      WX
+            - { anthropic: { tool_use: { name: read, input: { path: "cx02-${run.id}.txt" } } } }
+            - { anthropic: { text: "Shared ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-02-${run.id}", x, "wasm:door-http-sites", pin, "grants = [\"http:127.0.0.1\", \"http:site.test\", \"http:*.granted.test\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:door-http-other@\ngrants = [\"http:other.test\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/cx-02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: [http-sites, zest, --print, --autopilot, "Share for ${run.id}"], env: { ZEST_HOME: "${state}/wx/cx-02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Shared ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "⚑ x was refused http GET other.test (the host other.test isn't granted)"
+              - "⚑ door-http-other → GET other.test (200)"
+              - "⚑ door-http-other was refused http GET site.test (the host site.test isn't granted)"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "[\"X-Connection\",\"1\"],[\"X-Request\",\"1\"],[\"X-Site\",\"site.test\"]"
+              - "[\"X-Connection\",\"1\"],[\"X-Request\",\"2\"],[\"X-Site\",\"site.test\"]"
+              - "\"code\":\"denied\",\"message\":\"the host other.test isn't granted\""
+            "$.entries[2].body.messages[4].content[0].content":
+              - "[\"X-Connection\",\"1\"],[\"X-Request\",\"3\"],[\"X-Site\",\"other.test\"]"
+              - "[\"X-Connection\",\"1\"],[\"X-Request\",\"4\"]"
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '(?s).*\["X-Seen","site\.test/one site\.test/two other\.test/three"\].*\n\{[^\n]*"code":"denied","message":"the host site\.test isn.t granted"\}\}\n.*'
+  - id: cx-03-proxy-isnt-the-host
+    name: "through a proxy an extension's request is judged by the host it names: a granted host is reached although the proxy's own address isn't granted, a host that isn't granted never reaches the proxy, and the proxy's own address is denied"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<WX
+                      http {"method":"GET","url":"http://other.test/one"}
+                      http {"method":"GET","url":"http://site.test/refused"}
+                      http {"method":"GET","url":"$HTTP_PROXY/refused"}
+                      http {"method":"GET","url":"http://other.test/seen"}
+                      WX
+            - { anthropic: { text: "Proxied ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-03-${run.id}", x, "wasm:door-http-other", pin, "grants = [\"http:other.test\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/cx-03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: [http-sites, zest, --print, --autopilot, "Go through for ${run.id}"], env: { ZEST_HOME: "${state}/wx/cx-03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Proxied ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "⚑ x → GET other.test (200)"
+              - "⚑ x was refused http GET site.test (the host site.test isn't granted)"
+              - "(the host 127.0.0.1 isn't granted)"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "[\"X-Connection\",\"1\"],[\"X-Request\",\"1\"],[\"X-Site\",\"other.test\"]"
+              - "[\"X-Seen\",\"other.test/one\"]"
+              - "\"code\":\"denied\",\"message\":\"the host site.test isn't granted\""
+              - "\"code\":\"denied\",\"message\":\"the host 127.0.0.1 isn't granted\""
+  - id: cx-04-redirects-count-once
+    name: "a request that is redirected counts as one of the 1,000 recorded operations together with its redirects: after 999 redirected requests one more goes through and the next answers limit"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<WX
+                      x999:http {"method":"GET","url":"http://site.test/redirect/site.test/end"}
+                      http {"method":"GET","url":"http://site.test/last"}
+                      http {"method":"GET","url":"http://site.test/refused"}
+                      WX
+            - { anthropic: { text: "Counted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-04-${run.id}", x, "wasm:door-http-sites", pin, "grants = [\"http:127.0.0.1\", \"http:site.test\", \"http:*.granted.test\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/cx-04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: [http-sites, zest, --print, --autopilot, "Count for ${run.id}"], env: { ZEST_HOME: "${state}/wx/cx-04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Counted ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "⚑ x → GET site.test (200)"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"status\":200,\"url\":\"http://site.test/end\""
+              - "\"status\":200,\"url\":\"http://site.test/last\""
+              - "\"code\":\"limit\",\"message\":\"this request already made 1000 recorded operations\""
+  - id: cx-05-udp-replies-arent-counted
+    name: "a listening UDP socket answers an address that wrote to it 1,001 times in one request, since a reply isn't a recorded operation, while each refused reply is one: with three sockets opened, 997 refusals fit and the next answers limit"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx05-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+              net {"op":"connect","protocol":"udp","host":"127.0.0.1","port":{local_port}}
+              net {"op":"write","handle":2,"data_base64":"cGluZw=="}
+              net {"op":"read","handle":1,"max_bytes":100,"timeout_ms":5000}
+              x1001:net {"op":"write","handle":1,"to":"{from}","data_base64":"cG9uZw=="}
+              net {"op":"read","handle":2,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+              x997:net {"op":"write","handle":1,"to":"127.0.0.2:9","data_base64":"eA=="}
+              net {"op":"write","handle":1,"to":"127.0.0.2:9","data_base64":"eA=="}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx05-${run.id}.txt" }
+        expect: { contains: { $.text: "x997:net" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "cx05-${run.id}.txt" } } } }
+            - { anthropic: { text: "Replied ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-05-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-05-${run.id}", project, "Reply for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, door: net.listen, op: listen, protocol: udp, datagrams_received: 1, datagrams_sent: 1001, ended: request_end }
+              - { type: extension_io, door: net.listen, protocol: udp, host: 127.0.0.2, port: 9, error: denied }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"data_base64\":\"cG9uZw==\",\"truncated\":false"
+              - "\"bytes\":4"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\n\{[^\n]*"handle":3,[^\n]*\}\n\{[^\n]*"code":"denied","message":"the address 127\.0\.0\.2:9 sent nothing to this socket and isn.t granted"\}\}\n\{[^\n]*"code":"limit","message":"this request already made 1000 recorded operations"\}\}\n.*'
+  - id: cx-06-accepted-connections-are-limited
+    name: "accepted connections count toward the 64 open handles and the 1,000 recorded operations: with a listener and 32 connections open the 32nd accept answers limit, closing one lets it through, and an accept nobody connects to counts as an operation too"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx06-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+              x32:net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{listener_port}}
+              x31:net {"op":"accept","handle":1,"timeout_ms":5000}
+              net {"op":"accept","handle":1,"timeout_ms":0}
+              net {"op":"close","handle":2}
+              net {"op":"accept","handle":1,"timeout_ms":5000}
+              net {"op":"close","handle":3}
+              x934:net {"op":"accept","handle":1,"timeout_ms":0}
+              net {"op":"accept","handle":1,"timeout_ms":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx06-${run.id}.txt" }
+        expect: { contains: { $.text: "x934:net" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "cx06-${run.id}.txt" } } } }
+            - { anthropic: { text: "Accepted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-06-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-06-${run.id}", project, "Accept for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, door: net.listen, op: listen, protocol: tcp, connections: 32, ended: request_end }
+              - { type: extension_io, door: net.listen, op: accept, error: limit, message: "this request already holds 64 open handles" }
+              - { type: extension_io, door: net.listen, op: accept, protocol: tcp, ended: request_end }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\n\{[^\n]*"handle":33,[^\n]*\}\n\{[^\n]*"handle":64,[^\n]*\}\n\{[^\n]*"code":"limit","message":"this request already holds 64 open handles"\}\}\n\{[^\n]*"ok":\{[^\n]*\}\n\{[^\n]*"handle":65,[^\n]*\}\n\{[^\n]*"ok":\{[^\n]*\}\n\{[^\n]*"code":"timed_out","message":"no answer within the timeout"\}\}\n\{[^\n]*"code":"limit","message":"this request already made 1000 recorded operations"\}\}\n.*'
+  - id: cx-07-failed-connections-hold-nothing
+    name: "a connection that is refused or whose TLS handshake gets no answer holds none of the 64 open handles: after 70 of each a new socket still opens"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx07-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+              x70:net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":1}
+              x70:net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port},"tls":{},"timeout_ms":20}
+              net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx07-${run.id}.txt" }
+        expect: { contains: { $.text: "x70:net" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "cx07-${run.id}.txt" } } } }
+            - { anthropic: { text: "Failed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-07-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-07-${run.id}", project, "Fail for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, door: net.connect, op: connect, port: 1, error: failed, ended: error }
+              - { type: extension_io, door: net.connect, op: connect, error: timed_out, ended: timed_out }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\n\{[^\n]*"code":"failed",[^\n]*connection refused"\}\}\n\{[^\n]*"code":"timed_out","message":"no answer within the timeout"\}\}\n\{[^\n]*"handle":2,[^\n]*"protocol":"udp"[^\n]*\}\n.*'
+  - id: cx-08-read-only-closes-each-door
+    name: "in read-only mode a tool the model calls finds each of its doors that could change something closed: exec, http, net.connect and net.listen answer read_only, a write is refused as read-only, and nothing ran or was made"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: x_x__run
+                  input:
+                    lines: |
+                      exec {"argv":["touch","cx08-${run.id}-ran"]}
+                      http {"method":"GET","url":"http://127.0.0.1:1/x"}
+                      net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":1}
+                      net {"op":"connect","protocol":"udp","host":"127.0.0.1","port":1}
+                      net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+                      net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+                      fs write {root}/cx08-${run.id}-wrote x
+                      fs list {root}
+            - { anthropic: { text: "Closed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-08-${run.id}", x, "wasm:door-tool-closed", pin, "grants = [\"exec\", \"files.write:{project}\", \"http:127.0.0.1\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-08-${run.id}", project, --read-only, "Close for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, kind: tool, door: exec, error: read_only }
+              - { type: extension_io, kind: tool, door: http, error: read_only }
+              - { type: extension_io, kind: tool, door: net.connect, op: connect, protocol: tcp, error: read_only }
+              - { type: extension_io, kind: tool, door: net.connect, op: connect, protocol: udp, error: read_only }
+              - { type: extension_io, kind: tool, door: net.listen, op: listen, protocol: tcp, error: read_only }
+              - { type: extension_io, kind: tool, door: net.listen, op: listen, protocol: udp, error: read_only }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "Read-only file system"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "cx08-${run.id}-ran"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s)(\{[^\n]*"code":"read_only","message":"the door is closed in this conversation"\}\}\n){6}err:.*'
+  - id: cx-09-read-only-keeps-a-filters-http
+    name: "in read-only mode a filter keeps its http door: its request goes out and is answered"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx09-${run.id}.txt"
+            - |
+              http {"method":"GET","url":"http://site.test/kept"}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx09-${run.id}.txt" }
+        expect: { contains: { $.text: "site.test/kept" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "cx09-${run.id}.txt" } } } }
+            - { anthropic: { text: "Kept ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-09-${run.id}", x, "wasm:door-http-sites", pin, "grants = [\"http:127.0.0.1\", \"http:site.test\", \"http:*.granted.test\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/cx-09-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x\"" } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: [http-sites, zest, --print, --read-only, "Keep for ${run.id}"], env: { ZEST_HOME: "${state}/wx/cx-09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Kept ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "⚑ x → GET site.test (200)"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "[\"X-Site\",\"site.test\"]"
+  - id: cx-10-read-only-keeps-a-filters-sockets
+    name: "in read-only mode a filter keeps its net doors: a listener opens and a connection reaches it"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/cx10-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port}}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "cx10-${run.id}.txt" }
+        expect: { contains: { $.text: "connect" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "cx10-${run.id}.txt" } } } }
+            - { anthropic: { text: "Held ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-10-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-10-${run.id}", project, --read-only, "Hold for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, kind: output_filter, door: net.listen, op: listen, protocol: tcp, ended: request_end }
+              - { type: extension_io, kind: output_filter, door: net.connect, op: connect, protocol: tcp, ended: request_end }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"protocol\":\"tcp\""
+  - id: cx-13-every-refusal-is-recorded
+    name: "a door request over its size, a text over its size, a TLS setting that is too large or doesn't parse, and a model call past the 20th are each refused and recorded with the reason, like any other refusal"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<'WX'
+                      user {"op":"show","text":"{rep:2049:a}"}
+                      user {rep:23068673:a}
+                      net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":9,"tls":{"ca_pem":"{rep:1048577:a}"}}
+                      net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":9,"tls":{"ca_pem":"nothing"}}
+                      x21:model {"messages":[{"role":"user","text":"hi"}],"max_tokens":10}
+                      WX
+            - { anthropic: { text: "Model answer 1." } }
+            - { anthropic: { text: "Model answer 2." } }
+            - { anthropic: { text: "Model answer 3." } }
+            - { anthropic: { text: "Model answer 4." } }
+            - { anthropic: { text: "Model answer 5." } }
+            - { anthropic: { text: "Model answer 6." } }
+            - { anthropic: { text: "Model answer 7." } }
+            - { anthropic: { text: "Model answer 8." } }
+            - { anthropic: { text: "Model answer 9." } }
+            - { anthropic: { text: "Model answer 10." } }
+            - { anthropic: { text: "Model answer 11." } }
+            - { anthropic: { text: "Model answer 12." } }
+            - { anthropic: { text: "Model answer 13." } }
+            - { anthropic: { text: "Model answer 14." } }
+            - { anthropic: { text: "Model answer 15." } }
+            - { anthropic: { text: "Model answer 16." } }
+            - { anthropic: { text: "Model answer 17." } }
+            - { anthropic: { text: "Model answer 18." } }
+            - { anthropic: { text: "Model answer 19." } }
+            - { anthropic: { text: "Model answer 20." } }
+            - { anthropic: { text: "Refused ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-13-${run.id}", x, "wasm:door-refusals", pin, "grants = [\"model\", \"user\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-13-${run.id}", project, --autopilot, "Refusals for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: user, error: too_large, message: "text is 2049 bytes, over 2048" }
+              - { type: extension_io, extension: x, kind: output_filter, door: user, error: too_large, message: "the request is 23068673 bytes, over 23068672" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: too_large, message: "ca_pem is 1048577 bytes, over 1048576" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: failed, message: "ca_pem holds no certificate that parses" }
+              - { type: extension_io, extension: x, kind: output_filter, door: model, error: limit, message: "this request already made 20 model calls" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 22 }
+          contains:
+            "$.entries[-1].body.messages[2].content[0].content":
+              - "\"code\":\"too_large\",\"message\":\"text is 2049 bytes, over 2048\""
+              - "\"code\":\"too_large\",\"message\":\"the request is 23068673 bytes, over 23068672\""
+              - "\"code\":\"too_large\",\"message\":\"ca_pem is 1048577 bytes, over 1048576\""
+              - "\"code\":\"failed\",\"message\":\"ca_pem holds no certificate that parses\""
+              - "\"code\":\"limit\",\"message\":\"this request already made 20 model calls\""
+  - id: cx-14-refusals-count
+    name: "refusals for size count like any other: after 1,000 of them in one request the next call answers limit and shows nothing"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<'WX'
+                      x1000:user {"op":"show","text":"{rep:2049:a}"}
+                      user {"op":"show","text":"One more for ${run.id}"}
+                      WX
+            - { anthropic: { text: "Counted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-14-${run.id}", x, "wasm:door-refusals", pin, "grants = [\"model\", \"user\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["cx-14-${run.id}", project, --autopilot, "Count for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Counted ${run.id}.\n" }
+          contains: { $.stderr_text: "\n⚑ x was refused user (text is 2049 bytes, over 2048) ×1000\n" }
+          excludes: { $.stderr_text: "⚑ x: One more for" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"code\":\"too_large\",\"message\":\"text is 2049 bytes, over 2048\""
+              - "\"code\":\"limit\",\"message\":\"this request already made 1000 recorded operations\""
+  - id: cx-15-limits-of-sockets-model-and-questions
+    name: "one past each limit of a socket, a model call or a question is refused, recorded and answered with the limit, while the largest waits, reads and questions are taken"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<'WX'
+                      net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+                      net {"op":"write","handle":1,"to":"{local}","data_base64":"{rep:349526:AAAA}"}
+                      net {"op":"write","handle":1,"to":"{local}","data_base64":"{rep:349527:AAAA}"}
+                      net {"op":"write","handle":1,"to":"{local}","data_base64":"{rep:21836:AAAA}"}
+                      net {"op":"read","handle":1,"max_bytes":1048577,"timeout_ms":0}
+                      net {"op":"read","handle":1,"max_bytes":1048576,"timeout_ms":600001}
+                      net {"op":"read","handle":1,"max_bytes":1048576,"timeout_ms":0}
+                      net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":9,"tls":{"alpn":["1","2","3","4","5","6","7","8","9"]}}
+                      net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0,"tls":{"certificate_pem":"{rep:1048577:a}","key_pem":"a"}}
+                      model {"messages":[{"role":"user","text":"hi"}],"max_tokens":16385}
+                      model {"messages":[{"role":"user","text":"{rep:1048576:a}"}],"system":"b","max_tokens":10}
+                      user {"op":"ask","question":"Which?","choices":["1","2","3","4","5","6","7","8","9","10"]}
+                      user {"op":"ask","question":"Which?","choices":["1","2","3","4","5","6","7","8","9"]}
+                      WX
+            - { anthropic: { text: "Limits ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-15-${run.id}", x, "wasm:door-refusals", pin, "grants = [\"model\", \"user\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-15-${run.id}", project, --autopilot, "Limits for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: too_large, message: "the data is 1048578 bytes, over 1048576" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: too_large, message: "the data is over 1048576 bytes" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: too_large, message: "a datagram is at most 65507 bytes; this one is 65508" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: bad_request, message: "max_bytes must be 1 to 1048576" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: bad_request, message: "timeout_ms is 600001; it must be 0 to 600000" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.connect, error: bad_request, message: "alpn names 9 protocols; at most 8" }
+              - { type: extension_io, extension: x, kind: output_filter, door: net.listen, error: too_large, message: "certificate_pem is 1048577 bytes, over 1048576" }
+              - { type: extension_io, extension: x, kind: output_filter, door: model, error: bad_request, message: "max_tokens must be 1 to 16384" }
+              - { type: extension_io, extension: x, kind: output_filter, door: model, error: too_large, message: "the system and messages are 1048577 bytes, over 1048576" }
+              - { type: extension_io, extension: x, kind: output_filter, door: user, error: bad_request, message: "choices must have 1 to 9 entries, or be left out for a free-text answer" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[-1].body.messages[2].content[0].content":
+              - "\"code\":\"too_large\",\"message\":\"the data is 1048578 bytes, over 1048576\""
+              - "\"code\":\"too_large\",\"message\":\"the data is over 1048576 bytes\""
+              - "\"code\":\"too_large\",\"message\":\"a datagram is at most 65507 bytes; this one is 65508\""
+              - "\"code\":\"bad_request\",\"message\":\"max_bytes must be 1 to 1048576\""
+              - "\"code\":\"bad_request\",\"message\":\"timeout_ms is 600001; it must be 0 to 600000\""
+              - "\"code\":\"bad_request\",\"message\":\"alpn names 9 protocols; at most 8\""
+              - "\"code\":\"too_large\",\"message\":\"certificate_pem is 1048577 bytes, over 1048576\""
+              - "\"code\":\"bad_request\",\"message\":\"max_tokens must be 1 to 16384\""
+              - "\"code\":\"too_large\",\"message\":\"the system and messages are 1048577 bytes, over 1048576\""
+              - "\"code\":\"bad_request\",\"message\":\"choices must have 1 to 9 entries, or be left out for a free-text answer\""
+              - "\"code\":\"timed_out\",\"message\":\"no answer within the timeout\""
+              - "\"code\":\"no_user\""
+  - id: cx-16-limits-of-a-web-request
+    name: "one past each limit of an http request is refused, recorded and answered with the limit, and nothing is sent"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<'WX'
+                      http {"method":"{rep:33:A}","url":"http://127.0.0.1:9/"}
+                      http {"method":"GET","url":"http://127.0.0.1:9/","headers":[["a","{rep:65536:b}"]]}
+                      http {"method":"POST","url":"http://127.0.0.1:9/","body_base64":"{rep:5592406:AAAA}"}
+                      http {"method":"POST","url":"http://127.0.0.1:9/","body_base64":"{rep:5592407:AAAA}"}
+                      http {"method":"GET","url":"http://127.0.0.1:9/","timeout_seconds":601}
+                      http {"method":"GET","url":"http://127.0.0.1:9/","timeout_seconds":0}
+                      WX
+            - { anthropic: { text: "Limits ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-16-${run.id}", x, "wasm:door-http", pin, "grants = [\"http:127.0.0.1\", \"http:anthropic-sim\", \"http:api.example.test\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-16-${run.id}", project, --autopilot, "Limits for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: bad_request, message: "the method must be an HTTP token of at most 32 characters" }
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: too_large, message: "the headers are 65537 bytes, over 65536" }
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: too_large, message: "the body is 16777218 bytes, over 16777216" }
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: too_large, message: "the body is over 16777216 bytes" }
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: bad_request, message: "timeout_seconds is 601; it must be 1 to 600" }
+              - { type: extension_io, extension: x, kind: output_filter, door: http, error: bad_request, message: "timeout_seconds is 0; it must be 1 to 600" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[-1].body.messages[2].content[0].content":
+              - "\"code\":\"bad_request\",\"message\":\"the method must be an HTTP token of at most 32 characters\""
+              - "\"code\":\"too_large\",\"message\":\"the headers are 65537 bytes, over 65536\""
+              - "\"code\":\"too_large\",\"message\":\"the body is 16777218 bytes, over 16777216\""
+              - "\"code\":\"too_large\",\"message\":\"the body is over 16777216 bytes\""
+              - "\"code\":\"bad_request\",\"message\":\"timeout_seconds is 601; it must be 1 to 600\""
+              - "\"code\":\"bad_request\",\"message\":\"timeout_seconds is 0; it must be 1 to 600\""
+  - id: cx-17-limits-of-a-command
+    name: "a door command that asks for more output than the limit is refused, recorded and answered with it, and one that asks for the most runs"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input:
+                    command: |
+                      cat <<'WX'
+                      exec {"argv":["echo","past"],"max_output_bytes":16777217}
+                      exec {"argv":["echo","none"],"max_output_bytes":0}
+                      exec {"argv":["echo","most-${run.id}"],"max_output_bytes":16777216,"timeout_seconds":600}
+                      WX
+            - { anthropic: { text: "Limits ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-17-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["cx-17-${run.id}", project, --autopilot, "Limits for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, error: bad_request, message: "max_output_bytes is 16777217; it must be 1 to 16777216" }
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, error: bad_request, message: "max_output_bytes is 0; it must be 1 to 16777216" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[-1].body.messages[2].content[0].content":
+              - "\"code\":\"bad_request\",\"message\":\"max_output_bytes is 16777217; it must be 1 to 16777216\""
+              - "\"code\":\"bad_request\",\"message\":\"max_output_bytes is 0; it must be 1 to 16777216\""
+              - "\"stdout\":\"most-${run.id}\\n\""
+tables:
+  - id: cx-11-grant-that-cant-match
+    name: "an extension already in the config file with a grant that names an IPv4 address in its IPv6 form, or subdomains of a number, stops the start with a message that names the grant, what to write and where, before anything is sent; once the grants are right, a module that still asks for the old door is refused with how to go on without it"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["cx-11-${row.key}-${run.id}", t, "wasm:${row.module}", pin, "grants = [\"${row.grant}\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["cx-11-${row.key}-${run.id}", project, "Say hello for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "${row.message}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, key, module, grant, message]
+    rows:
+      - [cx-11-http, http, filter, "http:[::ffff:127.0.0.1]", "extension t: grants: http:[::ffff:127.0.0.1]: this is the IPv4 address 127.0.0.1 in its IPv6 form, which matches nothing; write http:127.0.0.1. Correct it in this file, or delete the extension's entry\n"]
+      - [cx-11-listen, listen, filter, "net.listen:[::ffff:127.0.0.1]", "extension t: grants: net.listen:[::ffff:127.0.0.1]: this is the IPv4 address 127.0.0.1 in its IPv6 form, which matches nothing; write net.listen:127.0.0.1. Correct it in this file, or delete the extension's entry\n"]
+      - [cx-11-hex, hex, filter, "net.connect:[::ffff:7f00:1]", "extension t: grants: net.connect:[::ffff:7f00:1]: this is the IPv4 address 127.0.0.1 in its IPv6 form, which matches nothing; write net.connect:127.0.0.1. Correct it in this file, or delete the extension's entry\n"]
+      - [cx-11-wildcard, wildcard, filter, "http:*.169.254", "extension t: grants: http:*.169.254: * stands for the subdomains of a name, and no name ends in a number; name each IP address. Correct it in this file, or delete the extension's entry\n"]
+      - [cx-11-wildcard-hex, wildcard-hex, filter, "net.connect:*.0xfe", "extension t: grants: net.connect:*.0xfe: * stands for the subdomains of a name, and no name ends in a number; name each IP address. Correct it in this file, or delete the extension's entry\n"]
+      - [cx-11-module, module, door-mapped, "net.listen:127.0.0.1", "zest: extension t: describe declares a door that doesn't parse: net.listen:[::ffff:127.0.0.1]: this is the IPv4 address 127.0.0.1 in its IPv6 form, which matches nothing; write net.listen:127.0.0.1. To start without it, run `zest extension off t`, or start once with `--clean`\n"]
+  - id: cx-12-add-refuses-a-door-that-cant-match
+    name: "zest extension add refuses a module that asks for an IPv4 address in its IPv6 form or for the subdomains of a number, which would cover IP addresses, says what to write instead, and writes nothing"
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["cx-12-${row.key}-${run.id}", add, "wasm:${row.module}", --output-filter, bash, --grant, "${row.door}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "${row.message}" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/cx-12-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, module, door, message]
+    rows:
+      - [cx-12-mapped, mapped, door-mapped, "net.listen:[::ffff:127.0.0.1]", "zest: extension door-mapped: describe declares a door that doesn't parse: net.listen:[::ffff:127.0.0.1]: this is the IPv4 address 127.0.0.1 in its IPv6 form, which matches nothing; write net.listen:127.0.0.1"]
+      - [cx-12-wildcard, wildcard, door-wild-address, "http:*.169.254", "zest: extension door-wild-address: describe declares a door that doesn't parse: http:*.169.254: * stands for the subdomains of a name, and no name ends in a number; name each IP address"]

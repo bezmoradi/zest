@@ -105,6 +105,9 @@ jobs:
       - name: Settings table
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh settings
+      - name: Commands in the documents
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh commands
       - name: Suites
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh suites
@@ -127,6 +130,9 @@ jobs:
       - name: Lint every module, for Linux, macOS and WebAssembly
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh go
+      - name: Report where code outside the core compares with its numbers
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh rules
 
   architecture:
     name: Architecture

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -8,41 +9,36 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const (
-	glyphBuild     = "⚒"
-	glyphBuildDiff = "±"
-)
-
 func (m *model) commitBuildCall(callID string, a permission.Action) {
-	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, build: a.Kind == permission.ActionBuild, costless: a.Kind != permission.ActionBuild}
-	glyph, text := glyphBuild+" ", "build "+m.reveal(strings.TrimSpace(a.Task))
+	m.explores[callID] = exploreStart{at: time.Now(), cost: m.spent, build: a.Kind == permission.ActionBuild, correction: a.Kind == permission.ActionBuildMessage, costless: a.Kind != permission.ActionBuild}
+	mark, text := buildCall, "build "+m.reveal(strings.TrimSpace(a.Task))
 	switch a.Kind {
+	case permission.ActionBuild:
+		m.buildAsked = cmp.Or(m.builderWork().CallID, callID)
+	case permission.ActionBuildMessage:
+		m.commitCall(buildCall, "to the builder: \""+m.reveal(a.Task)+"\"", asCommand)
+		return
 	case permission.ActionBuildDiff:
-		glyph, text = glyphBuildDiff+" ", strings.TrimSpace("build_diff "+m.revealLine(a.DiffPath))
+		mark, text = buildDiffCall, strings.TrimSpace("build_diff "+m.revealLine(a.DiffPath))
 	case permission.ActionBuildReport:
 		text = agentdomain.BuildReportTool
 	}
 	first, _, more := strings.Cut(text, "\n")
 	if more {
-		first += " …"
+		first += ellipsis
 	}
-	m.commitWrapped(span{glyph, m.th.command.Bold(true)}, first, m.th.command)
-}
-
-func (m *model) builderEvent(ev agentdomain.Event) bool {
-	return ev.ParentCallID != "" && ev.Kind == agentdomain.EventAssistantText
+	m.commitCall(mark, first, asCommand)
 }
 
 func (m *model) commitBuildReport(r *agentdomain.HandoffReport) {
 	if r == nil {
 		return
 	}
-	style := m.th.success
+	how := asDone
 	if r.Outcome() != agentdomain.ReportComplete {
-		style = m.th.danger
+		how = asError
 	}
-	lead := span{"  ", m.th.muted}
-	m.commitWrapped(lead, m.sanitize(r.Headline()), style)
+	m.commitNote(m.sanitize(r.Headline()), how)
 	statuses := r.Statuses()
 	for i, t := range r.Tasks {
 		s := statuses[i]
@@ -54,10 +50,10 @@ func (m *model) commitBuildReport(r *agentdomain.HandoffReport) {
 				line += ": " + evidence
 			}
 		}
-		m.commitWrapped(lead, m.sanitize(line), m.th.muted)
+		m.commitNote(m.sanitize(line), asDetail)
 	}
 	for _, fact := range r.Facts() {
-		m.commitWrapped(lead, m.revealLine(fact), m.th.muted)
+		m.commitNote(m.revealLine(fact), asDetail)
 	}
 }
 
@@ -69,7 +65,7 @@ func (m *model) buildFactLines(facts []string) func() []string {
 	return func() []string {
 		var lines []string
 		for _, fact := range shown {
-			lines = append(lines, gutter(span{"  ", m.th.muted}, "  ", wrapLines(fact, m.width-2), m.th.muted)...)
+			lines = append(lines, m.look.noteLines(m.width, fact)...)
 		}
 		return lines
 	}

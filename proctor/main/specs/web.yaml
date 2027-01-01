@@ -60,7 +60,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 2 }
 
   - id: web-02-off-sends-no-web-tools
-    name: with web.enabled = false in the config file no request offers web_search or web_fetch, and zest config show says web.enabled is false
+    name: with web.enabled = false in the config file no request offers web_search or web_fetch, each has the beta header a later change of tools needs, and zest config show says web.enabled is false
     steps:
       - id: state
         do: zest.run
@@ -99,6 +99,7 @@ scenarios:
             $.count: 1
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
+          contains: { "$.entries[0].headers.anthropic-beta[0]": inline-tools-2026-09-15 }
           excludes: { "$.entries[0].body.tools": [web_search, web_fetch] }
       - id: show
         do: zest.run
@@ -932,7 +933,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: three-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w16-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: three-shown
@@ -978,7 +978,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w17-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: running
@@ -992,7 +991,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: steer-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w17-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: answered
@@ -1026,7 +1024,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/w18-${run.id}/sessions/20260102-100000-0000aa18.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa18\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w18-${run.id}/sessions/20260102-100000-0000aa18.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa18\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1058,7 +1056,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: retry-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w18-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: retried
@@ -1069,7 +1066,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[2].content[0].type": "tool_result", "$.entries[1].body.messages[3].role": "assistant", "$.entries[1].body.messages[4].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 3, "$.entries[0].body.messages[2].content": 1, "$.entries[1].body.messages": 6}, "contains": {"$.entries[1].body.messages[5].content[0].text": "Zest note: "}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[2].content[0].type": "tool_result", "$.entries[1].body.messages[3].role": "assistant", "$.entries[1].body.messages[4].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 3, "$.entries[0].body.messages[2].content": 1, "$.entries[1].body.messages": 7}, "contains": {"$.entries[1].body.messages[5].content[0].text": "Zest note: "}}
       - id: search-shown
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
@@ -1109,7 +1106,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/w20-${run.id}/sessions/20260102-100000-0000aa20.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa20\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_cancelled\", \"run_id\": \"r1\", \"reason\": \"cancelled\", \"exit_code\": 130, \"message\": \"cancelled\"}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w20-${run.id}/sessions/20260102-100000-0000aa20.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa20\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_cancelled\", \"run_id\": \"r1\", \"reason\": \"cancelled\", \"exit_code\": 130, \"message\": \"cancelled\"}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1128,7 +1125,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[1].content[0].type": "tool_use", "$.entries[0].body.messages[2].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 4, "$.entries[0].body.messages[1].content": 1}, "excludes": {"$.entries[0].body.messages": "server_tool_use"}, "contains": {"$.entries[0].body.messages[3].content[0].text": "Something else"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[1].content[0].type": "tool_use", "$.entries[0].body.messages[2].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 5, "$.entries[0].body.messages[1].content": 1}, "excludes": {"$.entries[0].body.messages": "server_tool_use"}, "contains": {"$.entries[0].body.messages[3].content[0].text": "Something else"}}
 
   - id: web-21-off-does-not-wait-for-a-search
     name: "/retry of a run that stopped while a web search waited for its result, after web access was turned off, tells the model at once and takes the web tools away: the search is left out of that request and of the next, so it never runs"
@@ -1145,7 +1142,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/w21-${run.id}/sessions/20260102-100000-0000aa21.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa21\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w21-${run.id}/sessions/20260102-100000-0000aa21.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa21\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1181,7 +1178,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: retry-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w21-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: retried
@@ -1192,7 +1188,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[1].content[0].type": "tool_use", "$.entries[0].body.messages[2].content[0].type": "tool_result", "$.entries[0].body.messages[4]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[4]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "length": {"$.entries[0].body.messages": 5, "$.entries[0].body.messages[1].content": 1, "$.entries[1].body.messages": 7}, "excludes": {"$.entries[0].body.messages": "server_tool_use", "$.entries[1].body.messages": "server_tool_use"}, "contains": {"$.entries[0].body.messages[3].content[0].text": ["<web-access>\nThe user turned web access off", "Zest note: "], "$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[1].content[0].type": "tool_use", "$.entries[0].body.messages[2].content[0].type": "tool_result", "$.entries[0].body.messages[4].role": "system", "$.entries[0].body.messages[4].content[0]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, "$.entries[0].body.messages[4].content[1]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, "$.entries[1].body.messages[4].role": "system", "$.entries[1].body.messages[4].content[0]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, "$.entries[1].body.messages[4].content[1]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}}, "length": {"$.entries[0].body.messages": 5, "$.entries[0].body.messages[1].content": 1, "$.entries[1].body.messages": 7}, "excludes": {"$.entries[0].body.messages": "server_tool_use", "$.entries[1].body.messages": "server_tool_use"}, "contains": {"$.entries[0].body.messages[3].content[0].text": ["<web-access>\nThe user turned web access off", "Zest note: "], "$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: web-22-off-does-not-wait-on-fixed-tools
     name: "on a model that takes no tool-change message, /retry of a run that stopped while a web search waited for its result, after web access was turned off, tells the model at once: the request offers no web tool and leaves the search out, and so does the next"
@@ -1209,7 +1205,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/w22-${run.id}/sessions/20260102-100000-0000aa22.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa22\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-sonnet-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w22-${run.id}/sessions/20260102-100000-0000aa22.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa22\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-sonnet-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1245,7 +1241,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: retry-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w22-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: retried
@@ -1273,7 +1268,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/w23-${run.id}/sessions/20260102-100000-0000aa23.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa23\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r0\", \"text\": \"Hello\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"assistant_message\", \"run_id\": \"r0\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Hi.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"run_completed\", \"run_id\": \"r0\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w23-${run.id}/sessions/20260102-100000-0000aa23.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa23\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r0\", \"text\": \"Hello\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"assistant_message\", \"run_id\": \"r0\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Hi.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"run_completed\", \"run_id\": \"r0\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1305,7 +1300,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: retry-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "w23-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: retried
@@ -1316,7 +1310,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[0].body.messages[4].content[0].type": "server_tool_use", "$.entries[0].body.messages[5].content[0].type": "tool_result", "$.entries[1].body.messages[7].content[0].type": "tool_result", "$.entries[1].body.messages[9]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "length": {"$.entries[0].body.messages": 6, "$.entries[0].body.messages[5].content": 1, "$.entries[1].body.messages": 10}, "contains": {"$.entries[1].body.messages[8].content[0].text": "<web-access>\nThe user turned web access on again"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[0].body.messages[4].content[0].type": "server_tool_use", "$.entries[0].body.messages[5].content[0].type": "tool_result", "$.entries[1].body.messages[7].content[0].type": "tool_result", "$.entries[1].body.messages[9].role": "system", "$.entries[1].body.messages[9].content[0]": {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, "$.entries[1].body.messages[9].content[1]": {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}}, "length": {"$.entries[0].body.messages": 6, "$.entries[0].body.messages[5].content": 1, "$.entries[1].body.messages": 10}, "contains": {"$.entries[1].body.messages[8].content[0].text": "<web-access>\nThe user turned web access on"}}
 
   - id: sh-62-long-web-error-code
     name: "an error code of a web search or page read that is long, holds a line break or the API key shows on one line, cut and with the key hidden"
@@ -1598,8 +1592,8 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "responses"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.input[2]": {"type": "web_search_call", "id": "ws_w27a", "status": "completed", "action": {"type": "search", "queries": ["w27 one ${run.id}", "w27 two ${run.id}"]}}}}
 
-  - id: web-28-page-read-with-the-other-services
-    name: "with Grok, OpenRouter and Vercel AI Gateway a page the model opens is a web record of kind fetch with its URL and no cost of its own"
+  - id: web-28-page-read-with-grok
+    name: "with Grok a page the model opens is a web record of kind fetch with its URL and no cost of its own"
     steps:
       - id: state
         do: zest.run
@@ -1637,68 +1631,4 @@ scenarios:
       - id: requests-grok
         do: anthropic.received
         with: {"after": "${mark_grok}", "where": {"$.route": "grok_responses"}}
-        expect: {"equal": {"$.count": 1}}
-      - id: config-openrouter
-        do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/w28-openrouter-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: config-openrouter-there
-        do: files.read
-        with: {"root": "state", "path": "w28-openrouter-${run.id}/config.toml"}
-        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"}}
-      - id: answer_openrouter
-        do: anthropic.respond
-        as: answers_openrouter
-        with:
-          route: openrouter_responses
-          answers:
-            - headers: { Content-Type: text/event-stream }
-              text: |+
-                event: response.output_text.delta
-                data: {"type": "response.output_text.delta", "delta": "Read openrouter for ${run.id}."}
-
-                event: response.completed
-                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "openai/gpt-6.2-sol", "output": [{"type": "openrouter:web_search", "id": "ws_1", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w28-openrouter-${run.id}"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read openrouter for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 1000, "output_tokens": 100, "cost": 0.02}}}
-
-        expect: {"equal": {"$.active": true}}
-        save: {"mark_openrouter": "$.last_seq"}
-      - id: run-openrouter
-        do: services.run
-        with: {"command": "jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w28-openrouter-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "fetch", "url": "https://example.com/w28-openrouter-${run.id}", "cost_usd": 0}]}}
-      - id: requests-openrouter
-        do: anthropic.received
-        with: {"after": "${mark_openrouter}", "where": {"$.route": "openrouter_responses"}}
-        expect: {"equal": {"$.count": 1}}
-      - id: config-vercel
-        do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/w28-vercel-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: config-vercel-there
-        do: files.read
-        with: {"root": "state", "path": "w28-vercel-${run.id}/config.toml"}
-        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"}}
-      - id: answer_vercel
-        do: anthropic.respond
-        as: answers_vercel
-        with:
-          route: vercel_responses
-          answers:
-            - headers: { Content-Type: text/event-stream }
-              text: |+
-                event: response.output_text.delta
-                data: {"type": "response.output_text.delta", "delta": "Read vercel for ${run.id}."}
-
-                event: response.completed
-                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "openai/gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_1", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w28-vercel-${run.id}"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read vercel for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 1000, "output_tokens": 100}}}
-
-        expect: {"equal": {"$.active": true}}
-        save: {"mark_vercel": "$.last_seq"}
-      - id: run-vercel
-        do: services.run
-        with: {"command": "jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w28-vercel-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "fetch", "url": "https://example.com/w28-vercel-${run.id}", "cost_usd": 0}]}}
-      - id: requests-vercel
-        do: anthropic.received
-        with: {"after": "${mark_vercel}", "where": {"$.route": "vercel_responses"}}
         expect: {"equal": {"$.count": 1}}

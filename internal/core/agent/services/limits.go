@@ -26,6 +26,16 @@ func (r *Runner) budgetForRun() *domain.Budget {
 	return domain.NewBudget(r.limits)
 }
 
+func (rn *run) takeLimits() {
+	if rn.lent != nil {
+		return
+	}
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.maxOutputTokens = rn.Runner.maxOutputTokens
+	rn.budget.UseLimits(rn.limits)
+}
+
 func (r *Runner) countFor(message *domain.Budget) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -48,7 +58,7 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 	if r.activeRun != "" {
 		return nil, ErrBusy
 	}
-	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: r.budgetForRun(), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
+	rn := &run{Runner: r, ctx: ctx, id: newRunID(), work: &work{budget: r.budgetForRun(), repeats: &domain.RepeatWatch{}}, maxOutputTokens: r.maxOutputTokens}
 	rn.doors = newDoorKeeper(rn)
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err

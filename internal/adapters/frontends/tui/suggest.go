@@ -1,9 +1,21 @@
 package tui
 
+import "slices"
+
 const (
 	suggestContinue = "continue"
 	suggestKey      = " · Tab to use it"
 )
+
+var (
+	idlePlaceholders  = placeholders("Describe a task", " or hit / for commands")
+	taskPlaceholders  = placeholders("Message the current task", " or `/queue` the next one")
+	queuePlaceholders = []string{keysEnterTo + "queue for later"}
+)
+
+func placeholders(short, more string) []string {
+	return []string{short + more, short}
+}
 
 func (m *model) suggestion() string {
 	switch {
@@ -16,13 +28,24 @@ func (m *model) suggestion() string {
 }
 
 func (m *model) refreshPlaceholder() {
+	m.placeholder = ""
 	if s := m.suggestion(); s != "" {
 		m.input.Placeholder = s + suggestKey
 		return
 	}
-	m.input.Placeholder = placeholder
-	if hinted := placeholder + commandsHint; cellWidth(glyphUser+" "+hinted) < m.width {
-		m.input.Placeholder = hinted
+	texts := idlePlaceholders
+	switch {
+	case m.picking:
+	case m.steerable():
+		texts = taskPlaceholders
+	case m.run != nil:
+		texts = queuePlaceholders
+	}
+	m.input.Placeholder = ""
+	fits := func(text string) bool { return m.th.proseWidth(glyphUser+" "+text) < m.width }
+	if i := slices.IndexFunc(texts, fits); i >= 0 {
+		m.placeholder = texts[i]
+		m.input.Placeholder = m.th.proseText(m.placeholder)
 	}
 }
 

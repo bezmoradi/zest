@@ -233,7 +233,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once / [n]o or Enter:", "a26t-${run.id}/bin/ls", "inside the project"] }
+          contains: { $.stdout_text: ["Allow? [Y]es once / [N]o or Enter:", "a26t-${run.id}/bin/ls", "inside the project"] }
       - id: deny
         do: zest.stdin
         on: tty
@@ -310,7 +310,7 @@ scenarios:
       - id: always-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "a" }
         expect: { equal: { $.closed: false } }
       - id: no-always
@@ -349,11 +349,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*UI note seen for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*UI note seen for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -425,7 +424,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -434,6 +433,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Repository ls answered for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*Repository ls answered for ${run.id}.*\x07.*' }
       - id: not-ran
         do: files.read
         with: { root: project, path: "a26r-${run.id}/a26r-ran" }
@@ -447,7 +447,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -608,11 +607,11 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Run this command?" }
-          matches: { $.stdout_text: '(?s).*↪(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*m19-${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*↬(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*m19-${run.id}.*' }
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -632,11 +631,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Wrapped command declined for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Wrapped command declined for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -682,11 +680,11 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "Apply this edit?" }
-          matches: { $.stdout_text: '(?s).*↪(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*e19-${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*↬(?:\x1b\[[0-9;:?]*[A-Za-z]|[ ])*·(?:\x1b\[[0-9;:?]*[A-Za-z])*e19-${run.id}.*' }
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -710,11 +708,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Wrapped diff declined for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Wrapped diff declined for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -805,11 +802,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Linked edit done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Linked edit done for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -855,7 +851,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once / [n]o or Enter:", "outside the project", "leads to:", "${target}/notes-${run.id}.txt"] }
+          contains: { $.stdout_text: ["Allow? [Y]es once / [N]o or Enter:", "outside the project", "leads to:", "${target}/notes-${run.id}.txt"] }
       - id: deny
         do: zest.stdin
         on: tty
@@ -945,6 +941,61 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
 
+  - id: ah-68-wrapped-line-keeps-its-mark
+    name: "at the question of --print a command line longer than the window goes on after ↬, so no part of it starts where a row of Zest's does, with tabs in it too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ah68-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "ah68-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ok #                                                                     why:     fine-${run.id}\n\techo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  why:     tab-${run.id}" } } } }
+            - { anthropic: { text: "Long line declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Propose a long line for ${run.id}"], env: { ZEST_HOME: "${state}/ah68-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["\r\n    echo ok #                                                                   \r\n  ↬   why:     fine-${run.id}\r\n    →\techo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\r\n  ↬   why:     tab-${run.id}\r\n", "Allow? [Y]es once"] }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Long line declined for ${run.id}.", "zest-exit=0"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
   - id: ah-30-long-command-line-prompt
     name: the line prompt of --print gives a command's line count and shows a run of blank lines as one [N blank lines] line, so a dangerous first line isn't pushed out of the window by blank ones
     steps:
@@ -968,7 +1019,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*  command \(302 lines\):\r?\n    echo top-${run.id}\r?\n    \[300 blank lines\]\r?\n    echo done-${run.id}\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*  command \(302 lines\):\r?\n    echo top-${run.id}\r?\n  \[300 blank lines\]\r?\n    echo done-${run.id}\r?\n.*Allow\? \[Y\]es once.*' }
       - id: deny
         do: zest.stdin
         on: tty
@@ -1228,7 +1279,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n┃ @@ -1,5 \+1,5 @@\n┃ -all:\n┃ \+all:·\n┃     echo a\n┃ -    four\n┃ -plain ${run.id}\n┃ \+→  four\n┃ \+plain ${run.id}→\n┃     keep\n.*' }
       - id: allow-edit
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edited
@@ -1242,10 +1293,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ Run this command\?\n┃ ▶ cat > ah46-${run.id}\.out <<EOF\n┃     two···\n┃   →   tab→\n┃   EOF\n┃   true·\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command\?\n┃ ► cat > ah46-${run.id}\.out <<EOF\n┃     two···\n┃   →   tab→\n┃   EOF\n┃   true·\n.*' }
       - id: allow-command
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -1254,7 +1305,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n▶ cat > ah46-${run.id}\.out <<EOF\n    two···\n  →   tab→\n  EOF\n  true·\n.*Spacing done ${run.id}\..*' }
+          matches: { $.stdout_text: '(?s).*\n► cat > ah46-${run.id}\.out <<EOF\n    two···\n  →   tab→\n  EOF\n  true·\n.*Spacing done ${run.id}\..*' }
       - id: ran
         do: files.read
         with: { root: project, path: "ah46-${run.id}.out" }
@@ -1316,7 +1367,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ ▶ echo a{67}→\n┃ ↪ b ${run.id}\n┃   echo c{67}→\n┃ ↪ →\n┃   echo d{71}\n┃ ↪ →   z\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ ► echo a{67}→\n┃ ↬ b ${run.id}\n┃   echo c{67}→\n┃ ↬ →\n┃   echo d{71}\n┃ ↬ →   z\n.*' }
       - id: deny
         do: zest.run
         wait: 500ms
@@ -1461,7 +1512,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*    @@ -1,4 \+1,4 @@\r?\n    -all:\r?\n    \+all:·\r?\n     \s*echo a\r?\n    -    four\r?\n    \+→\s+four→\r?\n     \s*keep\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*    @@ -1,4 \+1,4 @@\r?\n    -all:\r?\n    \+all:·\r?\n     \s*echo a\r?\n    -    four\r?\n    \+→\s+four→\r?\n     \s*keep\r?\n.*Allow\? \[Y\]es once.*' }
       - id: no-diff
         do: zest.stdin
         on: tty
@@ -1473,7 +1524,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*  command \(3 lines\):\r?\n    printf ''a··\r?\n    →\s+b→\r?\n    '' # ${run.id}··\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*  command \(3 lines\):\r?\n    printf ''a··\r?\n    →\s+b→\r?\n    '' # ${run.id}··\r?\n.*Allow\? \[Y\]es once.*' }
       - id: no-command
         do: zest.stdin
         on: tty
@@ -1485,7 +1536,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*  old text \(5 lines\):\r?\n    all:\r?\n    \s*echo a\r?\n        four\r?\n    \s*keep\r?\n    \r?\n  new text \(5 lines\):\r?\n    all:·\r?\n    \s*echo a\r?\n    →\s+four→\r?\n    \s*keep\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*  old text \(5 lines\):\r?\n    all:\r?\n    \s*echo a\r?\n        four\r?\n    \s*keep\r?\n    \r?\n  new text \(5 lines\):\r?\n    all:·\r?\n    \s*echo a\r?\n    →\s+four→\r?\n    \s*keep\r?\n.*Allow\? \[Y\]es once.*' }
       - id: no-texts
         do: zest.stdin
         on: tty
@@ -1549,10 +1600,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ printf 'a→  b' # ${run.id}\n┃   printf 'a   b' # ${run.id}\n"] }
+          contains: { $.stdout_text: ["► printf 'a→  b' # ${run.id}\n┃   printf 'a   b' # ${run.id}\n"] }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept
@@ -1561,7 +1612,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ printf 'a→  b' # ${run.id}\n  printf 'a   b' # ${run.id}\n", "Tabs told apart ${run.id}."] }
+          contains: { $.stdout_text: ["► printf 'a→  b' # ${run.id}\n  printf 'a   b' # ${run.id}\n", "Tabs told apart ${run.id}."] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1595,7 +1646,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*  command \(4 lines\):\r?\n    echo end\\u00b7 ${run.id}\\u00b7\r?\n    echo real\\u2192\r?\n    echo space·\r?\n    echo t→\s+b\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*  command \(4 lines\):\r?\n    echo end\\u00b7 ${run.id}\\u00b7\r?\n    echo real\\u2192\r?\n    echo space·\r?\n    echo t→\s+b\r?\n.*Allow\? \[Y\]es once.*' }
       - id: no-command
         do: zest.stdin
         on: tty
@@ -1606,7 +1657,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*    \+?dot\\u00b7\r?\n    \+?blank·\r?\n    \+?arrow\\u2192\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*    \+?dot\\u00b7\r?\n    \+?blank·\r?\n    \+?arrow\\u2192\r?\n.*Allow\? \[Y\]es once.*' }
       - id: no-edit
         do: zest.stdin
         on: tty
@@ -1632,7 +1683,7 @@ scenarios:
       - id: ui-deny
         do: zest.stdin
         on: ui
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.bytes: 1 } }
       - id: ui-kept
@@ -1692,7 +1743,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked
@@ -1701,10 +1751,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  {\"text\":→", "┃ Call this MCP tool?\n┃ ⚙ fake · echo\n┃   {\"text\":→", "\"a${run.id}\",   \"x\":→"] }
+          contains: { $.stdout_text: ["\n  {\"text\":→", "┃ Call this MCP tool?\n┃ ❖ fake · echo\n┃   {\"text\":→", "\"a${run.id}\",   \"x\":→"] }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied
@@ -1768,7 +1818,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked
@@ -1780,7 +1829,7 @@ scenarios:
           contains: { $.stdout_text: ["\n  {\"lines\":→", "┃ Call this extension tool?", "┃   {\"lines\":→"] }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied

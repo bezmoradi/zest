@@ -15,6 +15,7 @@ const (
 type KeyHider struct {
 	hide func(text string) string
 	mark string
+	used bool
 }
 
 type Key interface {
@@ -23,7 +24,11 @@ type Key interface {
 }
 
 func NewKeyHider(hide func(text string) string, key Key) KeyHider {
-	return KeyHider{hide: hide, mark: key.String()}
+	return KeyHider{hide: hide, mark: key.String(), used: key.Reveal() != ""}
+}
+
+func (h KeyHider) HasKey() bool {
+	return h.used
 }
 
 func (h KeyHider) Hide(text string) string {

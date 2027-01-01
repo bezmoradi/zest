@@ -7,11 +7,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
+	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
@@ -25,12 +27,89 @@ func logLeftFiles(ctx context.Context, logger contracts.Logger) func(string, err
 
 func takesNone(string, error) {}
 
-func newSnapshots(cfg configs.Config, left func(sessionID string, err error)) sessionports.SnapshotStore {
+func newSnapshots(cfg configs.Config, config func() configs.Config, left func(sessionID string, err error)) sessionports.SnapshotStore {
 	own := zestFolders(cfg.Paths)
-	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), own, container.QuarantinePrefix, snapshotGit, left), sessionservices.RootGuards{
+	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), childEnv(config), ownInside(own), container.QuarantinePrefix, snapshotGit, excludesOf(cfg.Paths), trackedFiles, left), sessionservices.RootGuards{
 		HoldsHome: rootHoldsHome,
 		InsideOwn: func(root string) bool { return rootInsideAny(root, own) },
 	})
+}
+
+func ownInside(own []string) func(root string) []string {
+	return func(root string) []string {
+		var inside []string
+		add := func(place string) bool {
+			below, found := contain.Respelled(place, []string{root})
+			rel, _ := contain.Rel(root, below)
+			if rel = filepath.ToSlash(rel); found && rel != "." && !slices.Contains(inside, rel) {
+				inside = append(inside, rel)
+			}
+			return found
+		}
+		for _, place := range own {
+			if !add(place) {
+				continue
+			}
+			if named, ok := contain.RealPathOnDisk(place); ok {
+				add(named)
+			}
+		}
+		return inside
+	}
+}
+
+func excludesOf(paths configs.Paths) func(string) ([]byte, error) {
+	return func(root string) ([]byte, error) { return read.GitExcludes(userExcludes(paths), root) }
+}
+
+func trackedFiles(root string) ([]string, error) {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	top, found, err := contain.RepositoryTop(real)
+	if err != nil || !found {
+		return nil, err
+	}
+	index, err := read.GitIndex(top)
+	if err != nil {
+		return nil, err
+	}
+	names, err := gitdir.TrackedFiles(index)
+	if err != nil || top == real {
+		return names, err
+	}
+	below, err := filepath.Rel(top, real)
+	if err != nil {
+		return nil, err
+	}
+	var inside []string
+	for _, name := range names {
+		if rel, ok := strings.CutPrefix(name, filepath.ToSlash(below)+"/"); ok {
+			inside = append(inside, rel)
+		}
+	}
+	return inside, nil
+}
+
+type undoSetting struct {
+	sessionports.SnapshotStore
+	config func() configs.Config
+}
+
+func (s undoSetting) For(sessionID, root string) sessionports.Snapshots {
+	if !s.config().Undo {
+		return nil
+	}
+	return s.SnapshotStore.For(sessionID, root)
+}
+
+func always(cfg configs.Config) func() configs.Config {
+	return func() configs.Config { return cfg }
+}
+
+func sessionSnapshots(cfg configs.Config, config func() configs.Config, left func(sessionID string, err error)) sessionports.SnapshotStore {
+	return undoSetting{SnapshotStore: newSnapshots(cfg, config, left), config: config}
 }
 
 func rootInsideAny(root string, dirs []string) bool {

@@ -4,6 +4,7 @@ import (
 	"io"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -46,23 +47,28 @@ type terminalFile interface {
 	Fd() uintptr
 }
 
-type cursorOutput struct {
+type terminalOutput struct {
 	terminalFile
-	mu     sync.Mutex
-	placed bool
-	hidden bool
+	mu       sync.Mutex
+	placed   bool
+	hidden   bool
+	tab      atomic.Int32
+	tabShown tabState
 }
 
-func (o *cursorOutput) Write(p []byte) (int, error) {
+func (o *terminalOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if _, err := o.terminalFile.Write(cursorSequence.ReplaceAllFunc(p, o.translate)); err != nil {
 		return 0, err
 	}
+	if err := o.writeTabState(); err != nil {
+		return 0, err
+	}
 	return len(p), nil
 }
 
-func (o *cursorOutput) translate(sequence []byte) []byte {
+func (o *terminalOutput) translate(sequence []byte) []byte {
 	switch string(sequence) {
 	case ansi.ShowCursor:
 		o.placed = true

@@ -3,7 +3,6 @@ package wazero
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -42,7 +41,7 @@ func (g *grantFS) requested(rel string) string {
 	return filepath.Join(g.top.path, filepath.FromSlash(rel))
 }
 
-func (g *grantFS) writable(paths ...string) experimentalsys.Errno {
+func (g *grantFS) writable(w *walk, name string, paths ...string) experimentalsys.Errno {
 	if g.readOnly {
 		return experimentalsys.EROFS
 	}
@@ -51,7 +50,91 @@ func (g *grantFS) writable(paths ...string) experimentalsys.Errno {
 			return experimentalsys.EROFS
 		}
 	}
+	return g.frozenOnDisk(w, name)
+}
+
+func (g *grantFS) frozenOnDisk(w *walk, name string) experimentalsys.Errno {
+	if len(g.frozen) == 0 {
+		return 0
+	}
+	var reached []fileID
+	for _, fd := range w.fds {
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			return experimentalsys.UnwrapOSError(err)
+		}
+		reached = append(reached, idOf(&st))
+	}
+	if st, errno := w.lstat(name); errno == 0 {
+		reached = append(reached, idOf(&st))
+	} else if errno != experimentalsys.ENOENT {
+		return errno
+	}
+	for _, frozen := range g.frozen {
+		id, exists, errno := idAt(frozen)
+		if errno != 0 {
+			return errno
+		}
+		if exists && slices.Contains(reached, id) {
+			return experimentalsys.EROFS
+		}
+	}
 	return 0
+}
+
+func (g *grantFS) holdsFrozen(w *walk, name string) experimentalsys.Errno {
+	st, errno := w.lstat(name)
+	if errno != 0 {
+		return errno
+	}
+	for _, frozen := range g.frozen {
+		for dir := filepath.Dir(frozen); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			id, exists, errno := idAt(dir)
+			if errno != 0 {
+				return errno
+			}
+			if exists && id == idOf(&st) {
+				return experimentalsys.EROFS
+			}
+		}
+	}
+	return 0
+}
+
+func idAt(path string) (id fileID, exists bool, errno experimentalsys.Errno) {
+	var st unix.Stat_t
+	err := unix.Stat(path, &st)
+	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
+		return fileID{}, false, 0
+	}
+	if err != nil {
+		return fileID{}, false, experimentalsys.UnwrapOSError(err)
+	}
+	return idOf(&st), true, 0
+}
+
+func asBelow(root, p string) (string, experimentalsys.Errno) {
+	if inside(root, p) {
+		return p, 0
+	}
+	rootID, exists, errno := idAt(root)
+	if errno != 0 || !exists {
+		return p, errno
+	}
+	rest := ""
+	for dir := p; ; dir = filepath.Dir(dir) {
+		id, exists, errno := idAt(dir)
+		if errno != 0 {
+			return "", errno
+		}
+		if exists && id == rootID {
+			return filepath.Join(root, rest), 0
+		}
+		if dir == filepath.Dir(dir) {
+			return p, 0
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 func inside(folder, p string) bool {
@@ -61,13 +144,13 @@ func inside(folder, p string) bool {
 
 func (g *grantFS) note(write bool, change, p string) {
 	if !g.top.own {
-		g.door.files.note(write, change, p)
+		g.door.noteFile(write, change, p)
 	}
 }
 
 func (g *grantFS) noteRename(from, to string) {
 	if !g.top.own {
-		g.door.files.noteRename(from, to)
+		g.door.files.Keep(&g.door.files.Renamed, from+" → "+to)
 	}
 }
 
@@ -78,13 +161,15 @@ func (g *grantFS) ask(w *walk, write bool, change, requested, reached string) ex
 	if g.door == nil || g.door.keeper == nil {
 		return experimentalsys.EACCES
 	}
+	for _, p := range []*string{&requested, &reached} {
+		var errno experimentalsys.Errno
+		if *p, errno = asBelow(g.door.realRoot, *p); errno != 0 {
+			return errno
+		}
+	}
 	f := domain.DoorFile{Entry: g.door.ext.Name, Write: write, Change: change, Path: requested, Reached: reached, RealRoot: g.door.realRoot}
 	if write {
-		dirs, err := w.gitDirs(g.door.realRoot)
-		if err != nil {
-			return g.door.fail(fmt.Errorf("looking for git folders around %s: %w", requested, err))
-		}
-		f.GitDirs = dirs
+		f.GitDirs, f.GitUnclear = w.gitDirs(g.door.realRoot, g.door.session.loader.git)
 	}
 	return g.door.fileAnswer(f)
 }
@@ -111,7 +196,7 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 	requested, reached := g.requested(rel), w.reached(name)
 	change := changeWrite
 	if write {
-		if errno := g.writable(requested, reached); errno != 0 {
+		if errno := g.writable(w, name, requested, reached); errno != 0 {
 			return nil, errno
 		}
 		st, errno := w.lstat(name)
@@ -308,7 +393,7 @@ func (g *grantFS) change(rel, change string, mustExist bool, do func(dir int, na
 		return "", experimentalsys.EINVAL
 	}
 	requested, reached := g.requested(rel), w.reached(name)
-	if errno := g.writable(requested, reached); errno != 0 {
+	if errno := g.writable(w, name, requested, reached); errno != 0 {
 		return "", errno
 	}
 	st, errno := w.lstat(name)
@@ -392,7 +477,7 @@ func (g *grantFS) Rename(from, to string) (errno experimentalsys.Errno) {
 	if _, errno := src.lstat(srcName); errno != 0 {
 		return errno
 	}
-	if errno := g.writable(g.requested(from), reachedFrom); errno != 0 {
+	if errno := firstErrno(g.writable(src, srcName, g.requested(from), reachedFrom), g.holdsFrozen(src, srcName)); errno != 0 {
 		return errno
 	}
 	if errno := canWrite(src, thisFolder); errno != 0 {
@@ -434,7 +519,7 @@ func (g *grantFS) Utimens(rel string, atim, mtim int64) (errno experimentalsys.E
 	if _, errno := w.lstat(name); errno != 0 {
 		return errno
 	}
-	if errno := g.writable(g.requested(rel), w.reached(name)); errno != 0 {
+	if errno := g.writable(w, name, g.requested(rel), w.reached(name)); errno != 0 {
 		return errno
 	}
 	ts := []unix.Timespec{timespec(atim), timespec(mtim)}
@@ -474,46 +559,18 @@ func statOf(st *unix.Stat_t) sys.Stat_t {
 	}
 }
 
-type fileLog struct {
-	read, created, changed, renamed, deleted []string
-	more                                     int
-}
-
-func (l *fileLog) count() int {
-	return len(l.read) + len(l.created) + len(l.changed) + len(l.renamed) + len(l.deleted)
-}
-
-func (l *fileLog) add(list *[]string, p string) {
-	if slices.Contains(*list, p) {
-		return
-	}
-	if l.count() >= domain.MaxDoorFilePaths {
-		l.more++
-		return
-	}
-	*list = append(*list, p)
-}
-
-func (l *fileLog) note(write bool, change, p string) {
+func (d *doorCall) noteFile(write bool, change, p string) {
+	files := &d.files
 	switch {
 	case !write:
-		l.add(&l.read, p)
+		files.Keep(&files.Read, p)
 	case change == changeCreate:
-		l.add(&l.created, p)
+		files.Keep(&files.Created, p)
 	case change == changeDelete:
-		l.add(&l.deleted, p)
+		files.Keep(&files.Deleted, p)
 	default:
-		l.add(&l.changed, p)
+		files.Keep(&files.Changed, p)
 	}
-}
-
-func (l *fileLog) noteRename(from, to string) { l.add(&l.renamed, from+" → "+to) }
-
-func (l *fileLog) summary() *domain.DoorFiles {
-	if l.count() == 0 && l.more == 0 {
-		return nil
-	}
-	return &domain.DoorFiles{Read: l.read, Created: l.created, Changed: l.changed, Renamed: l.renamed, Deleted: l.deleted, More: l.more}
 }
 
 func filesDoor(e domain.ActiveExtension) permission.DoorKind {
@@ -532,9 +589,7 @@ func (d *doorCall) fileAnswer(f domain.DoorFile) experimentalsys.Errno {
 	if refused, ok := d.refusedPaths[f.Path]; ok {
 		return refused
 	}
-	if d.ops >= domain.MaxDoorOperations {
-		f.OverLimit = fmt.Sprintf("this request already made %d recorded operations", domain.MaxDoorOperations)
-	}
+	f.OverLimit = d.request.OverLimit()
 	d.timer.Pause()
 	answer, err := d.keeper.File(d.ctx, d.scope, f)
 	d.timer.Resume(0)
@@ -542,7 +597,7 @@ func (d *doorCall) fileAnswer(f domain.DoorFile) experimentalsys.Errno {
 		return d.fail(err)
 	}
 	if answer.Asked {
-		d.ops++
+		d.request.Count()
 	}
 	if answer.Refused != nil {
 		if d.refusedPaths == nil {
@@ -558,9 +613,8 @@ func (d *doorCall) recordFiles(ctx context.Context) {
 	if d == nil || d.keeper == nil {
 		return
 	}
-	files := d.files.summary()
-	if files == nil {
+	if len(d.files.Paths()) == 0 {
 		return
 	}
-	d.record(ctx, domain.DoorUse{Door: filesDoor(d.ext), Files: files})
+	d.record(ctx, domain.DoorUse{Door: filesDoor(d.ext), Files: &d.files})
 }

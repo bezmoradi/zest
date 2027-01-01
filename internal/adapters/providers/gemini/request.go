@@ -106,7 +106,7 @@ func buildBody(req domain.Request, effort, summaryPrompt string) ([]byte, error)
 	if summaryPrompt != "" {
 		body.Input = append(body.Input, contentStep{Type: userInputStep, Content: []any{textOf(summaryPrompt)}})
 	}
-	for _, spec := range req.Tools {
+	for _, spec := range req.ToolsNow() {
 		schema := jsontext.Value(spec.InputSchema)
 		if !schema.IsValid() || schema.Kind() != '{' {
 			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
@@ -201,7 +201,7 @@ func modelSteps(m domain.Message, dropThinking bool) ([]any, error) {
 		case b.Kind == domain.BlockText:
 			out = append(out, contentStep{Type: modelOutputStep, Content: []any{textOf(b.Text)}})
 		case b.Kind == domain.BlockToolCall:
-			out = append(out, functionCall{Type: functionCallStep, ID: b.ToolCall.ID, Name: b.ToolCall.Name, Arguments: jsontext.Value(b.ToolCall.Input), Signature: unsignedCall})
+			out = append(out, functionCall{Type: functionCallStep, ID: b.ToolCall.ID, Name: b.ToolCall.Name, Arguments: wire.CallInput(b.ToolCall.Input), Signature: unsignedCall})
 		}
 	}
 	return out, nil

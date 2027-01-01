@@ -45,7 +45,16 @@ func (f *File) Path() string {
 	return f.path
 }
 
-func (f *File) Update(ctx context.Context, change func(data []byte, found bool) ([]byte, error)) (err error) {
+func (f *File) Update(ctx context.Context, change func(data []byte, found bool) ([]byte, error)) error {
+	return f.Renew(ctx, func(data []byte, found bool, refused error) ([]byte, error) {
+		if refused != nil {
+			return nil, refused
+		}
+		return change(data, found)
+	})
+}
+
+func (f *File) Renew(ctx context.Context, change func(data []byte, found bool, refused error) ([]byte, error)) (err error) {
 	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
 		return fmt.Errorf("creating the folder for %s: %w", f.name, err)
 	}
@@ -62,10 +71,10 @@ func (f *File) Update(ctx context.Context, change func(data []byte, found bool) 
 		return err
 	}
 	data, found, err := f.Read()
-	if err != nil {
+	if _, refused := errors.AsType[*RefusedError](err); err != nil && !refused {
 		return err
 	}
-	changed, err := change(data, found)
+	changed, err := change(data, found, err)
 	if err != nil || changed == nil {
 		return err
 	}

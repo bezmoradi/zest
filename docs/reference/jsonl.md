@@ -92,7 +92,7 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), `build_diff` for its changes, `build_report` for the builder's report, or `extension` for a call of an [extension's tool](extensions.md#tool) |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), `build_diff` for its changes, `build_message` for a correction handed to the builder, `build_report` for the builder's report, or `extension` for a call of an [extension's tool](extensions.md#tool) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (a protected path, which, when it asks, is asked on its own and never in a batch: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
@@ -107,6 +107,7 @@ The model asked for an action.
 | `action.text` | string | for `notes`, the whole new text of the session's notes |
 | `action.task` | string | for `build`, the task the main conversation gave the builder; the builder's report is the `action_result` output, in the form the main conversation reads, and its `report` |
 | `action.tasks` | array | for `build`, the numbered tasks, each with `id`, `task` and `done_when`, what shows it is done |
+| `action.text` | string | for `build_message`, the correction for the builder |
 | `action.fresh` | boolean | for `build`, true when the build starts a new builder with a new conversation |
 | `action.tasks`, `action.decisions`, `action.found`, `action.outside_changes` | arrays | for `build_report`, the builder's report as it sent it: each task's `id`, `status` (`done`, `not_done` or `blocked`) and `evidence`, then lists of text |
 | `action.path` | string, optional | for `build_diff`, the file or folder to show, relative to the project; absent for every change |
@@ -140,7 +141,7 @@ Whether the action may run, and who decided.
 | `reason` | string, optional | why the action needed a decision, as the approval policy gives it, such as `asks: not on your allowlist`; on every denial the policy gave a reason for |
 
 ```json
-{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"asks: autopilot is off; approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"}
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"asks: autopilot is off; approval is unavailable: no terminal to ask on (`--autopilot` or agent.autopilot turns autopilot on)"}
 ```
 
 ### `action_result`
@@ -155,7 +156,7 @@ What happened to the action. Every action the model asked for gets exactly one.
 | `exit_code` | integer, optional | the command's exit code, when it has one |
 | `truncated` | boolean | `true` if the output was cut: for `bash`, a command tool or an MCP tool, to the output cap, keeping its start and end, and the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed or an [`output_filter`](extensions.md#output_filter) ran on the call, whose `extension_run` record names the original instead; for `read` and `search`, when the result shows only part of what was asked: a page of a file or lines cut to `read.max_line_chars`, the first entries of a large folder, or the first matches; the footer says what was left out, such as `[lines 1-2000 of 3000, …]`, and nothing is saved, since the files themselves hold the rest |
 | `output` | string | what the model was given: the command's output, or an error message |
-| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `unchanged` (optional: true when the build changed no file in the project, as far as [`/undo`](commands.md#undo) covers it; absent when it changed one, and when Zest couldn't compare its two snapshots), `changed_count` (optional: how many files in the project changed during the build, as far as `/undo` covers them; absent when none did, and when Zest couldn't compare) and `changed_files` (optional, beside it: the first 100 of them, deleted ones first and then by name, each with `path` and `change`, which is `created`, `changed` or `deleted`), `edited_outside` (optional: the files outside the project that the build's `edit` calls changed, each once, in the order edited; what a command wrote there isn't known), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
+| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `unchanged` (optional: true when the build changed no file in the project, as far as [`/undo`](commands.md#undo) covers it; absent when it changed one, and when Zest couldn't compare its two snapshots), `changed_count` (optional: how many files in the project changed during the build, as far as `/undo` covers them; absent when none did, and when Zest couldn't compare) and `changed_files` (optional, beside it: the first 100 of them, deleted ones first and then by name, and every further test or build file, each with `path` and `change`, which is `created`, `changed` or `deleted`), `edited_outside` (optional: the files outside the project that the build's `edit` calls changed, each once, in the order edited; what a command wrote there isn't known), `calls_after_report` (optional: how many calls that [could change something](builder.md#the-report) the builder made after its last report, so the report's evidence may be out of date; absent when it made none, and when there is no report), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
 
 A command that exits nonzero still has status `completed`; check `exit_code`.
 
@@ -215,6 +216,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `no_user` (for `user`: nobody can answer) or `failed`; for `state`, `nospc` when a write would pass the folder's 256 MiB, once per run |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
+| `stdin` | string, optional | for `exec`, what the extension gave the command as input, when it gave any |
 | `exit_code` | integer, optional | for `exec`, when the command ran to its end |
 | `decision` | string, optional | for `exec`, the source of the approval decision, such as `extension-exec`, `allowlist`, `user`, `hook` or `deny-rule` |
 | `method`, `url` | string, optional | for `http`; the URL without its query string, user name or password |
@@ -274,14 +276,15 @@ Tokens and cost of one model reply.
 | `input_tokens` | integer | input tokens not read from or written to the cache |
 | `output_tokens` | integer | output tokens |
 | `cache_read_tokens` | integer | input tokens read from the prompt cache |
-| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache; with Google Gemini, from January 12, 2027, the uncached input it charges as a cache write; with OpenRouter and Vercel AI Gateway, the input tokens they report as written to the cache |
+| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache; with Google Gemini, from January 12, 2027, the uncached input it charges as a cache write; with a server you added, the input tokens it reports as written to the cache |
 | `cache_write_1h_tokens` | integer | input tokens written to the 1-hour cache |
 | `cost_usd` | number | this reply's cost in US dollars; 0 with `cost_unknown` when Zest doesn't know it |
 | `run_cost_usd` | number | the run's cost so far, this reply included |
+| `run_cost_at_least` | boolean, optional | `true` once a reply of the run had `cost_unknown`: the run cost at least `run_cost_usd`. Absent otherwise |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
-| `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
-| `cost_unknown` | boolean, optional | `true` if neither the service nor its price list says what the reply costs, as with [your ChatGPT plan](openai.md#your-chatgpt-plan): `cost_usd` is then 0 without the reply being free, and a spending limit doesn't count it. Absent otherwise |
-| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
+| `price_assumed` | boolean | `true` if the model's price isn't available and the reply was counted at the price of the provider's middle model |
+| `cost_unknown` | boolean, optional | `true` if nothing says what the reply costs, as with [your ChatGPT plan](openai.md#your-chatgpt-plan) or a server that names no price: `cost_usd` is then 0 without the reply being free, and a spending limit doesn't count it. Absent otherwise |
+| `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block, or that the API refused as too long, compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 | `purpose` | string, optional | `extension` for an extension's side request through its `model` door; absent for the conversation's own requests |
 
 Costs are Zest's estimate from list prices, not the bill.
@@ -349,23 +352,24 @@ These are the values version 1 writes. Expect new ones.
 |---|---|
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers, or for an `extension` call, the tool is in `permissions.allow_extension_tools` with its module's SHA-256; `detail` names the entry or the tool |
-| `session-grant` | the user allowed this exact command for the session with `s` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
+| `session-grant` | the user allowed this exact command for the session with `S` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
 | `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for; `detail` is there only for a tool that [isn't as you allowed it any more](mcp.md#fingerprints) and says so |
 | `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a call that changes nothing, so it never asks: a `skill` call, which only reads files inside a skill's folder, an `explore` call, whose helper only reads and searches inside the project, a `toolbox` lookup, or the builder's `build_diff` and `build_report` ([skills.md](skills.md), [explore.md](explore.md), [mcp.md](mcp.md), [builder.md](builder.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
-| `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
+| `saved-output` | a `read` of a file where this session saved the full output of a cut result, or a `read` or `search` of the older part of the conversation; neither asks ([read.md](read.md#saved-full-output)) |
+| `zest-folders` | a `read` or `search` reached into Zest's own config and state folders, outside this conversation's own files, so it was refused without asking, also under autopilot; the tool refuses such a path first, so this source shows only if that check misses one |
 | `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
 | `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
-| `builder` | a `build` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
+| `builder` | a `build` or `build_message` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `extension` | an extension's [`command_check` or `edit_check`](extensions.md#command_check-and-edit_check) blocked the call or failed; `detail` names the extension and its reason |
 | `extension-tool` | a call of an extension's tool, whose extension holds [no door that asks](extensions.md#tool) and no `files` grant that reaches outside the project, so it never asks |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks, or `a command too long or too nested to check` |
 
-A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.
+A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push needs your yes`, and the hook and its reason when a [hook asked](hooks.md#a-hook-that-asks).
 
 `action_result.status`:
 
@@ -389,6 +393,7 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 | `not_started` | the hook's program wasn't found or couldn't start |
 | `killed` | a signal ended the hook |
 | `cancelled` | the run was cancelled while the hook ran |
+| `asked` | a `before_tool` hook exited 199 to [ask the user](hooks.md#a-hook-that-asks); the call's `decision` has the answer |
 
 `action_result.not_run_reason`:
 
@@ -404,11 +409,11 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 
 | Value | Exit code | Meaning |
 |---|---|---|
-| `finished` | 0, or 3 if an action was denied because nobody could approve it, or 6 if a [`/review`](review.md#with---print) has a serious finding that wasn't refuted | the model or the [agent](agent.md) gave its final answer, or the review is complete |
+| `finished` | 0, or 3 if an action was denied because nobody could approve it or a [`/review`](review.md#with---print) refused one, or 6 if a `/review` has a serious finding that wasn't refuted | the model or the [agent](agent.md) gave its final answer, or the review is complete |
 | `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks the model for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
 | `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks the model to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
-| `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large (`message` holds its error and points at `/compact`), or the reply filled the window and was discarded, and none of its actions ran; `message` says which |
+| `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large and [compacting it once](config.md#compaction) didn't help or wasn't possible (`message` holds its error, says why and points at `/compact`), or the reply filled the window and was discarded, and none of its actions ran; `message` says which |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
 | `error` | 1, or 2 if a `/review` or an agent can't start | any other failure, or a `/review` that isn't complete; `message` says what |

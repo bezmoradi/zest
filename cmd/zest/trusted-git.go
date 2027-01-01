@@ -15,6 +15,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -27,7 +28,7 @@ const (
 )
 
 var (
-	errNoDeveloperTools = fmt.Errorf("%w; xcode-select --install installs Apple's", gitdir.ErrNoGit)
+	errNoDeveloperTools = conversation.OwnErrorf("%w; `xcode-select --install` installs Apple's", gitdir.ErrNoGit)
 
 	appleTools developerTools
 )

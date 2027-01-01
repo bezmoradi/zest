@@ -23,6 +23,11 @@ const (
 	zeroWidthJoiner    = 0x200d
 	textPresentation   = 0xfe0e
 	emojiPresentation  = 0xfe0f
+
+	arabicNumberSign        = 0x0600
+	arabicNumberMarkAbove   = 0x0605
+	arabicEndOfAyah         = 0x06dd
+	arabicDisputedEndOfAyah = 0x08e2
 )
 
 type mark struct {
@@ -103,6 +108,7 @@ type stream struct {
 	cr        bool
 	prose     bool
 	hidden    int
+	held      heldRunes
 	out       strings.Builder
 }
 
@@ -138,6 +144,7 @@ func (s *stream) Flush() string {
 	for len(s.pending) > 0 {
 		s.invalidPending(newByte)
 	}
+	s.release()
 	if s.cr {
 		s.cr = false
 		s.visible('\r')
@@ -186,6 +193,7 @@ func (s *stream) feed(b byte, pos int) {
 }
 
 func (s *stream) startSequence(pos int) {
+	s.releaseBefore(esc)
 	if s.parser == nil {
 		s.parser = s.win.parser()
 	}
@@ -356,6 +364,7 @@ func (s *stream) invalidPending(pos int) {
 	var rest [utf8.UTFMax]byte
 	n := copy(rest[:], s.pending[1:])
 	s.pending = s.pending[:0]
+	s.release()
 	s.out.WriteRune(utf8.RuneError)
 	for _, b := range rest[:n] {
 		s.feed(b, pos)
@@ -363,6 +372,7 @@ func (s *stream) invalidPending(pos int) {
 }
 
 func (s *stream) control(b byte) {
+	s.releaseBefore(rune(b))
 	switch {
 	case (b >= ' ' && b < 0x7f) || b == '\t' || b == '\n':
 		s.out.WriteByte(b)
@@ -376,7 +386,11 @@ func (s *stream) control(b byte) {
 }
 
 func (s *stream) rune(r rune) {
-	if hidden(r) && (!s.prose || !joiner(r)) {
+	if s.holds(r) {
+		return
+	}
+	s.releaseBefore(r)
+	if hidden(r) && (!s.prose || !shownInProse(r)) {
 		s.visible(r)
 		return
 	}
@@ -408,10 +422,18 @@ func hidden(r rune) bool {
 	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
+func shownInProse(r rune) bool {
+	return joiner(r) || visibleArabicSign(r)
+}
+
 func joiner(r rune) bool {
 	switch r {
 	case zeroWidthNonJoiner, zeroWidthJoiner, textPresentation, emojiPresentation:
 		return true
 	}
 	return false
+}
+
+func visibleArabicSign(r rune) bool {
+	return r >= arabicNumberSign && r <= arabicNumberMarkAbove || r == arabicEndOfAyah || r == arabicDisputedEndOfAyah
 }

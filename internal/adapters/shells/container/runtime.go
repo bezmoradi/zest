@@ -34,7 +34,7 @@ type Runtime struct {
 	Flavor   Flavor
 	Version  string
 	Rootless bool
-	env      []string
+	env      func() []string
 }
 
 const (
@@ -49,7 +49,7 @@ var runtimeNames = []string{"docker", "podman"}
 
 var errTimedOut = errors.New("timed out")
 
-func detect(ctx context.Context, root string, env []string) (Runtime, error) {
+func detect(ctx context.Context, root string, env func() []string) (Runtime, error) {
 	var problems []string
 	for _, name := range runtimeNames {
 		found, err := exec.LookPath(name)
@@ -102,7 +102,7 @@ func resolveProgram(found, root string) (string, error) {
 	return abs, nil
 }
 
-func identify(ctx context.Context, name, path string, env []string) (Runtime, error) {
+func identify(ctx context.Context, name, path string, env func() []string) (Runtime, error) {
 	order := []Flavor{FlavorDocker, FlavorPodman}
 	if filepath.Base(name) == "podman" {
 		order = []Flavor{FlavorPodman, FlavorDocker}
@@ -155,7 +155,7 @@ func (rt Runtime) output(parent context.Context, timeout time.Duration, args ...
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, rt.Path, args...)
-	cmd.Env = append([]string{}, rt.env...)
+	cmd.Env = append([]string{}, rt.env()...)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second
@@ -183,12 +183,8 @@ func (rt Runtime) control(args ...string) error {
 	return err
 }
 
-func (rt Runtime) listed(name string, all bool) (bool, error) {
-	args := []string{"ps", "--quiet", "--filter", "name=^" + name + "$"}
-	if all {
-		args = append(args, "--all")
-	}
-	out, err := rt.output(context.Background(), controlTimeout, args...)
+func (rt Runtime) exists(name string) (bool, error) {
+	out, err := rt.output(context.Background(), controlTimeout, "ps", "--all", "--quiet", "--filter", "name=^"+name+"$")
 	if err != nil {
 		return false, fmt.Errorf("checking for container %s: %w", name, err)
 	}

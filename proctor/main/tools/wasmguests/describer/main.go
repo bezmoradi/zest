@@ -118,6 +118,12 @@ func answer() envelope {
 		d.Kinds = map[string]any{"tool": toolList(33, 10, 10)}
 	case "tools32":
 		d.Kinds = map[string]any{"tool": toolList(32, textPadding, schemaPadding)}
+	case "tool-text8193":
+		d.Kinds = map[string]any{"tool": toolList(1, textPadding+1, 10)}
+	case "tool-schema65537":
+		d.Kinds = map[string]any{"tool": toolList(1, 10, 64<<10+1-len(`{"description":"","type":"object"}`))}
+	case "input65535":
+		d.Resources.MaxInputBytes = 64<<10 - 1
 	case "mem16":
 		d.Resources.MemoryMiB = 16
 	default:
@@ -170,6 +176,9 @@ func main() {
 		fmt.Println("starting up")
 	case "exit1":
 		fmt.Fprintln(os.Stderr, "describer exits 1 on purpose")
+		os.Exit(1)
+	case "exit1-command":
+		fmt.Fprintln(os.Stderr, "describer says `zest update --now`")
 		os.Exit(1)
 	case "alloc400", "alloc600":
 		size := 400 * mib

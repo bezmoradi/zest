@@ -64,28 +64,35 @@ func ImageBytes(messages []conversation.Message) int64 {
 	return n
 }
 
-func CheckPromptSize(prompt Prompt, overhead, window int64, model string) error {
+func CheckPromptSize(prompt Prompt, overhead, commands, window int64, model string) error {
 	if window <= 0 {
 		return nil
 	}
 	tokens := EstimateTokens([]conversation.Message{conversation.UserMessage(prompt.Text, prompt.Images)})
-	if tokens+overhead <= window {
+	if tokens+overhead+commands <= window {
 		return nil
 	}
-	return PromptTooLarge{Prompt: tokens, Overhead: overhead, Window: window, Model: model}
+	return PromptTooLarge{Prompt: tokens, Overhead: overhead, Commands: commands, Window: window, Model: model}
 }
 
 type PromptTooLarge struct {
 	Prompt   int64
 	Overhead int64
+	Commands int64
 	Window   int64
 	Model    string
 }
 
+func (e PromptTooLarge) OwnWords() []string { return []string{e.Error()} }
+
 func (e PromptTooLarge) Error() string {
-	with := ", so"
+	with, without := ", so", ""
 	if e.Overhead > 0 {
 		with = fmt.Sprintf(", and with the system prompt and tool definitions, about %s more,", conversation.GroupDigits(e.Overhead))
 	}
-	return fmt.Sprintf("the prompt is too large to send: by Zest's estimate it is about %s tokens%s it can't fit in the %s-token context window of %s, even after compaction; shorten it, or save the large part to a file and ask the model to read it", conversation.GroupDigits(e.Prompt), with, conversation.GroupDigits(e.Window), e.Model)
+	if e.Commands > 0 {
+		with += fmt.Sprintf(" and the output of your `!` commands, about %s more,", conversation.GroupDigits(e.Commands))
+		without = ", or run `/new`, which starts without that output"
+	}
+	return fmt.Sprintf("the prompt is too large to send: by Zest's estimate it is about %s tokens%s it can't fit in the %s-token context window of %s, even after compaction; shorten it, or save the large part to a file and ask the model to read it%s", conversation.GroupDigits(e.Prompt), with, conversation.GroupDigits(e.Window), e.Model, without)
 }

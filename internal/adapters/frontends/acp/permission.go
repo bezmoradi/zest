@@ -16,6 +16,7 @@ const (
 	optionAllowAlways = "allow-always"
 	optionSession     = "allow-session"
 	optionReject      = "reject-once"
+	inputMark         = "│ "
 	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
 )
 
@@ -30,14 +31,14 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 	}
 	s.mu.Unlock()
 	title := req.Action.AskTitle()
-	if asker := req.Who(); asker != "" {
-		title = "The " + asker + " asks: " + title
+	if asker := req.Agent; asker != "" {
+		title = "The " + s.a.cfg.Sanitizer.Reveal(asker) + " asks: " + title
 		if !ok {
 			snapshot = s.describe(req.CallID, req.Action)
 		}
 	}
 	if req.Extension != "" {
-		title = "The extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension) + " asks: " + title
+		title = "The extension " + s.a.cfg.Sanitizer.Reveal(req.Extension) + " asks: " + title
 		snapshot = s.describe(req.CallID, req.Action)
 	}
 	params := permissionParams{
@@ -126,6 +127,12 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 	switch a.Kind {
 	case permission.ActionCommand:
 		b.WriteString(fenced(reveal(a.Command)))
+		if a.Input.Given() {
+			b.WriteString("\nIts input:\n" + fenced(quoted(reveal(a.Input.Head))))
+			if left := a.Input.NotShown(); left != "" {
+				b.WriteString("\n" + left + "\n" + fenced(quoted(reveal(a.Input.Tail))))
+			}
+		}
 		for _, hint := range req.Shell.Hints {
 			b.WriteString("\n- " + string(hint))
 		}
@@ -138,7 +145,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		case permission.LocationOutside:
 			b.WriteString("\nThis file is outside the project.")
 		case permission.LocationProtected:
-			b.WriteString("\nThis is a protected path, so it always asks.")
+			b.WriteString("\nThis is a protected path.")
 		}
 		if a.Edit.Target != "" {
 			b.WriteString("\nIt is a symbolic link to:\n" + fenced(reveal(a.Edit.Target)))
@@ -158,23 +165,35 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		if r.Linked {
 			b.WriteString("\nIt is a link to:\n" + fenced(reveal(r.Real)))
 		}
+	case permission.ActionExtension:
+		fmt.Fprintf(&b, "Extension tool %s, input:\n%s", inlineCode(reveal(a.Tool)), fenced(reveal(a.Extension.Input)))
+		if doors := a.Extension.DoorsInQuestion(); doors != "" {
+			b.WriteString("\nIts open doors: " + inlineCode(reveal(doors)))
+		}
 	case permission.ActionMCP:
 		fmt.Fprintf(&b, "Server %s, tool %s, arguments:\n%s", inlineCode(reveal(a.MCP.Server)), inlineCode(reveal(a.MCP.Tool)), fenced(reveal(a.MCP.Arguments)))
 	}
-	for _, line := range req.Warnings {
-		b.WriteString("\n⚑ " + s.a.cfg.Sanitizer.Sanitize(line))
+	if a.OnlyHooksAsk() {
+		call, text := a.AskedCall()
+		b.WriteString(inlineCode(reveal(call)))
+		if text != "" {
+			b.WriteString("\n" + fenced(reveal(text)))
+		}
+	}
+	for _, line := range req.Flags() {
+		b.WriteString("\n⚑ " + reveal(line))
 	}
 	if req.OutcomeUnknownRepeat {
 		b.WriteString("\nThis repeats an action whose outcome is unknown.")
 	}
 	if req.Notice != "" {
-		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+		b.WriteString("\n" + reveal(req.Notice))
 	}
 	if req.Extension != "" {
-		b.WriteString("\nasked by the extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension))
+		b.WriteString("\nasked by the extension " + s.a.cfg.Sanitizer.RevealLine(req.Extension))
 	}
 	if req.Reason != "" {
-		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Reason))
+		b.WriteString("\n" + reveal(req.Reason))
 	}
 	return b.String()
 }
@@ -199,6 +218,10 @@ func (s *sess) editChange(e permission.EditChange) string {
 		}
 	}
 	return b.String()
+}
+
+func quoted(text string) string {
+	return inputMark + strings.ReplaceAll(text, "\n", "\n"+inputMark)
 }
 
 func fenced(text string) string {

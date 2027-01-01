@@ -17,7 +17,6 @@ const (
 	statusCompleted      = "completed"
 	statusRequiresAction = "requires_action"
 	statusIncomplete     = "incomplete"
-	statusOverBudget     = "budget_exceeded"
 	statusFailed         = "failed"
 	statusCancelled      = "cancelled"
 	statusInProgress     = "in_progress"
@@ -323,7 +322,7 @@ func (s *answer) stop(msg domain.Message) domain.StopReason {
 		if len(msg.ToolCalls()) > 0 {
 			stop.Kind = domain.StopToolUse
 		}
-	case statusIncomplete, statusOverBudget:
+	case statusIncomplete:
 		stop.Kind, stop.Detail = domain.StopOutputLimit, ""
 	}
 	return stop

@@ -47,6 +47,15 @@ type scan struct {
 	out     domain.SkillScan
 }
 
+func (Source) SameFolder(a, b string) bool {
+	first, err := os.Stat(a)
+	if err != nil {
+		return a == b
+	}
+	second, err := os.Stat(b)
+	return err == nil && os.SameFile(first, second)
+}
+
 func (Source) Scan(ctx context.Context, dir, confineTo string) (domain.SkillScan, error) {
 	s, real, err := begin(ctx, dir, confineTo)
 	if err != nil || real == "" {

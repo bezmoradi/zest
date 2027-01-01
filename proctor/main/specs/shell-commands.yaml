@@ -19,6 +19,10 @@ scenarios:
         do: zest.run
         with: { command: closed-stdout, args: [mcp, list] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: skills
+        do: zest.run
+        with: { command: closed-stdout, args: [skills, list] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
       - id: topic
         do: zest.run
         with: { command: closed-stdout, args: [help, sessions] }
@@ -55,7 +59,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: journal
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sc15-${run.id}/sessions/20260101-000001-00000a15.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000a15\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${home}/apps/shop\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fix the   basket total with proctor-dummy-key-not-a-secret in it, then run every check of the shop and tell me what changed\\nand a second line\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sc15-${run.id}/sessions/20260101-000001-00000a15.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000a15\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${home}/apps/shop\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fix the   basket total with proctor-dummy-key-not-a-secret in it, then run every check of the shop and tell me what changed\\nand a second line\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -110,11 +114,11 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: odd-folder
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260101-000001-00000a31.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000a31\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${home}/apps/a\\nb\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fix the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260101-000001-00000a31.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000a31\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${home}/apps/a\\nb\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fix the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: plain-folder
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260102-000001-00000a32.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000a32\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${home}/apps/shop\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Sweep the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260102-000001-00000a32.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000a32\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${home}/apps/shop\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Sweep the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: list
         do: zest.run
@@ -280,7 +284,7 @@ scenarios:
         with: { command: key-print, args: ["sc24-${run.id}", "Never sent ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run `zest key set` in a terminal\n' }
           excludes: { $.stderr_text: "welcome screen" }
       - id: config
         do: zest.run
@@ -291,7 +295,7 @@ scenarios:
         with: { command: print-home, args: ["Never sent ${run.id}"], env: { ZEST_HOME: "${state}/sc24-file-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run `zest key set` in a terminal\n' }
           excludes: { $.stderr_text: ["welcome screen", ANTHROPIC_API_KEY] }
       - id: nothing-sent
         do: anthropic.received
@@ -327,7 +331,7 @@ scenarios:
         with: { command: wx-print, args: ["sc-25-${run.id}", project, "Never sent ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: extension rebuilt: /[^ ]*/rebuilt\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin rebuilt\. To start without it, run zest extension off rebuilt, or start once with --clean\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: extension rebuilt: /[^ ]*/rebuilt\.wasm changed since it was pinned; if you rebuilt it, run `zest extension pin rebuilt`\. To start without it, run `zest extension off rebuilt`, or start once with `--clean`\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -420,7 +424,7 @@ scenarios:
       - id: no-such-tool
         do: zest.run
         with: { command: permissions-cmd, args: [add, mcp, fake__nope], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the MCP server fake offers no tool nope; zest mcp list shows its tools; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the MCP server fake offers no tool nope; `zest mcp list` shows its tools; nothing was written\n" } }
       - id: no-such-server
         do: zest.run
         with: { command: permissions-cmd, args: [add, mcp, nowhere__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
@@ -428,7 +432,7 @@ scenarios:
       - id: not-a-tool-name
         do: zest.run
         with: { command: permissions-cmd, args: [add, mcp, echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: \"echo\" isn't an MCP tool's name: write <server>__<tool>, as zest mcp list shows it; nothing was written\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: \"echo\" isn't an MCP tool's name: write <server>__<tool>, as `zest mcp list` shows it; nothing was written\n" } }
       - id: server-off
         do: zest.run
         with: { command: permissions-cmd, args: [add, mcp, broken__echo], env: { ZEST_HOME: "${state}/sc28-${run.id}" } }
@@ -483,7 +487,7 @@ scenarios:
         with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/sc32-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  fake__echo  Echoes the text back\.  fingerprint .*\n  fake__add  Adds two numbers\. …  fingerprint [0-9a-f]{64}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  fake__echo  Echoes the text back\.  fingerprint .*\n  fake__add  Adds two numbers\.…  fingerprint [0-9a-f]{64}\n.*' }
       - id: saved
         do: files.read
         with: { root: state, path: "sc32-${run.id}/config.toml" }
@@ -534,7 +538,7 @@ scenarios:
         expect: { excludes: { $.text: allow_mcp_tools } }
 
   - id: sc-29-permissions-list
-    name: zest permissions list prints the allow, deny and ask rules and the allowed MCP and extension tools, one a row with the number zest permissions remove takes, says none for an empty list, and starts no server
+    name: zest permissions list prints which kinds autopilot asks about, the allow, deny and ask rules and the allowed MCP and extension tools, one a row with the number zest permissions remove takes, says none for an empty list, and starts no server
     steps:
       - id: state
         do: zest.run
@@ -552,7 +556,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_text: "config file: ${state}/sc29-${run.id}/config.toml\n\nallow      1  npm test\nallow      2  go vet *\ndeny       1  terraform apply *\nask        none\nmcp        1  \"fake__echo\"\nextension  1  \"x_words__count\"\n\nZest also asks for commands on its built-in list, such as git push; /permissions in a session shows it.\n"
+            $.stdout_text: "config file: ${state}/sc29-${run.id}/config.toml\n\nautopilot asks about\n  delete-outside   on   deleting outside the project\n  other-user       on   running as another user\n  publish          on   git push and publishing\n  cloud            on   changes in the cloud\n  disk             on   wiping a disk\n  zest-rules       on   changing Zest's own rules\n  unreadable       off  commands Zest can't read\n  downloads        off  running a download\n  git-discard      off  throwing away git work\n  no-undo          off  deletes `/undo` can't bring back\n  git-hooks        off  git hooks and git config\n  home-settings    off  settings in your home folder\n  protected-files  off  secret and read-only files\n  repeats          off  repeating an unfinished action\n  changed-tools    off  command tools that changed\n\nallow      1  npm test\nallow      2  go vet *\ndeny       1  terraform apply *\nask        none\nmcp        1  \"fake__echo\"\nextension  1  \"x_words__count\"\n\nWith autopilot off, Zest asks before every command your allow list doesn't cover.\n"
       - id: not-started
         do: files.read
         with: { root: state, path: "sc29-${run.id}/fake.log" }
@@ -564,7 +568,7 @@ scenarios:
       - id: extra
         do: zest.run
         with: { command: permissions-cmd, args: [list, allow], env: { ZEST_HOME: "${state}/sc29-${run.id}" } }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest permissions list takes no arguments\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `zest permissions list` takes no arguments\n" } }
       - id: config-kept
         do: files.read
         with: { root: state, path: "sc29-${run.id}/config.toml" }
@@ -584,7 +588,7 @@ scenarios:
       - id: old-name
         do: zest.run
         with: { command: wx, args: ["sc-30-${run.id}", add, "wasm:filter", --name, again, "--filter", bash] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown flag: --filter; zest extension add --help lists them\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown flag: --filter; `zest extension add --help` lists them\n" } }
       - id: config-kept
         do: files.read
         with: { root: state, path: "wx/sc-30-${run.id}/config.toml" }
@@ -603,7 +607,7 @@ tables:
         do: zest.run
         with: { command: interactive, args: "${row.args}" }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.flag} comes after the prompt, so it would be sent as text: put it before the prompt, or put -- before a prompt that means it\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `${row.flag}` comes after the prompt, so it would be sent as text: put it before the prompt, or put `--` before a prompt that means it\n" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

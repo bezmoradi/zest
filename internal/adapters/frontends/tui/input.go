@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -14,22 +15,27 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
-	hintReturned     = "the run didn't finish, so the queued %s back in the input"
-	hintLargeCleared = "text over 1 MiB is gone once cleared: Up doesn't bring it back"
-	chipLabelHead    = "[pasted text"
-	betweenTexts     = "\n\n"
-	everyCommand     = "/"
+	hintReturned  = "the run didn't finish, so the queued %s back in the input"
+	chipLabelHead = "[pasted text"
+	betweenTexts  = "\n\n"
+	everyCommand  = "/"
 )
+
+var keySequence = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|O[ -~])")
+
+var hintLargeCleared = fmt.Sprintf("text over %d MiB is gone once cleared: Up doesn't bring it back", largePasteBytes>>20)
 
 type queuedPrompt struct {
 	shown  string
 	text   string
 	att    attached
 	pastes []pastedText
+	own    agentdomain.OwnCommand
 }
 
 type pastedText struct {
@@ -46,6 +52,7 @@ type draft struct {
 	named  []pastedText
 	run    int
 	loaded *loadedPrompt
+	cut    bool
 }
 
 type historyMsg struct {
@@ -61,8 +68,11 @@ func (m *model) menuItems() []slashCommand {
 	if !strings.HasPrefix(typed, "/") || typed == m.menuClosed {
 		return nil
 	}
-	if name, ok := strings.CutPrefix(typed, agentPrefix); ok && !strings.ContainsFunc(name, unicode.IsSpace) {
+	if m.typesAgent() {
 		return m.agentsNamed(typed)
+	}
+	if strings.HasPrefix(typed, reviewPrefix) {
+		return reviewChoices(typed)
 	}
 	if strings.ContainsFunc(typed, unicode.IsSpace) {
 		return nil
@@ -77,9 +87,11 @@ func (m *model) menuItems() []slashCommand {
 		}
 	}
 	for _, s := range suggestedSettings(typed[1:]) {
-		items = append(items, m.settingItem(s))
+		if m.hasSetting(s) {
+			items = append(items, m.settingItem(s))
+		}
 	}
-	for _, c := range m.skillItems() {
+	for _, c := range slices.Concat(m.skillItems(), m.otherCommandItems(), m.agentItems()) {
 		if c.matches(typed) {
 			items = append(items, c)
 		}
@@ -88,6 +100,11 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	return items
+}
+
+func (m *model) typesAgent() bool {
+	name, ok := strings.CutPrefix(m.input.Value(), agentPrefix)
+	return ok && !strings.ContainsFunc(name, unicode.IsSpace)
 }
 
 func (m *model) syncMenu() {
@@ -121,93 +138,104 @@ func (m *model) syncMenu() {
 	}
 }
 
-func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
+func (m *model) menuKey(stroke string, action screen.KeyAction, items []slashCommand) (tea.Cmd, bool) {
 	m.menuSel = min(m.menuSel, len(items)-1)
+	if pick, ok := moved(stroke, m.menuSel, len(items)); ok {
+		m.menuSel = pick
+		return nil, true
+	}
 	switch stroke {
-	case "up":
-		m.menuSel = (m.menuSel + len(items) - 1) % len(items)
-	case "down":
-		m.menuSel = (m.menuSel + 1) % len(items)
 	case "tab":
-		m.setInput(items[m.menuSel].tabFill())
+		m.putIn(items[m.menuSel])
 	case "esc":
 		if m.aside != nil {
 			return m.escape(), true
 		}
 		m.menuClosed = m.input.Value()
 	case "enter":
-		if items[m.menuSel].agent || m.aside != nil && items[m.menuSel].needsArgument() {
-			m.setInput(items[m.menuSel].tabFill())
+		if items[m.menuSel].needsArgument() {
+			m.putIn(items[m.menuSel])
 			break
 		}
 		m.setInput(items[m.menuSel].fill)
 		return m.submit(false), true
 	default:
-		return nil, false
+		if action != screen.QueuePrompt || !items[m.menuSel].needsArgument() {
+			return nil, false
+		}
+		m.putIn(items[m.menuSel])
 	}
 	return nil, true
 }
 
 func (m *model) menuLines(items []slashCommand, room int) []string {
-	th := m.th
 	var lines []string
-	if m.run != nil {
-		room--
-		lines = append(lines, th.muted.Render("  "+firstFitting(duringRunLines, m.width-2)))
-	}
-	keyWidth := 0
-	for _, c := range slices.Concat(listedCommands, m.skillItems()) {
-		if w := cellWidth(c.name()); w <= commandColumnCap {
-			keyWidth = max(keyWidth, w)
-		}
-	}
-	for _, c := range items {
-		if w := cellWidth(c.shown()); (c.setting != nil || c.agent) && w <= m.width/2 {
-			keyWidth = max(keyWidth, w)
-		}
-	}
-	indent, titled := "", slices.ContainsFunc(items, func(c slashCommand) bool { return c.skill || c.used })
-	if titled {
-		indent = groupIndent
-	}
-	rows := func(titles, gaps bool) rowList {
-		return newRowList(len(items), func(i int) []string {
-			c := items[i]
-			lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
-			if i == m.menuSel {
-				lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
-			}
-			about := c.about
-			if c.skill || c.agent {
-				about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
-			}
-			line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
-			if !titles || i > 0 && items[i-1].group() == c.group() {
-				return []string{line}
-			}
-			return m.underHeading(c.group(), line, i > 0 && gaps)
-		})
-	}
-	titles, gaps := titled, true
-	if room < spacedRows {
-		gaps = rows(titled, true).endsWithin(room-1, 0)
-		titles = titled && (room > 2 || rows(true, gaps).endsWithin(room, 0))
-	}
-	list := rows(titles, gaps)
-	if gaps {
+	l := m.menuList(items)
+	if l.roomy(room - 1) {
 		lines = append(lines, "")
 		room--
 	}
-	shown, hidden, top := list.marked(m.menuSel, m.menuTop, room)
-	m.menuTop = top
-	marks := hidden.lines(th, m.width)
-	lines = append(lines, list.settled(shown, room-len(marks))...)
-	return append(lines, marks...)
+	lines = append(lines, l.lines(room)...)
+	m.menuTop = l.top
+	return lines
 }
 
-func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
-	key.text += strings.Repeat(" ", max(keyWidth-cellWidth(key.text), 0)+reportGap)
-	return fit(spans(lead, key, about), m.width)
+func (m *model) menuList(items []slashCommand) *list {
+	l := &list{th: m.th.inList(), width: m.width, pick: m.menuSel, top: m.menuTop, cut: true}
+	for _, c := range slices.Concat(listedCommands, m.skillItems(), m.otherCommandItems(), m.agentItems()) {
+		l.measured = append(l.measured, c.menuRow(m.cfg.Display.Keys))
+	}
+	titled := slices.ContainsFunc(items, func(c slashCommand) bool { return c.skill || c.used || c.agent || c.other }) && !m.typesAgent()
+	for _, c := range items {
+		row := c.menuRow(m.cfg.Display.Keys)
+		if titled {
+			row.Group = c.group()
+		}
+		l.rows = append(l.rows, row)
+	}
+	room := l.table().textRoom()
+	for i, c := range items {
+		var when []screen.Value
+		left := room
+		if m.waitsNow(c) {
+			until := afterRun
+			if m.run == nil {
+				until = afterBuilder
+			}
+			when = details(until)
+			left -= cellWidth(until)
+		}
+		if c.skill || c.agent {
+			l.rows[i].Text = []screen.Value{exactly(screen.Muted, skillAbout(c.about, left))}
+		}
+		l.rows[i].Text = append(when, l.rows[i].Text...)
+	}
+	return l
+}
+
+func (c slashCommand) menuRow(keys screen.Shortcuts) screen.Record {
+	return screen.Record{Name: c.shown(), Text: details(c.aboutWith(keys))}
+}
+
+func (m *model) putIn(c slashCommand) {
+	m.setInput(c.tabFill())
+}
+
+func (m *model) entersInput(c slashCommand) func() tea.Cmd {
+	return func() tea.Cmd {
+		m.freeInput()
+		m.putIn(c)
+		return nil
+	}
+}
+
+func (m *model) startable(does actions, rows []screen.Record, items []slashCommand) []screen.Record {
+	for i, row := range rows {
+		if at := slices.IndexFunc(items, func(c slashCommand) bool { return c.ownName() == row.Name }); at >= 0 {
+			rows[i].Action = does.named("type", m.entersInput(items[at]))
+		}
+	}
+	return rows
 }
 
 func (m *model) setInput(text string) {
@@ -230,26 +258,43 @@ func (m *model) loadHistory() tea.Cmd {
 	}
 }
 
+func (m *model) loadRaisedHistory() tea.Cmd {
+	if !m.historyDue {
+		return nil
+	}
+	m.historyDue = false
+	return m.loadHistory()
+}
+
 func (m *model) onHistory(msg historyMsg) {
 	if msg.err != nil {
-		m.commitError("couldn't read the prompt history: " + m.sanitize(msg.err.Error()))
+		m.commitError("couldn't read the prompt history: " + m.errorText(msg.err))
 		return
 	}
 	loaded := msg.prompts
+	if known := slices.IndexFunc(loaded, func(p session.PastPrompt) bool { return m.recalls(p.Places) }); known >= 0 {
+		loaded = loaded[:known]
+	}
 	for i := range loaded {
 		loaded[i].Text = m.cfg.HideKeys(loaded[i].Text)
 	}
-	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1].Text == m.history[0].text {
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1].Text == m.history[0].text && loaded[n-1].Command != m.history[0].message {
 		m.history[0].addPlaces(loaded[n-1].Places)
 		loaded = loaded[:n-1]
 	}
 	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
 	for _, p := range loaded {
-		past = append(past, pastPrompt{text: p.Text, message: true, paths: p.Paths, places: p.Places})
+		past = append(past, pastPrompt{text: p.Text, message: !p.Command, paths: p.Paths, places: p.Places, old: true})
 	}
 	m.giveImages(past)
 	m.history = append(past, m.history...)
 	m.trimHistory()
+}
+
+func (m *model) recalls(places []session.PromptPlace) bool {
+	return slices.ContainsFunc(m.history, func(p pastPrompt) bool {
+		return slices.ContainsFunc(p.places, func(place session.PromptPlace) bool { return slices.Contains(places, place) })
+	})
 }
 
 func (m *model) trimHistory() {
@@ -261,6 +306,10 @@ func (m *model) trimHistory() {
 
 func (m *model) remember(text string) {
 	m.rememberPrompt(pastPrompt{text: text})
+}
+
+func sentMessage(text string, att attached) pastPrompt {
+	return pastPrompt{text: text, message: true, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images)}
 }
 
 func (m *model) rememberPrompt(prompt pastPrompt) {
@@ -297,7 +346,7 @@ func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 	m.setInput(text)
 	m.loaded = nil
 	m.recalled, m.recalledPaths, m.recalledNamed = m.input.Value(), paths, named
-	m.at.closed = m.recalled
+	m.at.closed, m.words.closed = m.recalled, m.recalled
 }
 
 func (m *model) inputDrafts() []draft {
@@ -393,7 +442,12 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 		m.backToDraft()
 		return nil, true
 	}
-	prompt := m.history[len(m.history)-pos]
+	recalled := &m.history[len(m.history)-pos]
+	prompt := *recalled
+	if recalled.old {
+		m.warnHiddenEarlier(recalled.text)
+		recalled.old = false
+	}
 	return m.lookUpPictures([]pictureLookup{{text: prompt.text, unlabeled: prompt.unlabeled}}, func(found []stillNamed) tea.Cmd {
 		return m.showPastPrompt(prompt, pos, older, found[0])
 	}), true
@@ -449,7 +503,11 @@ func (m *model) takeBack() tea.Cmd {
 	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
 		m.queued = m.queued[:len(m.queued)-1]
 		m.pastes = nil
-		m.setRecalled(m.asMessage(m.restoreQueued(last, "", found[0])), found[0].paths, last.att.byPath)
+		text := m.restoreQueued(last, "", found[0])
+		if !last.isOwn() {
+			text = m.asMessage(text)
+		}
+		m.setRecalled(text, found[0].paths, last.att.byPath)
 		return nil
 	})
 }
@@ -481,6 +539,13 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	if finished {
 		next := m.queued[0]
 		m.queued = m.queued[1:]
+		if next.isOwn() && m.builderAtWork() {
+			m.queued = append([]queuedPrompt{next}, m.queued...)
+			return nil
+		}
+		if next.isOwn() {
+			return m.runOwnCommand(next.shown, next.own)
+		}
 		cmd := m.startRun(next.shown, next.text, next.att)
 		if m.run != nil && !since.IsZero() {
 			m.run.started = since
@@ -498,13 +563,20 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 	m.leaveCommand()
 	m.leavePastPrompt()
 	drafts := m.draftsOfRun()
+	own := m.ownDraftsBack(drafts)
+	drafts = slices.DeleteFunc(drafts, ownDraft)
 	for _, d := range drafts {
 		m.attachChips(d.chips)
 	}
 	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
 	var paths []string
 	var named []pastedText
+	returned := 0
 	for i, q := range m.queued {
+		if q.isOwn() {
+			continue
+		}
+		returned++
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, betweenTexts), found[i]))
 		paths = append(paths, found[i].paths...)
 		named = append(named, q.att.byPath...)
@@ -514,13 +586,20 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 		paths = append(paths, d.paths...)
 		named = append(named, d.named...)
 	}
+	m.queued, m.drafts = nil, append(m.drafts, own...)
+	if len(texts) == 0 {
+		m.backToDraft()
+		return m.setHint(returnedHint("command is", len(own)-1), true)
+	}
+	m.setRecalled(m.asMessage(strings.Join(texts, betweenTexts)), paths, named)
 	back := "prompt is"
-	if len(m.queued) > 1 {
+	switch {
+	case returned == 0:
+		return m.setHint(hintNotRun+moreWaiting(len(own)), true)
+	case returned > 1:
 		back = "prompts are"
 	}
-	m.queued = nil
-	m.setRecalled(m.asMessage(strings.Join(texts, betweenTexts)), paths, named)
-	return m.setHint(fmt.Sprintf(hintReturned, back), true)
+	return m.setHint(returnedHint(back, len(own)), true)
 }
 
 func (m *model) leavePastPrompt() {
@@ -530,20 +609,30 @@ func (m *model) leavePastPrompt() {
 	m.histPos = 0
 }
 
-func (m *model) waitingRow(lead string, q queuedPrompt, width int) string {
-	first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-	return fit(spans(span{lead, m.th.muted}, span{first, m.th.plain}), width)
+func pastedForm(text string) string {
+	text = unixLineEndings(text)
+	if !strings.ContainsFunc(text, droppedControl) {
+		return text
+	}
+	return strings.Map(func(r rune) rune {
+		if droppedControl(r) {
+			return -1
+		}
+		return r
+	}, keySequence.ReplaceAllString(text, ""))
+}
+
+func droppedControl(r rune) bool {
+	return unicode.IsControl(r) && r != '\n' && r != '\t'
 }
 
 func unixLineEndings(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
-const typedPasteLines = 1000
-
 func (m *model) paste(text string) bool {
 	lines := pastedLines(text)
-	if m.fits(text) && lines <= min(m.cfg.Display.PasteChipLines, typedPasteLines) && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
+	if m.fits(text) && lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	m.input.DeleteSelection()
@@ -672,8 +761,9 @@ func (m *model) deleteUnit(backward bool) bool {
 		return true
 	}
 	start, size, ok := cellUnitAround(line, at)
-	if !ok && backward {
+	if !ok {
 		start, size, ok = letterAround(string(line), at)
+		ok = ok || !backward
 	}
 	if ok {
 		m.deleteRunes(start, size)
@@ -800,13 +890,22 @@ func letterAround(line string, at int) (int, int, bool) {
 }
 
 func (m *model) inputView() string {
-	view := shownForm.Replace(m.input.View())
+	view := m.withPlaceholderCommands(shownForm.Replace(m.input.View()))
 	word := m.knownCommand()
 	if word == "" {
 		return view
 	}
 	view = m.withArgumentHint(view)
 	return strings.Replace(view, word, m.th.accentRegular.Render(word), 1)
+}
+
+func (m *model) withPlaceholderCommands(view string) string {
+	if m.input.Value() != "" || m.placeholder == "" {
+		return view
+	}
+	const underCursor = 1
+	plain := m.th.muted.Render(m.th.proseText(m.placeholder)[underCursor:])
+	return strings.Replace(view, plain, m.th.shown(m.placeholder[underCursor:], m.th.muted), 1)
 }
 
 func (m *model) argumentHint() string {

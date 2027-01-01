@@ -37,7 +37,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 14, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 15, "$.entries[0].body.messages": 1 }
           contains:
             "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
@@ -427,7 +427,7 @@ scenarios:
         with: { command: print, args: ["Write the file for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          contains: { $.stderr_text: "\n  denied (no-approval-channel): asks: autopilot is off; approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)\n" }
+          contains: { $.stderr_text: "\n  denied (no-approval-channel): asks: autopilot is off; approval is unavailable: no terminal to ask on (`--autopilot` or agent.autopilot turns autopilot on)\n" }
       - id: not-written
         do: files.read
         with: { root: project, path: "p11-${run.id}.txt" }
@@ -466,7 +466,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Allow? [y]es once", "p20-${run.id}\\u000aline.txt\r\n"] }
+          contains: { $.stdout_text: ["Allow? [Y]es once", "p20-${run.id}\\u000aline.txt\r\n"] }
           matches: { $.stdout_text: '(?s).*\n✎ p20-${run.id}\\u000aline\.txt\r\n.*\n  file: +/[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n +--- /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n +\+\+\+ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*' }
           excludes: { $.stdout_text: "\nline.txt" }
       - id: deny
@@ -521,7 +521,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch p21-${run.id}-first", "  others:  1 more call in this reply needs approval: answer b to see all 2 and\r\n           allow or deny them together\r\n", "Allow? [y]es once"] }
+          contains: { $.stdout_text: ["touch p21-${run.id}-first", "  others:  1 more call in this reply needs approval: answer B to see all 2 and\r\n           allow or deny them together\r\n", "Allow? [Y]es once"] }
       - id: interrupt
         do: zest.stdin
         on: tty
@@ -868,13 +868,13 @@ scenarios:
         with: { command: print, args: ["/compact"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /compact is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+          contains: { $.stderr_text: "zest: `/compact` is a command of Zest's own and works only in a session, not under `--print`; nothing was sent\n" }
       - id: undo
         do: zest.run
         with: { command: print, args: ["/undo yes"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /undo is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+          contains: { $.stderr_text: "zest: `/undo` is a command of Zest's own and works only in a session, not under `--print`; nothing was sent\n" }
       - id: unknown
         do: zest.run
         with: { command: print, args: ["/deploy prod ${run.id}"] }
@@ -1081,11 +1081,10 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once" }
+          contains: { $.stdout_text: "Allow? [Y]es once" }
       - id: answer-1
         do: zest.stdin
         on: tty
-        wait: 1s
         with: { text: "maybe\r" }
         expect: { equal: { $.closed: false } }
       - id: seen-1
@@ -1094,7 +1093,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Please answer y, s, a or n\.\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*Please answer Y, S, A or N\.\r?\n.*Allow\? \[Y\]es once.*' }
       - id: nothing-ran
         do: files.read
         with: { root: project, path: "prt41-${run.id}" }
@@ -1102,7 +1101,7 @@ scenarios:
       - id: answer-2
         do: zest.stdin
         on: tty
-        wait: 1s
+        wait: 500ms
         with: { text: "yes\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1151,11 +1150,10 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once" }
+          contains: { $.stdout_text: "Allow? [Y]es once" }
       - id: answer-1
         do: zest.stdin
         on: tty
-        wait: 1s
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1209,7 +1207,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied
@@ -1218,7 +1215,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n▶ touch r4q03-${run.id}\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: zest can't ask from the terminal's background, and autopilot is off", "; run it in the foreground (under timeout, with --foreground)", "\nTold for ${run.id}.\n", "\ncode=3\n"] }
+          contains: { $.stdout_text: ["\n► touch r4q03-${run.id}\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: zest can't ask from the terminal's background, and autopilot is off", "; run it in the foreground (under timeout, with `--foreground`)", "\nTold for ${run.id}.\n", "\ncode=3\n"] }
           excludes: { $.stdout_text: ["interrupted system call", "toolu_", "Allow?"] }
       - id: not-run
         do: files.read
@@ -1266,7 +1263,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks
@@ -1275,15 +1271,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["touch r4q05-${run.id}-a\n", "Allow? [y]es once"] }
+          contains: { $.stdout_text: ["touch r4q05-${run.id}-a\n", "Allow? [Y]es once"] }
       - id: said-while-waiting
         do: files.read
         with: { root: state, path: "keys/r4q05-${run.id}/err.txt" }
         eventually: { within: 5s, every: 100ms }
-        expect: { matches: { $.text: "(?s).*▶ touch r4q05-${run.id}-a\\nzest: waiting for your answer on the terminal\\n" } }
+        expect: { matches: { $.text: "(?s).*► touch r4q05-${run.id}-a\\nzest: waiting for your answer on the terminal\\n" } }
       - id: allow
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", y, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-done
@@ -1296,14 +1291,13 @@ scenarios:
       - id: said-once
         do: files.read
         with: { root: state, path: "keys/r4q05-${run.id}/err.txt" }
-        expect: { matches: { $.text: "(?s).*▶ touch r4q05-${run.id}-a\\nzest: waiting for your answer on the terminal\\n  exit code 0\\n" } }
+        expect: { matches: { $.text: "(?s).*► touch r4q05-${run.id}-a\\nzest: waiting for your answer on the terminal\\n  exit code 0\\n" } }
       - id: again
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "clear; zest --print \"Second for ${run.id}\""] }
         expect: { equal: { $.exit_code: 0 } }
       - id: again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks-again
@@ -1312,11 +1306,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["touch r4q05-${run.id}-b\n", "Allow? [y]es once"] }
+          contains: { $.stdout_text: ["touch r4q05-${run.id}-b\n", "Allow? [Y]es once"] }
           excludes: { $.stdout_text: ["waiting for your answer"] }
       - id: deny
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", n, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-done
@@ -1351,7 +1344,7 @@ scenarios:
         with: { command: print, args: ["Touch it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Denied once for ${run.id}.\n" }
-          contains: { $.stderr_text: "\n▶ touch r4q06-${run.id}\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)\n" }
+          contains: { $.stderr_text: "\n► touch r4q06-${run.id}\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: no terminal to ask on, and autopilot is off (`--autopilot` or agent.autopilot turns it on)\n" }
           excludes: { $.stderr_text: "not run:" }
       - id: requests
         do: anthropic.received
@@ -1398,11 +1391,11 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\n  file: +/[^\r\n]*/project/r4q10-${run.id}\.txt\r\n  where: +inside the project\r\n  diff[^\r\n]*:\r\n.*\n +\+near\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+          matches: { $.stdout_text: '(?s).*\n  file: +/[^\r\n]*/project/r4q10-${run.id}\.txt\r\n  where: +inside the project\r\n  diff[^\r\n]*:\r\n.*\n +\+near\r\n.*Allow\? \[Y\]es once / \[N\]o or Enter: ' }
       - id: deny-1
         do: zest.stdin
         on: tty
-        wait: 1s
+        wait: 500ms
         with: { text: "n\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: outside
@@ -1410,11 +1403,11 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allow\? \[y\]es once / \[n\]o or Enter: .*\n  file: +/[^\r\n]*/hostile/r4q10-${run.id}\.txt\r\n  where: +outside the project\r\n  old text:\r\n    far old\r\n  new text:\r\n    far new\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+          matches: { $.stdout_text: '(?s).*Allow\? \[Y\]es once / \[N\]o or Enter: .*\n  file: +/[^\r\n]*/hostile/r4q10-${run.id}\.txt\r\n  where: +outside the project\r\n  old text:\r\n    far old\r\n  new text:\r\n    far new\r\n.*Allow\? \[Y\]es once / \[N\]o or Enter: ' }
       - id: deny-2
         do: zest.stdin
         on: tty
-        wait: 1s
+        wait: 500ms
         with: { text: "n\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: command
@@ -1422,11 +1415,11 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allow\? \[y\]es once / \[n\]o or Enter: .*Allow\? \[y\]es once / \[n\]o or Enter: .*\n    curl -s http://127\.0\.0\.1:9 > /tmp/r4q10-${run.id}\r\n  note: +uses the network · writes outside the project\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+          matches: { $.stdout_text: '(?s).*Allow\? \[Y\]es once / \[N\]o or Enter: .*Allow\? \[Y\]es once / \[N\]o or Enter: .*\n    curl -s http://127\.0\.0\.1:9 > /tmp/r4q10-${run.id}\r\n  note: +uses the network · writes outside the project\r\n.*Allow\? \[Y\]es once / \[N\]o or Enter: ' }
       - id: deny-3
         do: zest.stdin
         on: tty
-        wait: 1s
+        wait: 500ms
         with: { text: "n\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: exited
@@ -1436,7 +1429,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.stdout_text: ["All declined for ${run.id}.", "zest-exit=0"] }
-          excludes: { $.stdout_text: "[a]lways" }
+          excludes: { $.stdout_text: "[A]lways" }
       - id: near-not-written
         do: files.read
         with: { root: project, path: "r4q10-${run.id}.txt" }
@@ -1537,7 +1530,7 @@ scenarios:
         do: zest.output
         on: tty
         eventually: { within: 20s, every: 200ms }
-        expect: {"contains": {"$.stdout_text": ["touch p52-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"]}, "matches": {"$.stdout_text": "(?s).*\\nAllow\\?[^\\r\\n]{1,73}$"}}
+        expect: {"contains": {"$.stdout_text": ["touch p52-${run.id}-marker", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"]}, "matches": {"$.stdout_text": "(?s).*\\nAllow\\?[^\\r\\n]{1,73}$"}}
       - id: same
         do: zest.stdin
         on: tty
@@ -1551,7 +1544,7 @@ scenarios:
       - id: continued
         do: zest.run
         with: {"command": "print-home", "args": ["--continue", "Again ${run.id}"], "env": {"ZEST_HOME": "${state}/p52-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Asked again ${run.id}.\n"}, "contains": {"$.stderr_text": "▶ touch p52-${run.id}-marker\n  denied (no-approval-channel)"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Asked again ${run.id}.\n"}, "contains": {"$.stderr_text": "► touch p52-${run.id}-marker\n  denied (no-approval-channel)"}}
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1571,16 +1564,16 @@ scenarios:
 
 tables:
   - id: prt-04-piped-input-refused
-    name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model
+    name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, one that can't be read is a runtime error, exit code 1, and none sends anything to the model
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: ["${row.op}", "project/p04-${run.id}-${row.key}.txt", "${row.content}"] }
+        with: { command: fixture, args: ["${row.op}", "project/p04-${run.id}-${row.key}.txt${row.inside}", "${row.content}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: input
         do: files.read
         with: { root: project, path: "p04-${run.id}-${row.key}.txt" }
-        expect: { equal: { $.type: file } }
+        expect: { equal: { $.type: "${row.type}" } }
       - id: mark
         do: anthropic.received
         with: { text_contains: "${run.id}" }
@@ -1590,14 +1583,15 @@ tables:
         do: zest.run
         with: { command: print-stdin-file, args: ["Never sent ${run.id}", "p04-${run.id}-${row.key}.txt"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
+          equal: { $.exit_code: "${row.code}", $.stdout_text: "" }
           contains: { $.stderr_text: "${row.error}" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
-    columns: [case, key, op, content, error]
+    columns: [case, key, op, inside, content, type, code, error]
     rows:
-      - [stdin-too-large, too-large, fill, "1048577", "the input on stdin is larger than 1 MiB"]
-      - [stdin-invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "isn't valid UTF-8 text"]
+      - [stdin-too-large, too-large, fill, "", "1048577", file, 2, "the input on stdin is larger than 1 MiB"]
+      - [stdin-invalid-utf8, invalid-utf8, format, "", "bad-${run.id}\\377tail\\n", file, 2, "isn't valid UTF-8 text"]
+      - [stdin-is-a-folder, folder, write, /kept.txt, "kept\n", folder, 1, "reading the input on stdin"]

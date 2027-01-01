@@ -1,6 +1,3 @@
-/prd.md
-/CLAUDE.local.md
 /zest
-.env
 /_scratch/
-.claude/worktrees/
+/.worktrees/

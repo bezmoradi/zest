@@ -13,6 +13,7 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
@@ -22,44 +23,36 @@ const (
 	foundWaiting    = 256
 )
 
-type fileListState int
-
-const (
-	filesNotListed fileListState = iota
-	filesListing
-	filesListed
-)
-
 type filesMsg struct {
-	files []string
-	rest  tea.Cmd
-	cut   bool
-	err   error
+	reading *fileReading
+	files   []string
+	ended   bool
 }
 
 type fileReading struct {
+	stop  context.CancelFunc
 	found chan string
 	cut   bool
 	err   error
 }
 
 type fileCompletion struct {
-	state  fileListState
-	paths  []projectPath
-	listed map[string]bool
-	shown  []string
-	typed  string
-	cut    bool
-	token  string
-	sel    int
-	top    int
-	closed string
-	picked bool
-	whole  bool
+	reading *fileReading
+	paths   []projectPath
+	listed  map[string]bool
+	shown   []string
+	typed   string
+	cut     bool
+	token   string
+	sel     int
+	top     int
+	closed  string
+	picked  bool
+	whole   bool
 }
 
-func (m *model) atToken() (string, bool) {
-	if m.cfg.ProjectFiles == nil || m.approval != nil || m.quitting || m.opening != nil || m.picking {
+func (m *model) lineBeforeCursor() (string, bool) {
+	if m.approval != nil || m.quitting || m.opening != nil || m.picking || m.typesOwnCommand() {
 		return "", false
 	}
 	value := m.input.Value()
@@ -68,12 +61,23 @@ func (m *model) atToken() (string, bool) {
 	if m.input.Line() != len(lines)-1 || m.input.Column() != utf8.RuneCountInString(last) {
 		return "", false
 	}
-	return agentdomain.TypedMention(last)
+	return last, true
+}
+
+func (m *model) atToken() (string, bool) {
+	if m.cfg.ProjectFiles == nil {
+		return "", false
+	}
+	line, typing := m.lineBeforeCursor()
+	if !typing {
+		return "", false
+	}
+	return agentdomain.TypedMention(line)
 }
 
 func (m *model) fileListOpen() bool {
 	_, ok := m.atToken()
-	return ok && m.at.state != filesNotListed && m.input.Value() != m.at.closed
+	return ok && m.at.reading != nil && m.input.Value() != m.at.closed
 }
 
 func (m *model) fileItems() []string {
@@ -105,24 +109,30 @@ func (m *model) selectFile(before []string) {
 }
 
 func (m *model) listFiles() tea.Cmd {
-	if _, ok := m.atToken(); !ok {
-		m.at.token = ""
-		if m.at.state == filesListed {
-			m.at.state = filesNotListed
-		}
+	if _, ok := m.atToken(); !ok || m.input.Value() == m.at.closed {
+		m.leaveFiles()
 		return nil
 	}
-	if m.at.state != filesNotListed {
+	if m.at.reading != nil {
 		return nil
 	}
-	m.at.state = filesListing
 	m.forgetPaths()
-	reading := &fileReading{found: make(chan string, foundWaiting)}
-	list, ctx := m.cfg.ProjectFiles, m.parent
+	ctx, stop := context.WithCancel(m.parent)
+	reading := &fileReading{stop: stop, found: make(chan string, foundWaiting)}
+	m.at.reading = reading
+	list := m.cfg.ProjectFiles
 	return tea.Batch(func() tea.Msg {
 		reading.read(ctx, list)
 		return nil
 	}, reading.next)
+}
+
+func (m *model) leaveFiles() {
+	m.at.token = ""
+	if m.at.reading != nil {
+		m.at.reading.stop()
+		m.at.reading = nil
+	}
 }
 
 func (r *fileReading) read(ctx context.Context, list func(context.Context, func(string)) (bool, error)) {
@@ -143,30 +153,36 @@ func (r *fileReading) next() tea.Msg {
 		select {
 		case path, open := <-r.found:
 			if !open {
-				return filesMsg{files: files, cut: r.cut, err: r.err}
+				return filesMsg{reading: r, files: files, ended: true}
 			}
 			files = append(files, path)
 		case <-redraw.C:
 			if len(files) > 0 {
-				return filesMsg{files: files, rest: r.next}
+				return filesMsg{reading: r, files: files}
 			}
 		}
 	}
 }
 
 func (m *model) onFiles(msg filesMsg) tea.Cmd {
-	if msg.err != nil {
-		m.at.state = filesListed
-		m.forgetPaths()
-		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
+	if msg.reading != m.at.reading {
 		return nil
+	}
+	if msg.ended {
+		msg.reading.stop()
+		if err := msg.reading.err; err != nil {
+			m.forgetPaths()
+			m.commitError("couldn't list the project's files for @: " + m.errorText(err))
+			return nil
+		}
 	}
 	m.at.paths = append(m.at.paths, withFolders(msg.files, m.at.listed)...)
 	m.at.typed = ""
-	if msg.rest == nil {
-		m.at.state, m.at.cut = filesListed, msg.cut
+	if msg.ended {
+		m.at.cut = msg.reading.cut
+		return nil
 	}
-	return msg.rest
+	return msg.reading.next
 }
 
 func (m *model) forgetPaths() {
@@ -175,11 +191,11 @@ func (m *model) forgetPaths() {
 
 func (m *model) fileKey(stroke string, items []string) bool {
 	m.at.sel = min(m.at.sel, len(items)-1)
+	if pick, ok := moved(stroke, m.at.sel, len(items)); ok {
+		m.at.sel, m.at.picked = pick, true
+		return true
+	}
 	switch stroke {
-	case "up":
-		m.at.sel, m.at.picked = (m.at.sel+len(items)-1)%len(items), true
-	case "down":
-		m.at.sel, m.at.picked = (m.at.sel+1)%len(items), true
 	case "tab", "enter":
 		if stroke == "enter" && !m.enterCompletes(items[m.at.sel]) {
 			return false
@@ -208,41 +224,34 @@ func (m *model) namesFile(path string) bool {
 }
 
 func (m *model) fileLines(items []string, room int) []string {
-	rows := min(len(items), maxFileRows, max(room, 1))
-	under := 0
-	if rows < len(items) || m.at.cut {
-		under = 1
-		rows = min(rows, max(room-under, 1))
+	l := &list{pick: m.at.sel, top: m.at.top, keys: completionKeys(m.enterCompletes(items[m.at.sel]))}
+	for _, path := range items {
+		l.rows = append(l.rows, screen.Record{Name: m.reveal(path)})
 	}
-	m.at.top = max(min(m.at.top, m.at.sel, len(items)-rows), 0)
-	if m.at.sel >= m.at.top+rows {
-		m.at.top = m.at.sel - rows + 1
-	}
-	th := m.th
-	lines := make([]string, 0, rows+2)
-	if rows == min(len(items), maxFileRows) && room > rows+under {
-		lines = append(lines, "")
-	}
-	for i := m.at.top; i < m.at.top+rows; i++ {
-		lead, style := span{"  ", th.plain}, th.muted
-		if i == m.at.sel {
-			lead, style = span{glyphSelected + " ", th.accentRegular}, th.accentRegular
-		}
-		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
-	}
-	parts := hiddenRows{above: m.at.top, below: len(items) - rows - m.at.top}.marks()
 	if m.at.cut {
-		parts = append(parts, m.cutListText())
+		l.marks = []string{m.cutListText()}
 	}
-	if len(parts) == 0 {
-		return lines
+	lines := m.completionLines(l, room)
+	m.at.top = l.top
+	return lines
+}
+
+func completionKeys(enterCompletes bool) []string {
+	if enterCompletes {
+		return []string{"Tab or " + keysChoose, keysClose}
 	}
-	parts[0] = sideMargin + parts[0]
-	completes := "Tab completes"
-	if m.enterCompletes(items[m.at.sel]) {
-		completes = "Tab or Enter completes"
+	return []string{"Tab to complete", keysClose}
+}
+
+func (m *model) completionLines(l *list, room int) []string {
+	l.th, l.width, l.cut = m.th.inList(), m.width, true
+	most := maxFileRows + 1
+	var lines []string
+	if room > min(len(l.rows)+len(l.marks), most) {
+		lines = append(lines, "")
+		room--
 	}
-	return append(lines, th.muted.Render(droppingParts(append(parts, completes, "Esc closes"), m.width)))
+	return append(lines, l.lines(min(room, most))...)
 }
 
 func (m *model) cutListText() string {

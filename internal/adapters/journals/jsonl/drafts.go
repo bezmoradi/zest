@@ -20,6 +20,7 @@ type wireDraft struct {
 	Pastes []wireDraftPaste `json:"pastes,omitempty"`
 	Images []wireDraftImage `json:"images,omitempty"`
 	Named  []wireDraftImage `json:"named,omitempty"`
+	Cut    bool             `json:"cut,omitzero"`
 }
 
 type wireDraftPaste struct {
@@ -76,7 +77,7 @@ func decodeDrafts(text string) ([]domain.Draft, error) {
 		if err := w.check(); err != nil {
 			return nil, err
 		}
-		d := domain.Draft{Text: w.Text, Paths: w.Paths, Images: draftImages(w.Images), Named: draftImages(w.Named)}
+		d := domain.Draft{Text: w.Text, Paths: w.Paths, Images: draftImages(w.Images), Named: draftImages(w.Named), Cut: w.Cut}
 		for _, p := range w.Pastes {
 			d.Pastes = append(d.Pastes, domain.DraftPaste(p))
 		}
@@ -130,7 +131,7 @@ func (s *Store) SetDrafts(sessionID string, drafts []domain.Draft) (bool, error)
 	}
 	wire := make([]wireDraft, 0, len(drafts))
 	for _, d := range drafts {
-		w := wireDraft{Text: d.Text, Paths: d.Paths, Images: wireDraftImages(d.Images), Named: wireDraftImages(d.Named)}
+		w := wireDraft{Text: d.Text, Paths: d.Paths, Images: wireDraftImages(d.Images), Named: wireDraftImages(d.Named), Cut: d.Cut}
 		for _, p := range d.Pastes {
 			w.Pastes = append(w.Pastes, wireDraftPaste(p))
 		}

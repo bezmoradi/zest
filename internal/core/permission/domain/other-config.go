@@ -6,20 +6,35 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
 	homeVariable       = "HOME"
 	zestHomeVariable   = "ZEST_HOME"
 	configHomeVariable = "XDG_CONFIG_HOME"
+
+	editorCommand = "acp"
+	editorSetup   = "setup"
+	versionOption = "--version"
 )
+
+var (
+	HoldOtherRules    = asks.ZestRules.Reason("it starts Zest with another config file")
+	HoldMayOtherRules = asks.ZestRules.Reason("it may start Zest with another config file")
+	HoldOtherHome     = asks.ZestRules.Reason("it may start Zest with another config folder, so without your permission rules")
+)
+
+var shellCommands = []string{"agents", "completion", "config", extensionGroup, zestHelp, "key", "mcp", "permissions", "sessions", "skills", themeGroup, "update", "version"}
 
 var configVariables = []string{homeVariable, zestHomeVariable, configHomeVariable}
 
 var configChanges = map[string][]string{
-	"config":      configVerbs,
-	"permissions": {"add", "remove"},
-	"extension":   {"add", "pin", "on", "off", "remove"},
+	"config":       configVerbs,
+	themeGroup:     themeVerbs,
+	"permissions":  {"add", "remove", "on", "off"},
+	extensionGroup: {"add", "pin", "on", "off", "remove"},
 }
 
 type ConfigFiles struct {
@@ -77,6 +92,51 @@ func (s Spot) addConfig(found *changedConfigs, call Call) {
 	case !slices.Contains(found.others, shown):
 		found.others = append(found.others, shown)
 	}
+}
+
+func (s Spot) otherRulesHold(call Call) Hold {
+	words := call.Words[1:]
+	file, _, help := configNamed(words)
+	switch {
+	case help || !startsSession(words):
+		return Hold{}
+	case file == "" && !call.Values.Changes(configVariables...):
+		return Hold{}
+	case file == "":
+		return s.hold(HoldOtherHome, call.shown(call.Words))
+	case Unread(file), !filepath.IsAbs(file) && call.AfterCd:
+		return s.hold(HoldMayOtherRules, call.shown(call.Words))
+	}
+	path := file
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(s.Root, path)
+	}
+	if slices.ContainsFunc([]string{s.Places.Config.Session, s.Places.Config.Commands}, func(own string) bool { return own != "" && same(s.real(path), s.real(own)) }) {
+		return Hold{}
+	}
+	return s.hold(HoldOtherRules, Tilde(file, s.Places.Home))
+}
+
+func startsSession(words []string) bool {
+	for i := 0; i < len(words); i++ {
+		word := Written(words[i])
+		option, _, attached := strings.Cut(word, "=")
+		switch {
+		case option == zestConfigOption:
+			if !attached {
+				i++
+			}
+		case option == versionOption:
+			return false
+		case strings.HasPrefix(word, "-"):
+			return true
+		case word == editorCommand:
+			return !slices.Contains(words[i+1:], editorSetup)
+		default:
+			return Unread(words[i]) || !slices.Contains(shellCommands, word)
+		}
+	}
+	return true
 }
 
 func (c changedConfigs) line(session string) string {

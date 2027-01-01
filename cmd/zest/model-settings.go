@@ -3,9 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
-	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -26,8 +24,9 @@ func modelChecks(provider string) []modelCheck {
 	effortKey := "provider." + provider + ".effort"
 	return []modelCheck{
 		{keys: []string{exploreModelKey}, problem: exploreModelProblem, first: "unset " + exploreModelKey},
+		{keys: []string{builderModelKey}, problem: builderModelProblem, first: "unset " + builderModelKey},
 		{keys: []string{longestAnswerKey}, problem: longestAnswerProblem, first: "lower " + longestAnswerKey},
-		{keys: []string{modelKey, exploreModelKey, effortKey}, problem: effortProblem, first: "change " + effortKey},
+		{keys: []string{modelKey, exploreModelKey, builderModelKey, effortKey}, problem: effortProblem, first: "change " + effortKey},
 	}
 }
 
@@ -40,37 +39,34 @@ func checkModelSettings(cfg configs.Config) error {
 	return nil
 }
 
-func savedWarnings(src configs.Sources, key string) (wrong, foreign string) {
+func savedWarnings(src configs.Sources, key string) (wrong, foreign error) {
 	cfg, err := configs.Load(src)
 	judged := err == nil
 	if judged {
 		err = checkModelSettings(cfg)
 	}
 	if err != nil {
-		wrong = stillWrong + err.Error()
+		wrong = fmt.Errorf(stillWrong+"%w", err)
 	}
 	if key != modelKey && key != configs.ProviderNameKey {
-		return wrong, ""
+		return wrong, nil
 	}
 	if !judged {
 		if cfg, err = configs.LoadProviderAndModel(src); err != nil {
-			return wrong, ""
+			return wrong, nil
 		}
 	}
 	return wrong, foreignModel(cfg)
 }
 
-func foreignModel(cfg configs.Config) string {
+func foreignModel(cfg configs.Config) error {
 	owner := builtInOwner(cfg, cfg.User.Model)
 	if owner == "" {
-		return ""
+		return nil
 	}
 	wiring := wiringOf(cfg)
-	advice := fmt.Sprintf("run %s %s to use %s's default model", configCommand(cfg, "unset"), modelKey, wiring.label)
-	if wiring.onlyInstalled() {
-		advice = fmt.Sprintf("run %s %s <model> with a model that `%s list` shows", configCommand(cfg, "set"), modelKey, cfg.Provider)
-	}
-	return fmt.Sprintf("%s is %s, a model of %s, but the provider is %s; %s", modelKey, configs.Quote(cfg.User.Model), owner, wiring.label, advice)
+	advice := conversation.OwnErrorf("run `zest config unset %s%s` to use %s's default model", configFlag(cfg), modelKey, wiring.label)
+	return fmt.Errorf("%s is %s, a model of %s, but the provider is %s; %w", modelKey, configs.Quote(cfg.User.Model), owner, wiring.label, advice)
 }
 
 func startableAfter(changed string, wasLoadable bool, cfg configs.Config) error {
@@ -88,38 +84,41 @@ func startableAfter(changed string, wasLoadable bool, cfg configs.Config) error 
 }
 
 func exploreModelProblem(cfg configs.Config) (what, detail string) {
-	if cfg.ExploreModel == "" {
+	return helperModelProblem(cfg, exploreModelKey, cfg.ExploreModel)
+}
+
+func builderModelProblem(cfg configs.Config) (what, detail string) {
+	return helperModelProblem(cfg, builderModelKey, cfg.BuilderModel)
+}
+
+func helperModelProblem(cfg configs.Config, key, model string) (what, detail string) {
+	if model == "" {
 		return "", ""
 	}
-	isNot := fmt.Sprintf("%s %q isn't a model of the %s provider", exploreModelKey, cfg.ExploreModel, cfg.Provider)
-	if wiringOf(cfg).anyListed {
-		if owner := builtInOwner(cfg, cfg.ExploreModel); owner != "" {
-			return isNot, "; it is a model of " + owner
-		}
+	if owner := builtInOwner(cfg, model); owner != "" {
+		return fmt.Sprintf("%s %q isn't a model of the %s provider", key, model, cfg.Provider), "; it is a model of " + owner
+	}
+	wiring := wiringOf(cfg)
+	if wiring.unusable == nil {
 		return "", ""
 	}
-	var ids []string
-	for _, c := range wiringOf(cfg).models() {
-		if c.ID == cfg.ExploreModel {
-			return "", ""
-		}
-		ids = append(ids, c.ID)
+	if problem := wiring.unusable(model); problem != "" {
+		return fmt.Sprintf("%s %q isn't a model Zest can use", key, model), ": " + problem
 	}
-	return isNot, "; its models are " + strings.Join(ids, ", ")
+	return "", ""
 }
 
 func builtInOwner(cfg configs.Config, model string) string {
 	wiring := wiringOf(cfg)
-	if wiring.has(model) {
+	if wiring.server || wiring.takes(model) {
 		return ""
 	}
-	var owners []string
-	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		if w := providerWirings[name]; name != cfg.Provider && (!w.anyListed || !wiring.anyListed) && w.has(model) {
-			owners = append(owners, w.label)
+	for name, other := range providerWirings {
+		if name != cfg.Provider && other.takes(model) {
+			return other.label
 		}
 	}
-	return conversation.JoinAnd(owners)
+	return ""
 }
 
 func longestAnswerProblem(cfg configs.Config) (what, detail string) {
@@ -135,11 +134,20 @@ func effortProblem(cfg configs.Config) (what, detail string) {
 	if problem := conversation.EffortProblem(cfg.Model, cfg.Effort, levels(cfg.Model)); problem != "" {
 		return problem, ""
 	}
-	if cfg.ExploreModel == "" {
-		return "", ""
-	}
-	if problem := conversation.EffortProblem(cfg.ExploreModel, cfg.Effort, levels(cfg.ExploreModel)); problem != "" {
-		return exploreModelKey + " " + problem, ""
+	for _, helper := range helperModels(cfg) {
+		if problem := conversation.EffortProblem(helper.model, cfg.Effort, levels(helper.model)); problem != "" {
+			return helper.key + " " + problem, ""
+		}
 	}
 	return "", ""
+}
+
+type helperModel struct {
+	key   string
+	model string
+}
+
+func helperModels(cfg configs.Config) []helperModel {
+	helpers := []helperModel{{exploreModelKey, cfg.ExploreModel}, {builderModelKey, cfg.BuilderModel}}
+	return slices.DeleteFunc(helpers, func(h helperModel) bool { return h.model == "" })
 }

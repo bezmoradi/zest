@@ -26,6 +26,7 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		ExtensionTools:     slices.Clone(change.ExtensionTools),
 		AddedExtensionTool: change.AddedExtensionTool,
 		Autopilot:          change.Autopilot,
+		AskKinds:           change.AskKinds.Names(),
 	}
 	if change.Trigger == permission.TriggerResume && r.lastPolicy != nil && r.lastPolicy.SameRules(policy) {
 		return nil

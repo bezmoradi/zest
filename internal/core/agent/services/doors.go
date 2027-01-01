@@ -53,29 +53,29 @@ func requestKey(scope domain.DoorScope, entry string) string {
 
 func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.DoorExec) (domain.DoorExecResult, error) {
 	rn := k.rn
-	use := domain.DoorUse{Entry: x.Entry, Kind: scope.Kind, CallID: scope.CallID, Door: permission.DoorExec, Argv: x.Argv, Dir: x.Dir}
+	use := domain.DoorUse{Entry: x.Entry, Kind: scope.Kind, CallID: scope.CallID, Door: permission.DoorExec, Argv: x.Argv, Dir: x.Dir, Stdin: x.Stdin}
 	refuse := func(code, message, source string) (domain.DoorExecResult, error) {
 		use.Error, use.Message, use.Decision = code, message, source
 		return domain.DoorExecResult{Refused: &domain.DoorError{Code: code, Message: message}}, k.Record(ctx, scope, use)
 	}
 	line := x.Line()
 	dir, asker := filepath.Join(rn.cfg.SessionRoot, x.Dir), scope.Asker(x.Entry)
-	action := permission.Action{Kind: permission.ActionCommand, Tool: bashTool, Command: line}
+	action := permission.Action{Kind: permission.ActionCommand, Tool: bashTool, Command: line, Input: permission.NewCommandInput(x.Stdin, rn.hideAsShown(x.Stdin))}
 	if x.Dir != "." {
 		action.Dir, asker = dir, asker+", to run in "+x.Dir
 	}
 	in := rn.hookInput(domain.HookBeforeTool)
 	in.CallID, in.Tool, in.Action, in.Extension = scope.CallID, bashTool, action, x.Entry
-	failed, h := rn.runHooks(in, true, noHookMessage)
+	verdict, h := rn.runHooks(in, true, noHookMessage)
 	switch {
 	case h != nil && h.end.Reason == domain.EndCancelled:
 		return refuse(domain.DoorCancelled, "cancelled while the hooks ran", string(permission.SourceCancelled))
 	case h != nil:
 		return domain.DoorExecResult{}, errors.New(h.end.Message)
-	case len(failed) > 0:
-		return refuse(domain.DoorDenied, domain.HookDetail(failed), string(permission.SourceHook))
+	case len(verdict.failed) > 0:
+		return refuse(domain.DoorDenied, domain.HookDetail(verdict.failed), string(permission.SourceHook))
 	}
-	req := permission.ApprovalRequest{CallID: scope.CallID, Action: action, SessionRoot: rn.cfg.SessionRoot, Autopilot: rn.Autopilot(), Extension: asker}
+	req := permission.ApprovalRequest{CallID: scope.CallID, Action: action, SessionRoot: rn.cfg.SessionRoot, Autopilot: rn.Autopilot(), Extension: asker, HookAsks: domain.HookQuestions(verdict.asked)}
 	decision, err := rn.deps.Approver.Decide(ctx, req)
 	if err != nil {
 		return domain.DoorExecResult{}, fmt.Errorf("deciding on %s's command %s: %w", x.Entry, line, err)
@@ -124,39 +124,54 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 	}, nil
 }
 
-func (k *doorKeeper) File(ctx context.Context, scope domain.DoorScope, f domain.DoorFile) (domain.DoorFileAnswer, error) {
-	rn := k.rn
+func fileRequest(scope domain.DoorScope, f domain.DoorFile, autopilot bool) permission.ApprovalRequest {
 	req := permission.ApprovalRequest{
-		CallID: scope.CallID, SessionRoot: rn.cfg.SessionRoot, Autopilot: rn.Autopilot(), Extension: scope.Asker(f.Entry),
-		ModelDriven: scope.Kind == domain.KindTool, OverLimit: f.OverLimit,
+		CallID: scope.CallID, SessionRoot: scope.Root, Autopilot: autopilot, Extension: scope.Asker(f.Entry),
+		AsksAboutSecrets: scope.Kind == domain.KindTool || domain.DrawsOnScreen(scope.Kind), OverLimit: f.OverLimit,
 	}
 	reached := f.Reached
 	if reached == f.Path {
 		reached = ""
 	}
+	if f.Write {
+		req.Action = permission.Action{Kind: permission.ActionEdit, Tool: string(permission.DoorFilesWrite), Edit: permission.EditChange{
+			Path: f.Path, Target: reached, Change: f.Change,
+			Location: permission.ExtensionWriteLocation([]string{scope.Root, f.RealRoot}, f.GitDirs, f.Path, f.Reached),
+		}}
+		return req
+	}
+	inside := permission.ExtensionInside([]string{scope.Root, f.RealRoot}, f.Path, f.Reached)
+	req.Action = permission.Action{Kind: permission.ActionRead, Tool: string(permission.DoorFilesRead), Read: permission.FileRead{
+		Path: f.Path, Shown: f.Path, Real: f.Reached, Linked: reached != "", Location: permission.ReadLocation(inside, f.Path, f.Reached),
+	}}
+	return req
+}
+
+func (k *doorKeeper) File(ctx context.Context, scope domain.DoorScope, f domain.DoorFile) (domain.DoorFileAnswer, error) {
+	rn := k.rn
 	door := permission.DoorFilesRead
 	if f.Write {
 		door = permission.DoorFilesWrite
-		req.Action = permission.Action{Kind: permission.ActionEdit, Tool: string(door), Edit: permission.EditChange{
-			Path: f.Path, Target: reached, Change: f.Change,
-			Location: permission.ExtensionWriteLocation([]string{rn.cfg.SessionRoot, f.RealRoot}, f.GitDirs, f.Path, f.Reached),
-		}}
-	} else {
-		inside := permission.ExtensionInside([]string{rn.cfg.SessionRoot, f.RealRoot}, f.Path, f.Reached)
-		req.Action = permission.Action{Kind: permission.ActionRead, Tool: string(door), Read: permission.FileRead{
-			Path: f.Path, Shown: f.Path, Real: f.Reached, Linked: reached != "", Location: permission.ReadLocation(inside, f.Path, f.Reached),
-		}}
 	}
-	decision, err := rn.deps.Approver.Decide(ctx, req)
+	decision := permission.Decision{Source: permission.SourceExtension}
+	var err error
+	if f.GitUnclear == nil {
+		decision, err = rn.deps.Approver.Decide(ctx, fileRequest(scope, f, rn.Autopilot()))
+	} else {
+		decision.Detail = "couldn't check whether it is protected: " + domain.OneLine(f.GitUnclear.Error())
+	}
 	if err != nil {
 		return domain.DoorFileAnswer{}, fmt.Errorf("deciding on %s's file %s: %w", f.Entry, f.Path, err)
 	}
-	asked := decision.Source != permission.SourceExtension || f.OverLimit != ""
+	asked := decision.Source != permission.SourceExtension || f.OverLimit != "" || f.GitUnclear != nil
 	if decision.Allowed {
 		if f.Write {
 			rn.worked.Store(true)
 		}
 		return domain.DoorFileAnswer{Asked: asked}, nil
+	}
+	if f.OverLimit != "" {
+		return domain.DoorFileAnswer{Refused: &domain.DoorError{Code: domain.DoorLimit, Message: f.OverLimit}, Asked: asked}, nil
 	}
 	use := domain.DoorUse{Entry: f.Entry, Door: door, Path: f.Path, Error: domain.DoorDenied, Message: refusalText(decision), Decision: string(decision.Source)}
 	if decision.Source == permission.SourceCancelled {
@@ -174,7 +189,7 @@ func refusalText(d permission.Decision) string {
 		return d.Detail
 	}
 	if d.Source == permission.SourceUser {
-		return "you said no"
+		return permission.AsksAlso("you said no", d.HookQuestion)
 	}
 	return d.Reason
 }
@@ -244,24 +259,14 @@ func (k *doorKeeper) countModel(u conversation.Usage) error {
 	return nil
 }
 
-func (k *doorKeeper) Ask(ctx context.Context, scope domain.DoorScope, q domain.DoorQuestion) (domain.DoorAnswer, error) {
+func (k *doorKeeper) Ask(ctx context.Context, scope domain.DoorScope, q domain.UserQuestion) (domain.DoorAnswer, error) {
 	q.CallID = scope.CallID
-	asker := k.rn.deps.Asker
-	if asker == nil {
-		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorNoUser, Message: "nobody can answer here"}}, nil
-	}
-	answer, err := asker.AskQuestion(ctx, q)
-	switch {
-	case errors.Is(err, domain.ErrNoUser):
-		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorNoUser, Message: err.Error()}}, nil
-	case errors.Is(err, domain.ErrQuestionCancelled) || ctx.Err() != nil:
-		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorCancelled, Message: "the question was cancelled"}}, nil
-	case err != nil:
+	res, err := k.rn.putToUser(ctx, q)
+	if err != nil {
 		return domain.DoorAnswer{}, fmt.Errorf("asking %s's question: %w", q.Entry, err)
-	case len(answer) > domain.MaxDoorAnswerBytes:
-		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorTooLarge, Message: fmt.Sprintf("the answer is %d bytes, over %d", len(answer), domain.MaxDoorAnswerBytes)}}, nil
 	}
-	return domain.DoorAnswer{Answer: domain.ExtensionText(answer, k.rn.cfg.HiddenKeys())}, nil
+	res.Answer = domain.ExtensionText(res.Answer, k.rn.cfg.HiddenKeys())
+	return res, nil
 }
 
 func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domain.DoorUse) error {
@@ -269,12 +274,12 @@ func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domai
 	var env []domain.EnvValue
 	if i := slices.IndexFunc(rn.cfg.Extensions, func(e domain.ActiveExtension) bool { return e.Name == use.Entry }); i >= 0 {
 		env = rn.cfg.Extensions[i].Env
-		if use.Grant == "" && !refusedUnstarted(use.Error) {
+		if use.Grant == "" && !domain.DoorRefuses(use.Error) {
 			use.Grant = onlyGrant(rn.cfg.Extensions[i].Doors, use.Door)
 		}
 	}
 	use.Kind, use.CallID = scope.Kind, scope.CallID
-	rec := use.ForRecord(env, rn.cfg.HiddenKeys())
+	rec := use.ForRecord(env, rn.hideAsShown)
 	if err := rn.record(session.Entry{Type: session.RecordExtensionIO, CallID: scope.CallID, Door: doorRecord(rec)}); err != nil {
 		return err
 	}
@@ -283,14 +288,6 @@ func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domai
 	}
 	rn.trace("extension_io", doorTrace(rec)...)
 	return k.show(scope, rec)
-}
-
-func refusedUnstarted(code string) bool {
-	switch code {
-	case domain.DoorDenied, domain.DoorReadOnly, domain.DoorBadRequest, domain.DoorLimit, domain.DoorTooLarge, domain.DoorNotInDescribe:
-		return true
-	}
-	return false
 }
 
 func onlyGrant(doors []permission.Door, kind permission.DoorKind) string {
@@ -340,7 +337,7 @@ func doorTrace(u domain.DoorUse) []any {
 
 func doorRecord(u domain.DoorUse) session.DoorRecord {
 	return session.DoorRecord{
-		Entry: u.Entry, Kind: u.Kind, Door: string(u.Door), Error: u.Error, Message: u.Message, Argv: u.Argv, Dir: u.Dir,
+		Entry: u.Entry, Kind: u.Kind, Door: string(u.Door), Error: u.Error, Message: u.Message, Argv: u.Argv, Dir: u.Dir, Stdin: u.Stdin,
 		ExitCode: u.ExitCode, Ran: u.Ran, Decision: u.Decision, Method: u.Method, URL: u.URL, Status: u.Status,
 		SentBytes: u.SentBytes, ReceivedBytes: u.ReceivedBytes, Remote: u.Remote, DurationMS: u.Duration.Milliseconds(),
 		Path: u.Path, Files: fileRecord(u.Files), Net: session.DoorNet(u.Net), Model: session.DoorModel(u.Model),

@@ -24,11 +24,12 @@ var (
 	copyLong = map[option][]string{
 		optFlag: {
 			"archive", "attributes-only", "backup", "context", "copy-contents", "debug", "dereference", "directory", "exchange", "force", "interactive", "keep-directory-symlink", "link", "logical",
-			"no-clobber", "no-copy", "no-dereference", "no-target-directory", "one-file-system", "parents", "physical", "preserve", "recursive", "reflink", "relative", "remove-destination",
+			"no-clobber", "no-copy", "no-dereference", "no-target-directory", "one-file-system", "physical", "preserve", "recursive", "reflink", "relative", "remove-destination",
 			"strip-trailing-slashes", "symbolic", "symbolic-link", "update", "verbose",
 		},
-		optValue:  {"no-preserve", "sparse", "suffix"},
-		optTarget: {"target-directory"},
+		optValue:      {"no-preserve", "sparse", "suffix"},
+		optTarget:     {"target-directory"},
+		optWholePaths: {"parents"},
 	}
 	moveOptions = options{
 		short: table(map[option][]byte{optValue: []byte("S"), optTarget: []byte("t")}),
@@ -45,12 +46,16 @@ var (
 		optMakes:  {"directory"},
 	}
 	installOptions = options{
-		short: table(map[option][]byte{optValue: []byte("gmo"), optTarget: []byte("t"), optMakes: []byte("d")}),
+		short: table(map[option][]byte{optValue: []byte("gmol"), optTarget: []byte("t"), optMakes: []byte("d")}),
 		long:  table(installLong),
 	}
 	installSuffixOptions = options{
-		short: table(map[option][]byte{optValue: []byte("Sgmo"), optTarget: []byte("t"), optMakes: []byte("d")}),
+		short: table(map[option][]byte{optValue: []byte("Sgmol"), optTarget: []byte("t"), optMakes: []byte("d")}),
 		long:  table(installLong),
+	}
+	shredOptions = options{
+		short: table(map[option][]byte{optValue: []byte(shredValues)}),
+		long:  table(map[option][]string{optFlag: {"exact", "force", "remove", "verbose", "zero"}, optValue: {"iterations", "random-source", "size"}}),
 	}
 	truncateOptions = options{
 		short: table(map[option][]byte{optValue: []byte("rs")}),
@@ -67,7 +72,8 @@ var (
 				"log-file-format", "max-alloc", "max-delete", "max-size", "min-size", "modify-window", "only-write-batch", "out-format", "outbuf", "partial-dir", "password-file", "port",
 				"protocol", "read-batch", "remote-option", "rsh", "rsync-path", "skip-compress", "sockopts", "stop-after", "stop-at", "suffix", "temp-dir", "timeout", "usermap", "write-batch",
 			},
-			optWholePaths: {"files-from", "relative"},
+			optWholePaths: {"relative"},
+			optNamesFile:  {"files-from"},
 			optSources:    {"remove-sent-files", "remove-source-files"},
 			optExtras:     {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
 		}),
@@ -232,6 +238,36 @@ var (
 			optValue: {"alg", "escape", "heap", "hexkey", "init", "key", "maxsize", "mmap", "newline", "nonce", "nullvalue", "screenwidth", "separator", "textkey", "vfs"},
 		}),
 	}
+	compilerOptions = options{
+		short: table(map[option][]byte{optValue: []byte("DFILTUXilx"), optAttached: []byte("MWadfm"), optTarget: []byte("o"), optCheck: []byte("E")}),
+		long:  table(map[option][]string{optTarget: {"output"}, optRecords: {"MF", "MJ"}, optCheck: {"fsyntax-only"}}),
+
+		dashedNames: []string{"MF", "MJ", "fsyntax-only"},
+	}
+	goTestFiles = []string{"coverprofile", "outputdir", "trace", "test.coverprofile", "test.outputdir", "test.trace"}
+	goProfiles  = []string{"blockprofile", "cpuprofile", "memprofile", "mutexprofile", "test.blockprofile", "test.cpuprofile", "test.memprofile", "test.mutexprofile"}
+	goOptions   = options{
+		exact:  true,
+		dashed: true,
+		long:   table(map[option][]string{optFolder: {"C"}, optTarget: {"o"}, optRecords: goTestFiles, optProfiles: goProfiles, optMakes: {"c"}}),
+	}
+	splitOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Cablnpt")}),
+		long:  table(map[option][]string{optValue: {"additional-suffix", "bytes", "filter", "line-bytes", "lines", "number", "separator", "suffix-length"}}),
+	}
+	csplitOptions = options{
+		short: table(map[option][]byte{optValue: []byte("bn"), optTarget: []byte("f")}),
+		long:  table(map[option][]string{optTarget: {"prefix"}, optValue: {"digits", "suffix-format"}}),
+	}
+	yqOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Iops"), optMakes: []byte("i")}),
+		long: table(map[option][]string{
+			optMakes:       {"in-place", "inplace"},
+			optPattern:     {"expression"},
+			optPatternFile: {"from-file"},
+			optValue:       {"front-matter", "indent", "input-format", "output-format", "split-exp"},
+		}),
+	}
 	uniqOptions = options{
 		short: table(map[option][]byte{optValue: []byte("fsw")}),
 		long:  table(map[option][]string{optValue: {"check-chars", "skip-chars", "skip-fields"}}),
@@ -253,10 +289,13 @@ var (
 	writerReadings = map[string][]options{
 		"base64":   {base64Options},
 		"bsdtar":   {bsdTarOptions},
+		"cc":       {compilerOptions},
 		"cp":       {copyOptions, moveOptions},
 		"cpio":     {cpioOptions},
+		"csplit":   {csplitOptions},
 		"curl":     {curlOptions},
 		"ditto":    {dittoOptions},
+		"go":       {goOptions},
 		"gpg":      {gpgOptions},
 		"gpg2":     {gpgOptions},
 		"install":  {installOptions, installSuffixOptions},
@@ -270,8 +309,10 @@ var (
 		"rsync":    {rsyncOptions},
 		"scp":      {scpOptions},
 		"script":   {typescriptOptions},
+		"shred":    {shredOptions},
 		"shuf":     {shufOptions},
 		"sort":     {sortOptions},
+		"split":    {splitOptions},
 		"sqlite3":  {sqliteOptions},
 		"strace":   {straceOptions},
 		"tar":      {tarOptions, bsdTarOptions},
@@ -283,6 +324,7 @@ var (
 		"unzip":    {unzipOptions},
 		"wget":     {wgetOptions},
 		"xxd":      {xxdOptions},
+		"yq":       {yqOptions},
 		zipProgram: {zipOptions},
 	}
 )
@@ -290,14 +332,27 @@ var (
 const shortestDotCommand = 3
 
 var (
+	compilers          = []string{"c++", "cc", "clang", "clang++", "g++", "gcc"}
+	offeredAlone       = []string{"cc", "csplit", "go", "split", "yq"}
+	goBuilds           = []string{"build", "test"}
+	yqVerbs            = []string{"e", "ea", "eval", "eval-all"}
 	targetWriters      = []string{"base64", "openssl", "shuf", "sort", "strace", "time"}
 	gpgPrograms        = []string{"gpg", "gpg2"}
 	sqliteFileCommands = []string{"backup", "clone", "excel", "log", "once", "output", "save"}
 )
 
+func writerNamed(name string) string {
+	if slices.Contains(compilers, strings.TrimRight(name, versionMarks)) {
+		return "cc"
+	}
+	return name
+}
+
 func writesFiles(name string) bool {
+	name = writerNamed(name)
 	_, edits := inPlaceValues[name]
-	return edits || writerReadings[name] != nil
+	_, archives := switchArchivers[name]
+	return edits || archives || writerReadings[name] != nil
 }
 
 func (o options) joinedArguments(args []string) arguments {
@@ -324,6 +379,9 @@ func (s Spot) deletedBy(name string, args []string, call Call) deletion {
 		given := rsyncOptions.joinedArguments(args)
 		return deletion{files: s.synced(args, call).deletes(), any: given.has(optSources) || given.has(optExtras)}
 	}
+	if c, packs := compressors[name]; packs {
+		return c.deletes(args)
+	}
 	if given, removes := archivedAway(name, args); removes {
 		return deletion{files: packedFiles(name, given), any: true, listed: given.has(optNamed) || given.has(optNamesFile)}
 	}
@@ -337,6 +395,10 @@ type deletion struct {
 }
 
 func archivedAway(name string, args []string) (given arguments, removes bool) {
+	if archiver, known := switchArchivers[name]; known {
+		given = archiver.arguments(args)
+		return given, given.has(optSources)
+	}
 	switch {
 	case name == zipProgram:
 		given = zipOptions.joinedArguments(zipSpelledOut(args))
@@ -349,18 +411,26 @@ func archivedAway(name string, args []string) (given arguments, removes bool) {
 }
 
 func packedFiles(name string, given arguments) []string {
-	if name == zipProgram {
-		return given.operands[min(1, len(given.operands)):]
+	if slices.Contains(tarPrograms, name) {
+		return given.packed()
 	}
-	return given.packed()
+	return given.operands[min(1, len(given.operands)):]
 }
 
 func (a arguments) packed() []string {
 	var files []string
+	for _, member := range a.packedMembers() {
+		files = append(files, packedFrom(member.folder, member.name))
+	}
+	return files
+}
+
+func (a arguments) packedMembers() []packedMember {
+	var members []packedMember
 	folder, taken := "", 0
 	take := func(operands []string) {
 		for _, file := range operands {
-			files = append(files, packedFrom(folder, file))
+			members = append(members, packedMember{folder: folder, name: file})
 		}
 	}
 	for _, option := range a.options {
@@ -374,7 +444,7 @@ func (a arguments) packed() []string {
 		}
 	}
 	take(a.operands[taken:])
-	return files
+	return members
 }
 
 func packedFrom(folder, name string) string {
@@ -408,6 +478,7 @@ func hostInVariable(read string) string {
 type writtenPath struct {
 	folder string
 	name   string
+	unseen bool
 }
 
 func (w writtenPath) joined() string {
@@ -473,6 +544,7 @@ func changedTargets(name string, args []string) iter.Seq[string] {
 }
 
 func writtenPaths(name string, args []string) []writtenPath {
+	name = writerNamed(name)
 	if _, edits := inPlaceValues[name]; edits {
 		if inPlace(name, args) {
 			return pathsBelow("", operands(args))
@@ -481,6 +553,17 @@ func writtenPaths(name string, args []string) []writtenPath {
 	}
 	if name == "dd" {
 		return pathsBelow("", ddTargets(args))
+	}
+	if archiver, known := switchArchivers[name]; known {
+		given := archiver.arguments(args)
+		archive := min(1, len(given.operands))
+		switch {
+		case given.has(optPacks):
+			return archivesNamed(given.operands[:archive], archiver.ending)
+		case given.has(optMakes):
+			return unpackedTo(given, given.operands[archive:])
+		}
+		return nil
 	}
 	if name == zipProgram {
 		args = zipSpelledOut(args)
@@ -548,7 +631,8 @@ func archivedBy(name string, given arguments) []writtenPath {
 		return append(mirroredTo(name, into, sources), pathsBelow("", given.values(optRecords))...)
 	case name == dittoProgram:
 		into, _ = given.destination()
-		return slices.DeleteFunc(pathsBelow("", append(given.values(optRecords), into)), toScreen)
+		paths := append(pathsBelow("", given.values(optRecords)), writtenPath{name: into, unseen: given.has(optMakes)})
+		return slices.DeleteFunc(paths, toScreen)
 	case given.has(optPacks):
 		return slices.DeleteFunc(pathsBelow("", given.values(optTarget)), toScreen)
 	case given.has(optMakes):
@@ -571,6 +655,8 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return archivedBy(name, given)
 	case name == "plutil":
 		return propertyListsBy(given)
+	case name == "cc":
+		return compiledTo(given)
 	case slices.Contains(targetWriters, name):
 		return pathsBelow("", given.values(optTarget))
 	case slices.Contains(gpgPrograms, name):
@@ -581,6 +667,14 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return pathsBelow("", append(given.values(optTarget), given.operands[:min(1, len(given.operands))]...))
 	case name == "sqlite3":
 		return databaseWrites(given)
+	case name == "go":
+		return builtByGo(given)
+	case name == "split":
+		return []writtenPath{{name: cmp.Or(wordAt(given.operands, 1), currentFolder)}}
+	case name == "csplit":
+		return []writtenPath{{name: cmp.Or(given.last(optTarget), currentFolder)}}
+	case name == "yq":
+		return editedByYq(given)
 	case name == "uniq", name == "xxd":
 		return pathsBelow("", given.operands[min(1, len(given.operands)):min(2, len(given.operands))])
 	case slices.Contains(tarPrograms, name) && given.has(optPacks):
@@ -595,7 +689,7 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return downloadedTo(name, given)
 	case name == "patch":
 		return patchedBy(given)
-	case name == "tee", name == "touch", name == "truncate", given.has(optMakes):
+	case name == "shred", name == "tee", name == "touch", name == "truncate", given.has(optMakes):
 		return pathsBelow("", given.operands)
 	}
 	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
@@ -606,20 +700,104 @@ func writtenBy(name string, given arguments) []writtenPath {
 	if folder == "" || remote && onOtherMachine(folder) {
 		return nil
 	}
-	paths := []writtenPath{{name: folder}}
+	paths := []writtenPath{{name: folder, unseen: remote && (given.has(optNamesFile) || slices.ContainsFunc(sources, bringsUnseen))}}
 	if Unread(folder) {
 		return paths
 	}
 	for _, source := range sources {
+		if remote && onOtherMachine(source) {
+			source = placeThere(source)
+		}
 		if Unread(source) {
 			continue
 		}
-		if remote && onOtherMachine(source) {
-			_, source, _ = strings.Cut(source, ":")
+		name := filepath.Base(source)
+		if given.keepsPaths() {
+			_, after, marked := strings.Cut(source, "/./")
+			name = source
+			if marked && remote {
+				name = after
+			}
 		}
-		paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
+		paths = append(paths, writtenPath{folder: folder, name: name})
 	}
 	return paths
+}
+
+func bringsUnseen(source string) bool {
+	if !onOtherMachine(source) {
+		return false
+	}
+	place := placeThere(source)
+	return unclear(place) || strings.Contains(place, "{") || namesContents(place)
+}
+
+func (a arguments) keepsPaths() bool {
+	return a.has(optWholePaths) || a.has(optNamesFile)
+}
+
+func placeThere(source string) string {
+	if Unread(source) {
+		place := placeThere(inputQuotes.Replace(Written(source)))
+		if strings.ContainsAny(place, expansionChars) {
+			return UnreadWord(place)
+		}
+		return place
+	}
+	if host, after, bracketed := strings.Cut(source, "]:"); bracketed && !strings.Contains(host, "/") {
+		source = ":" + after
+	}
+	scheme, address, isAddress := strings.Cut(source, "://")
+	_, place, _ := strings.Cut(source, ":")
+	module, isModule := strings.CutPrefix(place, ":")
+	if isAddress {
+		_, place, _ = strings.Cut(address, "/")
+		module, isModule = place, scheme == "rsync"
+	}
+	switch {
+	case isModule && !strings.Contains(module, "/"), place == "":
+		return currentFolder
+	case isModule:
+		return module
+	}
+	return place
+}
+
+func compiledTo(given arguments) []writtenPath {
+	files := given.values(optTarget)
+	if len(files) == 0 && len(given.operands) > 0 && !given.has(optCheck) {
+		files = []string{currentFolder}
+	}
+	return pathsBelow("", append(files, given.values(optRecords)...))
+}
+
+func builtByGo(given arguments) []writtenPath {
+	if !slices.Contains(goBuilds, wordAt(given.operands, 0)) {
+		return nil
+	}
+	var paths []writtenPath
+	files := slices.Concat(given.values(optTarget), given.values(optRecords), given.values(optProfiles))
+	if !given.has(optTarget) && (given.operands[0] == "build" || given.has(optMakes) || given.has(optProfiles)) {
+		files = append(files, currentFolder)
+	}
+	for _, file := range files {
+		paths = append(paths, writtenPath{name: entered(given.last(optFolder), file)})
+	}
+	return paths
+}
+
+func editedByYq(given arguments) []writtenPath {
+	files := given.operands
+	if slices.Contains(yqVerbs, wordAt(files, 0)) {
+		files = files[1:]
+	}
+	if len(files) > 1 && !given.has(optPattern) && !given.has(optPatternFile) {
+		files = files[1:]
+	}
+	if !given.has(optMakes) {
+		return nil
+	}
+	return pathsBelow("", files)
 }
 
 func databaseWrites(given arguments) []writtenPath {
@@ -683,9 +861,13 @@ func patchedBy(given arguments) []writtenPath {
 		files = given.operands[:min(1, len(given.operands))]
 	}
 	if len(files) == 0 {
-		return []writtenPath{{name: cmp.Or(folder, currentFolder)}}
+		return []writtenPath{{name: cmp.Or(folder, currentFolder), unseen: true}}
 	}
-	return slices.DeleteFunc(pathsBelow(folder, append(files, given.values(optRecords)...)), toScreen)
+	paths := slices.DeleteFunc(pathsBelow("", append(files, given.values(optRecords)...)), toScreen)
+	for i, path := range paths {
+		paths[i].name = entered(folder, path.name)
+	}
+	return paths
 }
 
 func downloadedTo(name string, given arguments) []writtenPath {
@@ -734,12 +916,50 @@ func unpackedTo(given arguments, members []string) []writtenPath {
 	var paths []writtenPath
 	for _, next := range folders {
 		folder = entered(folder, next)
-		paths = append(paths, writtenPath{name: folder})
+		paths = append(paths, writtenPath{name: folder, unseen: true})
 	}
 	if folder == "" {
-		paths = append(paths, writtenPath{name: currentFolder})
+		paths = append(paths, writtenPath{name: currentFolder, unseen: true})
 	}
 	return append(paths, pathsBelow(folder, members)...)
+}
+
+func unseenFolders(name string, args []string) []string {
+	var folders []string
+	if name == lrzUntar {
+		given := compressors[name].given(args)
+		if !checksOnly(given) {
+			folders = append(folders, cmp.Or(given.last(optFolder), currentFolder))
+		}
+		return folders
+	}
+	for _, path := range writtenPaths(name, args) {
+		if path.unseen {
+			folders = append(folders, path.joined())
+		}
+	}
+	return folders
+}
+
+func (s Spot) unseenHold(name string, call Call) Hold {
+	for _, folder := range unseenFolders(name, call.Words[1:]) {
+		if Unread(folder) {
+			path, ok := InHome(folder, s.Places.Home)
+			if !ok {
+				continue
+			}
+			folder = path
+		}
+		w := Write{Path: folder, Place: call.Place, Globs: call.Globs}
+		if !s.Effort.Spend(w.steps(folder)) {
+			return s.ExhaustedHold()
+		}
+		candidates := s.writtenAt(w, folder)
+		if at := slices.IndexFunc(candidates, s.ownPlaces().touchOwn); at >= 0 {
+			return s.hold(HoldMayWriteOwn, Tilde(candidates[at], s.Places.Home))
+		}
+	}
+	return Hold{}
 }
 
 func entered(folder, next string) string {

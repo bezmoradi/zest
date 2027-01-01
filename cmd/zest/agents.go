@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
-	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/skills"
 	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
@@ -21,13 +21,11 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const agentColumnGap = 2
-
 func newAgentsCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agents",
-		Short: "List the agents /agent can run",
-		Args:  subcommandArgs("zest agents takes list"),
+		Short: "List the agents `/agent` can run",
+		Args:  subcommandArgs("`zest agents` takes list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -35,8 +33,10 @@ func newAgentsCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List your agents and this project's",
-		Long:  "zest agents list lists the agents in ~/.agents/agents and in the project's\n.agents/agents, as /agent does in a session. Run one with\nzest --print \"/agent <name> <task>\".",
-		Args:  exactArgs(0, "zest agents list takes no arguments"),
+		Long: "`zest agents list` lists the agents in ~/.agents/agents and in the project's\n" +
+			".agents/agents, as `/agent` does in a session. Run one with\n" +
+			"`zest --print \"/agent <name> <task>\"`.",
+		Args: exactArgs(0, "`zest agents list` takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return listAgents(cmd.Context(), stdout, stderr, exitCode, load)
 		},
@@ -62,7 +62,7 @@ func listAgents(ctx context.Context, stdout, stderr io.Writer, exitCode *int, lo
 	sanitizer, home := newSanitizer(), homeFolder()
 	found := findAgents(ctx, root, newInstructionRules(cfg.Paths))
 	agents := agentList(found)
-	for _, notice := range agents.Notices {
+	for _, notice := range slices.Concat(agents.Notices, agents.Clashes(commandsInConfig(cfg))) {
 		if err := printNotice(stderr, sanitizer.Sanitize(notice)); err != nil {
 			return failed(err)
 		}
@@ -73,7 +73,7 @@ func listAgents(ctx context.Context, stdout, stderr io.Writer, exitCode *int, lo
 		_, err := fmt.Fprintf(stdout, "No agents found: %s.\n", sanitizer.Reveal(agents.WhereToPut()))
 		return failed(err)
 	}
-	w := tabwriter.NewWriter(stdout, 0, 0, agentColumnGap, ' ', 0)
+	w := tabwriter.NewWriter(stdout, 0, 0, listColumnGap, ' ', 0)
 	if _, err := fmt.Fprintln(w, "NAME\tWHOSE\tDESCRIPTION"); err != nil {
 		return failed(err)
 	}
@@ -100,12 +100,11 @@ func agentList(found instructions.Agents) agentdomain.Agents {
 	return out
 }
 
-func withAgents(ctx context.Context, ws agentports.Workspace, root string, paths configs.Paths, secrets func() []string, sink agentports.EventSink) (agentports.Workspace, error) {
-	found := findAgents(ctx, root, newInstructionRules(paths))
-	if err := emitNotices(sink, found.Notices); err != nil {
+func withAgents(ws agentports.Workspace, found instructions.Agents, secrets func() []string, sink agentports.EventSink) (agentports.Workspace, error) {
+	ws.Agents = agentList(found)
+	if err := emitNotices(sink, agentdomain.Notices(slices.Concat(found.Notices, ws.Agents.Clashes(ws.Extensions)))); err != nil {
 		return ws, err
 	}
-	ws.Agents = agentList(found)
 	ws.AgentFiles = agentFiles{found: found, src: skills.New(skill.KeysToHide(secrets, ansi.NextInEscape))}
 	ws.AgentTools = ws.ReviewTools
 	if box, ok := ws.Tools.Lookup(toolbox.Name); ok {
@@ -134,7 +133,7 @@ func agentAsked(prompt string, images int, clean bool) (bool, error) {
 	case slashWord(prompt) != agentdomain.AgentCommand:
 		return false, nil
 	case images > 0:
-		return true, usageError{"/agent takes no images"}
+		return true, usageError{"`/agent` takes no images"}
 	case clean:
 		return true, usageError{agentdomain.AgentsOff}
 	}

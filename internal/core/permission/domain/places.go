@@ -24,12 +24,87 @@ var protectedPairs = [][2]string{
 type Places struct {
 	Home      string
 	Own       []string
+	Program   []string
+	Agents    []string
 	Originals []string
 	Config    ConfigFiles
+
+	IsRepository func(folder string) bool
+	OwnsFolder   func(folder string) bool
+	TooLong      func(path string) bool
+	Respelled    func(path string, folders []string) (string, bool)
+}
+
+func (p Places) Spellings(paths ...string) []string {
+	known := append(slices.Clone(p.Own), p.Home)
+	for _, path := range paths {
+		if below, found := p.respelled(path, known); found && !slices.Contains(paths, below) {
+			paths = append(paths, below)
+		}
+	}
+	return paths
+}
+
+func (p Places) respelled(path string, folders []string) (string, bool) {
+	if p.Respelled == nil || !filepath.IsAbs(path) {
+		return "", false
+	}
+	return p.Respelled(path, folders)
+}
+
+type respelledFolder struct {
+	path       string
+	holdsKnown bool
+}
+
+func (p Places) onDisk(realPath func(path string) (string, bool)) func(path string) (string, bool) {
+	if realPath == nil {
+		return nil
+	}
+	var known, parents []string
+	folders, answers := map[string]respelledFolder{}, map[string]string{}
+	places := slices.Concat(p.Own, p.Program, p.Agents, []string{p.Home})
+	spelled := func(path string) string {
+		answer, seen := answers[path]
+		if !seen {
+			answer = path
+			if below, found := p.respelled(path, known); found {
+				answer = below
+			}
+			answers[path] = answer
+		}
+		return answer
+	}
+	return func(path string) (string, bool) {
+		real, ok := realPath(path)
+		if !ok {
+			return real, false
+		}
+		for ; len(places) > 0; places = places[1:] {
+			if at, ok := realPath(places[0]); ok && filepath.IsAbs(at) {
+				known, parents = append(known, at), append(parents, filepath.Dir(at))
+			}
+		}
+		parent, name := filepath.Dir(real), filepath.Base(real)
+		folder, seen := folders[parent]
+		if !seen {
+			holder, held := p.respelled(parent, parents)
+			folder = respelledFolder{path: spelled(parent), holdsKnown: held && slices.Contains(parents, holder)}
+			folders[parent] = folder
+		}
+		if folder.holdsKnown {
+			return spelled(real), true
+		}
+		return filepath.Join(folder.path, name), true
+	}
 }
 
 func (p Places) OwnFolder(path string) bool {
 	return path != "" && filepath.IsAbs(path) && slices.ContainsFunc(p.Own, func(dir string) bool { return within(path, dir) })
+}
+
+func (p Places) touchOwn(path string) bool {
+	return p.OwnFolder(path) || slices.ContainsFunc(p.Own, func(dir string) bool { return within(dir, path) })
 }
 
 func ProtectedRel(rel string) bool {

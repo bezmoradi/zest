@@ -48,6 +48,7 @@ type extensionIORecord struct {
 	Message       string       `json:"message,omitempty"`
 	Argv          []string     `json:"argv,omitempty"`
 	Cwd           string       `json:"cwd,omitempty"`
+	Stdin         string       `json:"stdin,omitempty"`
 	ExitCode      *int         `json:"exit_code,omitempty"`
 	Decision      string       `json:"decision,omitempty"`
 	Method        string       `json:"method,omitempty"`
@@ -102,6 +103,7 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 		Error:      u.Error,
 		Message:    s.clean(u.Message),
 		Cwd:        s.exact(u.Dir),
+		Stdin:      s.exact(u.Stdin),
 		Decision:   u.Decision,
 		Method:     s.exact(u.Method),
 		URL:        s.exact(u.URL),

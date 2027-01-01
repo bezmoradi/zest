@@ -4,25 +4,27 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const maxSchemeLength = 32
 
 type inlineWriter struct {
-	th    theme
+	look  *look
 	out   []run
 	plain strings.Builder
 }
 
-func inlineRuns(text string, style lipgloss.Style, th theme) []run {
-	w := inlineWriter{th: th}
+func (l *look) inlineRuns(text string, style lipgloss.Style) []run {
+	w := inlineWriter{look: l}
 	w.write(readMarks(text), 0, len(text), style)
 	return w.out
 }
 
 func (w *inlineWriter) flush(style lipgloss.Style) {
 	if w.plain.Len() > 0 {
-		w.out = append(w.out, run{span: span{w.plain.String(), style}, links: webLinks(w.plain.String())})
+		w.out = append(w.out, styledRun(w.plain.String(), style, webLinks(w.plain.String())))
 		w.plain.Reset()
 	}
 }
@@ -40,10 +42,13 @@ func (w *inlineWriter) write(m inlineMarks, from, to int, style lipgloss.Style) 
 		case '`':
 			if content, end, ok := m.codeSpan(i); ok {
 				w.flush(style)
-				if w.th.noColor {
+				drawn := w.look.inText(screen.CodeWords, screen.Words, style)
+				if w.look.marksCode(drawn, style) {
 					content = "`" + content + "`"
 				}
-				w.out = append(w.out, run{span: span{content, w.th.code.Inherit(style)}, verbatim: true})
+				code := styledRun(content, drawn, nil)
+				code.verbatim = true
+				w.out = append(w.out, code)
 				i = end
 				continue
 			}
@@ -67,16 +72,16 @@ func (w *inlineWriter) write(m inlineMarks, from, to int, style lipgloss.Style) 
 		case '<':
 			if url, n, ok := autolink(m.text[i:to]); ok {
 				w.flush(style)
-				w.out = append(w.out, run{span: span{url, style}, links: addressLink(url, 0)})
+				w.out = append(w.out, styledRun(url, style, addressLink(url, 0)))
 				i += n
 				continue
 			}
 		case '*', '_':
-			if inner, end, strong, ok := m.emphasis(i, to); ok {
+			if inner, end, doubled, ok := m.emphasis(i, to); ok {
 				w.flush(style)
-				inherited := w.th.emphasis.Inherit(style)
-				if strong {
-					inherited = w.th.strong.Inherit(style)
+				inherited := w.look.inText(screen.Emphasis, screen.Words, style)
+				if doubled {
+					inherited = w.look.inText(screen.Strong, screen.Words, style)
 				}
 				w.write(readMarks(inner), 0, len(inner), inherited)
 				i = end
@@ -96,15 +101,17 @@ func (w *inlineWriter) write(m inlineMarks, from, to int, style lipgloss.Style) 
 func (w *inlineWriter) writeLink(m inlineMarks, link inlineLink, style lipgloss.Style) {
 	label := m.text[link.labelFrom:link.labelTo]
 	if label == "" || label == link.url {
-		w.out = append(w.out, run{span: span{link.url, style}, links: addressLink(link.url, 0)})
+		w.out = append(w.out, styledRun(link.url, style, addressLink(link.url, 0)))
 		return
 	}
+	words := w.look.inText(screen.Link, screen.Label, style)
 	if m.codeCrosses(link.labelFrom, link.labelTo) {
-		w.write(readMarks(label), 0, len(label), style)
+		w.write(readMarks(label), 0, len(label), words)
 	} else {
-		w.write(m, link.labelFrom, link.labelTo, style)
+		w.write(m, link.labelFrom, link.labelTo, words)
 	}
-	w.out = append(w.out, run{span: span{" ", style}}, run{span: span{"(" + link.url + ")", w.th.muted}, links: addressLink(link.url, len("("))})
+	address := w.look.pattern(screen.Link, screen.Address).words
+	w.out = append(w.out, styledRun(" ", style, nil), styledRun("("+link.url+")", address, addressLink(link.url, len("("))))
 }
 
 func isASCIIPunct(c byte) bool {

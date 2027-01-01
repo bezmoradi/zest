@@ -21,7 +21,7 @@ type agentPanel struct {
 	stopAll    context.CancelFunc
 	helper     helperRun
 	calls      string
-	label      func(req *permission.ApprovalRequest, asker string)
+	label      func(req *permission.ApprovalRequest)
 	commandRan func()
 
 	mu       sync.Mutex
@@ -32,7 +32,7 @@ type agentPanel struct {
 	texts    map[int]string
 	limit    domain.LimitKind
 	err      error
-	denied   []string
+	denied   []domain.RefusedCall
 	ran      []domain.Unasked
 
 	emitMu  sync.Mutex
@@ -117,12 +117,13 @@ func (p *agentPanel) usage(id int, u conversation.Usage) {
 		p.err = err
 	}
 	rn.usageMu.Lock()
-	rn.budget.AddCost(u.CostMicroUSD)
-	total, over := rn.budget.CostMicroUSD(), rn.budget.OverCost()
-	notice := hasPriceNotice(u) && !rn.priceNoticeShown
+	rn.budget.AddCost(u)
+	total, over := rn.budget.Spent(), rn.budget.OverCost()
+	notice := hasPriceNotice(u, rn.budget.LimitsCost()) && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
 	rn.usageMu.Unlock()
-	p.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
+	row := &p.progress.Rows[id-1]
+	row.Cost = row.Cost.Add(u.Spent())
 	hit := over && p.limit == domain.LimitNone
 	if hit {
 		p.limit = domain.LimitCost
@@ -131,9 +132,9 @@ func (p *agentPanel) usage(id int, u conversation.Usage) {
 	snap := p.snapshotLocked()
 	p.mu.Unlock()
 	p.emitMu.Lock()
-	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, UsageAside: true, RunCostMicroUSD: total})
+	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, UsageAside: true, RunCost: total})
 	if err == nil && notice {
-		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u)})
+		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u, rn.budget.LimitsCost())})
 	}
 	p.emitMu.Unlock()
 	p.emit(snap)
@@ -145,16 +146,16 @@ func (p *agentPanel) usage(id int, u conversation.Usage) {
 	}
 }
 
-func (p *agentPanel) guardedAgent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) (res agentResult) {
+func (p *agentPanel) guardedAgent(id int, system, brief string, findings *findingsIntake, turn agentTurn) (res agentResult) {
 	defer func() {
 		if crash := recover(); crash != nil {
 			res = agentResult{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("it crashed: %v", crash)}}
 		}
 	}()
-	return p.agent(id, asker, system, brief, findings, turn)
+	return p.agent(id, system, brief, findings, turn)
 }
 
-func (p *agentPanel) agent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) agentResult {
+func (p *agentPanel) agent(id int, system, brief string, findings *findingsIntake, turn agentTurn) agentResult {
 	ctx, cancel := context.WithCancel(p.ctx)
 	defer cancel()
 	rn := p.rn
@@ -170,7 +171,7 @@ func (p *agentPanel) agent(id int, asker, system, brief string, findings *findin
 	limits.MaxRunCostMicroUSD = 0
 	sink := &rowSink{p: p, id: id, findings: findings}
 	h := p.helper
-	h.approver = labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { p.label(req, asker) }}
+	h.approver = labelledApprover{inner: rn.deps.Approver, label: p.label}
 	h.sink, h.system, h.limits, h.findings, h.answerBegun = sink, system, limits, findings, turn.begun
 	h.parentCallID = p.calls + strconv.Itoa(id)
 	h.savedOutput, h.toolRecords = true, true
@@ -250,13 +251,13 @@ func (p *agentPanel) countUnasked(end domain.RunEnd) {
 	p.ran = domain.MergeUnasked(p.ran, end.Unasked)
 }
 
-func (p *agentPanel) refuse(call string) {
+func (p *agentPanel) refuse(call domain.RefusedCall) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.denied = append(p.denied, call)
 }
 
-func (p *agentPanel) unapproved() []string {
+func (p *agentPanel) refused() []domain.RefusedCall {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.denied)
@@ -265,7 +266,7 @@ func (p *agentPanel) unapproved() []string {
 func (p *agentPanel) tally(end *domain.PanelEnd) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	end.Denied, end.Ran = len(p.denied), p.ran
+	end.Denied, end.Ran = domain.NeededAnswer(p.denied), p.ran
 }
 
 type rowSink struct {
@@ -302,8 +303,13 @@ func (s *rowSink) Emit(ev domain.Event) error {
 }
 
 func (s *rowSink) decided(a permission.Action, d permission.Decision) {
-	if d.Source == permission.SourceNoChannel {
-		s.p.refuse(refusedCall(a))
+	switch d.Source {
+	case permission.SourceNoChannel, permission.SourceReview:
+		if !d.Allowed {
+			s.p.refuse(domain.RefusedCall{Call: refusedCall(a), Why: d.Detail})
+		}
+	case permission.SourceDenyRule:
+		s.p.refuse(domain.RefusedCall{Call: refusedCall(a), Why: domain.DeniedBy(d.Detail), ByRule: true})
 	}
 	switch {
 	case d.Allowed:

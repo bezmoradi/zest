@@ -115,20 +115,28 @@ func zipListLength(words []string) int {
 }
 
 func zippedTo(given arguments) []writtenPath {
-	var files []string
+	var files []writtenPath
 	for _, log := range given.values(optRecords) {
-		files = append(files, zipNamed(log, zipLogName))
+		files = append(files, writtenPath{name: zipNamed(log, zipLogName)})
 	}
 	archives := given.values(optTarget)
 	if len(archives) == 0 {
-		archives = slices.DeleteFunc(given.operands[:min(1, len(given.operands))], func(archive string) bool { return archive == loneDash })
+		archives = given.operands[:min(1, len(given.operands))]
 	}
 	if !given.has(optCheck) {
-		for _, archive := range archives {
-			files = append(files, zipNamed(archive, zipArchiveName))
+		files = append(files, archivesNamed(archives, zipArchiveName)...)
+	}
+	return files
+}
+
+func archivesNamed(archives []string, ending string) []writtenPath {
+	var files []writtenPath
+	for _, archive := range archives {
+		if archive != loneDash {
+			files = append(files, writtenPath{name: zipNamed(archive, ending)})
 		}
 	}
-	return pathsBelow("", files)
+	return files
 }
 
 func zipNamed(file, ending string) string {

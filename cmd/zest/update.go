@@ -17,19 +17,20 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/releases/executable"
 	"github.com/bezmoradi/zest/internal/adapters/releases/github"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	releasedomain "github.com/bezmoradi/zest/internal/core/releases/domain"
 	releaseservices "github.com/bezmoradi/zest/internal/core/releases/services"
 )
 
 const installCommand = "curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh"
 
-var errUpdateInCI = errors.New("zest update doesn't run when CI or GITHUB_ACTIONS is set; install a release with the install script instead")
+var errUpdateInCI = conversation.OwnErrorf("`zest update` doesn't run when CI or GITHUB_ACTIONS is set; install a release with the install script instead")
 
 func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
 	return &cobra.Command{
 		Use:   "update",
 		Short: "Replace this zest with the newest release, if there is one",
-		Args:  exactArgs(0, "zest update takes no arguments"),
+		Args:  exactArgs(0, "`zest update` takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			notify := func(notice string) error {
 				_, err := fmt.Fprintln(stderr, notice)
@@ -60,7 +61,7 @@ func updateZest(ctx context.Context, getenv func(string) string, notify, progres
 	}
 	current, ok := releasedomain.ParseVersion(zestVersion)
 	if !ok {
-		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", zestVersion)
+		return tui.UpdateOutcome{}, conversation.OwnErrorf("this zest reports %s in place of a version, so `zest update` can't compare it with a release. Install the newest release with the install command instead:\n  %s", zestVersion, installCommand)
 	}
 	rawURL, override := releaseSourceURL(getenv)
 	source, err := github.New(rawURL)
@@ -95,7 +96,7 @@ func updateZest(ctx context.Context, getenv func(string) string, notify, progres
 	})
 	switch {
 	case errors.Is(err, releasedomain.ErrNotWritable):
-		return tui.UpdateOutcome{}, fmt.Errorf("can't write in %s, so zest update can't replace %s (%s). Install Zest %s with the install command instead:\n  %s",
+		return tui.UpdateOutcome{}, conversation.OwnErrorf("can't write in %s, so `zest update` can't replace %s (%s). Install Zest %s with the install command instead:\n  %s",
 			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(pathFailure(err)), outcome.Latest, installCommand)
 	case err != nil && ctx.Err() != nil:
 		return tui.UpdateOutcome{}, fmt.Errorf("the update was stopped; %s wasn't changed", sanitizer.Reveal(program.Path()))

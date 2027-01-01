@@ -63,6 +63,11 @@ var commandWrappers = map[string]wrapper{
 	"strace": {
 		short: table(map[option][]byte{optFlag: []byte("CDFTVZcdfhiknqrtvwxyz"), optValue: []byte("EIOPSUXabeopsu")}),
 	},
+	"taskset": {
+		short:    table(map[option][]byte{optFlag: []byte("acp")}),
+		long:     table(map[option][]string{optFlag: {"all-tasks", "cpu-list", "pid"}}),
+		operands: 1,
+	},
 	"systemd-run": {
 		short: table(map[option][]byte{optFlag: []byte("GPSdqrt"), optValue: []byte("EHMpu")}),
 		long: table(map[option][]string{

@@ -185,7 +185,6 @@ scenarios:
           contains: { $.stdout_text: "◎ explore-1 Slow one eh03 ${run.id}" }
       - id: ctrl-c-one
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: closed-one
@@ -212,7 +211,6 @@ scenarios:
           contains: { $.stdout_text: "◎ explore-2 Slow two eh03 ${run.id}" }
       - id: ctrl-c
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: closed-ctrl-c
@@ -327,7 +325,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: status-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: status-shown
@@ -383,7 +380,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -446,7 +442,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: lines
@@ -674,7 +669,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "eh40-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: longer
@@ -753,3 +747,37 @@ scenarios:
           equal: { $.count: 4 }
           contains: { "$.entries[3].body.messages[2].content[0].content": "gives it a new conversation" }
           excludes: { "$.entries[3].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }
+
+  - id: eh-43-broken-answer-of-a-helper
+    name: "when the provider breaks off its answer to an explore helper, the request is sent once more and the helper answers; a second break ends the helper, and the main model reads why in plain words"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: {"question": "Where is eh43 ${run.id}?"} } } }
+            - { anthropic: { content: [{ text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen" }], stream: { stop_after: 10, error: { type: overloaded_error, message: Overloaded } } } }
+            - { anthropic: { text: "It is in eh43.txt." } }
+            - { anthropic: { tool_use: { name: explore, input: {"question": "And again eh43 ${run.id}?"} } } }
+            - { anthropic: { content: [{ text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen" }], stream: { stop_after: 10, error: { type: overloaded_error, message: Overloaded } } } }
+            - { anthropic: { content: [{ text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen" }], stream: { stop_after: 10, error: { type: overloaded_error, message: Overloaded } } } }
+            - { anthropic: { text: "Main went on ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explore eh43 for ${run.id}"] }
+        expect: 
+          equal: { $.exit_code: 0, $.stdout_text: "Main went on ${run.id}.\n" }
+          contains: { $.stderr_text: ["\n  completed: explore-1 answered", "explore failed: explore-2 stopped: the provider broke off its answer ("] }
+          excludes: { $.stderr_text: response_interrupted }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": "It is in eh43.txt."
+            "$.entries[6].body.messages[4].content[0].content": "explore-2 stopped: the provider broke off its answer ("

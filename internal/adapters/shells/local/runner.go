@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	gateScript     = `IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$@"`
-	argsGateScript = `IFS= read -r g <&3; [ "$g" = go ] || exit 125; a=(); i=0; while IFS= read -r -d '' x <&3; do a[i++]=$x; done; exec 3<&-; set -- "$1" "${a[@]}"; ` + domain.ArgsScript
+	gateScript     = `TMOUT= IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$@"`
+	argsGateScript = `TMOUT= IFS= read -r g <&3; [ "$g" = go ] || exit 125; a=(); i=0; while TMOUT= IFS= read -r -d '' x <&3; do a[i++]=$x; done; exec 3<&-; set -- "$1" "${a[@]}"; ` + domain.ArgsScript
 	gateName       = "zest"
+	noImports      = "-p"
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
 
@@ -504,9 +505,9 @@ func planLaunch(shell string, opts domain.RunOptions) (launchPlan, error) {
 			}
 			feed = append(append(feed, arg...), 0)
 		}
-		return launchPlan{args: []string{"-c", argsGateScript, gateName, marker}, feed: feed, marker: marker}, nil
+		return launchPlan{args: []string{noImports, "-c", argsGateScript, gateName, marker}, feed: feed, marker: marker}, nil
 	case opts.Command != "":
-		return launchPlan{args: []string{"-c", gateScript, gateName, shell, "-c", "--", opts.Command}}, nil
+		return launchPlan{args: []string{noImports, "-c", gateScript, gateName, shell, "-c", "--", opts.Command}}, nil
 	}
 	return launchPlan{}, errors.New("run command: no command line or argument list is set")
 }

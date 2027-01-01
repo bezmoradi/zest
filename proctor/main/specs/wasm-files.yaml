@@ -375,7 +375,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-124-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        with: { command: wx-cfg, args: ["ext-124-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -415,7 +415,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-138-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        with: { command: wx-cfg, args: ["ext-138-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -567,6 +567,329 @@ tables:
     columns: [case]
     rows:
       - [ext-148]
+  - id: ext-305
+    name: "with autopilot off and nobody to ask, an extension's write into the folder .git stands for fails with permission denied, whether .git is a file, a link to one or a link to the folder; beside a .git file over 4 KiB, or one with more in it than git writes, every write does, and beside the others an ordinary file is written"
+    steps:
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/cmds.txt", "fs write {root}/e305-${run.id}/long/gd/note long\nfs write {root}/e305-${run.id}/long/beside.txt long\nfs write {root}/e305-${run.id}/folder/gd/note folder\nfs write {root}/e305-${run.id}/folder/beside.txt folder-${run.id}\nfs write {root}/e305-${run.id}/file/gd/note file\nfs write {root}/e305-${run.id}/file/beside.txt file-${run.id}\nfs write {root}/e305-${run.id}/ended/gd/note ended\nfs write {root}/e305-${run.id}/ended/beside.txt ended\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/long/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/folder/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/file/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/ended/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-git
+        do: zest.run
+        with: { command: fixture, args: [format, "project/e305-${run.id}/long/.git", "gitdir: gd\\000%5000s"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-git
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e305-${run.id}/folder/.git", "gd"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-named
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e305-${run.id}/file/named", "gitdir: gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-git
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e305-${run.id}/file/.git", "named"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-git
+        do: zest.run
+        with: { command: fixture, args: [format, "project/e305-${run.id}/ended/.git", "gitdir: gd\\000more"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e305-${run.id}/cmds.txt" } } } }
+            - { anthropic: { text: "Git folders ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-305-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-305-${run.id}", project, "Git folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Git folders ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e305-${run.id}/long/gd/note (", "⚑ x was refused files.write e305-${run.id}/long/beside.txt (", "⚑ x was refused files.write e305-${run.id}/folder/gd/note (", "⚑ x was refused files.write e305-${run.id}/file/gd/note (", "⚑ x was refused files.write e305-${run.id}/ended/gd/note (", "⚑ x was refused files.write e305-${run.id}/ended/beside.txt (", "⚑ x changed 2 files"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e305-${run.id}/long/gd/note: Permission denied\n", "/e305-${run.id}/long/beside.txt: Permission denied\n", "/e305-${run.id}/folder/gd/note: Permission denied\n", "/e305-${run.id}/file/gd/note: Permission denied\n", "/e305-${run.id}/ended/gd/note: Permission denied\n", "/e305-${run.id}/ended/beside.txt: Permission denied\n"] }
+      - id: folder-beside
+        do: files.read
+        with: { root: project, path: "e305-${run.id}/folder/beside.txt" }
+        expect: { equal: { $.text: "folder-${run.id}" } }
+      - id: file-beside
+        do: files.read
+        with: { root: project, path: "e305-${run.id}/file/beside.txt" }
+        expect: { equal: { $.text: "file-${run.id}" } }
+    columns: [case]
+    rows:
+      - [ext-305]
+  - id: ext-306
+    name: "refused files count like any other refusal: after 1,000 of them in one request the next is refused as well and leaves no record"
+    steps:
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e306-${run.id}/.git/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo 'fs each {root}/e306-${run.id}/.git/hooks 1003'" } } } }
+            - { anthropic: { text: "Refused ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-306-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-306-${run.id}", project, --autopilot, "Refuse for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Refused ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e306-${run.id}/.git/hooks/19 (", "⚑ x: 980 more operations in this request (see the journal)"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "refused:1003 of 1003" }
+      - id: beside
+        do: files.read
+        with: { root: project, path: "e306-${run.id}/.git/hooks/keep" }
+        expect: { equal: { $.text: "keep" } }
+    columns: [case]
+    rows:
+      - [ext-306]
+  - id: ext-307
+    name: "with autopilot off and nobody to ask, an extension's write is refused beside or in a .git that can't be followed, a .git file of two lines, a name with .. after a link, a link to a missing folder, the folder a commondir names, also one outside the .git's folder, and a git folder whose HEAD is a link, the run goes on, and the files beside them are written"
+    steps:
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/cmds.txt", "fs write {root}/e307-${run.id}/long/beside.txt a-${run.id}\nfs write {root}/e307-${run.id}/two/gd/note a-${run.id}\nfs write {root}/e307-${run.id}/two/beside.txt a-${run.id}\nfs write {root}/e307-${run.id}/dots/o/gd/note a-${run.id}\nfs write {root}/e307-${run.id}/shared/sh/note a-${run.id}\nfs write {root}/e307-${run.id}/head/gd/note a-${run.id}\nfs write {root}/e307-${run.id}/through/beside.txt a-${run.id}\nfs write {root}/e307-${run.id}/dots/gd/note a-${run.id}\nfs write {root}/e307-${run.id}/shared/beside.txt a-${run.id}\nfs write {root}/e307-${run.id}/head/beside.txt a-${run.id}\nfs write {root}/e307-${run.id}/far/sh/config a-${run.id}\nfs write {root}/e307-${run.id}/far/beside.txt a-${run.id}\nfs mkdir {root}/e307-${run.id}/none/gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-git
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e307-${run.id}/long/.git", "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: through-keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/through/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: through-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/through/.git", "gitdir: gd/keep/x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/two/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/two/.git", "gitdir: gd\nmore\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dots-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/dots/o/in/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dots-gd
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/dots/o/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dots-other
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/dots/gd/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dots-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e307-${run.id}/dots/l", "o/in"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dots-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/dots/.git", "gitdir: l/../gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/none/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-git
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e307-${run.id}/none/.git", "gd"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shared-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/shared/sh/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shared-common
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/shared/gd/commondir", "../sh\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shared-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/shared/.git", "gitdir: gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head-objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/head/gd/objects/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head-refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/head/gd/refs/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e307-${run.id}/head/gd/HEAD", "refs/heads/main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/far/sh/objects/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/far/sh/refs/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/far/gd/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-common
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/far/gd/commondir", "../sh\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e307-${run.id}/far/a/.git", "gitdir: ../gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e307-${run.id}/cmds.txt" } } } }
+            - { anthropic: { text: "Followed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-307-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-307-${run.id}", project, "Follow for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Followed ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e307-${run.id}/long/beside.txt (couldn't check whether it is protected: following ", "⚑ x was refused files.write e307-${run.id}/two/gd/note (", "⚑ x was refused files.write e307-${run.id}/two/beside.txt (", "⚑ x was refused files.write e307-${run.id}/dots/o/gd/note (", "⚑ x was refused files.write e307-${run.id}/shared/sh/note (", "⚑ x was refused files.write e307-${run.id}/head/gd/note (", "⚑ x was refused files.write e307-${run.id}/none/gd (", "⚑ x was refused files.write e307-${run.id}/far/sh/config (", "⚑ x changed 5 files"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e307-${run.id}/long/beside.txt: Permission denied", "/e307-${run.id}/two/gd/note: Permission denied", "/e307-${run.id}/two/beside.txt: Permission denied", "/e307-${run.id}/dots/o/gd/note: Permission denied", "/e307-${run.id}/shared/sh/note: Permission denied", "/e307-${run.id}/head/gd/note: Permission denied", "/e307-${run.id}/none/gd: Permission denied", "/e307-${run.id}/far/sh/config: Permission denied"] }
+      - id: written
+        do: zest.run
+        with: { command: tree-text, args: ["e307-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["./through/beside.txt = a-${run.id}", "./dots/gd/note = a-${run.id}", "./shared/beside.txt = a-${run.id}", "./head/beside.txt = a-${run.id}", "./far/beside.txt = a-${run.id}"] }
+          excludes: { $.stdout_text: ["./long/beside.txt = ", "./two/gd/note = ", "./two/beside.txt = ", "./dots/o/gd/note = ", "./shared/sh/note = ", "./head/gd/note = ", "./far/sh/config = "] }
+    columns: [case]
+    rows:
+      - [ext-307]
+  - id: ext-291
+    name: "with autopilot on and nobody to ask, an extension's write to a hook or the config of a git repository whose folder isn't named .git fails with permission denied, while a file in an ordinary folder named hooks is written"
+    steps:
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/cmds.txt", "fs write {root}/e291-${run.id}/bare/hooks/pre-commit bare\nfs write {root}/e291-${run.id}/bare/config bare\nfs write {root}/e291-${run.id}/src/hooks/use.ts plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/bare/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/bare/objects/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/bare/refs/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/bare/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e291-${run.id}/src/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e291-${run.id}/cmds.txt" } } } }
+            - { anthropic: { text: "Named ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-291-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-291-${run.id}", project, --autopilot, "Named for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Named ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e291-${run.id}/bare/hooks/pre-commit (", "⚑ x was refused files.write e291-${run.id}/bare/config (", "⚑ x changed 1 file"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e291-${run.id}/bare/hooks/pre-commit: Permission denied\n", "/e291-${run.id}/bare/config: Permission denied\n", "/src/hooks/use.ts"] }
+      - id: written
+        do: files.read
+        with: { root: project, path: "e291-${run.id}/src/hooks/use.ts" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+      - id: hook
+        do: files.read
+        with: { root: project, path: "e291-${run.id}/bare/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: settings
+        do: files.read
+        with: { root: project, path: "e291-${run.id}/bare/config" }
+        expect: { equal: { $.exists: false } }
+    columns: [case]
+    rows:
+      - [ext-291]
   - id: ext-132
     name: "D10-4: a tool the model calls opens a secret-looking file only after a y; with nobody to ask the open fails with permission denied and a denied record, a second open of it in the same request fails without asking, and an ordinary file reads and writes"
     steps:
@@ -595,7 +918,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-132-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}"] }
+        with: { command: wx-cfg, args: ["ext-132-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}\n\n[permissions]\nautopilot_asks = [\"protected-files\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -764,10 +1087,10 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["y or Enter"] }
+          contains: { $.stdout_text: ["Y or Enter"] }
       - id: tool-allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: rename-asks
@@ -779,7 +1102,7 @@ tables:
           contains: { $.stdout_text: ["Change this file?", "e141-${run.id}/.env", "asked by the extension x (its tool "] }
       - id: rename-deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done

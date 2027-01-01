@@ -4,11 +4,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
-	OriginalAsks     = "it names a filtered call's saved original, which Zest keeps for you, not for the model"
-	HoldReadOriginal = autopilotAsks + OriginalAsks
+	OriginalAsks = "it names a filtered call's saved original, which Zest keeps for you, not for the model"
+)
+
+var (
+	HoldReadOriginal = asks.ProtectedFiles.Reason(OriginalAsks)
 )
 
 func (s Spot) NamesOriginal(commands []Call) bool {
@@ -56,7 +61,7 @@ func (s Spot) originalCandidates(word string, place Place) []string {
 	case word == "~" || strings.HasPrefix(word, "~/"):
 		candidates = []string{filepath.Join(s.Places.Home, word[1:])}
 	default:
-		candidates = place.paths(s.Root, word)
+		candidates = s.paths(place, word)
 	}
 	if s.onDisk != nil {
 		for _, path := range candidates {

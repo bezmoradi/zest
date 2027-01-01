@@ -52,14 +52,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s12
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s13
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.name", "busy=no\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: Provider", "busy=no\n"]}}
       - id: s14
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -71,14 +70,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s16
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s17
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["! the provider was changed outside this Zest, to OpenAI\n", "provider OpenAI · model GPT-6.2 Sol\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: work
         do: anthropic.respond
         as: work
@@ -91,7 +89,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s20
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s21
@@ -101,7 +98,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
       - id: s22
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
@@ -167,14 +164,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s11
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s12
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.name", "busy=no\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: Provider", "busy=no\n"]}}
       - id: s13
         do: zest.run
         with: {"command": "fixture", "args": ["mode", "zest-home/keys/sw02-${run.id}/sessions", "0500"]}
@@ -190,14 +186,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s16
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s17
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["permission denied", "busy=no\n"]}, "excludes": {"$.stdout_text": ["from this session"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["couldn't start a new session: ", "busy=no\n"]}, "matches": {"$.stdout_text": "(?s).*: permission\\s+denied\\n.*"}, "excludes": {"$.stdout_text": ["from this session"]}}
       - id: s18
         do: zest.run
         with: {"command": "fixture", "args": ["mode", "zest-home/keys/sw02-${run.id}/sessions", "0700"]}
@@ -218,7 +213,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s22
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
@@ -241,14 +235,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s27
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s28
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["! the provider was changed outside this Zest, to OpenAI\n", "provider OpenAI · model GPT-6.2 Sol\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: work
         do: anthropic.respond
         as: work
@@ -261,7 +254,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s31
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s32
@@ -271,7 +263,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
       - id: s33
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s34
@@ -337,14 +329,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s12
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s13
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.openai.api_key_env", "busy=no\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["API key variable (OpenAI)\n", "busy=no\n"]}}
       - id: s14
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -356,7 +347,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s16
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s17
@@ -376,7 +366,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s20
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s21
@@ -386,7 +375,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
       - id: s22
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
@@ -431,6 +420,19 @@ scenarios:
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "$0"]}}
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw04-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s06
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -442,44 +444,55 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s08
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s09
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ OpenAI"]}}
       - id: s10
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s11
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Use an API key"]}}
       - id: s12
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s13
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Continue with ChatGPT"]}}
       - id: s14
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s15
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from the next /new"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from the next session"]}}
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw04-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s16
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -491,14 +504,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s18
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s19
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["shell.timeout_seconds = 300, saved in the config file\n", "busy=no\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Command timeout: 5 minutes, saved in the config file\n", "busy=no\n"]}}
       - id: s20
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -510,14 +522,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s22
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: provider.openai.key_source"]}, "excludes": {"$.stdout_text": ["waits for a restart"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: API key source"]}, "excludes": {"$.stdout_text": ["waits for a restart"]}}
       - id: s24
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -529,21 +540,19 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s26
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s27
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw04-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from this session", "ChatGPT plan"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan · model ", "ChatGPT plan"]}, "excludes": {"$.stdout_text": ["outside this Zest"]}}
       - id: s28
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sw04-${run.id}", "hello ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s29
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s30
@@ -566,7 +575,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s34
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw04-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s35
@@ -607,6 +615,19 @@ scenarios:
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "ChatGPT plan"]}}
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw05-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s07
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -618,44 +639,55 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s09
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s10
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ OpenAI"]}}
       - id: s11
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s12
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Continue with ChatGPT"]}}
       - id: s13
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Down"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s14
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Use an API key"]}}
       - id: s15
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s16
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with an API key from the next /new"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with an API key from the next session"]}}
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw05-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s17
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -667,14 +699,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s19
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s20
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: provider.openai.key_source"]}, "excludes": {"$.stdout_text": ["waits for a restart"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: API key source"]}, "excludes": {"$.stdout_text": ["waits for a restart"]}}
       - id: s21
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -686,21 +717,19 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s24
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw05-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI from this session", "$0"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI · model ", "$0"]}, "excludes": {"$.stdout_text": ["outside this Zest"]}}
       - id: s25
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sw05-${run.id}", "hello ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s26
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw05-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s27
@@ -741,6 +770,19 @@ scenarios:
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "$0"]}}
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw06-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s06
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -752,44 +794,55 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s08
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s09
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ OpenAI"]}}
       - id: s10
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s11
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Use an API key"]}}
       - id: s12
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s13
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Continue with ChatGPT"]}}
       - id: s14
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s15
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from the next /new", "model.id is now gpt-6-plan"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from the next session", "the model is now gpt-6-plan"]}}
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw06-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
       - id: s16
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
@@ -801,7 +854,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s18
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s19
@@ -820,37 +872,33 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s22
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s23
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ OpenAI"]}}
       - id: s24
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s25
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Continue with ChatGPT"]}}
       - id: s26
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Down"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s27
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Use an API key"]}}
       - id: s28
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s29
@@ -869,7 +917,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s32
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s33
@@ -883,7 +930,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: s35
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: s36
@@ -895,3 +941,3017 @@ scenarios:
         do: anthropic.received
         with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
         expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "gpt-6.2-sol", "$.entries[0].body.tools[0].type": "function"}}
+
+  - id: sw-07-browser-without-a-key-variable
+    name: "a key variable the session has known stays out of the browser that a sign-in in /provider opens, also after the config file names it no longer"
+    steps:
+      - id: write-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sw07-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-0-done
+        do: files.read
+        with: {"root": "project", "path": "sw07-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw07-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sw07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n"}}
+      - id: browser
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sw07-${run.id}.tools/browser", "#!/bin/sh\nprintf '%s\\n' \"$${GATEWAY_KEY:+with-key }browser $*\" >>\"$0.log\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: browser-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "project/sw07-${run.id}.tools/browser", "755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: browser-done
+        do: files.read
+        with: {"root": "project", "path": "sw07-${run.id}.tools/browser"}
+        expect: {"contains": {"$.text": "with-key"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-gateway", "sw07-${run.id}", "160", "50", "sw07-${run.id}", "sw07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sw07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw07-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sw07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: list
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw07-${run.id}", "/provider"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sw07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› /provider\n\n  ↑↓ to move", "▸ Anthropic"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw07-${run.id}", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: openai
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sw07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ OpenAI"]}}
+      - id: openai-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ways
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sw07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Continue with ChatGPT"]}}
+      - id: sign-in
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: files.read
+        with: {"root": "project", "path": "sw07-${run.id}.tools/browser.log"}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.text": "/api/accounts/authorize?"}, "excludes": {"$.text": "with-key"}}
+      - id: waiting
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sw07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Connect to OpenAI · waiting for your browser · Esc to stop"]}}
+
+  - id: sw-8-key-source-chosen-in-zest
+    name: "after /api-key-source env takes a session from the ChatGPT plan to an API key, the next /new names the provider and does not say that anything was changed outside this Zest"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sw8-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sw8-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sw8-${run.id}", "110", "44", "sw8-${run.id}", "BROWSER=zest-mcp-fake browse", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw8-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "ChatGPT plan"]}}
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw8-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw8-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: source
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw8-${run.id}", "/api-key-source env"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /api-key-source env\n"] }
+      - id: source-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key source: env, saved in the config file\n", "waits for /new: API key source"] }
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw8-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw8-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s22
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw8-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw8-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s24
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  provider OpenAI · model ", "$0"] }
+          excludes: { $.stdout_text: ["outside this Zest"] }
+      - id: s25
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw8-${run.id}", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s26
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw8-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw8-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Hello from the OpenAI simulator."]}}
+      - id: s28
+        do: anthropic.received
+        with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.tools[0].type": "function"}}
+
+  - id: sw-9-key-source-changed-outside
+    name: "after zest config set in another terminal takes OpenAI from the ChatGPT plan to an API key, the next /new says that the API key source was changed outside this Zest, and not that the provider was"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sw9-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sw9-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sw9-${run.id}", "110", "44", "sw9-${run.id}", "BROWSER=zest-mcp-fake browse", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw9-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "ChatGPT plan"]}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw9-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: source
+        do: logins.run
+        with: {"command": "home", "args": ["sw9-${run.id}", "zest", "config", "set", "provider.openai.key_source", "env"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Set provider.openai.key_source = \"env\" in "}}
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw9-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s22
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw9-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw9-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s24
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw9-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  provider OpenAI · model ", "! the API key source of OpenAI was changed outside this Zest, to an API key\n", "$0"] }
+          excludes: { $.stdout_text: ["the provider was changed"] }
+      - id: s25
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw9-${run.id}", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s26
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw9-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw9-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Hello from the OpenAI simulator."]}}
+      - id: s28
+        do: anthropic.received
+        with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.tools[0].type": "function"}}
+
+  - id: sw-10-old-choice-taken-back-outside
+    name: "a provider chosen in this Zest and taken back in the config file before the next /new is no longer this Zest's choice: once /reload has read that, /new warns when the file names it again"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw10-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sw10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw10-${run.id}", "110", "60", "sw10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw10-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw10-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /provider openai\n"] }
+      - id: pick-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw10-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ provider OpenAI from the next session", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: back
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-written
+        do: files.read
+        with: { root: state, path: "keys/sw10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: read
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw10-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /reload\n"] }
+      - id: read-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config reloaded: nothing changed\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-written
+        do: files.read
+        with: { root: state, path: "keys/sw10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw10-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /new\n"] }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  provider OpenAI · model GPT-6.2 Sol\n! the provider was changed outside this Zest, to OpenAI\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+
+  - id: sw-11-old-choice-taken-back-before-a-setting
+    name: "a setting saved in the session doesn't read that something else took back the provider chosen in this Zest: once the file names that provider again, /new starts with it and doesn't say that it was changed outside"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw11-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sw11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw11-${run.id}", "110", "60", "sw11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw11-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw11-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /provider openai\n"] }
+      - id: pick-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw11-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ provider OpenAI from the next session", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: back
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-written
+        do: files.read
+        with: { root: state, path: "keys/sw11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: read
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw11-${run.id}", "/most-used 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /most-used 5\n"] }
+      - id: read-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Most used: 5, saved in the config file\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-written
+        do: files.read
+        with: { root: state, path: "keys/sw11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw11-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /new\n"] }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session", "  provider OpenAI · model GPT-6.2 Sol\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["outside this Zest"] }
+  - id: sw-12-key-source-back-to-default-in-zest
+    name: "after /api-key-source default takes a session from the ChatGPT plan to an API key, the next /new names the provider and does not say that anything was changed outside this Zest"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sw12-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sw12-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sw12-${run.id}", "110", "44", "sw12-${run.id}", "BROWSER=zest-mcp-fake browse", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "ChatGPT plan"]}}
+      - id: own-command
+        do: zest.run
+        with: { command: tmux, args: [type, "sw12-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-command-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: source
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw12-${run.id}", "/api-key-source default"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /api-key-source default\n"] }
+      - id: source-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ API key source removed from the config file, so its default applies\n", "waits for /new: API key source"] }
+      - id: new-session-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw12-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s22
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw12-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s24
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  provider OpenAI · model ", "$0"] }
+          excludes: { $.stdout_text: ["outside this Zest"] }
+      - id: s25
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw12-${run.id}", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s26
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sw12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Hello from the OpenAI simulator."]}}
+      - id: s28
+        do: anthropic.received
+        with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.tools[0].type": "function"}}
+
+  - id: sw-13-back-to-the-provider-in-use
+    name: "leaving a provider for the next session and coming back before /new leaves the session's model alone, also when a setting is saved afterwards; the default model written into the config file by hand still counts, and a broken config file isn't taken for a changed API address"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw13-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-6\"\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"bare\"\napi = \"responses\"\n\n[provider.my-box.models.bare]\ncontext_window = 131072\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw13-${run.id}/config.toml" }
+        expect: { contains: { $.text: "claude-sonnet-5-6" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw13-${run.id}", "110", "44", "sw13-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "/provider anthropic"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider anthropic"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider Anthropic is already in use, and is saved for new sessions", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "  applies from the next request: Reply limit", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "Opus 5.6"] } }
+      - id: edited
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw13-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-5-6\"\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"bare\"\napi = \"responses\"\n\n[provider.my-box.models.bare]\ncontext_window = 131072\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited-there
+        do: files.read
+        with: { root: state, path: "keys/sw13-${run.id}/config.toml" }
+        expect: { contains: { $.text: "claude-opus-5-6" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw13-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /reload"] } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["applies from your next message: ", "Opus 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+
+  - id: sw-14-broken-file-after-coming-back
+    name: "after leaving a provider and coming back, a broken config file makes /new say only that, not that a changed API address waits"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw14-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-6\"\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"bare\"\napi = \"responses\"\n\n[provider.my-box.models.bare]\ncontext_window = 131072\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw14-${run.id}/config.toml" }
+        expect: { contains: { $.text: "claude-sonnet-5-6" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw14-${run.id}", "110", "44", "sw14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw14-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw14-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw14-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw14-${run.id}", "/provider anthropic"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider anthropic"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider Anthropic is already in use, and is saved for new sessions", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw14-${run.id}/config.toml", "schema_version = 1\n[model\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-there
+        do: files.read
+        with: { root: state, path: "keys/sw14-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[model" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw14-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["! the new session uses the settings Zest read before: ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["the changed API address"] } }
+
+  - id: sw-15-back-while-an-address-waits
+    name: "coming back to a provider whose changed API address waits for /new leaves the session's model alone when a setting is saved afterwards"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw15-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"gpt-6.1-terra\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:9/v1\"\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"bare\"\napi = \"responses\"\n\n[provider.my-box.models.bare]\ncontext_window = 131072\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw15-${run.id}/config.toml" }
+        expect: { contains: { $.text: "gpt-6.1-terra" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw15-${run.id}", "110", "44", "sw15-${run.id}", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: address
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw15-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"gpt-6.1-terra\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:9/other/v1\"\n\n[provider.my-box]\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"bare\"\napi = \"responses\"\n\n[provider.my-box.models.bare]\ncontext_window = 131072\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: address-there
+        do: files.read
+        with: { root: state, path: "keys/sw15-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/other/v1" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /reload"] } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["waits for /new: API address", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider openai"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay-again
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-agained
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw15-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw15-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "  applies from the next request: Reply limit", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw15-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "GPT-6.2 Sol"] } }
+
+  - id: sw-16-back-to-a-plan-without-the-default-model
+    name: "coming back to a ChatGPT plan that doesn't have the default model leaves the session's model alone when a setting is saved afterwards"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw16-${run.id}", "--config", "\\n[model]\\nid = \"gpt-6-alt\"\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"\\n[provider.my-box]\\nbase_url = \"http://127.0.0.1:9/v1\"\\nmodel = \"bare\"\\napi = \"responses\"\\n\\n[provider.my-box.models.bare]\\ncontext_window = 131072\\n", "--fail", "no-default-model"] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: sign-in
+        do: logins.run
+        with: { command: home, args: ["sw16-${run.id}", "zest", "key", "login"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Signed in to ChatGPT as person@example.com." } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw16-${run.id}", "110", "44", "sw16-${run.id}", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6 Alt", "ChatGPT plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider openai"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider OpenAI ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "  applies from the next request: Reply limit", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6 Alt", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "GPT-6 Plan ("] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw16-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6-alt } }
+
+  - id: sw-17-other-account-changes-the-model
+    name: "signing in to ChatGPT with another account when its plan doesn't have the session's model saves one it has, and /new uses it"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw17-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"", "--fail", "no-default-model-later"] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: sign-in
+        do: logins.run
+        with: { command: home, args: ["sw17-${run.id}", "zest", "key", "login"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Signed in to ChatGPT as person@example.com." } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw17-${run.id}", "110", "44", "sw17-${run.id}", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.2 Sol", "ChatGPT plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw17-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: provider
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw17-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: provider-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: down-again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-account
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use another ChatGPT account"] } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ signed in to ChatGPT as other2@example.com", "the model is now gpt-6-plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-saved
+        do: files.read
+        with: { root: state, path: "keys/sw17-${run.id}/config.toml" }
+        expect: { contains: { $.text: "id = \"gpt-6-plan\"" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw17-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6 Plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["GPT-6.2 Sol ("] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw17-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6-plan } }
+  - id: sw-18-back-after-a-model-written-for-the-other-provider
+    name: "a model written into the config file for the provider that waits for /new, and dropped when the user comes back, leaves the session's model alone when a setting is saved afterwards"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw18-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-6\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "claude-sonnet-5-6" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw18-${run.id}", "110", "44", "sw18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider openai"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw18-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"gpt-6.1-terra\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-there
+        do: files.read
+        with: { root: state, path: "keys/sw18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "gpt-6.1-terra" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /reload"] } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ config reloaded", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "/provider anthropic"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider anthropic"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider Anthropic is already in use, and is saved for new sessions", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw18-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw18-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw18-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "Opus 5.6"] } }
+  - id: sw-19-to-the-plan-and-back-to-the-key
+    name: "going from an API key to a ChatGPT plan without the session's model and back to the key leaves that model alone when a setting is saved afterwards"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw19-${run.id}", "--config", "\\n[model]\\nid = \"gpt-6.1-terra\"\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw19-${run.id}", "110", "44", "sw19-${run.id}", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: plan-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: plan-up
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: continue
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-plan
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["the model is now ", "Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: key
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: key-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: use-key
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["is already in use", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "GPT-6.2 Sol ("] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw19-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6.1-terra } }
+  - id: sw-20-model-removed-with-a-changed-address
+    name: "when the user removes the model from the config file and changes the API address, choosing the same provider again keeps both changes for /new"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw20-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"gpt-6.1-terra\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:9/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw20-${run.id}/config.toml" }
+        expect: { contains: { $.text: "gpt-6.1-terra" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw20-${run.id}", "110", "44", "sw20-${run.id}", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw20-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: address
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw20-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:9/other/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: address-there
+        do: files.read
+        with: { root: state, path: "keys/sw20-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/other/v1" } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw20-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider openai"] } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider OpenAI with the changed API address from the next session", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw20-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["applies to the new session: API address, Model", "GPT-6.2 Sol", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+  - id: sw-21-broken-file-after-choosing-the-provider-in-use
+    name: "after choosing the provider in use again, a broken config file makes /new say only that, not that a changed API address waits"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw21-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-6\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/sw21-${run.id}/config.toml" }
+        expect: { contains: { $.text: "claude-sonnet-5-6" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw21-${run.id}", "110", "44", "sw21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Sonnet 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw21-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw21-${run.id}", "/provider anthropic"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider anthropic"] } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider Anthropic is already in use", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw21-${run.id}/config.toml", "schema_version = 1\n[model\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-there
+        do: files.read
+        with: { root: state, path: "keys/sw21-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[model" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw21-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["! the new session uses the settings Zest read before: ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["the changed API address"] } }
+  - id: sw-22-broken-file-after-the-plan-and-back
+    name: "after going from an API key to a ChatGPT plan and back, a broken config file makes /new say only that, not that a changed key source waits"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw22-${run.id}", "--config", "\\n[model]\\nid = \"gpt-6.1-terra\"\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw22-${run.id}", "110", "44", "sw22-${run.id}", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw22-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw22-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: plan-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: plan-up
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: continue
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-plan
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["the model is now ", "Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: key
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw22-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: key-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: use-key
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["is already in use", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw22-${run.id}/config.toml", "schema_version = 1\n[model\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-there
+        do: files.read
+        with: { root: state, path: "keys/sw22-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[model" } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw22-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw22-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["! the new session uses the settings Zest read before: ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["the changed API address"] } }
+  - id: sw-23-back-with-an-account-without-the-model
+    name: "coming back to ChatGPT with another account whose plan doesn't have the session's model makes /new use the model saved for that account"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw23-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"\\n[provider.my-box]\\nbase_url = \"http://127.0.0.1:9/v1\"\\nmodel = \"bare\"\\napi = \"responses\"\\n\\n[provider.my-box.models.bare]\\ncontext_window = 131072\\n", "--fail", "no-default-model-later"] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: sign-in
+        do: logins.run
+        with: { command: home, args: ["sw23-${run.id}", "zest", "key", "login"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Signed in to ChatGPT as person@example.com." } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw23-${run.id}", "110", "44", "sw23-${run.id}", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.2 Sol", "ChatGPT plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw23-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw23-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw23-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ my-box"] } }
+      - id: to-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: back-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: down-again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-account
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use another ChatGPT account"] } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ signed in to ChatGPT as other2@example.com", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw23-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /new"] } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6 Plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["GPT-6.2 Sol ("] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw23-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6-plan } }
+  - id: sw-24-back-to-a-plan-with-a-hidden-model
+    name: "coming back to a ChatGPT plan leaves a session's model alone that the plan has but doesn't offer in its list, when a setting is saved afterwards"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw24-${run.id}", "--config", "\\n[model]\\nid = \"gpt-6-inner\"\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"\\n[provider.my-box]\\nbase_url = \"http://127.0.0.1:9/v1\"\\nmodel = \"bare\"\\napi = \"responses\"\\n\\n[provider.my-box.models.bare]\\ncontext_window = 131072\\n"] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: sign-in
+        do: logins.run
+        with: { command: home, args: ["sw24-${run.id}", "zest", "key", "login"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Signed in to ChatGPT as person@example.com." } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw24-${run.id}", "110", "44", "sw24-${run.id}", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["gpt-6-inner", "ChatGPT plan", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "/provider my-box"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider my-box"] } }
+      - id: leave-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider openai"] } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider OpenAI ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings"] } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ API address"] } }
+      - id: find
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "reply limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit"] } }
+      - id: open-limit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Reply limit · default: ", "\n› 0\n"] } }
+      - id: limit-cleared
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "77"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› 77"] } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Reply limit         77"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 77, saved in the config file", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["gpt-6-inner", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }, excludes: { $.stdout_text: ["applies from your next message: Model", "GPT-6.2 Sol ("] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw24-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6-inner } }
+  - id: sw-25-model-removed-after-the-plan-and-back
+    name: "after going from an API key to a ChatGPT plan and back, removing the model from the config file by hand reaches the session with /reload"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: { command: fake, args: ["sw25-${run.id}", "--config", "\\n[model]\\nid = \"gpt-6.1-terra\"\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""] }
+        expect: { equal: { $.started: true } }
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "listening on http://127.0.0.1:" } }
+        save: { fake: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-login", "sw25-${run.id}", "110", "44", "sw25-${run.id}", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret", "BROWSER=zest-mcp-fake browse"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["GPT-6.1 Terra", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: used
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw25-${run.id}", "! echo kept"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› ! echo kept"] } }
+      - id: used-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["↳ exit 0", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw25-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: plan-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: plan-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: plan-up
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: continue
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-plan
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["the model is now ", "Start a new session now?"] } }
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stay-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["still in session ", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: key
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw25-${run.id}", "/provider"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /provider"] } }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ OpenAI"] } }
+      - id: key-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Continue with ChatGPT"] } }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: api-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Use an API key"] } }
+      - id: use-key
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-key
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["is already in use", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: removed
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sw25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"${fake}/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed-there
+        do: files.read
+        with: { root: state, path: "keys/sw25-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"openai\"" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw25-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /reload"] } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["applies from your next message: Model", "GPT-6.2 Sol", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sw25-${run.id}", "hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› hello ${run.id}"] } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sw25-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw25-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› hello ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: asked
+        do: anthropic.received
+        eventually: { within: 20s, every: 200ms }
+        with: { text_contains: "${run.id}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, "$.entries[0].body.model": gpt-6.2-sol } }
+
+  - id: sw-26-a-session-of-another-provider
+    name: "a session of another provider that is picked in /sessions isn't opened, and the line under it says what to do in Zest; done that way, with /provider and a new session, it opens with its model"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sw26-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sw26-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "sw26-${run.id}", "110", "40", "sw26-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "sw26-${run.id}", "Hello ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [type, "sw26-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Start a new session now?"] } }
+      - id: begin
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "sw26-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: begun
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session ", "provider OpenAI · model GPT-6.2 Sol", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: list
+        do: zest.run
+        with: { command: tmux, args: [type, "sw26-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Hello ${run.id}", "Enter to switch"] } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: [" is with Anthropic, and the open one is with OpenAI; choose Anthropic in\n  /provider, start a new session with /new, then open it again\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: [type, "sw26-${run.id}", "/provider anthropic"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["provider Anthropic · model Opus 5.6", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: list-again
+        do: zest.run
+        with: { command: tmux, args: [type, "sw26-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-again-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Enter to switch · Esc to close\n  ▸ "] } }
+      - id: open-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "sw26-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["sw26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ resumed session ", "model Opus 5.6", "› Hello ${run.id}", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }

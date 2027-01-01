@@ -317,7 +317,7 @@ func (p *project) closedAround(name string, err error) string {
 
 func (p *project) withAdvice(name string, err error) error {
 	if folder := p.closedAround(name, err); folder != "" {
-		return fmt.Errorf("%w; open the folder %s, then run /undo again", err, folder)
+		return domain.UndoErrorf("%w; open the folder %s, then run `/undo` again", err, folder)
 	}
 	return err
 }

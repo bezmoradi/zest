@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -12,10 +13,14 @@ const (
 	gitConfigKey   = "GIT_CONFIG_KEY_"
 	gitConfigValue = "GIT_CONFIG_VALUE_"
 	gitNoLazyFetch = "GIT_NO_LAZY_FETCH=1"
+	bashFunction   = "BASH_FUNC_"
+
+	StartedByZest = "ZEST"
+	OwnVariables  = StartedByZest + "_"
 )
 
 func CommandVariables() []string {
-	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false", "AGENT=zest", "ZEST=1"}
+	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false", "AGENT=zest", StartedByZest + "=1"}
 }
 
 var hardenedGitConfig = [][2]string{
@@ -26,7 +31,7 @@ var hardenedGitConfig = [][2]string{
 
 func ChildEnv(environ []string, keyVars ...string) []string {
 	set := CommandVariables()
-	drop := map[string]bool{"BASH_ENV": true, "ENV": true, "CDPATH": true}
+	drop := map[string]bool{"BASH_ENV": true, "ENV": true, "CDPATH": true, "SHELLOPTS": true, "BASHOPTS": true}
 	for _, kv := range set {
 		drop[varName(kv)] = true
 	}
@@ -38,12 +43,23 @@ func ChildEnv(environ []string, keyVars ...string) []string {
 	env := make([]string, 0, len(environ)+len(set))
 	for _, kv := range environ {
 		name := varName(kv)
-		if drop[name] || strings.HasPrefix(name, "ZEST_") && name != StartedByHook {
+		if drop[name] || strings.HasPrefix(name, OwnVariables) && name != StartedByHook {
 			continue
 		}
 		env = append(env, kv)
 	}
 	return append(env, set...)
+}
+
+func WithoutValues(env, secrets []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		_, value, _ := strings.Cut(kv, "=")
+		return slices.Contains(secrets, strings.TrimSpace(value))
+	})
+}
+
+func WithoutFunctions(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, bashFunction) })
 }
 
 func HardenGit(env []string) ([]string, error) {

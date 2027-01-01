@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 type tableAlign int
@@ -17,15 +17,14 @@ const (
 )
 
 const (
-	tableGap         = " │ "
-	tableCross       = "─┼─"
+	tableGap         = 3
 	minTableColumn   = 4
 	tableUnwrapWidth = 1 << 20
 )
 
 var tableSeparator = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 
-func (b *tableBlock) render(th theme, width int) []string {
+func (b *tableBlock) render(l *look, width int) []string {
 	if len(b.lines) < 2 || !tableSeparator.MatchString(b.lines[1]) {
 		return wrapLines(strings.Join(b.lines, "\n"), width)
 	}
@@ -35,21 +34,17 @@ func (b *tableBlock) render(th theme, width int) []string {
 	for _, line := range b.lines[2:] {
 		rows = append(rows, fitCells(tableCells(line), len(aligns)))
 	}
-	widths := naturalWidths(header, rows, th)
-	room := width - cellWidth(tableGap)*(len(widths)-1)
-	floors := wordWidths(header, rows, th)
+	widths := naturalWidths(header, rows, l)
+	room := width - tableGap*(len(widths)-1)
+	floors := wordWidths(header, rows, l)
 	if sum(floors) > room || room < minTableColumn*len(widths) {
-		return stackedTable(header, rows, th, width)
+		return stackedTable(header, rows, l, width)
 	}
 	shrinkColumns(widths, floors, room)
-	out := tableRow(header, widths, aligns, th.strong, th)
-	rule := make([]string, len(widths))
-	for i, w := range widths {
-		rule[i] = strings.Repeat(ruleChar, w)
-	}
-	out = append(out, th.rule.Render(strings.Join(rule, tableCross)))
+	out := tableRow(header, widths, aligns, screen.Head, l)
+	out = append(out, l.tableLine(widths))
 	for _, row := range rows {
-		out = append(out, tableRow(row, widths, aligns, th.plain, th)...)
+		out = append(out, tableRow(row, widths, aligns, screen.Cells, l)...)
 	}
 	return out
 }
@@ -98,11 +93,11 @@ func fitCells(cells []string, n int) []string {
 	return append(cells, make([]string, n-len(cells))...)
 }
 
-func naturalWidths(header []string, rows [][]string, th theme) []int {
+func naturalWidths(header []string, rows [][]string, l *look) []int {
 	widths := make([]int, len(header))
 	for _, row := range append([][]string{header}, rows...) {
 		for i, cell := range row {
-			for _, line := range wrapRuns(inlineRuns(cell, th.plain, th), tableUnwrapWidth) {
+			for _, line := range wrapRuns(l.inlineRuns(cell, l.tableStyle(screen.Cells)), tableUnwrapWidth) {
 				widths[i] = max(widths[i], cellWidth(line))
 			}
 		}
@@ -113,12 +108,12 @@ func naturalWidths(header []string, rows [][]string, th theme) []int {
 	return widths
 }
 
-func wordWidths(header []string, rows [][]string, th theme) []int {
+func wordWidths(header []string, rows [][]string, l *look) []int {
 	widths := make([]int, len(header))
 	for _, row := range append([][]string{header}, rows...) {
 		for i, cell := range row {
 			var text strings.Builder
-			for _, s := range inlineRuns(cell, th.plain, th) {
+			for _, s := range l.inlineRuns(cell, l.tableStyle(screen.Cells)) {
 				text.WriteString(s.text)
 			}
 			for word := range strings.FieldsSeq(text.String()) {
@@ -153,14 +148,13 @@ func shrinkColumns(widths, floors []int, room int) {
 	}
 }
 
-func tableRow(cells []string, widths []int, aligns []tableAlign, style lipgloss.Style, th theme) []string {
+func tableRow(cells []string, widths []int, aligns []tableAlign, slot screen.Slot, l *look) []string {
 	wrapped := make([][]string, len(cells))
 	height := 1
 	for i, cell := range cells {
-		wrapped[i] = wrapRuns(inlineRuns(cell, style, th), widths[i])
+		wrapped[i] = wrapRuns(l.inlineRuns(cell, l.tableStyle(slot)), widths[i])
 		height = max(height, len(wrapped[i]))
 	}
-	gap := th.rule.Render(tableGap)
 	out := make([]string, height)
 	for line := range height {
 		parts := make([]string, len(cells))
@@ -171,7 +165,7 @@ func tableRow(cells []string, widths []int, aligns []tableAlign, style lipgloss.
 			}
 			parts[i] = alignCell(text, widths[i], aligns[i], i == len(cells)-1)
 		}
-		out[line] = strings.TrimRight(strings.Join(parts, gap), " ")
+		out[line] = l.tableRow(slot, parts)
 	}
 	return out
 }
@@ -192,15 +186,14 @@ func alignCell(text string, width int, align tableAlign, last bool) string {
 	return strings.Repeat(" ", left) + text + strings.Repeat(" ", right)
 }
 
-func stackedTable(header []string, rows [][]string, th theme, width int) []string {
+func stackedTable(header []string, rows [][]string, l *look, width int) []string {
 	var out []string
 	for r, row := range rows {
 		if r > 0 {
 			out = append(out, "")
 		}
 		for i, cell := range row {
-			label := []run{{span: span{header[i] + ":", th.strong}}, {span: span{" ", th.plain}}}
-			out = append(out, wrapRuns(append(label, inlineRuns(cell, th.plain, th)...), width)...)
+			out = append(out, wrapRuns(append(l.headBeside(header[i]), l.inlineRuns(cell, l.tableStyle(screen.Cells))...), width)...)
 		}
 	}
 	return out

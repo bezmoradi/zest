@@ -10,13 +10,17 @@ const (
 	TagNotice         = "zest-notice"
 	TagCurrentRequest = "current-request"
 	TagSessionNotes   = "session-notes"
+	TagOldChat        = "old-chat"
 	TagWebAccess      = "web-access"
+	TagToolChanges    = "tool-changes"
 	TagReadOnlyMode   = "read-only-mode"
 	TagBuilderMode    = "builder-mode"
 	TagBuilder        = "builder"
 	TagBuilderReport  = "builder-report"
 	TagReviewReport   = "review-report"
+	TagReviewFile     = "review-file"
 	TagAgentAnswer    = "agent-answer"
+	TagUserCommand    = "user-command"
 
 	TagAgentInstructions = "agent-instructions"
 
@@ -34,9 +38,9 @@ const (
 
 var (
 	zestTags = []string{
-		TagNotice, TagCurrentRequest, TagSessionNotes, TagWebAccess, TagReadOnlyMode, TagBuilderMode, TagBuilder,
-		TagBuilderReport, TagReviewReport, TagEditorResource, TagInstructions, TagSkills, TagSkill, TagSkillFile,
-		TagAgentAnswer, TagAgentInstructions,
+		TagNotice, TagCurrentRequest, TagSessionNotes, TagOldChat, TagWebAccess, TagToolChanges, TagReadOnlyMode, TagBuilderMode, TagBuilder,
+		TagBuilderReport, TagReviewReport, TagReviewFile, TagEditorResource, TagInstructions, TagSkills, TagSkill, TagSkillFile,
+		TagAgentAnswer, TagAgentInstructions, TagUserCommand,
 	}
 	tagStart   = regexp.MustCompile(`<[ \t]*/?[ \t]*((?:` + notZest + `)*)([A-Za-z-]+)`)
 	skillFrame = []string{TagSkill, TagSkillFile}
@@ -58,11 +62,15 @@ func (r ToolResult) Marked(tool string) ToolResult {
 }
 
 func MarkTags(text string) string {
-	return editTags(text, func(marks string, _ int) string { return notZest + marks })
+	return editTags(text, zestTags, func(marks string, _ int) string { return notZest + marks })
+}
+
+func MarkTag(text, tag string) string {
+	return editTags(text, []string{tag}, func(marks string, _ int) string { return notZest + marks })
 }
 
 func UnmarkTags(text string) string {
-	return editTags(text, func(marks string, _ int) string { return strings.TrimPrefix(marks, notZest) })
+	return editTags(text, zestTags, func(marks string, _ int) string { return strings.TrimPrefix(marks, notZest) })
 }
 
 func MarkForeign(text string) string {
@@ -78,7 +86,7 @@ func markToolText(tool, text string) string {
 	if tool == SkillTool {
 		opened, closed = frameOf(text)
 	}
-	marked := editTags(text, func(marks string, start int) string {
+	marked := editTags(text, zestTags, func(marks string, start int) string {
 		if start == opened || start == closed {
 			return marks
 		}
@@ -99,11 +107,11 @@ func frameOf(text string) (opened, closed int) {
 	return -1, -1
 }
 
-func editTags(text string, edit func(marks string, start int) string) string {
+func editTags(text string, tags []string, edit func(marks string, start int) string) string {
 	var b strings.Builder
 	copied := 0
 	for _, at := range tagStart.FindAllStringSubmatchIndex(text, -1) {
-		if !slices.Contains(zestTags, strings.ToLower(text[at[4]:at[5]])) || goesOn(text[at[5]:]) {
+		if !slices.Contains(tags, strings.ToLower(text[at[4]:at[5]])) || goesOn(text[at[5]:]) {
 			continue
 		}
 		b.WriteString(text[copied:at[2]])

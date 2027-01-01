@@ -38,6 +38,7 @@ type outcome struct {
 type job struct {
 	kind      int
 	text      string
+	byUser    []string
 	line      string
 	plain     bool
 	focus     string
@@ -326,7 +327,7 @@ func (s *sess) run(ctx context.Context, j *job) {
 
 func (s *sess) prompt(ctx context.Context, j *job) (agentdomain.Prompt, error) {
 	if j.skill == "" {
-		return agentdomain.Prompt{Text: j.text, Images: j.images}, nil
+		return agentdomain.Prompt{Text: j.text, ByUser: j.byUser, Images: j.images}, nil
 	}
 	text, err := s.host.SkillCommands.Expand(ctx, j.skill, j.arguments)
 	switch {
@@ -335,7 +336,7 @@ func (s *sess) prompt(ctx context.Context, j *job) (agentdomain.Prompt, error) {
 	case err != nil:
 		return agentdomain.Prompt{}, newError(codeInternal, "Internal error: couldn't start the skill %s: %s", j.skill, s.a.cfg.Sanitizer.Sanitize(err.Error()))
 	}
-	return agentdomain.Prompt{Text: text, Typed: j.text, Skill: j.skill, Images: j.images}, nil
+	return agentdomain.Prompt{Text: text, Typed: j.text, ByUser: j.byUser, Skill: j.skill, Images: j.images}, nil
 }
 
 func (s *sess) failed(j *job, err error) {

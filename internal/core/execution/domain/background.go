@@ -7,7 +7,6 @@ import (
 
 const (
 	BackgroundBufferBytes = 1 << 20
-	BackgroundReadBytes   = 32 << 10
 )
 
 const (

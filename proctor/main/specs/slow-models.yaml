@@ -1,0 +1,536 @@
+scenarios:
+  - id: sm-01-helpers-in-turn
+    name: "with a server on this computer, explore helpers asked for in one reply run one after the other in the reply's order: the next one is sent when the one before has answered or failed, the others are said to wait, and each answer reaches the model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sm01-${run.id}/a.txt", "alpha\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "sm01-${run.id}/a.txt"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"First ${run.id}\\\"}\"}}, {\"index\": 1, \"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Second ${run.id}\\\"}\"}}, {\"index\": 2, \"id\": \"call_3\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Third ${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_r\", \"type\": \"function\", \"function\": {\"name\": \"read\", \"arguments\": \"{\\\"path\\\": \\\"a.txt\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "1s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"One found.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"status": 500, "json": {"error": {"message": "out of memory"}}}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Three found.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Done ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "local", "args": ["sm01-${run.id}", "--autopilot", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/sm01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "matches": {"$.stderr_text": "(?s).*zest: 2 more explore helpers waiting\\n.*zest: 1 more explore helper waiting\\n.*"}, "excludes": {"$.stderr_text": "0 more explore"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0, "$.entries[1].body.messages[1].content": "First ${run.id}", "$.entries[2].body.messages[1].content": "First ${run.id}", "$.entries[3].body.messages[1].content": "Second ${run.id}", "$.entries[4].body.messages[1].content": "Third ${run.id}"}, "contains": {"$.entries[5].body.messages[3].content": "One found.", "$.entries[5].body.messages[4].content": "out of memory", "$.entries[5].body.messages[5].content": "Three found."}}
+
+  - id: sm-02-stop-ends-the-waiting
+    name: "stopping a run ends the explore helpers that wait as well: none of them is ever sent, and the next prompt is answered"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm02-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"First ${run.id}\\\"}\"}}, {\"index\": 1, \"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Second ${run.id}\\\"}\"}}, {\"index\": 2, \"id\": \"call_3\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Third ${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "60s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Never seen.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Next answer ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-local", "sm02-${run.id}", "140", "44", "sm02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm02-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm02-${run.id}", "Ask ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: waiting
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm02-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["2 more explore helpers waiting · ", "Ctrl+C to stop"]}}
+      - id: stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm02-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm02-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cancelled"]}, "excludes": {"$.stdout_text": ["explore helpers waiting"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm02-${run.id}", "Again ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm02-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Next answer ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.messages[1].content": "First ${run.id}"}}
+
+  - id: sm-03-each-its-own-time
+    name: "the time of an explore helper that had to wait starts when it is sent: of two that take 9 seconds each, neither line says 18 or more, and the wait is no longer said once the last one runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm03-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"First ${run.id}\\\"}\"}}, {\"index\": 1, \"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Second ${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "9s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"One.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "9s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Two.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Done ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-local", "sm03-${run.id}", "140", "44", "sm03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm03-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm03-${run.id}", "Ask ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: waiting
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm03-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["1 more explore helper waiting · "]}}
+      - id: last-runs
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm03-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["↳ explore-1 answered", "◎ explore-2 Second"]}, "excludes": {"$.stdout_text": ["helper waiting", "↳ explore-2 answered"]}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm03-${run.id}"]}
+        eventually: { within: 30s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done ${run.id}."]}, "matches": {"$.stdout_text": "(?s).*↳ explore-1 answered[^\\n]* · (9|1[0-7])s\\n.*↳ explore-2 answered[^\\n]* · (9|1[0-7])s\\n.*"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: sm-04-reading-shown
+    name: "when a server of yours has sent no word for 3 seconds, the line that shows work says how many tokens the model has to read, everything for the first request and only what is new for the next, until the first word comes"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm04-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm04-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"delay": "7s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_s\", \"type\": \"function\", \"function\": {\"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"seq 10001 12600\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "7s", "openai": {"text": "All of it is read now and here is more ${run.id}", "stream": {"pause": "700ms"}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-local", "sm04-${run.id}", "140", "44", "sm04-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: autopilot
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm04-${run.id}", "BTab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: autopilot-on
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot on"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm04-${run.id}", "Ask ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: soon
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}, "excludes": {"$.stdout_text": ["waiting for the model"]}}
+      - id: whole
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*waiting for the model to read about [1-9],[0-9]00 tokens · [3-7]s · Ctrl\\+C to stop\\n.*"}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for the model to read about 3,900 tokens · "]}}
+      - id: words
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["All of it", "Ctrl+C to stop"]}, "excludes": {"$.stdout_text": ["waiting for the model"]}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm04-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["here is more ${run.id}", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: sm-05-not-for-a-built-in-provider
+    name: "with a provider built into Zest, the line that shows work never says what the model has to read, however long the first word takes"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"delay": "8s", "anthropic": {"text": "Late ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start", "sm05-${run.id}", "140", "44"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm05-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm05-${run.id}", "Ask ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: late
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm05-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": ["waiting for the model"]}, "matches": {"$.stdout_text": "(?s).* [567]s · Ctrl\\+C to stop\\n.*"}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm05-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Late ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0}}
+
+  - id: sm-06-reading-after-refused-attempts
+    name: "while a server of yours refuses every attempt, the line that shows work doesn't say that the model reads: the 3 seconds start again with each attempt, after a wait that is shown as well"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm06-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 10\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 10\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"status": 503, "headers": {"Retry-After": "1"}, "json": {"error": {"message": "Loading model"}}}
+            - {"delay": "8s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Loaded ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"status": 503, "headers": {"Retry-After": "5"}, "json": {"error": {"message": "Loading model"}}}
+            - {"delay": "8s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Again ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-local", "sm06-${run.id}", "140", "44", "sm06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm06-${run.id}", "Ask ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": ["waiting for the model"]}, "matches": {"$.stdout_text": "(?s).* [456]s · Ctrl\\+C to stop\\n.*"}}
+      - id: read
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*waiting for the model to read about [1-9],[0-9]00 tokens · 1[0-9]s · Ctrl\\+C to stop\\n.*"}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Loaded ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: more
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sm06-${run.id}", "More ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: more-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sm06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": ["waiting for the model"]}, "matches": {"$.stdout_text": "(?s).* [67]s · Ctrl\\+C to stop\\n.*"}}
+      - id: read-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*waiting for the model to read about [1-9][0-9]* tokens? · ([89]|1[0-9])s · Ctrl\\+C to stop\\n.*"}}
+      - id: answered-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sm06-${run.id}"]}
+        eventually: { within: 20s, every: 100ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Again ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 10, "$.unmatched": 0}}
+
+  - id: sm-07-helpers-together-elsewhere
+    name: "with a server of yours that isn't on this computer, explore helpers asked for in one reply run at the same time: the second is sent before the first has its answer, and none is said to wait"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm07-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"https://api.invalid/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"https://api.invalid/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sm07-${run.id}/a.txt", "alpha\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "sm07-${run.id}/a.txt"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"First ${run.id}\\\"}\"}}, {\"index\": 1, \"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Second ${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "4s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"read\", \"arguments\": \"{\\\"path\\\": \\\"sm07-${run.id}/a.txt\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"delay": "4s", "headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"read\", \"arguments\": \"{\\\"path\\\": \\\"sm07-${run.id}/a.txt\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Found.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Found.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Done ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "broken-network", "args": ["http-elsewhere", "zest", "--print", "--autopilot", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/sm07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done ${run.id}.\n"}, "excludes": {"$.stderr_text": "waiting"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0}, "length": {"$.entries[1].body.messages": 2, "$.entries[2].body.messages": 2, "$.entries[3].body.messages": 4, "$.entries[4].body.messages": 4}}
+
+  - id: sm-08-helpers-waiting-in-an-editor
+    name: "an editor session gets a notice when explore helpers wait for their turn on a server on this computer, once for each time one is sent while others wait"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm08-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"LOCAL/other/v1\"\nmodel = \"bare\"\nmax_retries = 0\n\n[provider.my-box.models.bare]\napi = \"chat\"\ncontext_window = 200000\n"}}
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sm08-${run.id}/a.txt", "alpha\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "sm08-${run.id}/a.txt"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/sm08-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sm08-${run.id}/editor.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Ask ${run.id}\"}]}}}, {\"wait\": {\"id\": 3}, \"as\": \"asked\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"after\": \"asked\", \"as\": \"idle\"}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "keys/sm08-${run.id}/editor.json"}
+        expect: {"contains": {"$.text": "proctor-${run.id}"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"First ${run.id}\\\"}\"}}, {\"index\": 1, \"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Second ${run.id}\\\"}\"}}, {\"index\": 2, \"id\": \"call_3\", \"type\": \"function\", \"function\": {\"name\": \"explore\", \"arguments\": \"{\\\"question\\\": \\\"Third ${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"One.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Two.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Three.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Done ${run.id}.\"}, \"finish_reason\": null}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 9000, \"completion_tokens\": 10}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "local-editor", "args": ["editor.json"], "env": {"ZEST_HOME": "${state}/keys/sm08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "any": {"$.stdout_json.messages": {"params.update.sessionUpdate": "notice", "params.update.severity": "info", "params.update.title": "2 more explore helpers waiting"}}, "count": {"$.stdout_json.messages": {"where": {"params.update.sessionUpdate": "notice", "params.update.severity": "info", "params.update.title": "1 more explore helper waiting"}, "is": 1}}, "none": {"$.stdout_json.messages": {"params.update.title": "0 more explore helpers waiting"}}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0, "$.entries[1].body.messages[1].content": "First ${run.id}", "$.entries[2].body.messages[1].content": "Second ${run.id}", "$.entries[3].body.messages[1].content": "Third ${run.id}"}}

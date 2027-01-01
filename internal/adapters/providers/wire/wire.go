@@ -21,6 +21,8 @@ const (
 
 var ErrReplyTooLarge = fmt.Errorf("the reply is larger than %d MiB, more than any reply within the output limit", MaxReplyBytes>>20)
 
+var ErrEventTooLarge = fmt.Errorf("a stream event is larger than %d MiB", MaxLineBytes>>20)
+
 func RetryAfter(h http.Header) time.Duration {
 	if ms, err := strconv.ParseFloat(h.Get("retry-after-ms"), 64); err == nil && ms > 0 {
 		return hintedWait(ms, time.Millisecond)

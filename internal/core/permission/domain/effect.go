@@ -1,10 +1,14 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
+)
 
 const AutopilotOnNotice = "autopilot is on"
 
-const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
+const HomeRootReason = "this folder is your home folder or holds it, so every file in it counts as inside the project and Zest couldn't ask before deleting one; start Zest in a project folder, or run `zest permissions off delete-outside` to allow it"
 
 var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + HomeRootReason)
 
@@ -13,6 +17,7 @@ type Offer struct {
 	AllowlistPath string
 	Entries       []Entry
 	AllowSession  bool
+	StopAsking    asks.Kind
 }
 
 type EffectKind int
@@ -23,12 +28,15 @@ const (
 	EffectAllowlistFailed
 	EffectAllowlistUpdated
 	EffectSessionGranted
+	EffectAskingStopped
+	EffectAskingGoesOn
 )
 
 type Effect struct {
 	Kind    EffectKind
 	Entry   Entry
 	Tool    string
+	Asking  asks.Kind
 	List    ToolList
 	Path    string
 	Err     error
@@ -51,17 +59,19 @@ var (
 )
 
 func (e Effect) Saved() bool {
-	return e.Kind == EffectAllowlistAdded || e.Kind == EffectAllowlistUpdated
+	return e.Kind == EffectAllowlistAdded || e.Kind == EffectAllowlistUpdated || e.Kind == EffectAskingStopped
 }
 
 func (e Effect) TakenBackWith() string {
 	switch {
 	case !e.Saved():
 		return ""
+	case e.Kind == EffectAskingStopped:
+		return "`zest permissions on " + e.Asking.Name() + "` takes it back"
 	case e.Tool != "":
-		return "zest config remove " + e.List.Key + " takes it back"
+		return "`zest config remove " + e.List.Key + "` takes it back"
 	}
-	return "zest permissions remove allow takes it back"
+	return "`zest permissions remove allow` takes it back"
 }
 
 func (e Effect) Describe(path, reason string) string {
@@ -77,6 +87,10 @@ func (e Effect) Describe(path, reason string) string {
 		return "couldn't add to the allowlist: " + reason + "; running it once"
 	case EffectSessionGranted:
 		return "allowed " + e.Entry.Typed() + " for the rest of this session"
+	case EffectAskingStopped:
+		return "autopilot no longer asks about " + e.Asking.Label() + ", in " + path
+	case EffectAskingGoesOn:
+		return "couldn't stop autopilot asking about " + e.Asking.Label() + ": " + reason + "; allowing it once"
 	}
 	return ""
 }

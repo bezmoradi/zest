@@ -1,6 +1,6 @@
 scenarios:
   - id: sg-01-ui-session-grant
-    name: in the UI at 80 columns, s at a simple command's prompt runs it and allows the same command again without asking for the rest of the session, the journal records the later call's source as session-grant, /permissions lists the grant under session, the config file is unchanged, and the command asks again after /new and after /resume of the same session
+    name: in the UI at 80 columns, s at a simple command's prompt runs it and allows the same command again without asking for the rest of the session, the journal records the later call's source as session-grant, /permissions lists the grant under This session, the config file is unchanged, and the command asks again after /new and after picking the same session in /sessions
     steps:
       - id: config
         do: zest.run
@@ -33,7 +33,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "sg01-${run.id}"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "70", "sg01-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -56,14 +56,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "touch sg01-${run.id}-marker", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", "touch sg01-${run.id}-marker", " · S session · "] }
       - id: not-run-yet
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
       - id: session
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: session-meant
@@ -72,10 +72,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · n or Esc back · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · N or Esc back · Ctrl+C stop"] }
       - id: session-confirmed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
@@ -135,7 +135,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session[ \n]+touch[ \n]+sg01-${run.id}-marker[ \n]+·[ \n]+until[ \n]+this[ \n]+session[ \n]+ends\n.*autopilot.*' }
+          matches: { $.stdout_text: '(?s).*\n› /permissions\n\n  ↑↓ to move · .*\n  Built-in · .*\n\n  This session · runs without asking until the session ends\n    touch sg01-${run.id}-marker\n\n  Saved in .*' }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }
@@ -218,12 +218,33 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/resume ${sid}"] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume-enter
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ↑↓ to move · type to filter · Enter to switch"] }
+      - id: resume-part
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "${sid}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["filter: ${sid}", "\n  ▸ "] }
+      - id: resume-pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume-shown
         do: zest.run
@@ -238,7 +259,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-resume-enter
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked-resume
@@ -361,10 +381,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "touch sg02-${run.id}-marker", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", "touch sg02-${run.id}-marker", " · S session · "] }
       - id: session
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: session-meant
@@ -373,10 +393,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · n or Esc back · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · N or Esc back · Ctrl+C stop"] }
       - id: session-confirmed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
@@ -403,7 +423,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: reload-enter
@@ -416,10 +435,9 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Granted once for ${run.id}\n.*config[ \n]+reloaded.*permissions\.deny.*' }
+          matches: { $.stdout_text: '(?s).*Granted once for ${run.id}\n.*config[ \n]+reloaded.*Deny rules.*' }
       - id: prompt-again
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker again for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-again-enter
@@ -455,7 +473,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exit-enter
@@ -526,10 +543,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-one; true"] }
-          excludes: { $.stdout_text: " · s session · " }
+          excludes: { $.stdout_text: " · S session · " }
       - id: session-key
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: still-asking
@@ -554,10 +571,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-simple", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-simple", " · S session · "] }
       - id: deny-simple
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer-shown
@@ -585,7 +602,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exit-enter
@@ -637,7 +653,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: session
         do: zest.stdin
         on: tty
@@ -798,10 +814,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "touch sg06-${run.id}-marker", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", "touch sg06-${run.id}-marker", " · S session · "] }
       - id: session
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: session-meant
@@ -810,10 +826,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · n or Esc back · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · N or Esc back · Ctrl+C stop"] }
       - id: session-confirmed
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
@@ -840,7 +856,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: reload-enter
@@ -856,7 +871,6 @@ scenarios:
           matches: { $.stdout_text: '(?s).*Granted once for ${run.id}\n.*config[ \n]+reloaded.*' }
       - id: prompt-again
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker again for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-again-enter
@@ -872,7 +886,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*Make the marker again for ${run.id}\n.*Run this command\?.*permissions\.ask.*' }
       - id: deny
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied-shown
@@ -904,7 +918,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exit-enter

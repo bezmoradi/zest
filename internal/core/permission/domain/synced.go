@@ -35,6 +35,9 @@ func (s Spot) synced(args []string, call Call) sync {
 	if !given.has(optExtras) || folder == "" || onOtherMachine(folder) {
 		return out
 	}
+	if path, inTemp := call.Temporary[folder]; inTemp {
+		folder = path
+	}
 	if !Unread(folder) && !entersFolder(folder) {
 		folder += "/"
 	}
@@ -48,7 +51,7 @@ func (s Spot) synced(args []string, call Call) sync {
 
 func emptiedBy(source, folder string, given arguments) emptiedFolder {
 	name := path.Base(filepath.ToSlash(source))
-	if Unread(folder) || Unread(source) || onOtherMachine(source) || entersFolder(source) || name == "." || name == ".." || given.has(optWholePaths) {
+	if Unread(folder) || Unread(source) || onOtherMachine(source) || entersFolder(source) || name == "." || name == ".." || given.keepsPaths() {
 		return emptiedFolder{path: folder}
 	}
 	return emptiedFolder{path: folder + name, above: name + "/"}
@@ -126,9 +129,9 @@ func excludes(patterns []string, rel string, folder bool) bool {
 	})
 }
 
-func (s Spot) syncedHold(args []string, call Call) string {
+func (s Spot) syncedHold(args []string, call Call) Hold {
 	if syncPreviews(args) {
-		return ""
+		return Hold{}
 	}
 	sync := s.synced(args, call)
 	inside := func(above string) func(string) deletesInside {
@@ -139,13 +142,13 @@ func (s Spot) syncedHold(args []string, call Call) string {
 			}
 		}
 	}
-	if hold := s.onlyRepositories().ignoredHold(sync.taken, call, inside("")); hold != "" {
+	if hold := s.onlyRepositories().ignoredHold(sync.taken, call, inside("")); hold.Asks() {
 		return hold
 	}
 	for _, folder := range sync.emptied {
-		if hold := s.ignoredHold([]string{folder.path}, call, inside(folder.above)); hold != "" {
+		if hold := s.ignoredHold([]string{folder.path}, call, inside(folder.above)); hold.Asks() {
 			return hold
 		}
 	}
-	return ""
+	return Hold{}
 }

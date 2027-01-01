@@ -20,11 +20,11 @@ func (m *model) applyBuilder(value string, save bool) error {
 	}
 	shown := "builder " + value
 	if !save {
-		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
+		m.commitChoice(when, cell{shown, asValue}, cell{sessionLine(when), asDetail})
 		return nil
 	}
 	settings := m.cfg.Settings
-	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveBuilder(ctx, on) })
+	m.saveChoice(when, []cell{{shown, asValue}}, func(ctx context.Context) error { return settings.SaveBuilder(ctx, on) })
 	return nil
 }
 
@@ -49,7 +49,7 @@ func (m *model) carryBuilder() {
 		return
 	}
 	if err := m.session.Builder.SetBuilder(m.parent, m.builderOn); err != nil {
-		m.commitWarning("couldn't keep builder " + onOff(m.builderOn) + " for this session: " + m.sanitize(err.Error()))
+		m.commitWarning("couldn't keep builder " + onOff(m.builderOn) + " for this session: " + m.errorText(err))
 		m.builderOn = m.session.Builder.BuilderOn()
 	}
 }

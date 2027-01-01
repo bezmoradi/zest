@@ -19,9 +19,6 @@ import (
 
 const (
 	maxInputBytes = 64 << 10
-	maxTaskRunes  = 16000
-	maxTasks      = 32
-	maxIDRunes    = 32
 	maxDiffBytes  = 256 << 10
 	diffSchema    = `{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`
 	diffAbout     = "Refused unless builder mode is on. In builder mode, shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
@@ -31,21 +28,21 @@ const (
 var (
 	taskID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	buildSchema = `{"type":"object","properties":{` +
-		`"task":{"type":"string","maxLength":` + strconv.Itoa(maxTaskRunes) + `,"description":"What the whole handoff is for: the goal, the files that matter, the rules to follow and the checks to run."},` +
-		`"tasks":{"type":"array","minItems":1,"maxItems":` + strconv.Itoa(maxTasks) + `,"description":"The numbered tasks; the builder reports on each ID.","items":{"type":"object","properties":{` +
-		`"id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]*$","maxLength":` + strconv.Itoa(maxIDRunes) + `,"description":"A short ID unique in this build, such as 1 or H2."},` +
+		`"task":{"type":"string","maxLength":` + strconv.Itoa(domain.MaxHandoffRunes) + `,"description":"What the whole handoff is for: the goal, the files that matter, the rules to follow and the checks to run."},` +
+		`"tasks":{"type":"array","minItems":1,"maxItems":` + strconv.Itoa(domain.MaxBuildTasks) + `,"description":"The numbered tasks; the builder reports on each ID.","items":{"type":"object","properties":{` +
+		`"id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]*$","maxLength":` + strconv.Itoa(domain.MaxBuildTaskIDRunes) + `,"description":"A short ID unique in this build, such as 1 or H2."},` +
 		`"task":{"type":"string","description":"This task on its own."},` +
 		`"done_when":{"type":"string","description":"What shows this task is done, such as a check that passes."}},` +
 		`"required":["id","task","done_when"],"additionalProperties":false}},` +
 		`"fresh":{"type":"boolean","description":"true starts a new builder with a new conversation for this build; leave it out to keep the builder's conversation."}},` +
 		`"required":["task","tasks"],"additionalProperties":false}`
-	buildAbout = "Refused unless builder mode is on. It is off until a block at the start of a message says it is on; while it is off, make every change and run every check yourself with edit and bash. In builder mode, hands work to the builder, the only one that then edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
+	buildAbout = "Refused unless builder mode is on. It is off until a block at the start of a message says it is on; while it is off, make every change and run every check yourself with edit and bash. In builder mode, hands work to the builder, the only one that then edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done: as its result or, when the result says started, by itself in a later message. When it says started, tell the user what you started and end your turn; don't wait for the report or ask for it. " +
 		"Give task, what the whole handoff is for, and tasks, the numbered tasks, each with an id, the task and done_when, what shows it is done. " +
 		"The builder ends with a report that gives every task ID a status, done, not_done or blocked, with its evidence, and lists its decisions, the problems it found and any changes outside the tasks. " +
 		"The builder keeps one conversation for the whole session, so a later build can build on an earlier one; set fresh to true to start a new builder instead, which gets the earlier builder's notes but not its conversation. " +
 		"It gets the project's instruction files and skills, keeps its own notes, and asks for approval as the session's rules say. " +
-		"Write the handoff so it stands on its own, in at most " + strconv.Itoa(maxTaskRunes) + " characters in all. Builds run one at a time, in order. " +
-		"The user can steer the builder while it works; what they said comes back with the report."
+		"Write the handoff so it stands on its own, in at most " + strconv.Itoa(domain.MaxHandoffRunes) + " characters in all. Builds run one at a time, in order. " +
+		"While the builder works after started, you answer the user, read and search, and pass on what changes its task with build_message."
 )
 
 type Tool struct {
@@ -77,11 +74,11 @@ type diffInput struct {
 	Path *string `json:"path"`
 }
 
-func New(sanitizer contracts.Sanitizer) (*Tool, *DiffTool, error) {
+func New(sanitizer contracts.Sanitizer) (*Tool, *DiffTool, *MessageTool, error) {
 	if sanitizer == nil {
-		return nil, nil, errors.New("build tools: no sanitizer")
+		return nil, nil, nil, errors.New("build tools: no sanitizer")
 	}
-	return &Tool{sanitizer: sanitizer}, &DiffTool{sanitizer: sanitizer}, nil
+	return &Tool{sanitizer: sanitizer}, &DiffTool{sanitizer: sanitizer}, &MessageTool{sanitizer: sanitizer}, nil
 }
 
 func (t *Tool) Name() string {
@@ -100,8 +97,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if err := text("task", in.Task); err != nil {
 		return domain.PreparedCall{}, err
 	}
-	if len([]rune(*in.Task)) > maxTaskRunes {
-		return domain.PreparedCall{}, fmt.Errorf(`"task" is longer than %d characters`, maxTaskRunes)
+	if len([]rune(*in.Task)) > domain.MaxHandoffRunes {
+		return domain.PreparedCall{}, fmt.Errorf(`"task" is longer than %d characters`, domain.MaxHandoffRunes)
 	}
 	tasks, err := buildTasks(in.Tasks)
 	if err != nil {
@@ -111,8 +108,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	for _, t := range tasks {
 		size += len([]rune(t.ID)) + len([]rune(t.Task)) + len([]rune(t.DoneWhen))
 	}
-	if size > maxTaskRunes {
-		return domain.PreparedCall{}, fmt.Errorf("the task and the tasks are longer than %d characters in all", maxTaskRunes)
+	if size > domain.MaxHandoffRunes {
+		return domain.PreparedCall{}, fmt.Errorf("the task and the tasks are longer than %d characters in all", domain.MaxHandoffRunes)
 	}
 	action := permission.Action{Kind: permission.ActionBuild, Tool: domain.BuildTool, Task: *in.Task, Handoff: &permission.Handoff{Tasks: tasks}, Fresh: in.Fresh != nil && *in.Fresh}
 	return domain.PreparedCall{CallID: callID, Tool: domain.BuildTool, Action: action}, nil
@@ -126,6 +123,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("build tool: call %s has no builder to run", call.CallID)
 	}
 	result := hooks.Build(ctx, call.CallID, call.Action)
+	if result.Started {
+		return domain.Outcome{Status: domain.StatusCompleted, Content: result.Text(), Summary: result.Summary(), Started: true}, nil
+	}
 	summary := t.sanitizer.Sanitize(result.Summary())
 	text := t.sanitizer.Sanitize(result.Text())
 	report := result.Handoff
@@ -153,8 +153,8 @@ func buildTasks(in *[]taskInput) ([]permission.BuildTask, error) {
 		return nil, errors.New(`"tasks" is missing or null`)
 	case len(*in) == 0:
 		return nil, errors.New(`"tasks" is empty; give at least one task`)
-	case len(*in) > maxTasks:
-		return nil, fmt.Errorf(`"tasks" holds %d tasks, over the limit of %d`, len(*in), maxTasks)
+	case len(*in) > domain.MaxBuildTasks:
+		return nil, fmt.Errorf(`"tasks" holds %d tasks, over the limit of %d`, len(*in), domain.MaxBuildTasks)
 	}
 	seen := make(map[string]bool, len(*in))
 	out := make([]permission.BuildTask, 0, len(*in))
@@ -170,8 +170,8 @@ func buildTasks(in *[]taskInput) ([]permission.BuildTask, error) {
 		}
 		id := *t.ID
 		switch {
-		case len([]rune(id)) > maxIDRunes:
-			return nil, fmt.Errorf("%q is longer than %d characters", at+"id", maxIDRunes)
+		case len([]rune(id)) > domain.MaxBuildTaskIDRunes:
+			return nil, fmt.Errorf("%q is longer than %d characters", at+"id", domain.MaxBuildTaskIDRunes)
 		case !taskID.MatchString(id):
 			return nil, fmt.Errorf("%q is %q; an ID starts with a letter or digit and holds only letters, digits, '.', '_' and '-'", at+"id", id)
 		case seen[id]:

@@ -9,6 +9,7 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
@@ -23,7 +24,7 @@ type agentDoneMsg struct {
 
 func (m *model) agentCommand(input string) tea.Cmd {
 	if m.cfg.Clean {
-		m.commitInfo([]span{{agentdomain.AgentsOff, m.th.muted}})
+		m.commitNote(agentdomain.AgentsOff, asDetail)
 		return nil
 	}
 	if strings.TrimSpace(input) == "" {
@@ -32,7 +33,7 @@ func (m *model) agentCommand(input string) tea.Cmd {
 	}
 	req, err := m.session.Agents.Request(input, agentdomain.AgentListHere)
 	if err != nil {
-		m.commitUsage(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		return nil
 	}
 	runner := m.session.AgentRunner
@@ -51,13 +52,13 @@ func (m *model) commitAnswer(p *agentdomain.PanelProgress, end agentdomain.RunEn
 	switch p.Outcome {
 	case agentdomain.PanelFinished:
 		if end.Reason == agentdomain.EndFinished {
-			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+			m.commitDone([]cell{{m.sanitize(p.Summary), asValue}})
 		} else {
-			m.commitNotice(m.sanitize(p.Summary))
+			m.commitWarning(m.sanitize(p.Summary))
 		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
 	case agentdomain.PanelStopped, agentdomain.PanelAtLimit:
-		m.commitNotice(m.sanitize(p.Summary))
+		m.commitWarning(m.sanitize(p.Summary))
 	default:
 		m.commitEnd(end)
 		m.resume = ""
@@ -69,44 +70,43 @@ func (m *model) commitAgents() {
 	userFolder := shortPath(m.reveal(agents.UserFolder), m.home)
 	projectFolder := shortPath(m.reveal(agents.ProjectFolder), m.home)
 	shorten := foldersShortened(agents.UserFolder, agents.ProjectFolder, instructions.AgentsFolder(""), m.home)
-	warnings := m.warningRows(m.shortened(agents.Notices, shorten))
+	warnings := warningRows(m.shortened(agents.Notices, shorten))
 	if len(agents.Entries) == 0 {
-		var where []reportRow
+		var where []screen.Record
 		if agents.UserFolder != "" {
-			where = append(where, m.skillFolderRow("Yours", userFolder))
+			where = append(where, exactRow("Yours", userFolder))
 		}
 		if agents.ProjectFolder != "" {
-			where = append(where, m.skillFolderRow("This project's", projectFolder))
+			where = append(where, exactRow("This project's", projectFolder))
 		}
-		m.commitReport(report{
-			heading: "Agents",
-			groups:  [][]reportRow{where, warnings},
-			closing: "No agents found: put a Markdown file with a name and a description in one of these, and the next new session finds it",
+		m.showReport(screen.Report{
+			Groups:  []screen.ReportGroup{{Records: where}, {Records: warnings}},
+			Closing: "No agents found: put a Markdown file with a name and a description in one of these, and `/reload` or the next new session finds it",
 		})
 		return
 	}
-	var groups [][]reportRow
-	for _, scope := range []struct{ name, title string }{
-		{instructions.ScopeUser.String(), "Yours (" + userFolder + ")"},
-		{instructions.ScopeProject.String(), "This project's (" + projectFolder + ")"},
+	does := actions{}
+	var groups []screen.ReportGroup
+	for _, scope := range []struct{ name, title, folder string }{
+		{instructions.ScopeUser.String(), "Yours", userFolder},
+		{instructions.ScopeProject.String(), "This project's", projectFolder},
 	} {
-		group := []reportRow{{value: []span{{scope.title, m.th.muted}}}}
+		group := screen.ReportGroup{Title: scope.title, Note: scope.folder}
 		for _, e := range agents.Entries {
 			if e.Scope == scope.name {
-				group = append(group, reportRow{cols: []span{{m.reveal(e.Name), m.th.accentRegular}}, value: []span{{m.sanitize(e.Description), m.th.plain}}})
+				group.Records = append(group.Records, screen.Record{Name: m.reveal(e.Name), Text: []screen.Value{exactly(screen.Muted, m.sanitize(e.Description))}})
 			}
 		}
-		if len(group) > 1 {
-			groups = append(groups, group)
-		}
+		group.Records = m.startable(does, group.Records, m.agentItems())
+		groups = append(groups, group)
 	}
-	m.commitReport(report{heading: "Agents", groups: append(groups, warnings), closing: "Start one with " + agentdomain.AgentUsage})
+	m.showStartable(does, screen.Report{Groups: append(groups, screen.ReportGroup{Records: warnings}), Closing: "Start one with " + agentdomain.AgentUsage})
 }
 
 func (m *model) agentItems() []slashCommand {
 	var items []slashCommand
 	for _, e := range m.session.Agents.Entries {
-		name := agentPrefix + m.reveal(e.Name)
+		name := agentPrefix + m.typable(e.Name)
 		items = append(items, slashCommand{key: name + " <task>", about: m.sanitize(e.Description), fill: name, agent: true})
 	}
 	return items

@@ -12,7 +12,7 @@ import (
 var errNothingToWake = errors.New("no watched background shell has news")
 
 func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
-	if r.deps.Watch == nil || !r.deps.Watch.Pending() {
+	if r.deps.Watch == nil || !r.deps.Watch.Pending() || r.hasJob() {
 		return refusedEnd(errNothingToWake)
 	}
 	rn, err := r.newRun(ctx)
@@ -49,7 +49,7 @@ func (rn *run) expectsNews() bool {
 }
 
 func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
-	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser || rn.awaitsServerTool() {
+	if rn.deps.Watch == nil || rn.hasJob() || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser || rn.awaitsServerTool() {
 		return domain.RunEnd{}, true
 	}
 	news := rn.deps.Watch.Take()
@@ -73,7 +73,7 @@ func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block, FromZest: true, ShellEnded: ended}); err != nil {
 		return journalEnd(err), false
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))
+	rn.sayFrom(conversation.SpeakerZest, block)
 	for _, n := range news {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: n.ForUser}); err != nil {
 			return outputError(err), false

@@ -10,10 +10,9 @@ import (
 )
 
 const (
-	readOnlyText     = "read-only"
 	leaveTitle       = "Leave read-only mode?"
 	leaveMeans       = "The model can then run commands and edit files again, as your approval rules and autopilot allow."
-	readOnlyUsage    = "usage: /read-only [on|off]"
+	readOnlyUsage    = "usage: `/read-only [on|off]`"
 	readOnlyCommands = "never run: read-only mode is on"
 	readOnlyEdits    = "never applied: read-only mode is on"
 	hooksOffWhile    = "no hook runs while it is on"
@@ -22,7 +21,7 @@ const (
 
 func (m *model) readOnlyCommand(args []string) tea.Cmd {
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-		m.commitUsage(readOnlyUsage)
+		m.commitError(readOnlyUsage)
 		return nil
 	}
 	if m.session.ReadOnly == nil {
@@ -31,7 +30,7 @@ func (m *model) readOnlyCommand(args []string) tea.Cmd {
 	}
 	if args[0] == "off" {
 		if !m.readOnly {
-			m.commitDone([]span{{"read-only: off", m.th.plain}})
+			m.commitDone([]cell{{"read-only: off", asValue}})
 			return nil
 		}
 		use := m.takeUse()
@@ -44,9 +43,27 @@ func (m *model) readOnlyCommand(args []string) tea.Cmd {
 	return nil
 }
 
-func (m *model) askLeave(leave func() tea.Cmd) tea.Cmd {
+type leaving struct {
+	title   string
+	means   string
+	yes     string
+	heldYes string
+	heldNo  string
+	stayed  string
+	left    func() tea.Cmd
+}
+
+func (m *model) askLeave(left func() tea.Cmd) tea.Cmd {
 	m.localPrompt++
-	return m.openPrompt(&pendingApproval{kind: promptLeave, id: localPromptBase + m.localPrompt, leave: leave})
+	return m.openPrompt(&pendingApproval{kind: promptLeave, id: localPromptBase + m.localPrompt, leave: leaving{
+		title:   leaveTitle,
+		means:   leaveMeans,
+		yes:     "leave",
+		heldYes: "leaves read-only mode",
+		heldNo:  "stays in read-only mode",
+		stayed:  "read-only: still on",
+		left:    left,
+	}})
 }
 
 func (m *model) hooksOffNote() string {
@@ -72,15 +89,15 @@ func (m *model) hasGuards() bool {
 
 func (m *model) switchReadOnly(on bool) {
 	if err := m.session.ReadOnly.SetReadOnly(m.parent, on); err != nil {
-		m.commitError("couldn't switch read-only mode: " + m.sanitize(err.Error()))
+		m.commitError("couldn't switch read-only mode: " + m.errorText(err))
 		return
 	}
 	m.readOnly = m.session.ReadOnly.ReadOnly()
 	if !on {
-		m.commitDone([]span{{"read-only: off", m.th.plain}})
+		m.commitDone([]cell{{"read-only: off", asValue}})
 		return
 	}
-	m.commitDone([]span{{"read-only: on" + m.hooksOffTail() + m.runningShellsNote(), m.th.plain}})
+	m.commitDone([]cell{{"read-only: on" + m.hooksOffTail() + m.runningShellsNote(), asValue}})
 }
 
 func (m *model) runningShellsNote() string {
@@ -88,9 +105,9 @@ func (m *model) runningShellsNote() string {
 	case 0:
 		return ""
 	case 1:
-		return "; 1 background command is still running: the model can read its output but not stop it, and /shells stop <id> stops it"
+		return "; 1 background command is still running: the model can read its output but not stop it, and `/shells stop <id>` stops it"
 	default:
-		return fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and /shells stop <id> stops one", n)
+		return fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and `/shells stop <id>` stops one", n)
 	}
 }
 
@@ -102,13 +119,13 @@ func (m *model) leaveInSettings() tea.Cmd {
 }
 
 func (m *model) answerLeave(leave bool) tea.Cmd {
-	then := m.approval.leave
+	asked := m.approval.leave
 	m.closeApproval()
 	if !leave {
-		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
+		m.commitNote(asked.stayed, asDetail)
 		return nil
 	}
-	return then()
+	return asked.left()
 }
 
 func (m *model) carryReadOnly(previous bool) {
@@ -117,7 +134,7 @@ func (m *model) carryReadOnly(previous bool) {
 	}
 	if m.session.ReadOnly.ReadOnly() != previous {
 		if err := m.session.ReadOnly.SetReadOnly(m.parent, previous); err != nil {
-			m.commitError("couldn't keep read-only mode for the new session: " + m.sanitize(err.Error()))
+			m.commitError("couldn't keep read-only mode for the new session: " + m.errorText(err))
 		}
 	}
 	m.readOnly = m.session.ReadOnly.ReadOnly()

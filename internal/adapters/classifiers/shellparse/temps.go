@@ -17,6 +17,7 @@ const (
 
 	standardError = "2"
 	returnSignal  = "RETURN"
+	tracePrompt   = "PS4"
 
 	unquoted     = " "
 	quotingBytes = `'"\#`
@@ -45,13 +46,25 @@ func (w *walker) spoil(name string) {
 	}
 	if !w.spoiled[name] {
 		w.spoiled[name] = true
-		w.learned = w.learned || len(w.temps) > 0
+		w.learned = w.learned || len(w.temps)+len(w.plain) > 0 || w.readsTemp
 	}
+}
+
+func (w *walker) steady(name string) bool {
+	return !w.spoiled[name] && !w.spoiled[anyVariable]
+}
+
+func (w *walker) doubts() {
+	w.spoil(anyVariable)
+	w.values.ChangeUnnamed()
 }
 
 func (w *walker) setsTemp(a *syntax.Assign, keeps bool) bool {
 	name := a.Name.Value
 	if !keeps || domain.SetByShell(name) || a.Naked || a.Append || a.Index != nil || a.Value == nil {
+		return false
+	}
+	if _, plain := w.plain[name]; plain {
 		return false
 	}
 	file, ok := w.makesTemp(a.Value)
@@ -60,10 +73,14 @@ func (w *walker) setsTemp(a *syntax.Assign, keeps bool) bool {
 	}
 	w.learned = w.learned || w.temps[name].by == (setting{})
 	w.temps[name] = tempSetting{by: w.settingOf(a), file: file}
+	w.makeCertain(name)
+	return true
+}
+
+func (w *walker) makeCertain(name string) {
 	if !strings.Contains(w.certain, marked(name)) && w.effort.Spend(1+len(w.certain)/bytesPerStep) {
 		w.certain += marked(name)
 	}
-	return true
 }
 
 func (w *walker) makesTemp(value *syntax.Word) (domain.TempFile, bool) {
@@ -129,30 +146,20 @@ func (w *walker) ownTemp(word *syntax.Word) (domain.TempFile, bool) {
 		below.WriteString(text.Value)
 	}
 	file, ok := w.temps[p.Param.Value].file.Reaches(below.String())
-	file.Copied = w.copied[p.Param.Value]
-	return file, ok && (!w.links || !file.Deep())
+	file.Name = p.Param.Value
+	return file, ok
 }
 
-func (w *walker) fills(words []string) {
+func (w *walker) fills(call domain.Call) {
 	if len(w.temps) == 0 {
 		return
 	}
-	reached := domain.Reach(w.effort, domain.Call{Words: words})
-	moves, copies := domain.Moves(reached, words), domain.Copies(reached)
+	words, reached := call.Words, domain.Reach(w.effort, call)
+	moves := domain.Moves(reached, words)
 	for _, name := range slices.Sorted(maps.Keys(w.temps)) {
 		for _, move := range moves {
 			if !w.filled[name] && (move.Lost && domain.RelativePath(move.Into) || w.reaches(move.Into, name)) && slices.ContainsFunc(move.From, func(source string) bool { return !w.alreadyTemp(source, name) }) {
 				w.filled[name], w.learned = true, true
-			}
-		}
-		for _, made := range copies {
-			if !w.reaches(made.Into, name) {
-				continue
-			}
-			for _, source := range made.From {
-				if !slices.Contains(w.copied[name], source) && w.effort.Spend(1+len(w.copied[name])) {
-					w.copied[name], w.learned = append(w.copied[name], source), true
-				}
 			}
 		}
 	}
@@ -161,7 +168,8 @@ func (w *walker) fills(words []string) {
 		w.nested(script.Text, func(file *syntax.File) {
 			syntax.Walk(file, func(n syntax.Node) bool {
 				if call, ok := n.(*syntax.CallExpr); ok && len(call.Args) > 0 {
-					w.fills(w.words(call))
+					words, args := w.callWords(call.Args)
+					w.fills(domain.Call{Words: words, Settled: w.settledIn(words, args)})
 				}
 				return w.effort.Spend(1)
 			})
@@ -199,7 +207,7 @@ func (w *walker) alreadyTemp(source, name string) bool {
 }
 
 func (w *walker) isTemp(name string) bool {
-	if !strings.Contains(w.certain, marked(name)) || w.filled[name] || w.spoiled[name] || w.spoiled[anyVariable] {
+	if _, made := w.temps[name]; !made || !strings.Contains(w.certain, marked(name)) || w.filled[name] || !w.steady(name) {
 		return false
 	}
 	return !w.values.Changes(domain.TempPlaces...)
@@ -208,6 +216,9 @@ func (w *walker) isTemp(name string) bool {
 func (w *walker) everyTemp() string {
 	var out strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(w.temps)) {
+		out.WriteString(marked(name))
+	}
+	for _, name := range slices.Sorted(maps.Keys(w.plain)) {
 		out.WriteString(marked(name))
 	}
 	return out.String()
@@ -234,7 +245,7 @@ func (w *walker) assignLocal(a *syntax.Assign, declares bool) {
 	w.forget(name)
 	if !w.locals[name] {
 		w.locals[name] = true
-		w.learned = w.learned || len(w.temps) > 0
+		w.learned = w.learned || len(w.temps)+len(w.plain) > 0
 	}
 	if !a.Naked && !w.setsTemp(a, declares) {
 		w.spoil(name)

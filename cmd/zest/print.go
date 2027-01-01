@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
@@ -26,17 +28,19 @@ type printPrompt struct {
 	typed string
 }
 
+var printOutputs = []string{"text", "jsonl"}
+
 func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
-	if opts.output != "text" && opts.output != "jsonl" {
-		return agentdomain.ExitUsage, usageError{fmt.Sprintf("--output must be text or jsonl, got %q", opts.output)}
+	if !slices.Contains(printOutputs, opts.output) {
+		return agentdomain.ExitUsage, usageError{fmt.Sprintf("`--output` must be %s, got %q", conversation.JoinOr(printOutputs), opts.output)}
 	}
 	if opts.resume != "" && opts.cont {
-		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+		return agentdomain.ExitUsage, usageError{"`--resume` and `--continue` can't be used together"}
 	}
 	if _, err := symbolWidthSetting(os.Getenv); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	reviewing, focus, err := reviewAsked(prompt.text, len(opts.images))
+	reviewing, reviewRequest, err := reviewAsked(prompt, len(opts.images))
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -66,7 +70,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	opts.isolateOptions = opts.settle(cfg)
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
-	attach, err := newAttachments(ctx, cfg)
+	attach, err := newAttachments(ctx, cfg, always(cfg))
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -84,7 +88,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if opts.isolate && len(cfg.MCPServers) > 0 {
+	if opts.isolate && len(cfg.EnabledMCPServers()) > 0 {
 		if err := printNotice(stderr, mcpOffNotice); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -94,7 +98,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
+	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, always(cfg), logger)
 	var opened sessionports.Opened
 	if resuming {
 		var code int
@@ -107,7 +111,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err := rootGone(h, sanitizer); err != nil {
 			return agentdomain.ExitError, err
 		}
-		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
+		if err := providerRefused(h, cfg, sanitizer); err != nil {
 			return agentdomain.ExitUsage, err
 		}
 		if h.Root != root {
@@ -126,7 +130,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg.Model = opts.model
 	}
 	home := rootHoldsHome(root)
-	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, home)
+	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, homeRefusesAutopilot(home, cfg.User.AskKinds()))
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -141,7 +145,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := extensions.openFolders(cfg, root, opts.isolate); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	keys, err := newKeyStore(ctx, cfg, stderr)
+	keys, err := newKeyStore(ctx, cfg, newKeyAddress(cfg, thenRunAgain), stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -156,17 +160,17 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	defer tel.finish(ctx)
 	defer func() { failWith(&code, &err, finishTrace(tw, stderr, sanitizer)) }()
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
+	provider, err := newProvider(ctx, cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if name := slashWord(prompt.text); !reviewing && !asking && tui.BuiltIn(name) {
-		return agentdomain.ExitUsage, onlyInSession(name)
+	if name := slashWord(prompt.text); !reviewing && !asking && nameOwner(extensions.active, name) != "" {
+		return agentdomain.ExitUsage, onlyInSession(name, extensions.active)
 	}
-	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
+	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, func(text string) error { return printNotice(stderr, text) }, logger)
+	shell, err := selectShell(ctx, opts.isolateOptions, always(cfg), root, kills, func(text string) error { return printNotice(stderr, text) }, logger)
 	if err != nil {
 		return isolateExit(err), err
 	}
@@ -187,9 +191,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	userCfg := newUserConfig(cfg)
+	watch := newRuleWatch(cfg.Paths, sanitizer, logger)
+	userCfg := newUserConfig(cfg, watch)
 	prompter := newLinePrompter(sanitizer, stderr)
-	policy := newApprover(prompter, userCfg, cfg, home)
+	policy, err := newApprover(prompter, userCfg, always(cfg), home)
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if homeNotice != "" {
 		if err := printNotice(stderr, homeNotice); err != nil {
@@ -199,18 +207,29 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := showFirstRunNotice(cfg.Paths, opts.isolate, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
-	sink := newSink(opts.output, stdout, stderr, sanitizer)
-	if err := emitNotices(sink, extensions.notices); err != nil {
+	rules, changedRules := watch.opens(ctx, ruleView{
+		seeAll: allRulesInShell,
+		inUse:  userCfg.named,
+		tell:   func(line string) error { return printNotice(stderr, line) },
+	})
+	for _, text := range changedRules {
+		if err := printNotice(stderr, text); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	defer func() { failWith(&code, &err, rules.printChanged(ctx)) }()
+	sink := newSink(opts.output, stdout, stderr, sanitizer, configFlag(cfg))
+	if err := emitNotices(sink, agentdomain.Notices(extensions.notices)); err != nil {
 		return agentdomain.ExitError, err
 	}
 	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	workspace.Extensions = extensions.active
 	if !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, secrets, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(tools, findSkills(ctx, root, cfg, opts.isolate), workspace.Extensions, cfg.Paths, secrets, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
-	if !opts.isolate && len(cfg.MCPServers) > 0 {
+	if !opts.isolate && len(cfg.EnabledMCPServers()) > 0 {
 		defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
 		config := mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracerOf(tw), kills)
 		config.Life = mcp.LifeOfRun
@@ -219,10 +238,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			kills.leave(stderr)
 			closeMCP(context.WithoutCancel(ctx), client, logger)
 		}()
-		if err := emitNotices(sink, mcpNotices(client)); err != nil {
+		if err := emitNotices(sink, mcpNotices(client, config.Life)); err != nil {
 			return agentdomain.ExitError, err
 		}
-		if err := registerMCP(client, tools); err != nil {
+		if err := registerMCP(client.States(), tools); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -232,7 +251,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withShells(workspace, cfg, shell, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
-	if workspace, err = withNotes(workspace, store, saved, sanitizer); err != nil {
+	if workspace, err = withNotes(ctx, workspace, cfg, root, shell, store, saved, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if reviewing || asking {
@@ -242,7 +261,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	var agentRequest agentdomain.AgentRequest
 	if asking {
-		if workspace, err = withAgents(ctx, workspace, root, cfg.Paths, secrets, sink); err != nil {
+		if workspace, err = withAgents(workspace, findAgents(ctx, root, newInstructionRules(cfg.Paths)), secrets, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 		if agentRequest, err = workspace.Agents.Request(agentInput(prompt.text), agentdomain.AgentListCLI); err != nil {
@@ -258,14 +277,16 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ReviewInstructions: reviewerInstructions(cfg.Paths),
 		Sink:               sink,
 		Outputs:            store,
+		OldChats:           store.OldChats(),
+		BuilderOldChats:    builderChats{OldChats: store.BuilderOldChats(), saved: saved},
 		Tracer:             tel.tracer(tracerOf(tw)),
-		Changes:            newReviewChanges(cfg),
-		Commits:            newCommits(cfg),
+		Changes:            newReviewChanges(always(cfg)),
+		Commits:            newCommits(always(cfg)),
 		Reviews:            store,
 		ReviewPrompts:      reviewPrompts,
 		FindingsTool:       reportfindings.Tool{},
 		Notes:              store,
-		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, logger)),
+		Snapshots:          sessionSnapshots(cfg, always(cfg), logLeftFiles(ctx, logger)),
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          sanitizer,
@@ -279,6 +300,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ChecksMustFinish = true
+	settings.SizeKey = sizeKeyOf(cfg)
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -328,23 +350,26 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	folder, err := store.OutputFolder(started.Header.SessionID)
+	folders, err := sessionFoldersOf(store, started.Header.SessionID)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	saved.set(folder, started.Header.SessionID)
+	saved.use(folders)
 
 	info := started.Info
 	info.ReadOnly = opts.readOnly || started.LeftReadOnly
-	modeNotice := ""
+	var modeNotices []string
 	switch {
 	case info.ReadOnly:
-		modeNotice = readOnlyNotice(opts.readOnly && opts.readOnlySet, opts.readOnly)
+		modeNotices = append(modeNotices, readOnlyNotice(opts.readOnly && opts.readOnlySet, opts.readOnly))
 	case opts.auto:
-		modeNotice = autopilotNotice(opts.autoSet)
+		modeNotices = append(modeNotices, autopilotNotice(opts.autoSet))
 	}
-	if modeNotice != "" {
-		if err := printNotice(stderr, modeNotice); err != nil {
+	if warning := agentdomain.AutopilotWithoutUndo(opts.auto, info.ReadOnly, cfg.Undo); warning != "" {
+		modeNotices = append(modeNotices, warning)
+	}
+	for _, text := range modeNotices {
+		if err := printNotice(stderr, text); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -365,13 +390,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	defer func() { failWith(&code, &err, forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID)) }()
-	settings.ExploreApprover = exploreApprover(started.Header.Root)
+	settings.ExploreApprover = exploreApprover(started.Header.Root, cfg.Paths)
 	settings.Asker = lineQuestioner{prompter: prompter}
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
 	defer closeRunnerInto(runner, &code, &err)
+	runner.SnapshotOpening(ctx)
 	defer func() {
 		stopped, serr := shell.stopBackground()
 		if stopped > 0 {
@@ -390,12 +416,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err := runner.SetModel(ctx, opts.model); err != nil {
 			return agentdomain.ExitError, err
 		}
-		logger.Info(ctx, "session model switched by --model", "session", info.ID, "model", opts.model)
+		logger.Info(ctx, "session model switched by `--model`", "session", info.ID, "model", opts.model)
 	}
 	panel := printPanel{sink: sink, stderr: stderr, logger: logger, session: info.ID, records: opts.output == "jsonl"}
 	if reviewing {
 		return panel.run(ctx, reviewCommand, func(ctx context.Context) agentdomain.PanelEnd {
-			return runner.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+			return runner.Review(ctx, reviewRequest)
 		})
 	}
 	if asking {
@@ -406,14 +432,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if name := slashWord(prompt.text); name != "" {
 		if _, _, known := started.Skills.Command(prompt.text); !known {
 			if tui.SettingName(name) {
-				return agentdomain.ExitUsage, onlyInSession(name)
+				return agentdomain.ExitUsage, onlyInSession(name, extensions.active)
 			}
 			if err := printNotice(stderr, fmt.Sprintf("no skill is named %s, so the prompt goes to the model as typed", name)); err != nil {
 				return agentdomain.ExitError, err
 			}
 		}
 	}
-	run, err := sentPrompt(ctx, started, prompt.text)
+	run, err := sentPrompt(ctx, started, prompt)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -487,20 +513,46 @@ func slashWord(prompt string) string {
 	return m[1]
 }
 
-func onlyInSession(name string) error {
-	return fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
+func onlyInSession(name string, active []agentdomain.ActiveExtension) error {
+	return conversation.OwnErrorf("`/%s` is %s and works only in a session, not under `--print`; nothing was sent", name, whoseCommand(name, active))
 }
 
-func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {
-	name, arguments, ok := started.Skills.Command(line)
+func whoseCommand(name string, active []agentdomain.ActiveExtension) string {
+	if extension := agentdomain.CommandOwner(active, name); extension != "" {
+		return agentdomain.CommandOf(extension)
+	}
+	return "a command of Zest's own"
+}
+
+func checkFirstPrompt(ctx context.Context, prompt string, cfg configs.Config, root string, clean bool, active []agentdomain.ActiveExtension) error {
+	name := slashWord(prompt)
+	if name == "" {
+		return nil
+	}
+	starts := false
+	if !clean {
+		_, _, starts = skillList(findSkills(ctx, root, cfg, false), active).Command(prompt)
+	}
+	if nameOwner(active, name) == "" && (starts || !tui.SettingName(name)) {
+		return nil
+	}
+	return conversation.OwnErrorf("`/%s` is %s, to type in the session itself: start `zest` without it; nothing was sent", name, whoseCommand(name, active))
+}
+
+func sentPrompt(ctx context.Context, started agentservices.Session, prompt printPrompt) (agentdomain.Prompt, error) {
+	var byUser []string
+	if prompt.typed != "" {
+		byUser = []string{prompt.typed}
+	}
+	name, arguments, ok := started.Skills.Command(prompt.text)
 	if !ok {
-		return agentdomain.Prompt{Text: line}, nil
+		return agentdomain.Prompt{Text: prompt.text, ByUser: byUser}, nil
 	}
 	text, err := started.SkillCommands.Expand(ctx, name, arguments)
 	if err != nil {
 		return agentdomain.Prompt{}, fmt.Errorf("couldn't start the skill %s: %w", name, err)
 	}
-	return agentdomain.Prompt{Text: text, Typed: line, Skill: name}, nil
+	return agentdomain.Prompt{Text: text, Typed: prompt.text, ByUser: byUser, Skill: name}, nil
 }
 
 func printNotice(stderr io.Writer, text string) error {
