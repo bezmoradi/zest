@@ -10,6 +10,8 @@ type wrapper struct {
 	verb     string
 	joins    bool
 	trailing bool
+
+	mayLackOperand bool
 }
 
 var followsNone = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
@@ -52,8 +54,11 @@ var commandWrappers = map[string]wrapper{
 		short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("Pcnpu")}),
 		long:  table(map[option][]string{optFlag: {"ignore"}, optValue: {"class", "classdata", "pgid", "pid", "uid"}}),
 	},
+	"aarch64": {options: personality},
+	"i386":    {options: personality},
 	"linux32": {options: personality},
 	"linux64": {options: personality},
+	"x86_64":  {options: personality},
 	"npx": {
 		short: table(map[option][]byte{optFlag: []byte("y"), optScript: []byte("c"), optValue: []byte("pw")}),
 		long:  table(map[option][]string{optFlag: {"ignore-existing", "include-workspace-root", "no", "no-install", "quiet", "workspaces", "yes"}, optScript: {"call"}, optValue: {"package", "workspace"}}),
@@ -65,8 +70,8 @@ var commandWrappers = map[string]wrapper{
 	"pipenv": {verb: "run", short: table(map[option][]byte{optFlag: []byte("qv")}), long: table(map[option][]string{optFlag: {"quiet", "verbose"}, optValue: {"python"}})},
 	"pnpm": {
 		verb:  "exec",
-		short: table(map[option][]byte{optFlag: []byte("crw"), optFolder: []byte("C"), optValue: []byte("F")}),
-		long:  table(map[option][]string{optFlag: {"no-bail", "parallel", "recursive", "silent", "workspace-root"}, optFolder: {"dir"}, optValue: {"filter", "resume-from"}}),
+		short: table(map[option][]byte{optFlag: []byte("rw"), optFolder: []byte("C"), optJoins: []byte("c"), optValue: []byte("F")}),
+		long:  table(map[option][]string{optFlag: {"no-bail", "parallel", "recursive", "silent", "workspace-root"}, optFolder: {"dir"}, optJoins: {"shell-mode"}, optValue: {"filter", "resume-from"}}),
 	},
 	"sandbox-exec": {short: table(map[option][]byte{optValue: []byte("Dfnp")})},
 	"script": {
@@ -79,7 +84,7 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 		trailing: true,
 	},
-	"setarch": {options: personality, operands: 1, trailing: true},
+	"setarch": {options: personality, operands: 1, trailing: true, mayLackOperand: true},
 	"setsid": {
 		short: table(map[option][]byte{optFlag: []byte("cfw")}),
 		long:  table(map[option][]string{optFlag: {"ctty", "fork", "wait"}}),

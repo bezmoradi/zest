@@ -274,6 +274,9 @@ func (u *unwrapper) command(call Call, start int) {
 			inner.Args.Kind = max(inner.Args.Kind, InputHidden)
 			inner.Settled = nil
 		}
+		if w.mayLackOperand && strings.HasPrefix(wordAt(call.Words, 1), loneDash) {
+			w.operands, w.trailing = 0, false
+		}
 		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
 	}
 }
@@ -377,6 +380,8 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				u.script(call.script(option.value))
 			case optPasses:
 				asWritten = true
+			case optJoins:
+				w.joins = true
 			case optEach:
 				call.OneByOne = option.value == "1"
 			case optAssign:
@@ -432,7 +437,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		w.operands, w.trailing = 0, false
 		u.wrapped(name, w, call, start, i, false)
 		return false
-	case w.joins && !asWritten && !open && needsShell(rest.Words):
+	case w.joins && !asWritten && len(rest.Words) > 0 && needsShell(rest.Words):
 		if u.pays(rest.Words) {
 			u.script(call.script(rest.Words...))
 		}

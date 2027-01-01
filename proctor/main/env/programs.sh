@@ -40,7 +40,7 @@ build)
 		(cd "$out" && names | xargs rm -rf)
 	fi
 	stamp=$(git -C "$checkout" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null) || stamp="v$(sh "$checkout/scripts/newest-release.sh")-untagged"
-	build zest "$checkout/cmd/zest" -ldflags "-X main.stamp=$stamp"
+	build zest "$checkout/cmd/zest" -tags grpcnotrace -ldflags "-X main.stamp=$stamp"
 	for helper in $helpers; do
 		build "${helper%%=*}" "$here/../tools/${helper#*=}" -buildvcs=false
 	done

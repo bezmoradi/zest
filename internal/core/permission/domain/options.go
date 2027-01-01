@@ -64,6 +64,7 @@ const (
 	optUnpacks
 	optRemoves
 	optPasses
+	optJoins
 	optRewrites
 	optPair
 	optLinks
