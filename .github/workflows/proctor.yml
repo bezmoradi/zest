@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
+        uses: bezmoradi/proctor/actions/setup-proctor@4189002592eddbcec6021d27a811d72959239c4e
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
@@ -177,7 +177,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
+        uses: bezmoradi/proctor/actions/setup-proctor@4189002592eddbcec6021d27a811d72959239c4e
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -271,7 +271,7 @@ jobs:
         run: scripts/proctor-vm.sh check
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
+        uses: bezmoradi/proctor/actions/setup-proctor@4189002592eddbcec6021d27a811d72959239c4e
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Open /dev/kvm to the runner user and install QEMU
@@ -366,7 +366,7 @@ jobs:
       - name: Set up Proctor
         id: proctor
         if: needs.reuse.outputs.reuse != 'true'
-        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
+        uses: bezmoradi/proctor/actions/setup-proctor@4189002592eddbcec6021d27a811d72959239c4e
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
       - name: Every job it rests on succeeded and the report is a passing run of this commit, authoritative but for a weekly run or one by hand
