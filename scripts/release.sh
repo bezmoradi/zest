@@ -102,7 +102,7 @@ for t in $targets; do
 	name="zest-$version-$os-$arch"
 	pkg="$stage/$name"
 	mkdir -p "$pkg"
-	GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.stamp=$stamp" -o "$pkg/zest" ./cmd/zest
+	GOOS=$os GOARCH=$arch go build -tags grpcnotrace -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.stamp=$stamp" -o "$pkg/zest" ./cmd/zest
 	cp LICENSE "$pkg/LICENSE"
 	cp "$notices" "$pkg/NOTICES.txt"
 	(cd "$pkg" && sum zest LICENSE NOTICES.txt >"$stage/SHA256SUMS" && mv "$stage/SHA256SUMS" SHA256SUMS)

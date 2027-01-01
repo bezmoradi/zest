@@ -93,7 +93,7 @@ said)
 		/^─/ { on = 0 }
 		/^› \/undo$/ { on = 1; said = "" }
 		on { said = said $0 "\n" }
-		END { printf "%s", said }' | sed -e 's/[0-9]\{4\}-[0-9][0-9]-[0-9][0-9] [0-9:]\{8\} UTC/TIME/' -e 's|/[^ ]*/kept/|KEPT/|g'
+		END { printf "%s", said }' | sed -e 's/^\(    Ran  *\)[a-z]* [0-9][0-9]:[0-9][0-9]$/\1TIME/' -e 's|/[^ ]*/kept/|KEPT/|g'
 	;;
 files)
 	cd "$project"

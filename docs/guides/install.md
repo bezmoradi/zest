@@ -67,7 +67,7 @@ make build
 ./zest version
 ```
 
-Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it to a folder on your `PATH`, such as `~/.local/bin`. Without `make`, run `go build -o zest ./cmd/zest`. `make build` stamps the version from the newest tag; a plain `go build` reports the one Go records for the commit. [Development](../development.md) covers checking a change and running the specifications.
+Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it to a folder on your `PATH`, such as `~/.local/bin`. Without `make`, run `go build -tags grpcnotrace -o zest ./cmd/zest`. `make build` stamps the version from the newest tag; a plain `go build` reports the one Go records for the commit. [Development](../development.md) covers checking a change and running the specifications.
 
 ## Store the API key
 

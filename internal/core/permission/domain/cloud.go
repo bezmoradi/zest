@@ -153,7 +153,7 @@ var (
 	}
 	ghGets          = []string{"GET", "HEAD"}
 	awsQuiet        = []string{"describe", "get", "list", "head", "wait", "cancel", "search", "test", "validate"}
-	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "rm", "rb"}
+	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "drop", "clear", "flush", "rm", "rb"}
 	groupQuiet      = []string{"describe", "list", "show", "help"}
 	groupStages     = []string{"alpha", "beta", "preview"}
 	groupVerbStarts = []string{"get", "set", "add", "update", "create", "list", "show", "describe", "check", "print", "generate", "search", "activate", "analyze", "classify", "detect", "recognize"}
@@ -547,7 +547,7 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		switch {
 		case !unread && !op.doubtful && slices.Contains(groupQuiet, word):
 			return cloudReads
-		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
+		case slices.Contains(cloudDeletes, first), !known && deletesInCloud(word, groupQuiet), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
 		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
 		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):

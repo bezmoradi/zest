@@ -14,11 +14,23 @@ type wrapper struct {
 
 var followsNone = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
 
+var personality = options{
+	short: table(map[option][]byte{optFlag: []byte("3BFILRSTXZv")}),
+	long: table(map[option][]string{optFlag: {
+		"32bit", "3gb", "4gb", "addr-compat-layout", "addr-no-randomize", "fdpic-funcptrs", "mmap-page-zero", "read-implies-exec", "short-inode", "sticky-timeouts", "uname-2.6", "verbose", "whole-seconds",
+	}}),
+}
+
 var commandWrappers = map[string]wrapper{
 	"bundle":  {verb: "exec", long: table(map[option][]string{optValue: {"gemfile"}})},
 	"busybox": {},
 	"caffeinate": {
 		short: table(map[option][]byte{optFlag: []byte("dimsu"), optValue: []byte("tw")}),
+	},
+	"chrt": {
+		short:    table(map[option][]byte{optFlag: []byte("GRabdefimoprv"), optValue: []byte("DPT")}),
+		long:     table(map[option][]string{optFlag: {"all-tasks", "batch", "deadline", "ext", "fifo", "idle", "max", "other", "pid", "reclaim-grub", "reset-on-fork", "rr", "verbose"}, optValue: {"sched-deadline", "sched-period", "sched-runtime"}}),
+		operands: 1,
 	},
 	"chroot": {
 		short:    table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
@@ -36,9 +48,25 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 		trailing: true,
 	},
+	"ionice": {
+		short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("Pcnpu")}),
+		long:  table(map[option][]string{optFlag: {"ignore"}, optValue: {"class", "classdata", "pgid", "pid", "uid"}}),
+	},
+	"linux32": {options: personality},
+	"linux64": {options: personality},
+	"npx": {
+		short: table(map[option][]byte{optFlag: []byte("y"), optScript: []byte("c"), optValue: []byte("pw")}),
+		long:  table(map[option][]string{optFlag: {"ignore-existing", "include-workspace-root", "no", "no-install", "quiet", "workspaces", "yes"}, optScript: {"call"}, optValue: {"package", "workspace"}}),
+	},
 	"nsenter": {
 		short: table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
 		long:  table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
+	},
+	"pipenv": {verb: "run", short: table(map[option][]byte{optFlag: []byte("qv")}), long: table(map[option][]string{optFlag: {"quiet", "verbose"}, optValue: {"python"}})},
+	"pnpm": {
+		verb:  "exec",
+		short: table(map[option][]byte{optFlag: []byte("crw"), optFolder: []byte("C"), optValue: []byte("F")}),
+		long:  table(map[option][]string{optFlag: {"no-bail", "parallel", "recursive", "silent", "workspace-root"}, optFolder: {"dir"}, optValue: {"filter", "resume-from"}}),
 	},
 	"sandbox-exec": {short: table(map[option][]byte{optValue: []byte("Dfnp")})},
 	"script": {
@@ -51,6 +79,7 @@ var commandWrappers = map[string]wrapper{
 		operands: 1,
 		trailing: true,
 	},
+	"setarch": {options: personality, operands: 1, trailing: true},
 	"setsid": {
 		short: table(map[option][]byte{optFlag: []byte("cfw")}),
 		long:  table(map[option][]string{optFlag: {"ctty", "fork", "wait"}}),

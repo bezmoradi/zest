@@ -374,7 +374,7 @@ The module brings up to 8 commands, such as one that lists your tickets. They st
 
 **Esc always closes it,** also while the extension works, and an answer that comes later is dropped. A screen never opens by itself. While Zest asks you something it doesn't open, and a question that arrives closes it. `/reload`, `/new` and a setting that loads the extensions again close it too.
 
-**A text for the input is yours to send:** only Enter sends it, as your own prompt. An Enter within 400 ms after a screen or a text shows, or one you hold down from before, was meant for the row before it and does nothing. What you had typed is set aside and comes back, as with [the shortcut for the list](commands.md#a-shortcut-for-the-list). A text that begins with `/` or `!`, also behind an escape sequence, is refused, so a command of Zest or of your shell starts only when you type it.
+**A text for the input is yours to send:** only Enter sends it, as your own prompt. An Enter within 400 ms after a screen or a text shows, or one you hold down from before, was meant for the row before it and does nothing. What you had typed is set aside and comes back, as with [the shortcut for the list](commands.md#a-shortcut-for-the-list). A text that begins with `/` or `!`, also behind an escape sequence, or that holds U+FFFD, which the input would drop, is refused, so a command of Zest or of your shell starts only when you type it.
 
 **What it gets:** the folder, and the names of the rows you chose in its screens since you typed the command. It gets nothing you typed: a command with words behind it is refused. `zest extension add` and `pin` name each command and what it gets before they ask. An extension that also has an `http` or `net` door can send that on.
 

@@ -1309,7 +1309,7 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
-- **a command run through a program Zest doesn't follow:** `ssh`, `tmux`, `screen`, `parallel` or `gdb`;
+- **a command run through a program Zest doesn't follow,** such as `ssh`, `tmux`, `screen`, `parallel` or `gdb`: it follows [the ones listed](autopilot.md#how-zest-reads-a-command) and no other;
 - **what another program's own code or commands do:** a program or a file that `sqlite3` runs or reads with `.shell`, `.system`, `.read`, `-init` or a `|` before its name, or a `:!` in `vim`;
 - **a program git runs because of a variable** such as `GIT_PAGER`, `GIT_EXTERNAL_DIFF` or `GIT_SSH_COMMAND`, or because of the settings or hooks that `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL` or `GIT_TEMPLATE_DIR` brings in;
 - **a change of who may use a file** (`chmod`, `setfacl`), and a write by an editor's own code (`emacs --eval`);

@@ -411,7 +411,7 @@ Kinds: `cloud`, on until you turn it off. Installing an add-on is `downloads`, a
 | `helm` | every other command, also installing a plugin, which downloads a program | `list`, `status`, `template`, `lint`, `repo` and the like, and one with `--dry-run` |
 | `gh` | every other command, also `gh codespace ports visibility`, which can open a port to everyone, an extension's own command, and `gh extension exec`, `install` and `upgrade` | `list`, `view`, `status`, `diff`, `checks`, `watch`, `download`, `clone`, `checkout`, `gh search`, `gh auth`, `gh config` and the like |
 | `gh api` | anything else, and one with an option Zest doesn't know | a `GET`, or a `graphql` query whose text Zest can read and that holds no `mutation` |
-| `aws`, `gcloud`, `az` | commands that delete: `aws s3 rm`, `aws s3 sync --delete`, `aws ec2 terminate-instances`, `gcloud compute instances delete`, `az group delete`, `az rest --method delete`; and those that move something out of a bucket: `aws s3 mv s3://… .` | **the rest, also those that create or change** |
+| `aws`, `gcloud`, `az` | commands that delete: `aws s3 rm`, `aws s3 sync --delete`, `aws ec2 terminate-instances`, `gcloud compute instances delete`, `gcloud firestore bulk-delete`, `az group delete`, `az redis flush`, `az rest --method delete`; and those that move something out of a bucket: `aws s3 mv s3://… .` | **the rest, also those that create or change** |
 | Other cloud tools, such as `gsutil`, `eksctl` or `pulumi` | only when they are on your [ask list](config.md#the-ask-list) | everything |
 
 - A command that ends with `--help` runs, as does a `gcloud` or `az` command with `--help` anywhere, unless a help flag is also set to something else, as in `--help=false`.
@@ -422,7 +422,7 @@ Kinds: `cloud`, on until you turn it off. Installing an add-on is `downloads`, a
 
 Kind: `disk`, on until you turn it off.
 
-`mkfs` asks, and so does `dd` writing to a device under `/dev/`, other than `/dev/null`, `/dev/stdout` and `/dev/stderr`.
+`mkfs` asks, and so does `dd` writing to a device under `/dev/`, other than `/dev/null`, `/dev/stdout` and `/dev/stderr`. Zest follows the path first, so `//dev/sda`, `../dev/sda` and a name after `cd /dev` count too.
 
 ## Commands Zest can't read or check
 
@@ -440,7 +440,7 @@ What is found here asks by its own kind. A name or text Zest can't read and `has
 
 **A wrapper's own word.** `timeout`, `flock`, `chroot` and others take a word before the program. When Zest can't read that word, it may be empty or an option, so the words after it are also judged as if it were: `timeout $T 5 rm -rf ~/old` asks.
 
-**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ash -c`, `hush -c`, `ksh -c`, `eval`, `env -S`, `trap`, `compgen -C`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list, and so [a command inside a subscript or `PS4`](#a-command-inside-a-value), which the shell runs later. `hash -p` asks, since it gives a program another name. It looks through wrappers: `env`, also as `env -`, `jobs -x`, `nice`, `timeout`, `nohup`, `arch`, `xargs`, `setsid`, `stdbuf`, `caffeinate`, `watch`, `script`, `flock`, `chroot`, `busybox`, `toybox`, `xcrun`, `bundle exec`, `direnv exec`, `systemd-run`, `unshare`, `nsenter`, `strace`, `taskset`, `sandbox-exec` and `sshpass`, and zsh's `noglob`, `nocorrect`, `repeat` and `-`. The string `script` or `flock` takes with `-c`, and the words `watch` gives to a shell, are read as shell strings. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
+**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ash -c`, `hush -c`, `ksh -c`, `eval`, `env -S`, `trap`, `compgen -C`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list, and so [a command inside a subscript or `PS4`](#a-command-inside-a-value), which the shell runs later. `hash -p` asks, since it gives a program another name. It looks through wrappers: `env`, also as `env -`, `jobs -x`, `nice`, `timeout`, `nohup`, `arch`, `xargs`, `setsid`, `stdbuf`, `caffeinate`, `watch`, `script`, `flock`, `chroot`, `busybox`, `toybox`, `xcrun`, `bundle exec`, `direnv exec`, `systemd-run`, `unshare`, `nsenter`, `strace`, `taskset`, `ionice`, `chrt`, `setarch`, `linux32`, `linux64`, `npx`, `pnpm exec`, `pipenv run`, `sandbox-exec` and `sshpass`, and zsh's `noglob`, `nocorrect`, `repeat` and `-`. The string `script` or `flock` takes with `-c`, and the words `watch` gives to a shell, are read as shell strings. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
 
 **Functions, aliases and traps.** A function or an alias adds a reading and never hides one: after `cd() { builtin cd "$@" && ls; }`, `cd ~` is read as the function and as `cd`. A function defined twice is read each way, unless nothing before the second names it. What a `trap` runs counts wherever it can fire: at the end of the shell for `EXIT`, and from the `trap` on for a signal, `ERR`, `DEBUG` or `RETURN`, also in subshells after `set -E` or `set -T`.
 

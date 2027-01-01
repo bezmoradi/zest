@@ -642,11 +642,11 @@ func (s Spot) inTemp(path string) bool {
 	if _, inside := s.projectOf(path); inside {
 		return false
 	}
-	return inOwnTemp(path) && strings.Contains(path[len(ownTempPlace):], "/") || inTempFolder(path) || s.inUserTemp(path)
+	return inOwnTemp(path) && strings.Contains(path[len(ownTempPlace):], "/") || s.inTempFolder(path) || s.inUserTemp(path)
 }
 
-func inTempFolder(path string) bool {
-	return slices.ContainsFunc(tempFolders, func(folder string) bool { return within(path, folder) && !same(path, folder) })
+func (s Spot) inTempFolder(path string) bool {
+	return slices.ContainsFunc(tempFolders, func(folder string) bool { return s.inside(path, folder) && !same(path, folder) })
 }
 
 func holdsTemp(folder string) bool {

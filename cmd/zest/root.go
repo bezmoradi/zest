@@ -183,7 +183,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			return err
 		},
 	}
-	root.SetUsageTemplate(strings.ReplaceAll(root.UsageTemplate(), `"{{.CommandPath}} [command] --help"`, "`{{.CommandPath}} [command] --help`"))
+	root.SetUsageFunc(usageInBackticks(root.UsageFunc()))
 	root.Flags().BoolVar(&opts.version, "version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
 	root.SetErr(stderr)
@@ -226,6 +226,22 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		help(cmd, args)
 	})
 	return root
+}
+
+func usageInBackticks(write func(*cobra.Command) error) func(*cobra.Command) error {
+	return func(cmd *cobra.Command) error {
+		out := cmd.OutOrStderr()
+		var usage bytes.Buffer
+		cmd.SetOut(&usage)
+		err := write(cmd)
+		cmd.SetOut(out)
+		if err != nil {
+			return err
+		}
+		more := cmd.CommandPath() + " [command] --help"
+		_, err = io.WriteString(out, strings.Replace(usage.String(), `"`+more+`"`, "`"+more+"`", 1))
+		return err
+	}
 }
 
 func nameSwitchesAlone(flags *pflag.FlagSet) {

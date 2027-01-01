@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -163,7 +164,7 @@ func (c *chatAnswer) addPiece(piece chatCallPiece) {
 }
 
 func (c *chatAnswer) stop() domain.StopReason {
-	if (c.finish == finishStop || c.finish == finishToolCalls) && c.cutAtLimit() {
+	if slices.Contains([]string{finishStop, finishToolCalls, finishFunctionCall}, c.finish) && c.cutAtLimit() {
 		c.finish = finishLength
 	}
 	stop := domain.StopReason{Kind: domain.StopFinished, Raw: c.finish}

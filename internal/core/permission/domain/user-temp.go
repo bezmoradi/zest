@@ -9,6 +9,7 @@ import (
 
 const (
 	tempFolderVariable = "TMPDIR"
+	deviceFolder       = "/dev"
 	oneOrMoreAnything  = "*?."
 )
 

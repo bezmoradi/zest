@@ -137,6 +137,8 @@ func checkInputText(text string) error {
 		return errors.New("it begins with / or !, and only you start a command")
 	case !utf8.ValidString(text):
 		return errors.New("it isn't UTF-8")
+	case strings.ContainsRune(text, utf8.RuneError):
+		return errors.New("it holds the character U+FFFD, which the input leaves out")
 	case utf8.RuneCountInString(text) > maxInputTextChars:
 		return fmt.Errorf("it has more than %d characters", maxInputTextChars)
 	case strings.Count(text, "\n") >= maxInputTextLines:

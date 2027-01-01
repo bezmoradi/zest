@@ -710,6 +710,46 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
 
+  - id: cf-30-old-finish-at-the-limit
+    name: "a tool call over Chat Completions in an answer that reached the token limit doesn't run when the server ends it with the old finish reason function_call"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/cf30-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"chat\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/cf30-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"chat\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: other_chat
+          answers:
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"touch ran-of-${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"function_call\"}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [], \"usage\": {\"prompt_tokens\": 100, \"completion_tokens\": 8192, \"total_tokens\": 8292}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"touch ran-of-${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"function_call\"}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [], \"usage\": {\"prompt_tokens\": 100, \"completion_tokens\": 8192, \"total_tokens\": 8292}}\n\ndata: [DONE]\n\n"}
+            - {"headers": {"Content-Type": "text/event-stream"}, "text": "data: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": null, \"tool_calls\": [{\"index\": 0, \"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"touch ran-of-${run.id}\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"function_call\"}]}\n\ndata: {\"id\": \"chatcmpl-1\", \"object\": \"chat.completion.chunk\", \"model\": \"my/coder\", \"choices\": [], \"usage\": {\"prompt_tokens\": 100, \"completion_tokens\": 8192, \"total_tokens\": 8292}}\n\ndata: [DONE]\n\n"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "--autopilot", "Write at length ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/cf30-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "output_limit"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "other_chat"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: nothing-ran
+        do: files.read
+        with: {"root": "project", "path": "ran-of-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
+
   - id: cf-15-broken-arguments
     name: "a tool call whose arguments aren't JSON doesn't run, and it goes back over Chat Completions with empty arguments, so a server that reads them takes the next request"
     steps:

@@ -2502,6 +2502,115 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
 
+  - id: oc-34-a-character-the-input-drops
+    name: "a text for the input with U+FFFD before ! or /, which the input would drop, is refused, so an extension puts no command of the user's shell and no skill there"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Never for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc34-${run.id}/.agents/skills/note/SKILL.md", "---\nname: note\ndescription: A skill for notes.\n---\nSkill words.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: skill-there
+        do: files.read
+        with: {"root": "project", "path": "oc34-${run.id}/.agents/skills/note/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: note\ndescription: A skill for notes.\n---\nSkill words.\n"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["oc34-${run.id}", "p", "wasm:brings", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/oc34-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["command = { names = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "oc34-${run.id}", "150", "40", "oc34-${run.id}", "oc34-${run.id}", "--config=../../zest-home/wx/oc34-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc34-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: text-gap
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc34-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"input\": \"\\ufffd!touch ran\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-gap-there
+        do: files.read
+        with: {"root": "project", "path": "oc34-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"\\ufffd!touch ran\"}}"}}
+      - id: open-gap
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc34-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-gap-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc34-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-gap
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc34-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the extension p gave no screen: its text for the input: it holds the character U+FFFD, which the input leaves out"]}}
+      - id: close-gap
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc34-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-gap
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc34-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: text-gap-slash
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/oc34-${run.id}/tickets.txt", "{\"abi\": 1, \"command\": {\"input\": \"\\ufffd/note\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-gap-slash-there
+        do: files.read
+        with: {"root": "project", "path": "oc34-${run.id}/tickets.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"command\": {\"input\": \"\\ufffd/note\"}}"}}
+      - id: open-gap-slash
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "oc34-${run.id}", "/tickets"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-gap-slash-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc34-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-gap-slash
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc34-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the extension p gave no screen: its text for the input: it holds the character U+FFFD, which the input leaves out"]}}
+      - id: close-gap-slash
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "oc34-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-gap-slash
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["oc34-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+      - id: nothing-ran
+        do: files.read
+        with: {"root": "project", "path": "oc34-${run.id}/ran"}
+        expect: {"equal": {"$.exists": false}}
+
   - id: oc-15-a-skill-as-the-first-prompt
     name: "a skill with the name of a setting still starts as the first prompt of a session, and with --clean, which leaves skills out, the same prompt is refused and nothing is sent"
     steps:

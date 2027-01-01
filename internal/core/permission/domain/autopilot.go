@@ -723,11 +723,22 @@ func Tilde(path, home string) string {
 
 func (s Spot) projectOf(path string) (string, bool) {
 	for _, root := range []string{s.Root, s.RealRoot} {
-		if root != "" && within(path, root) {
+		if root != "" && s.inside(path, root) {
 			return root, true
 		}
 	}
 	return "", false
+}
+
+func (s Spot) inside(path, folder string) bool {
+	if spelledWithin(path, folder) {
+		return true
+	}
+	if !within(path, folder) {
+		return false
+	}
+	_, same := s.Places.respelled(path, []string{folder})
+	return same
 }
 
 func same(a, b string) bool {
@@ -1045,11 +1056,17 @@ func (s Spot) ddHold(call Call) Hold {
 		if !ok {
 			continue
 		}
-		if Unread(a) || strings.HasPrefix(value, "/dev/") && !slices.Contains(quietDevices, value) {
+		if Unread(a) || s.leadsToDevice(value, call) {
 			return s.hold(HoldDisk, call.shown(call.Words))
 		}
 	}
 	return Hold{}
+}
+
+func (s Spot) leadsToDevice(target string, call Call) bool {
+	places := s.paths(call.Place, target)
+	return slices.ContainsFunc(s.withReal(slices.Clone(places)), func(path string) bool { return within(path, deviceFolder) }) &&
+		!slices.ContainsFunc(places, func(path string) bool { return slices.Contains(quietDevices, filepath.Clean(path)) })
 }
 
 func (s Spot) writesHold(paths iter.Seq[string], call Call) Hold {
@@ -1273,7 +1290,11 @@ func namedBelow(path, folder string) bool {
 }
 
 func within(path, folder string) bool {
-	return namedBelow(path, folder) || exactlyWithin(path, folder) || exactlyWithin(foldedPath(path), foldedPath(folder))
+	return spelledWithin(path, folder) || exactlyWithin(foldedPath(path), foldedPath(folder))
+}
+
+func spelledWithin(path, folder string) bool {
+	return namedBelow(path, folder) || exactlyWithin(path, folder)
 }
 
 func exactlyWithin(path, folder string) bool {
