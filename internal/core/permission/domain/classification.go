@@ -224,6 +224,11 @@ func oneWord(word string) bool {
 	})
 }
 
+func mayHoldOptions(word string) bool {
+	start := opening(word)
+	return strings.HasPrefix(start, "-") || !oneWord(word) && (start == "" || strings.ContainsAny(start[:1], expansionChars+GlobChars))
+}
+
 func BraceExpands(text string) bool {
 	open := strings.IndexByte(text, '{')
 	if open < 0 {

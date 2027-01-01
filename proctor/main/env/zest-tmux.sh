@@ -6,7 +6,8 @@ fail() {
 }
 command -v tmux >/dev/null 2>&1 || fail "tmux isn't on PATH; the screen specs run Zest inside tmux (macOS: brew install tmux)"
 id=${ZEST_TMUX_ID:?ZEST_TMUX_ID is not set}
-name="zest-$(printf '%s' "$id" | cksum | cut -d ' ' -f 1)"
+name=$(printf '%s' "$id" | cksum)
+name="zest-${name%% *}"
 t() {
 	tmux -L "$name" "$@"
 }
@@ -48,20 +49,6 @@ fresh() {
 		for process in $before; do
 			gone "$process"
 		done
-	fi
-}
-busy() {
-	case $1 in
-	'› /'*)
-		echo yes
-		return
-		;;
-	esac
-	if printf '%s\n' "$2" | grep -qE '^  (•··|••·|•••|·••|··•|···) |/undo is (working|stopping)|/diff is reading|/undo: [0-9]+ of [0-9]+;|/fork is undoing' ||
-		printf '%s\n' "$2" | grep '⊞ builder: ' | grep -qvE '⊞ builder: (finished|stopped (by|at|with)|failed)'; then
-		echo yes
-	else
-		echo no
 	fi
 }
 op=${1:-}
@@ -153,7 +140,7 @@ start-in | start-in-with-tools)
 	[ "$op" = start-in ] || path="$dir.tools:$PATH"
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" zest "$@"
 	;;
-start-in-home | start-with-tools | start-gateway)
+start-in-home | start-with-tools | start-gateway | start-gateway-closed)
 	[ $# -ge 4 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -175,7 +162,8 @@ start-in-home | start-with-tools | start-gateway)
 	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
 	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
 	[ -f "$home/zone" ] || set -- "$self" hold "$@"
-	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "BROWSER=browser" OPENAI_BASE_URL=http://127.0.0.1:9 "$@"
+	[ "$op" != start-gateway-closed ] || set -- OPENAI_BASE_URL=http://127.0.0.1:9 "$@"
+	case $op in start-gateway*) set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "BROWSER=browser" "$@" ;; esac
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)
@@ -541,20 +529,27 @@ resize)
 	;;
 screen)
 	[ $# -eq 0 ] || fail "usage: screen SESSION"
-	state=$(t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag},#{cursor_blinking}')
-	IFS=, read -r x y dead status visible blinking <<STATE
-$state
-STATE
-	shown=$(t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand)
-	row=$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | LC_ALL=C.UTF-8 expand)
-	printf 'cursor=%s,%s\n' "$x" "$y"
-	printf 'cursor-row=%s\n' "$row"
-	printf 'exited=%s\n' "$dead"
-	printf 'exit-code=%s\n' "$status"
-	printf 'cursor-visible=%s\n' "$visible"
-	printf 'cursor-blinking=%s\n' "$blinking"
-	printf 'busy=%s\n' "$(busy "$row" "$shown")"
-	printf 'screen:\n%s\n' "$shown"
+	t display-message -p -t "$pane" '#{cursor_x},#{cursor_y},#{pane_dead},#{pane_dead_status},#{cursor_flag},#{cursor_blinking}' \; capture-pane -p -t "$pane" |
+		LC_ALL=C.UTF-8 expand | LC_ALL=C awk '
+		NR == 1 { split($0, state, ","); next }
+		{ line[NR - 2] = $0 }
+		$0 != "" { last = NR - 2 }
+		/^  (•··|••·|•••|·••|··•|···) |\/undo is (working|stopping)|\/diff is reading|\/undo: [0-9]+ of [0-9]+;|\/fork is undoing/ { busy = 1 }
+		/⊞ builder: / && !/⊞ builder: (finished|stopped (by|at|with)|failed)/ { busy = 1 }
+		END {
+			if (NR == 0) exit 1
+			row = line[state[2] + 0]
+			if (index(row, "› /") == 1) busy = 1
+			print "cursor=" state[1] "," state[2]
+			print "cursor-row=" row
+			print "exited=" state[3]
+			print "exit-code=" state[4]
+			print "cursor-visible=" state[5]
+			print "cursor-blinking=" state[6]
+			print "busy=" (busy ? "yes" : "no")
+			print "screen:"
+			for (i = 0; i <= last; i++) print line[i]
+		}'
 	;;
 colors)
 	[ $# -eq 0 ] || fail "usage: colors SESSION"
@@ -565,6 +560,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-local SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nocolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-own-address SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | record SESSION FILE | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | press-in-jerks SESSION COUNT KEY | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | tap-cursor SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-with-tools SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-gateway SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-gateway-closed SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-local SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nocolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-own-address SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | start-login SESSION COLUMNS ROWS FOLDER [NAME=VALUE...] | start-wx SESSION COLUMNS ROWS HOME [ARGS...] | pin-wx SESSION COLUMNS ROWS HOME [ARGS...] | kill SESSION | terminate SESSION | record SESSION FILE | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | type-after-stall SESSION MILLISECONDS SHOWN FIRST REST | press-in-jerks SESSION COUNT KEY | type-file SESSION FILE | tap SESSION MILLISECONDS COUNT KEY | tap-cursor SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

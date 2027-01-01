@@ -19,6 +19,7 @@ const (
 	optLookup
 	optFolder
 	optMayFolder
+	optFolderOrProgram
 	optReplace
 	optScript
 	optTarget
@@ -142,10 +143,14 @@ func (o options) read(words []string, i int) ([]given, int) {
 	for j := 1; j < len(word); j++ {
 		kind, rest := o.short[word[j]], word[j+1:]
 		switch {
-		case kind == optAttached && word[j] == replaceLetter:
+		case kind == optAttached && word[j] == replaceLetter && o.short['I'] == optReplace:
 			return append(found, given{kind: optReplace, value: cmp.Or(rest, foundPath)}), 1
 		case kind == optAttached:
 			return append(found, given{kind: optFlag}), 1
+		case kind == optFolderOrProgram && rest == "":
+			return append(found, given{kind: optMayFolder}, given{kind: optUnknown}), 1
+		case kind == optFolderOrProgram:
+			return append(found, given{kind: optMayFolder, value: rest}), 1
 		case kind == optMayFolder:
 			return append(found, given{kind: kind, value: rest}), 1
 		case !slices.Contains(valueOptions, kind):

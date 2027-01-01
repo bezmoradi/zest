@@ -76,6 +76,8 @@ type span struct {
 	place    string
 	fed      bool
 	replaced string
+	guess    bool
+	shell    bool
 }
 
 type unwrapper struct {
@@ -83,6 +85,8 @@ type unwrapper struct {
 	seen   map[span]bool
 	out    Reached
 	open   bool
+
+	guesses bool
 }
 
 func LeavesCommandOpen(words []string) bool {
@@ -91,13 +95,13 @@ func LeavesCommandOpen(words []string) bool {
 	return u.open
 }
 
-func (u *unwrapper) first(wrapper string, awaits bool, operands int, call Call, start, i int) bool {
+func (u *unwrapper) first(name string, w wrapper, awaits bool, call Call, start, i int) bool {
 	if !u.effort.Spend(1 + len(call.Folders) + len(call.Replaced)) {
 		return false
 	}
 	s := span{
-		wrapper: wrapper, awaits: awaits, operands: operands, start: start + i, end: start + len(call.Words),
-		place: call.Key(), fed: call.Args.Kind != InputNone, replaced: strings.Join(call.Replaced, "\n"),
+		wrapper: name, awaits: awaits, operands: w.operands, start: start + i, end: start + len(call.Words),
+		place: call.Key(), fed: call.Args.Kind != InputNone, replaced: strings.Join(call.Replaced, "\n"), guess: u.guesses, shell: w.startsShell,
 	}
 	if u.seen[s] {
 		return false
@@ -218,7 +222,7 @@ func (c Call) withSettledProgram() Call {
 
 func (u *unwrapper) command(call Call, start int) {
 	call = call.withSettledProgram()
-	if len(call.Words) == 0 || !u.first("", false, 0, call, start, 0) {
+	if len(call.Words) == 0 || !u.first("", wrapper{}, false, call, start, 0) {
 		return
 	}
 	at := len(u.out.Commands)
@@ -329,7 +333,7 @@ func (u *unwrapper) script(s Script) {
 
 func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awaitsVerb bool) bool {
 	words, asWritten := call.Words, false
-	if !u.first(name, awaitsVerb, w.operands, call, start, i) {
+	if !u.first(name, w, awaitsVerb, call, start, i) {
 		return false
 	}
 	for i < len(words) {
@@ -466,7 +470,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 }
 
 func (u *unwrapper) mayBeOption(name string, w wrapper, call Call, start, i int) {
-	w.startsShell = false
+	w.startsShell = w.startsShell && !w.mayLackOperand && mayHoldOptions(call.Words[i])
+	guesses := u.guesses
+	u.guesses = true
+	defer func() { u.guesses = guesses }()
 	for width := 1; width <= 2; width++ {
 		at := len(u.out.Commands)
 		u.wrapped(name, w, call, start, i+width, false)

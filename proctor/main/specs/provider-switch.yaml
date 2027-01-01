@@ -980,7 +980,7 @@ scenarios:
         expect: {"equal": {"$.started": true}}
       - id: start
         do: zest.run
-        with: {"command": "tmux", "args": ["start-gateway", "sw07-${run.id}", "160", "50", "sw07-${run.id}", "sw07-${run.id}"]}
+        with: {"command": "tmux", "args": ["start-gateway-closed", "sw07-${run.id}", "160", "50", "sw07-${run.id}", "sw07-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: start-ready
         do: zest.run

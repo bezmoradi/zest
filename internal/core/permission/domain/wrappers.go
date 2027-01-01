@@ -57,8 +57,8 @@ var commandWrappers = map[string]wrapper{
 		trailing: true,
 	},
 	"ionice": {
-		short: table(map[option][]byte{optFlag: []byte("t"), optLookup: []byte("Ppu"), optValue: []byte("cn")}),
-		long:  table(map[option][]string{optFlag: {"ignore"}, optLookup: {"pgid", "pid", "uid"}, optValue: {"class", "classdata"}}),
+		short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("Pcnpu")}),
+		long:  table(map[option][]string{optFlag: {"ignore"}, optValue: {"class", "classdata", "pgid", "pid", "uid"}}),
 	},
 	"aarch64": {options: personality, startsShell: true},
 	"i386":    {options: personality, startsShell: true},
@@ -72,7 +72,7 @@ var commandWrappers = map[string]wrapper{
 	},
 	"nsenter": {
 		startsShell: true,
-		short:       table(map[option][]byte{optAttached: []byte("CTUimnpu"), optFlag: []byte("FVZaceh"), optMayFolder: []byte("Wrw"), optValue: []byte("GStN")}),
+		short:       table(map[option][]byte{optAttached: []byte("CTUimnpu"), optFlag: []byte("FVZaceh"), optFolderOrProgram: []byte("W"), optMayFolder: []byte("rw"), optValue: []byte("GStN")}),
 		long:        table(map[option][]string{optFlag: {"all", "cgroup", "env", "follow-context", "ipc", "join-cgroup", "keep-caps", "mount", "net", "no-fork", "pid", "preserve-credentials", "time", "user", "user-parent", "uts"}, optMayFolder: {"root", "wd", "wdns"}, optValue: {"net-socket", "setgid", "setuid", "target"}}),
 	},
 	"pipenv": {verb: "run", short: table(map[option][]byte{optFlag: []byte("qv")}), long: table(map[option][]string{optFlag: {"quiet", "verbose"}, optValue: {"python"}})},

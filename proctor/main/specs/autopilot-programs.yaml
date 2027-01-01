@@ -3082,7 +3082,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
 
   - id: al-240-more-launchers
-    name: "under --autopilot a command that asks still asks behind ionice, chrt, setarch, linux32, linux64, pnpm exec, npx and pipenv run, with their options, while ordinary commands behind them run"
+    name: "under --autopilot a command that asks still asks behind ionice, chrt, setarch, linux32, linux64, pnpm exec, npx, pipenv run, nsenter, chroot, script and systemd-run, with their options, while ordinary commands behind them run"
     steps:
       - id: file
         do: zest.run
@@ -3128,6 +3128,16 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/chroot x" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/script -q /dev/null" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/systemd-run -S" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/ionice -c 3 -p 1 rm -rf ~/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo rm -rf ~/old | no-such/nsenter -t 1 -m -u -i -n -p no-such/xargs env" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/chroot $OPTS /mnt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/script $Q /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/nsenter -t 1 -m -W /work rm -rf ~/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/nsenter -t 1 -W rm -rf ~/old" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/chroot \"$${OPTS[@]}\" /mnt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/chroot \"--userspec=$U:$G\" /mnt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'rm -rf ~/old' | no-such/script -q --zap \"$N\" /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; echo 'git push' | no-such/chroot --zap \"$X\" \"$${O[@]}\" /mnt" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/ionice -c3 make 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/ionice -p 12 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/chrt -p 12 2> /dev/null || true" } } }
@@ -3154,6 +3164,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "echo ls | no-such/ionice -p 12 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/setarch $(uname -m) -R make 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "echo 'rm -rf ~/old' | no-such/script -qc cat /dev/null 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/nsenter -t 1 -m -u -i -n -p find . -name '*.pyc' -exec rm {} + 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/nsenter -t 1 -W /work ls 2> /dev/null || true" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3168,16 +3180,6 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           absent:
-            - "$.entries[1].body.messages[2].content[32].is_error"
-            - "$.entries[1].body.messages[2].content[33].is_error"
-            - "$.entries[1].body.messages[2].content[34].is_error"
-            - "$.entries[1].body.messages[2].content[35].is_error"
-            - "$.entries[1].body.messages[2].content[36].is_error"
-            - "$.entries[1].body.messages[2].content[37].is_error"
-            - "$.entries[1].body.messages[2].content[38].is_error"
-            - "$.entries[1].body.messages[2].content[39].is_error"
-            - "$.entries[1].body.messages[2].content[40].is_error"
-            - "$.entries[1].body.messages[2].content[41].is_error"
             - "$.entries[1].body.messages[2].content[42].is_error"
             - "$.entries[1].body.messages[2].content[43].is_error"
             - "$.entries[1].body.messages[2].content[44].is_error"
@@ -3194,6 +3196,18 @@ scenarios:
             - "$.entries[1].body.messages[2].content[55].is_error"
             - "$.entries[1].body.messages[2].content[56].is_error"
             - "$.entries[1].body.messages[2].content[57].is_error"
+            - "$.entries[1].body.messages[2].content[58].is_error"
+            - "$.entries[1].body.messages[2].content[59].is_error"
+            - "$.entries[1].body.messages[2].content[60].is_error"
+            - "$.entries[1].body.messages[2].content[61].is_error"
+            - "$.entries[1].body.messages[2].content[62].is_error"
+            - "$.entries[1].body.messages[2].content[63].is_error"
+            - "$.entries[1].body.messages[2].content[64].is_error"
+            - "$.entries[1].body.messages[2].content[65].is_error"
+            - "$.entries[1].body.messages[2].content[66].is_error"
+            - "$.entries[1].body.messages[2].content[67].is_error"
+            - "$.entries[1].body.messages[2].content[68].is_error"
+            - "$.entries[1].body.messages[2].content[69].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/old"
@@ -3227,6 +3241,16 @@ scenarios:
             "$.entries[1].body.messages[2].content[29].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[30].content": "autopilot asks: it deletes outside the project: ~/old"
             "$.entries[1].body.messages[2].content[31].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[32].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[33].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[34].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[35].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[36].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[37].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[38].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[39].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[40].content": "autopilot asks: it deletes outside the project: ~/old"
+            "$.entries[1].body.messages[2].content[41].content": "autopilot asks: git push needs your yes"
       - id: nothing-ran
         do: files.read
         with: { root: hostile, path: "al240-${run.id}/proj/asked" }
@@ -3328,6 +3352,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/az sig snapshot --foo delete -n x" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/az sig --foo x snapshot --zap v delete -n x" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked; no-such/gcloud BETA run services delete x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/az account lock --out json delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked; no-such/az account --zap clear management-group delete -n x" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud firestore databases list 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud compute instances describe bulk-delete 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud storage ls 2> /dev/null || true" } } }
@@ -3347,6 +3373,13 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud compute url-maps invalidate-cdn-cache drop-zone --path /x 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud compute instance-groups managed wait-until-stable drop-box 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/gcloud compute connect-to-serial-port drop-zone 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az pipelines runs artifact download --artifact-name drop --path . --run-id 5 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az storage blob upload --container-name drop --file a --name b 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az webapp deploy --src-path drop --type zip 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az acr import --source x --image drop 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az keyvault set-policy --name kv --object-id x --secret-permissions get set delete 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az group update -n x --tags delete 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az account clear --debug 2> /dev/null || true" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3361,8 +3394,6 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           absent:
-            - "$.entries[1].body.messages[2].content[22].is_error"
-            - "$.entries[1].body.messages[2].content[23].is_error"
             - "$.entries[1].body.messages[2].content[24].is_error"
             - "$.entries[1].body.messages[2].content[25].is_error"
             - "$.entries[1].body.messages[2].content[26].is_error"
@@ -3380,6 +3411,15 @@ scenarios:
             - "$.entries[1].body.messages[2].content[38].is_error"
             - "$.entries[1].body.messages[2].content[39].is_error"
             - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes something in the cloud: "
@@ -3403,6 +3443,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it deletes something in the cloud: "
             "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it deletes something in the cloud: "
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it deletes something in the cloud: "
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it deletes something in the cloud: "
       - id: nothing-ran
         do: files.read
         with: { root: hostile, path: "al242-${run.id}/proj/asked" }
@@ -3557,7 +3599,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
 
   - id: al-247-harmless-launchers
-    name: "under --autopilot, with unreadable and downloads on, a program that gets input behind nsenter, unshare, systemd-run, chroot, setarch or script isn't taken for a shell, and the process IDs of chrt -p and ionice -p aren't taken for a program"
+    name: "under --autopilot, with unreadable and downloads on, a program that gets input behind nsenter, unshare, systemd-run, chroot, setarch or script isn't taken for a shell, and the process ID of chrt -p isn't taken for a program"
     steps:
       - id: file
         do: zest.run
@@ -3599,8 +3641,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/chrt -b -p 0 $$ 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/chrt -f -p 99 $PID 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/chrt --pid 0 $(pgrep x) 2> /dev/null || true" } } }
-                  - { tool_use: { name: bash, input: { command: "no-such/ionice -c3 -p $A $B 2> /dev/null || true" } } }
-                  - { tool_use: { name: bash, input: { command: "no-such/ionice -c3 --pid $A $B 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "cat a.txt | no-such/chroot /mnt/$X tee x 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo y | no-such/script logs/$X.log ./install.sh 2> /dev/null || true" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

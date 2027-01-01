@@ -160,6 +160,7 @@ var (
 	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "drop", "clear", "flush", "rm", "rb"}
 	groupQuiet      = []string{"describe", "list", "show", "help"}
 	groupStages     = []string{"alpha", "beta", "preview"}
+	groupsLikeVerbs = []string{"snapshot", "backup", "scale", "lock", "query", "set-definition"}
 	groupVerbStarts = []string{"get", "set", "add", "update", "create", "list", "show", "describe", "check", "print", "generate", "search", "activate", "analyze", "classify", "detect", "recognize"}
 	groupFirstVerbs = []string{"login", "logout", "init", "info", "version", "configure", "upgrade", "find", "ssh"}
 	groupVerbs      = []string{
@@ -541,6 +542,7 @@ func judgeAzure(c cloudCall) cloudVerdict {
 
 func judgeGrouped(c cloudCall) cloudVerdict {
 	known, unread, settled := len(c.ops) == 0 && !c.fed || c.names(0, groupFirstVerbs), false, true
+	mayBeGroup := false
 	for i, op := range c.ops {
 		settled = settled && op.certain()
 		if Unread(op.text) || !known && patternMayBeVerb(op.text) {
@@ -552,13 +554,14 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		switch {
 		case !unread && !op.doubtful && slices.Contains(groupQuiet, word):
 			return cloudReads
-		case word == "clear" && c.op(0) == "account":
+		case word == "clear" && c.op(0) == "account" && i == 1 && len(c.ops) == 2 && settled:
 			known = true
-		case !known && deletesInCloud(word, groupQuiet), c.tool.named && slices.Contains(cloudDeletes, word), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
+		case !known && deletesInCloud(word, groupQuiet), mayBeGroup && slices.Contains(cloudDeletes, word), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
 		case op.doubtful, !slices.ContainsFunc(c.ops[:i], cloudWord.pastStage):
 		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
 			known = known || c.settles(i)
+			mayBeGroup = mayBeGroup || c.tool.named && (slices.Contains(groupsLikeVerbs, word) || word == "set" && i > 0 && c.op(i-1) == "rewrite-rule")
 		}
 	}
 	switch {
