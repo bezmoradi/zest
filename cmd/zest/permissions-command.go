@@ -17,7 +17,6 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
@@ -25,7 +24,6 @@ const (
 	extensionList = "extension"
 
 	descriptionIndent = "  "
-	kindColumn        = len("protected-files")
 )
 
 var (
@@ -36,7 +34,7 @@ var (
 func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "Show or change permission rules and what autopilot asks about",
+		Short: "Show or change permission rules",
 		Long: "`zest permissions add` and `zest permissions remove` change permissions.allow,\n" +
 			"permissions.deny or permissions.ask in the config file, as `zest config add` and\n" +
 			"`zest config remove` do. A rule is a command, such as 'npm test', or 'npm *' for\n" +
@@ -46,19 +44,16 @@ func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, kills *killS
 			"tool's fingerprint from it, shows the tool and allows it as it is now, so its\n" +
 			"calls run without asking until the server changes it.\n" +
 			"\n" +
-			"`zest permissions on <kind>` and `zest permissions off <kind>` choose what\n" +
-			"autopilot asks about, in permissions.autopilot_asks. `all` stands for every\n" +
-			"kind.\n" +
-			"\n" +
-			"The kinds:\n" + kindsHelp(),
-		Args: subcommandArgs("`zest permissions` takes list, add, remove, on or off"),
+			"Under autopilot every command runs except those on the deny list, which Zest\n" +
+			"refuses, those on the ask list, and those that can change Zest's own settings.",
+		Args: subcommandArgs("`zest permissions` takes list, add or remove"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "List autopilot's kinds, the rules and the allowed tools",
+		Short: "List the rules and the allowed tools",
 		Args:  exactArgs(0, "`zest permissions list` takes no arguments"),
 		RunE: func(*cobra.Command, []string) error {
 			return listPermissions(stdout, exitCode, load, sources())
@@ -87,59 +82,7 @@ func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, kills *killS
 			return removeConfig(cmd.Context(), stdout, stderr, exitCode, sources(), permissionKey(args[0]), args[1])
 		},
 	})
-	cmd.AddCommand(newAskKindCommand(stdout, stderr, exitCode, sources, "on", "Let autopilot ask about a kind of action", true))
-	cmd.AddCommand(newAskKindCommand(stdout, stderr, exitCode, sources, "off", "Stop autopilot from asking about a kind of action", false))
 	return cmd
-}
-
-func newAskKindCommand(stdout, stderr io.Writer, exitCode *int, sources func() configs.Sources, verb, short string, on bool) *cobra.Command {
-	return &cobra.Command{
-		Use:     verb + " <kind|all>",
-		Short:   short,
-		Long:    short + ",\nor about every kind with `all`.\n\nThe kinds:\n" + kindsHelp(),
-		Example: fmt.Sprintf("  zest permissions %[1]s publish\n  zest permissions %[1]s all", verb),
-		Args:    askKindArgs(verb),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			turned, err := askSwitchOf(args[0], on)
-			if err != nil {
-				*exitCode = configWriteExit(err)
-				return err
-			}
-			return switchAsks(cmd.Context(), stdout, stderr, exitCode, sources(), turned)
-		},
-	}
-}
-
-func askKindArgs(verb string) cobra.PositionalArgs {
-	return func(_ *cobra.Command, args []string) error {
-		if len(args) != 1 {
-			return usageError{fmt.Sprintf("`zest permissions %s` takes one kind, such as `zest permissions %s publish`, or `all`", verb, verb)}
-		}
-		if _, named := asks.Named(args[0]); !named && args[0] != asks.Every {
-			return usageError{asks.Unknown(args[0]) + ", or all; " + nothingWritten}
-		}
-		return nil
-	}
-}
-
-func kindsHelp() string {
-	var b strings.Builder
-	for _, kind := range asks.All() {
-		fmt.Fprintf(&b, "  %-*s  %s\n", kindColumn, kind.Name(), kind.Label())
-	}
-	return strings.TrimSuffix(b.String(), "\n")
-}
-
-func kindStates(inForce asks.Set) string {
-	var b strings.Builder
-	for _, kind := range asks.All() {
-		state := "off"
-		if inForce.Has(kind) {
-			state = "on"
-		}
-		fmt.Fprintf(&b, "  %-*s  %-3s  %s\n", kindColumn, kind.Name(), state, kind.Label())
-	}
-	return b.String()
 }
 
 func listPermissions(stdout io.Writer, exitCode *int, load configLoader, src configs.Sources) error {
@@ -149,7 +92,7 @@ func listPermissions(stdout io.Writer, exitCode *int, load configLoader, src con
 	}
 	sanitizer := newSanitizer()
 	var b, rows strings.Builder
-	fmt.Fprintf(&b, "config file: %s\n\nautopilot asks about\n%s\n", sanitizer.Reveal(cfg.Paths.UserConfig()), kindStates(cfg.User.AskKinds()))
+	fmt.Fprintf(&b, "config file: %s\n\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 	for _, list := range slices.Concat(ruleLists, []string{mcpList, extensionList}) {
 		entries, err := configs.ListEntries(src, permissionKey(list))
 		if err != nil {

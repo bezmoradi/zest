@@ -279,7 +279,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  (new) read files in the project\n", "  (new) send HTTP requests to api.github.com (and to whatever address that name\n    leads to, including this computer and your local network)\n", "  run commands as you, which can read anything you can, Zest's key file\n    included; those that would ask under autopilot, such as git push, still ask\n", "  (new) keep its files across sessions and projects\n", "Allow all of these? [y/N]"] }
+          contains: { $.stdout_text: ["  (new) read files in the project\n", "  (new) send HTTP requests to api.github.com (and to whatever address that name\n    leads to, including this computer and your local network)\n", "  run commands as you, which can read anything you can, Zest's key file\n    included; each asks while autopilot is off, and your ask and deny lists\n    always hold\n", "  (new) keep its files across sessions and projects\n", "Allow all of these? [y/N]"] }
       - id: step-6
         do: zest.run
         wait: 300ms

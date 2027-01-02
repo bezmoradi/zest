@@ -1,6 +1,6 @@
 scenarios:
   - id: iui-01-status-and-continue-line
-    name: "the interactive UI under --isolate shows a first notice that fits isolation, /status and /permissions say commands run without asking in a container, and the Continue line it prints at the end resumes the session as printed"
+    name: "the interactive UI under --isolate shows a first notice that fits isolation, /status says commands run without asking in a container, and the Continue line it prints at the end resumes the session as printed"
     steps:
       - id: answer
         do: anthropic.respond
@@ -38,30 +38,6 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           matches: { $.text: "(?s).*\\n +Commands +run without asking, in a container \\(--isolate\\)\\n +Edits +ask before applying\\n.*" }
-      - id: rules
-        do: zest.stdin
-        on: ui
-        with: { text: "/permissions", keys: [Enter] }
-        expect:
-          equal: { $.closed: false }
-      - id: rules-shown
-        do: zest.screen
-        on: ui
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["\n  Built-in · commands run without asking in a container (--isolate)\n"] }
-      - id: rules-left
-        do: zest.stdin
-        on: ui
-        with: { keys: [Esc] }
-        expect:
-          equal: { $.closed: false }
-      - id: rules-gone
-        do: zest.screen
-        on: ui
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["› Describe a task or hit / for commands"] }
       - id: step-6
         do: zest.stdin
         on: ui

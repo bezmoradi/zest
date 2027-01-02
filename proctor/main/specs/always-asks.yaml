@@ -1,6 +1,6 @@
 scenarios:
   - id: aa-01-ui-git-push-once-or-deny
-    name: in the UI at 80 columns, a git push prompt gives the reason git push needs your yes, offers only Y run and N deny, with no A always and no S session in its key row, and s leaves the prompt open with nothing granted until n denies the call
+    name: in the UI at 80 columns, a git push prompt says that git push * is on the ask list, offers only Y run and N deny, with no A always and no S session in its key row, and s leaves the prompt open with nothing granted until n denies the call
     steps:
       - id: answer
         do: anthropic.respond
@@ -27,7 +27,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push needs your yes\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push * is on your ask list (permissions.ask)\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
           excludes: { $.stdout_text: "not on your allowlist" }
       - id: session-key
         do: zest.run
@@ -158,7 +158,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].content": "exit code: 0"
 
   - id: aa-03-line-prompt-sudo
-    name: with --print on a terminal, a sudo command's line prompt says sudo needs your yes, offers only yes once and no, and s there is refused with the usual retry line until n denies it
+    name: with --print on a terminal, a sudo command's line prompt says that sudo * is on the ask list, offers only yes once and no, and s there is refused with the usual retry line until n denies it
     steps:
       - id: state
         do: zest.run
@@ -185,7 +185,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["sudo touch aa03-${run.id}-marker", "  why:     asks: sudo needs your yes\r\n", "Allow? [Y]es once / [N]o or Enter:"] }
+          contains: { $.stdout_text: ["sudo touch aa03-${run.id}-marker", "  why:     asks: sudo * is on your ask list (permissions.ask)\r\n", "Allow? [Y]es once / [N]o or Enter:"] }
           excludes: { $.stdout_text: "[S]" }
       - id: session
         do: zest.stdin
@@ -306,7 +306,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
 
   - id: aa-05-acp-git-push-options
-    name: over ACP, a git push permission request says git push needs your yes and offers only allow once and reject, with no allow_always option for the allowlist or the session
+    name: over ACP, a git push permission request says that git push * is on the ask list and offers only allow once and reject, with no allow_always option for the allowlist or the session
     steps:
       - id: state
         do: zest.run
@@ -360,7 +360,7 @@ scenarios:
             $.stdout_json.got.idle.params.update.stopReason: end_turn
             "$.stdout_json.got.perm.params.options[0].kind": allow_once
             "$.stdout_json.got.perm.params.options[1].kind": reject_once
-          contains: { $.stdout_json.got.perm.params.description: "asks: git push needs your yes" }
+          contains: { $.stdout_json.got.perm.params.description: "asks: git push * is on your ask list (permissions.ask)" }
           length: { $.stdout_json.unparsed: 0, $.stdout_json.got.perm.params.options: 2 }
           absent: [$.stdout_json.error]
       - id: requests
@@ -971,8 +971,8 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
 
-  - id: aa-11-every-built-in-entry-at-the-prompt
-    name: "in the UI at 80 columns, su, doas and zest extension each ask with their own reason and offer only Y run and N deny"
+  - id: aa-11-each-reason-at-the-prompt
+    name: "in the UI at 80 columns, su, doas and zest extension each ask with their own reason, an entry of the ask list or Zest's own settings, and offer only Y run and N deny"
     steps:
       - id: answer
         do: anthropic.respond
@@ -1016,7 +1016,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ► su -c id\n┃ asks: su needs your yes\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["┃ ► su -c id\n┃ asks: su * is on your ask list (permissions.ask)\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: deny-0
         do: zest.run
         wait: 500ms
@@ -1028,7 +1028,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ► doas touch aa11-${run.id}\n┃ asks: doas needs your yes\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["┃ ► doas touch aa11-${run.id}\n┃ asks: doas * is on your ask list (permissions.ask)\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: deny-1
         do: zest.run
         wait: 500ms
@@ -1040,7 +1040,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ► zest extension add x.wasm\n┃ asks: it changes your extensions\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["┃ ► zest extension add x.wasm\n┃ asks: it can change Zest's own settings\n", "┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: deny-2
         do: zest.run
         wait: 500ms
@@ -1177,7 +1177,7 @@ scenarios:
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
 
   - id: r4p-02-zest-update-once-or-deny
-    name: "with --print on a terminal and autopilot off, a zest update prompt says that it replaces the zest program and offers only yes once and no, so no kept answer lets it run later; a there is refused with the usual retry line until n denies it"
+    name: "with --print on a terminal and autopilot off, a zest update prompt says that it can change Zest's own settings and offers only yes once and no, so no kept answer lets it run later; a there is refused with the usual retry line until n denies it"
     steps:
       - id: state
         do: zest.run
@@ -1204,7 +1204,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["zest update", "  why:     asks: it replaces the zest program\r\n", "Allow? [Y]es once / [N]o or Enter:"] }
+          contains: { $.stdout_text: ["zest update", "  why:     asks: it can change Zest's own settings\r\n", "Allow? [Y]es once / [N]o or Enter:"] }
           excludes: { $.stdout_text: ["[A]lways", "[S]"] }
       - id: always
         do: zest.stdin

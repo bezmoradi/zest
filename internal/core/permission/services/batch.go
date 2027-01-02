@@ -93,9 +93,6 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 		if _, auto := p.automatic(ctx, &other); auto || p.autopilotRuns(other) {
 			continue
 		}
-		if p.autopilotApplies(other) {
-			other.Reason = p.hold(other).String()
-		}
 		if other.Reason == "" {
 			other.Reason = p.reason(other)
 		}

@@ -150,16 +150,16 @@ scenarios:
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "length": {"$.entries[1].body.messages": 3}, "any": {"$.entries[1].body.tools": {"name": "other"}}, "none": {"$.entries[1].body.tools": {"name": "leaves"}}, "contains": {"$.entries[1].body.messages[2].content[0].text": "new: other; changed: probe; gone: leaves"}}
 
   - id: tl-04-a-changed-command-asks-once
-    name: "under autopilot with the kind changed-tools on, a changed command tool you allowed runs without asking after you exit and open the session again, also when it was gone from the config in between, and asks again once its command is another one, the first one included"
+    name: "a changed command tool you allowed and your allowlist covers runs without asking after you exit and open the session again, also when it was gone from the config in between, and asks again once its command is another one, the first one included"
     steps:
       - id: config-1
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-1-written
         do: files.read
         with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"}}
       - id: answer
         do: anthropic.respond
         as: answers
@@ -172,12 +172,12 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-2
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>tl04-${run.id}\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-2-written
         do: files.read
         with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>tl04-${run.id}\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"}}
       - id: server
         do: zest.start
         as: tmux
@@ -185,7 +185,7 @@ scenarios:
         expect: {"equal": {"$.started": true}}
       - id: open
         do: zest.run
-        with: {"command": "tmux", "args": ["start-wx", "s-${run.id}", "100", "40", "tl04-${run.id}", "--autopilot", "--continue"]}
+        with: {"command": "tmux", "args": ["start-wx", "s-${run.id}", "100", "40", "tl04-${run.id}", "--continue"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: opened
         do: zest.run
@@ -232,46 +232,38 @@ scenarios:
         do: zest.run
         with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Again for ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Again ${run.id}.\n"}, "excludes": {"$.stderr_text": "release changed since"}}
-      - id: ran-twice
-        do: files.read
-        with: {"root": "project", "path": "tl04-${run.id}"}
-        expect: {"equal": {"$.text": "x\nx\n"}}
       - id: config-3
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-3-written
         do: files.read
         with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
       - id: without
         do: zest.run
         with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Without for ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Without ${run.id}.\n"}}
       - id: config-4
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>tl04-${run.id}\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-4-written
         do: files.read
         with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>tl04-${run.id}\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"}}
       - id: back
         do: zest.run
         with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Back for ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Back ${run.id}.\n"}, "excludes": {"$.stderr_text": "release changed since"}}
-      - id: ran-three-times
-        do: files.read
-        with: {"root": "project", "path": "tl04-${run.id}"}
-        expect: {"equal": {"$.text": "x\nx\nx\n"}}
       - id: config-5
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-5-written
         do: files.read
         with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"}}
       - id: other
         do: zest.run
         with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Other for ${run.id}"]}
@@ -279,7 +271,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 10}}
+        expect: {"equal": {"$.count": 10}, "contains": {"$.entries[2].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[4].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[7].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[9].body.messages[-1].content[0].content": "Not run (no-approval-channel)"}}
 
   - id: tl-05-change-refused-without-a-reason
     name: "an endpoint of the user's own that answers a change of tools with a 400 that names nothing gives an error that names the change as a possible cause, and the same prompt later goes on"
@@ -1140,16 +1132,16 @@ scenarios:
         expect: {"equal": {"$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[3].role": "system", "$.entries[1].body.messages[3].content[0].tool.definition.name": "probe"}, "length": {"$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1}, "contains": {"$.entries[1].body.messages[3].content[0].tool.definition.description": "After.", "$.entries[1].body.messages[2].content[0].text": ["changed: probe", "Second"]}}
 
   - id: tl-15-a-refused-changed-command-asks-again
-    name: "a changed command tool that was refused asks again in the next run, also after a --clean run without it in between, and autopilot never runs it while the kind changed-tools is on"
+    name: "a changed command tool that was refused asks again in the next run, also after a --clean run without it in between, although your allowlist covers it"
     steps:
       - id: write-1
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old >>tl15-${run.id}\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-old-${run.id}\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: write-1-done
         do: files.read
         with: {"root": "state", "path": "wx/tl15-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old >>tl15-${run.id}\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-old-${run.id}\"]\n"}}
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1162,16 +1154,16 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
       - id: write-2
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo new >>tl15-${run.id}\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-new-${run.id}\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: write-2-done
         do: files.read
         with: {"root": "state", "path": "wx/tl15-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo new >>tl15-${run.id}\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-new-${run.id}\"]\n"}}
       - id: second
         do: zest.run
         with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--continue", "Second"]}
-        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Two ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Two ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning"}}
       - id: third
         do: zest.run
         with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--clean", "--continue", "Third"]}
@@ -1179,11 +1171,15 @@ scenarios:
       - id: fourth
         do: zest.run
         with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--continue", "Fourth"]}
-        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Four ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Four ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning"}}
       - id: ran
         do: files.read
-        with: {"root": "project", "path": "tl15-${run.id}"}
-        expect: {"equal": {"$.text": "old\n"}}
+        with: {"root": "project", "path": "tl15-old-${run.id}"}
+        expect: {"equal": {"$.exists": true}}
+      - id: not-ran
+        do: files.read
+        with: {"root": "project", "path": "tl15-new-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

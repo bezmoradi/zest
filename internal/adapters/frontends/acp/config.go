@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"slices"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -171,11 +169,7 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 	case configEffort:
 		return s.switchEffort(value)
 	}
-	err := s.host.Autopilot.SetAutopilot(ctx, value == modeAuto)
-	switch {
-	case errors.Is(err, permission.ErrAutopilotAtHome):
-		return invalidParams("Invalid params: %s", err.Error())
-	case err != nil:
+	if err := s.host.Autopilot.SetAutopilot(ctx, value == modeAuto); err != nil {
 		return newError(codeInternal, "Internal error: switching autopilot: %s", err.Error())
 	}
 	return nil

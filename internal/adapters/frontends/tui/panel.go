@@ -13,7 +13,6 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
@@ -72,9 +71,6 @@ type Settings interface {
 	Hooks() (hooks []agentdomain.Hook, labels []string, err error)
 	AddEntry(ctx context.Context, key, value string) (EntryChange, error)
 	RemoveEntry(ctx context.Context, entry SavedEntry) (EntryChange, error)
-	RemoveEvery(ctx context.Context, key, label string) (EntryChange, error)
-	SavedRules() (permission.Rules, error)
-	TurnAskKind(ctx context.Context, name string, on bool) (AskKindTurned, error)
 	MCPServers() ([]MCPServer, error)
 	TurnMCPServer(ctx context.Context, name string, on bool) (wrote bool, err error)
 	CommandTools() ([]CommandTool, error)
@@ -89,11 +85,6 @@ type EntryChange struct {
 type KeyUnset struct {
 	Wrote bool
 	Used  bool
-}
-
-type AskKindTurned struct {
-	Said  string
-	Wrote bool
 }
 
 type KeyTiming int
@@ -142,7 +133,6 @@ const (
 	settingSession
 	settingFork
 	settingBuilder
-	settingAskKinds
 	settingServers
 	settingTools
 	settingScreen
@@ -446,8 +436,6 @@ func (m *model) openList(kind settingKind) {
 		} else {
 			p.noteNow(m.webRow())
 		}
-	case settingAskKinds:
-		m.showScreen(m.askKindsScreen)
 	case settingServers:
 		m.showScreen(m.serversScreen)
 	case settingTools:

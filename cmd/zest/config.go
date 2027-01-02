@@ -1,13 +1,11 @@
 package main
 
 import (
-	"context"
 	"slices"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
@@ -23,11 +21,10 @@ type userRules struct {
 	allowLists
 	deny permission.Denylist
 	ask  permission.Asklist
-	asks asks.Set
 }
 
 func rulesOf(user configs.User) userRules {
-	return userRules{allowLists: listsOf(user), deny: user.Denylist(), ask: user.Asklist(), asks: user.AskKinds()}
+	return userRules{allowLists: listsOf(user), deny: user.Denylist(), ask: user.Asklist()}
 }
 
 var (
@@ -36,7 +33,6 @@ var (
 	_ permissionports.ExtensionAllowlistStore = (*userConfig)(nil)
 	_ permissionports.DenylistStore           = (*userConfig)(nil)
 	_ permissionports.AsklistStore            = (*userConfig)(nil)
-	_ permissionports.AskKindsStore           = (*userConfig)(nil)
 )
 
 func newUserConfig(cfg configs.Config, watch *ruleWatch) *userConfig {
@@ -90,27 +86,9 @@ func (u *userConfig) named() permission.Rules {
 	return u.rules().named()
 }
 
-func (u *userConfig) AskKinds() asks.Set {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return slices.Clone(u.asks)
-}
-
-func (u *userConfig) StopAsking(ctx context.Context, kind asks.Kind) error {
-	u.writing.Lock()
-	defer u.writing.Unlock()
-	if _, err := configs.SetAskKinds(ctx, u.own.sources(), kindSwitch(kind, false).to); err != nil {
-		return err
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.asks = u.asks.Without(kind)
-	return nil
-}
-
 func (u *userConfig) noLimits() bool {
 	rules := u.rules()
-	return len(rules.asks)+len(rules.ask.Entries)+len(rules.deny.Entries) == 0
+	return len(rules.ask.Entries)+len(rules.deny.Entries) == 0
 }
 
 func (u *userConfig) replace(rules userRules) {

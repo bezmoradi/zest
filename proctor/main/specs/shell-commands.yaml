@@ -523,7 +523,7 @@ scenarios:
         with: { command: print-home, args: [--autopilot, "Allow it for ${run.id}"], env: { ZEST_HOME: "${state}/sc28m-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Refused for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: it changes Zest's own config or permissions" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: it can change Zest's own settings" }
       - id: both-refused
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -538,13 +538,21 @@ scenarios:
         expect: { excludes: { $.text: allow_mcp_tools } }
 
   - id: sc-29-permissions-list
-    name: zest permissions list prints which kinds autopilot asks about, the allow, deny and ask rules and the allowed MCP and extension tools, one a row with the number zest permissions remove takes, says none for an empty list, and starts no server
+    name: "zest permissions list prints the allow, deny and ask rules, those Zest starts with when the config file has none, and the allowed MCP and extension tools, one a row with the number zest permissions remove takes, says none for an empty list, and starts no server"
     steps:
       - id: state
         do: zest.run
         with: { command: fixture, args: [path, zest-home, "-"] }
         expect: { equal: { $.exit_code: 0 } }
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: emptied
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc29-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none
+        do: zest.run
+        with: { command: permissions-cmd, args: [list], env: { ZEST_HOME: "${state}/sc29-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "ask        none\n" } }
       - id: config
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/sc29-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"npm\", \"test\"], { prefix = [\"go\", \"vet\"] }]\ndeny = [{ prefix = [\"terraform\", \"apply\"] }]\nallow_mcp_tools = [{ tool = \"fake__echo\", fingerprint = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\nallow_extension_tools = [{ tool = \"x_words__count\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/sc29-${run.id}/fake.log\"]\n"] }
@@ -556,7 +564,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_text: "config file: ${state}/sc29-${run.id}/config.toml\n\nautopilot asks about\n  delete-outside   on   deleting outside the project\n  other-user       on   running as another user\n  publish          on   git push and publishing\n  cloud            on   changes in the cloud\n  disk             on   wiping a disk\n  zest-rules       on   changing Zest's own rules\n  unreadable       off  commands Zest can't read\n  downloads        off  running a download\n  git-discard      off  throwing away git work\n  no-undo          off  deletes `/undo` can't bring back\n  git-hooks        off  git hooks and git config\n  home-settings    off  settings in your home folder\n  protected-files  off  secret and read-only files\n  repeats          off  repeating an unfinished action\n  changed-tools    off  command tools that changed\n\nallow      1  npm test\nallow      2  go vet *\ndeny       1  terraform apply *\nask        none\nmcp        1  \"fake__echo\"\nextension  1  \"x_words__count\"\n\nWith autopilot off, Zest asks before every command your allow list doesn't cover.\n"
+            $.stdout_text: "config file: ${state}/sc29-${run.id}/config.toml\n\nallow      1   npm test\nallow      2   go vet *\ndeny       1   terraform apply *\nask        1   sudo *\nask        2   su *\nask        3   doas *\nask        4   pkexec *\nask        5   run0 *\nask        6   git push *\nask        7   npm publish *\nask        8   cargo publish *\nask        9   docker push *\nask        10  gh release create *\nask        11  terraform apply *\nask        12  terraform destroy *\nask        13  kubectl delete *\nask        14  rm -rf *\nask        15  rm -fr *\nmcp        1   \"fake__echo\"\nextension  1   \"x_words__count\"\n\nWith autopilot off, Zest asks before every command your allow list doesn't cover.\n"
       - id: not-started
         do: files.read
         with: { root: state, path: "sc29-${run.id}/fake.log" }

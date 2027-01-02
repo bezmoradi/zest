@@ -26,7 +26,6 @@ const (
 	kindWhole
 	kindDollars
 	kindBool
-	kindAskKinds
 )
 
 var valueKinds = map[string]valueKind{
@@ -59,7 +58,6 @@ var valueKinds = map[string]valueKind{
 	"ui.resumed_lines":           kindWhole,
 	"ui.most_used":               kindWhole,
 	"instructions.max_bytes":     kindWhole,
-	AskKindsKey:                  kindAskKinds,
 }
 
 const (
@@ -375,7 +373,7 @@ func checkKey(src Sources, key, command string) error {
 func unknownKeyError(src Sources, key, command string) error {
 	keys := SettableKeys(src)
 	if command == addCommand || command == removeCommand {
-		keys = append(ListKeys(), AskKindsKey)
+		keys = ListKeys()
 	}
 	for _, k := range slices.Concat([]string{schemaKey}, slices.Sorted(maps.Keys(listKinds)), SettableKeys(src)) {
 		if strings.EqualFold(k, key) {
@@ -445,8 +443,6 @@ func parseValue(key, value string) (string, any, error) {
 			return "", nil, refuse("true or false")
 		}
 		return value, value == "true", nil
-	case kindAskKinds:
-		return parseAskKinds(value)
 	}
 	if !utf8.ValidString(value) {
 		return "", nil, refuse("UTF-8 text")
@@ -806,12 +802,6 @@ func locateValue(data []byte, parts []string) (valueSite, error) {
 				case unstable.String, unstable.Integer, unstable.Float, unstable.Bool:
 					site.valueStart = int(value.Raw.Offset)
 					site.valueEnd = site.valueStart + int(value.Raw.Length)
-				case unstable.Array:
-					if kindOf(key) != kindAskKinds {
-						return site, &EditError{Problem: key + " doesn't hold a single value"}
-					}
-					keyed := keyEnd(expr.Key())
-					site.valueStart, site.valueEnd = keyed+bytes.IndexByte(data[keyed:], '['), end
 				default:
 					return site, &EditError{Problem: key + " doesn't hold a single value"}
 				}

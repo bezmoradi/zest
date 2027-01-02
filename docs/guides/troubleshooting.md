@@ -22,7 +22,6 @@ The first checks the config file, the shell, the hooks and the model's name. The
 | `… the locale … isn't UTF-8: set LC_ALL or LANG to a UTF-8 locale` | `locale` | `export LANG=en_US.UTF-8`. `LC_ALL` and `LC_CTYPE` win over `LANG`, so correct those when they are set |
 | `unknown key … in …`, or another complaint about `config.toml` | `zest config check` | Correct the line it names. [Strict loading](../reference/config.md#strict-loading) says why Zest doesn't skip it |
 | `OTEL_… is …`, or `OTEL_… must not …` | Do you want Zest to send [telemetry](../reference/telemetry.md)? | When the variable is meant for another program, `zest config set telemetry.enabled false`: Zest then ignores it. Otherwise correct the variable |
-| `--autopilot can't be used here` | `pwd` | You are in your home folder or above it. Start Zest in the project's folder |
 
 ## The key
 
@@ -56,8 +55,8 @@ Every prompt has a line that starts with `asks:` or `autopilot asks:` and gives 
 | You see | First check | Then |
 |---|---|---|
 | A command on your allowlist asks | The `asks:` line | The allowlist covers [one plain command](../reference/config.md#the-allowlist): no pipe, `&&`, quote or variable. Ask the model for the plain command |
-| `asks: git push needs your yes` and the like | [Commands that always ask](../reference/commands.md#commands-that-always-ask) | Answer it: this is on purpose. To stop it, turn the [built-in rule](../reference/commands.md#built-in-rules-on-and-off) off in `/permissions` |
-| Autopilot asks | The `autopilot asks:` line | [What autopilot still asks for](../reference/commands.md#what-autopilot-still-asks-for) |
+| `… is on your ask list (permissions.ask)` | `/permissions` | Answer it, or take the command off [the ask list](../reference/autopilot.md#the-ask-list) there |
+| `… it can change Zest's own settings` | Does the command name Zest's config or state folder, or run `zest`? | Answer it: [this is on purpose](../reference/autopilot.md#what-still-stops-it) |
 | `denied (no-approval-channel)`, and exit code 3 | Did `--print` run without a terminal? | Nobody could answer. [Let it run commands](pipeline.md#let-it-run-commands) shows the ways to allow a call |
 | `denied (deny-rule)` | `/permissions` | A rule on your [deny list](../reference/config.md#the-deny-list) matched. Nothing else overrides it |
 | `denied (hook)` | `/hooks` | Your `before_tool` hook failed or couldn't run, and [both block the call](../reference/hooks.md#what-a-hooks-result-does) |

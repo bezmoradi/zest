@@ -218,7 +218,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
 | `stdin` | string, optional | for `exec`, what the extension gave the command as input, when it gave any |
 | `exit_code` | integer, optional | for `exec`, when the command ran to its end |
-| `decision` | string, optional | for `exec`, the source of the approval decision, such as `extension-exec`, `allowlist`, `user`, `hook` or `deny-rule` |
+| `decision` | string, optional | for `exec`, the source of the approval decision, such as `allowlist`, `user`, `hook` or `deny-rule` |
 | `method`, `url` | string, optional | for `http`; the URL without its query string, user name or password |
 | `status` | integer, optional | for `http`, the answer's status |
 | `sent_bytes`, `received_bytes` | integer, optional | for `http`, the bodies' sizes; for `net`, the bytes the handle moved |
@@ -234,7 +234,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `duration_ms` | integer | how long the use took |
 
 ```json
-{"schema_version":1,"type":"extension_io","action_id":"toolu_01","extension":"go-tools","kind":"output_filter","door":"exec","argv":["go","test","./..."],"cwd":".","exit_code":1,"decision":"extension-exec","duration_ms":4120}
+{"schema_version":1,"type":"extension_io","action_id":"toolu_01","extension":"go-tools","kind":"output_filter","door":"exec","argv":["go","test","./..."],"cwd":".","exit_code":1,"decision":"allowlist","duration_ms":4120}
 {"schema_version":1,"type":"extension_io","action_id":"toolu_02","extension":"go-tools","kind":"output_filter","door":"files.write","files":{"created":["/home/me/src/app/notes.md"]},"duration_ms":0}
 ```
 
@@ -353,8 +353,8 @@ These are the values version 1 writes. Expect new ones.
 | `user` | the user answered the approval prompt; `detail` is `allow these N` or `deny these N` when one answer covered N calls of the same reply |
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers, or for an `extension` call, the tool is in `permissions.allow_extension_tools` with its module's SHA-256; `detail` names the entry or the tool |
 | `session-grant` | the user allowed this exact command for the session with `S` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
-| `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for; `detail` is there only for a tool that [isn't as you allowed it any more](mcp.md#fingerprints) and says so |
-| `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
+| `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and [nothing stopped the action](autopilot.md#what-still-stops-it); `detail` is there only for a tool that [isn't as you allowed it any more](mcp.md#fingerprints) and says so |
+| `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or an action it asks about), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a call that changes nothing, so it never asks: a `skill` call, which only reads files inside a skill's folder, an `explore` call, whose helper only reads and searches inside the project, a `toolbox` lookup, or the builder's `build_diff` and `build_report` ([skills.md](skills.md), [explore.md](explore.md), [mcp.md](mcp.md), [builder.md](builder.md)) |
@@ -369,7 +369,7 @@ These are the values version 1 writes. Expect new ones.
 | `extension-tool` | a call of an extension's tool, whose extension holds [no door that asks](extensions.md#tool) and no `files` grant that reaches outside the project, so it never asks |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks, or `a command too long or too nested to check` |
 
-A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push needs your yes`, and the hook and its reason when a [hook asked](hooks.md#a-hook-that-asks).
+A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push * is on your ask list (permissions.ask)`, and the hook and its reason when a [hook asked](hooks.md#a-hook-that-asks).
 
 `action_result.status`:
 

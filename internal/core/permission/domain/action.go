@@ -266,12 +266,5 @@ func HelperLabel(id string, op HelperOp) string {
 }
 
 func (a Action) Script() Script {
-	script := Script{Text: a.Command}
-	if a.Dir != "" {
-		script.Place = Place{AfterCd: true, Folders: []string{a.Dir}}
-	}
-	if a.Input.Given() {
-		script.Stdin = Origin{Kind: InputHidden, Text: strings.ReplaceAll(a.Input.Text, unreadMark, "")}
-	}
-	return script
+	return Script{Text: a.Command, Stdin: Input{Given: a.Input.Given(), Text: strings.ReplaceAll(a.Input.Text, unreadMark, "")}}
 }

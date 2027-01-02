@@ -532,18 +532,18 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
   - id: ct-12-changed-tool-asks-on-resume
-    name: "a resumed session whose command tool runs another command since says so, and its call asks under autopilot with that kind on, so with nobody to ask it doesn't run; a resume with the tool unchanged says nothing and runs it"
+    name: "a resumed session whose command tool runs another command since says so, and its call asks although your allowlist covers both commands, so with nobody to ask it doesn't run; a resume with the tool unchanged says nothing and runs it"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch dry-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct12-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"touch\", \"dry-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: files.read
         with: { root: state, path: "wx/ct12-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch dry-${run.id}" }
+          contains: { $.text: "dry-${run.id}" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -576,20 +576,20 @@ scenarios:
           equal: { $.exists: true }
       - id: step-7
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch real-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct12-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"touch\", \"real-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-8
         do: files.read
         with: { root: state, path: "wx/ct12-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch real-${run.id}" }
+          contains: { $.text: "real-${run.id}" }
       - id: step-9
         do: zest.run
         with: { command: wx-print, args: ["ct12-${run.id}", "project", "--continue", "Release again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: ["zest: the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`\n", "asks: the command tool release changed since it last ran"] }
+          contains: { $.stderr_text: ["zest: the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning\n", "asks: the command tool release changed since it last ran"] }
       - id: step-10
         do: files.read
         with: { root: project, path: "real-${run.id}" }
@@ -602,7 +602,7 @@ scenarios:
           equal: { $.count: 5 }
 
   - id: ct-23-changed-tool-runs-with-a-line
-    name: "under autopilot, with permissions.autopilot_asks unset, a command tool that runs another command since it last ran in the resumed session runs that command, and a line at its call says that it changed"
+    name: "under autopilot a command tool that runs another command since it last ran in the resumed session runs that command, and a line at its call says that it changed"
     steps:
       - id: step-1
         do: zest.run
@@ -659,7 +659,7 @@ scenarios:
         with: { command: wx-print, args: ["ct23-${run.id}", "project", "--continue", "Release again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: ["zest: the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`\n", "zest: the command tool release changed since it last ran; autopilot runs it all the same\n"] }
+          contains: { $.stderr_text: ["zest: the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning\n", "zest: the command tool release changed since it last ran; autopilot runs it all the same\n"] }
       - id: step-10
         do: files.read
         with: { root: project, path: "ct23-real-${run.id}" }
@@ -672,18 +672,18 @@ scenarios:
           equal: { $.count: 5 }
 
   - id: ct-13-changed-tool-approved-once
-    name: "at 80 columns, the first call of a command tool that changed since the resumed session first had it asks under autopilot with that kind on and says why, and once you allowed it the next call runs without asking"
+    name: "at 80 columns, the first call of a command tool that changed since the resumed session first had it asks although your allowlist covers it and says why, and once you allowed it the next call runs without asking"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct13-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct13-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"echo\", \"old\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: files.read
         with: { root: state, path: "wx/ct13-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo old" }
+          contains: { $.text: "old" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -704,14 +704,14 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct13-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct13-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"echo\", \"twice-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
         do: files.read
         with: { root: state, path: "wx/ct13-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo x >>twice-${run.id}" }
+          contains: { $.text: "twice-${run.id}" }
       - id: server
         do: zest.start
         as: tmux
@@ -720,7 +720,7 @@ scenarios:
           equal: { $.started: true }
       - id: step-8
         do: zest.run
-        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct13-${run.id}", "--autopilot", "--continue"] }
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct13-${run.id}", "--continue"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-9
@@ -761,16 +761,12 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Twice ${run.id}."] }
           excludes: { $.stdout_text: ["Run this command?"] }
-      - id: step-15
-        do: files.read
-        with: { root: project, path: "twice-${run.id}" }
-        expect:
-          equal: { $.text: "x\nx\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4 }
+          contains: { "$.entries[2].body.messages[-1].content[0].content": "twice-${run.id}", "$.entries[3].body.messages[-1].content[0].content": "twice-${run.id}" }
   - id: ct-14-missing-tools-named-to-the-model
     name: "a session resumed after a command tool and an extension left the config file tells the model every tool that is gone, in the message that follows, and prints nothing about it"
     steps:
@@ -824,18 +820,18 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].text": "gone: deploy, x_x__pretty." }
   - id: ct-15-changed-tool-asks-the-builder-too
-    name: "in builder mode, a resumed session's builder can't run a command tool that changed since the session first had it without asking under autopilot with that kind on, so with nobody to ask it doesn't run"
+    name: "in builder mode, a resumed session's builder can't run a command tool that changed since the session first had it without asking, although your allowlist covers it, so with nobody to ask it doesn't run"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch dry-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"touch\", \"dry-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: files.read
         with: { root: state, path: "wx/ct15-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch dry-${run.id}" }
+          contains: { $.text: "dry-${run.id}" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -857,14 +853,14 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch real-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"touch\", \"real-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
         do: files.read
         with: { root: state, path: "wx/ct15-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch real-${run.id}" }
+          contains: { $.text: "real-${run.id}" }
       - id: step-7
         do: zest.run
         with: { command: wx-print, args: ["ct15-${run.id}", "project", "--continue", "Release for ${run.id}"] }
@@ -886,14 +882,14 @@ scenarios:
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"echo\", \"old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"echo\", \"old\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: files.read
         with: { root: state, path: "wx/ct16-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo old" }
+          contains: { $.text: "old" }
       - id: answer-builder
         do: anthropic.respond
         as: answers_builder
@@ -926,14 +922,14 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>deploy-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"echo\", \"twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"echo\", \"deploy-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
         do: files.read
         with: { root: state, path: "wx/ct16-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo x >>twice-${run.id}" }
+          contains: { $.text: "twice-${run.id}" }
       - id: server
         do: zest.start
         as: tmux
@@ -942,7 +938,7 @@ scenarios:
           equal: { $.started: true }
       - id: step-8
         do: zest.run
-        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct16-${run.id}", "--autopilot", "--continue"] }
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct16-${run.id}", "--continue"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-9
@@ -1076,11 +1072,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["The builder asks: Run this command?", "┃ asks: the command tool deploy changed since this session first had it\n"] }
-      - id: release-ran-unasked
-        do: files.read
-        with: { root: project, path: "twice-${run.id}" }
-        expect:
-          equal: { $.text: "x\nx\n" }
       - id: deploy-yes
         do: zest.run
         wait: 500ms
@@ -1095,16 +1086,6 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Both ${run.id}."] }
           excludes: { $.stdout_text: ["Run this command?"] }
-      - id: step-19
-        do: files.read
-        with: { root: project, path: "twice-${run.id}" }
-        expect:
-          equal: { $.text: "x\nx\n" }
-      - id: deployed
-        do: files.read
-        with: { root: project, path: "deploy-${run.id}" }
-        expect:
-          equal: { $.text: "x\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1113,7 +1094,9 @@ scenarios:
       - id: builder-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: builder } }
-        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "twice-${run.id}", "$.entries[2].body.messages[-1].content[0].content": "deploy-${run.id}" }
 
   - id: ct-17-only-your-own-words-count
     name: "a resumed session whose command tools have the same command, description and inputs says nothing and runs them under autopilot, also when shell.timeout_seconds changed, which Zest's own part of the description names"
@@ -1233,18 +1216,18 @@ scenarios:
           equal: { $.count: 3 }
           excludes: { "$.entries[2].body.messages[4].content[0].text": "tool-changes" }
   - id: ct-19-unrecorded-command-asks
-    name: "a resumed session that doesn't hold which command a command tool ran at its start says that the tool changed, and its call asks under autopilot with that kind on, so with nobody to ask it doesn't run"
+    name: "a resumed session that doesn't hold which command a command tool ran at its start says that the tool changed, and its call asks although your allowlist covers it, so with nobody to ask it doesn't run"
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct19-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch dry-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct19-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"touch\", \"dry-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: config-written
         do: files.read
         with: { root: state, path: "wx/ct19-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch dry-${run.id}" }
+          contains: { $.text: "dry-${run.id}" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1269,20 +1252,20 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: changed
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct19-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch real-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct19-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"touch\", \"real-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: changed-written
         do: files.read
         with: { root: state, path: "wx/ct19-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "touch real-${run.id}" }
+          contains: { $.text: "real-${run.id}" }
       - id: resumed
         do: zest.run
         with: { command: wx-print, args: ["ct19-${run.id}", "project", "--continue", "Release for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: ["zest: the command tool release changed since this session first had it; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`\n", "asks: the command tool release changed since this session first had it"] }
+          contains: { $.stderr_text: ["zest: the command tool release changed since this session first had it; its next call asks you; under autopilot it runs with a warning\n", "asks: the command tool release changed since this session first had it"] }
       - id: not-run
         do: files.read
         with: { root: project, path: "real-${run.id}" }
@@ -1298,14 +1281,14 @@ scenarios:
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"echo\", \"old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"echo\", \"old\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: files.read
         with: { root: state, path: "wx/ct20-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo old" }
+          contains: { $.text: "old" }
       - id: answer-builder
         do: anthropic.respond
         as: answers_builder
@@ -1338,14 +1321,14 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>deploy-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"echo\", \"twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"echo\", \"deploy-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
         do: files.read
         with: { root: state, path: "wx/ct20-${run.id}/config.toml" }
         expect:
-          contains: { $.text: "echo x >>twice-${run.id}" }
+          contains: { $.text: "twice-${run.id}" }
       - id: server
         do: zest.start
         as: tmux
@@ -1354,7 +1337,7 @@ scenarios:
           equal: { $.started: true }
       - id: step-8
         do: zest.run
-        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct20-${run.id}", "--autopilot", "--continue"] }
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct20-${run.id}", "--continue"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-9
@@ -1488,11 +1471,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["┃ Run this command?\n", "┃ asks: the command tool deploy changed since this session first had it\n"] }
-      - id: release-ran-unasked
-        do: files.read
-        with: { root: project, path: "twice-${run.id}" }
-        expect:
-          equal: { $.text: "x\nx\n" }
       - id: deploy-yes
         do: zest.run
         wait: 500ms
@@ -1507,21 +1485,12 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Both ${run.id}."] }
           excludes: { $.stdout_text: ["Run this command?"] }
-      - id: step-19
-        do: files.read
-        with: { root: project, path: "twice-${run.id}" }
-        expect:
-          equal: { $.text: "x\nx\n" }
-      - id: deployed
-        do: files.read
-        with: { root: project, path: "deploy-${run.id}" }
-        expect:
-          equal: { $.text: "x\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 7 }
+          contains: { "$.entries[5].body.messages[-1].content[0].content": "twice-${run.id}", "$.entries[6].body.messages[-1].content[0].content": "deploy-${run.id}" }
       - id: builder-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: builder } }

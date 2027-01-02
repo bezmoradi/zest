@@ -135,7 +135,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /permissions\n\n  ↑↓ to move · .*\n  Built-in · .*\n\n  This session · runs without asking until the session ends\n    touch sg01-${run.id}-marker\n\n  Saved in .*' }
+          matches: { $.stdout_text: '(?s).*\n› /permissions\n\n  ↑↓ to move · .*\n  Ask · .*\n\n  This session · runs without asking until the session ends\n    touch sg01-${run.id}-marker\n\n  Saved in .*' }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }

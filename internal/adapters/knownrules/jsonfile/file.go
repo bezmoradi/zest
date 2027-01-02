@@ -13,7 +13,6 @@ import (
 
 	"github.com/bezmoradi/zest/internal/adapters/privatefile"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
@@ -33,7 +32,6 @@ func New(dir string) *File {
 }
 
 type savedRules struct {
-	Kinds          []string     `json:"autopilot_asks"`
 	Allow          []savedEntry `json:"allow,omitempty"`
 	Deny           []savedEntry `json:"deny,omitempty"`
 	Ask            []savedEntry `json:"ask,omitempty"`
@@ -61,11 +59,7 @@ func (f *File) Update(ctx context.Context, configFile string, next func(known do
 			}
 		}
 		saved, seen := all[key]
-		rules, err := saved.rules()
-		if err != nil {
-			seen, rules, lost = false, domain.Rules{}, f.damaged(err)
-		}
-		all[key] = savedOf(next(domain.Known{Rules: rules, Seen: seen, Lost: lost != nil}))
+		all[key] = savedOf(next(domain.Known{Rules: saved.rules(), Seen: seen, Lost: lost != nil}))
 		dropGone(all, key)
 		encoded, err := json.Marshal(all, json.Deterministic(true))
 		if err != nil {
@@ -108,7 +102,6 @@ func dropGone(all map[string]savedRules, inUse string) {
 
 func savedOf(rules domain.Rules) savedRules {
 	return savedRules{
-		Kinds:          rules.Kinds.Names(),
 		Allow:          savedEntries(rules.Allow),
 		Deny:           savedEntries(rules.Deny),
 		Ask:            savedEntries(rules.Ask),
@@ -125,16 +118,8 @@ func savedEntries(entries []domain.Entry) []savedEntry {
 	return out
 }
 
-func (s savedRules) rules() (domain.Rules, error) {
-	out := domain.Rules{Allow: entriesOf(s.Allow), Deny: entriesOf(s.Deny), Ask: entriesOf(s.Ask), MCPTools: s.MCPTools, ExtensionTools: s.ExtensionTools}
-	for _, name := range s.Kinds {
-		kind, ok := asks.Named(name)
-		if !ok {
-			return domain.Rules{}, errors.New(asks.Unknown(name))
-		}
-		out.Kinds = append(out.Kinds, kind)
-	}
-	return out, nil
+func (s savedRules) rules() domain.Rules {
+	return domain.Rules{Allow: entriesOf(s.Allow), Deny: entriesOf(s.Deny), Ask: entriesOf(s.Ask), MCPTools: s.MCPTools, ExtensionTools: s.ExtensionTools}
 }
 
 func entriesOf(saved []savedEntry) []domain.Entry {

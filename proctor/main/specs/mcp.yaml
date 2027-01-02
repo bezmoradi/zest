@@ -660,7 +660,7 @@ scenarios:
           equal: { $.exists: false }
 
   - id: mcp-12-interrupted-call
-    name: Zest killed while an MCP call runs leaves it outcome unknown on resume, since the server may have acted on it, and the same call afterwards asks under autopilot with that kind on
+    name: "Zest killed while an MCP call runs leaves it outcome unknown on resume, since the server may have acted on it, and the question about the same call afterwards says so"
     steps:
       - id: state
         do: zest.run
@@ -669,7 +669,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp12-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/mcp12-${run.id}/fake.log"]\n\n[permissions]\nautopilot_asks = ["repeats"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp12-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/mcp12-${run.id}/fake.log"]\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -706,9 +706,10 @@ scenarios:
           contains: { $.stdout_text: "zest-exit=137" }
       - id: resume
         do: zest.run
-        with: { command: mcp-print, args: [".", --autopilot, --continue, "Resume the MCP call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" } }
+        with: { command: mcp-print, args: [".", --continue, "Resume the MCP call ${run.id}"], env: { ZEST_HOME: "${state}/mcp12-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Recovered the MCP call for ${run.id}.\n" }
+          contains: { $.stderr_text: "whose outcome is unknown" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2020,42 +2021,6 @@ scenarios:
           contains: { $.stdout_text: ["warning: mcp server dot: the argument \".\" is read from your home folder, where the server starts: write an absolute path, or set cwd\n", "warning: mcp server tilde: the argument \"~/notes\" reaches the server as written, since no shell reads it: write the whole path\n", "warning: mcp server tilde: the argument \"$HOME/notes\" reaches the server as written", "warning: mcp server line: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n", "warning: mcp server scoped: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n"] }
           excludes: { $.stdout_text: ["/srv/notes", "server fine", "server spaced"] }
 
-  - id: mcp-52-same-call-after-a-timeout-asks
-    name: under autopilot with that kind on, the same MCP call sent again after it timed out isn't sent without asking, since the server may have carried it out, while a call with other arguments runs
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: ["path", "zest-home", "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp52-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ncall_timeout_seconds = 1\n\n[permissions]\nautopilot_asks = [\"repeats\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config-there
-        do: files.read
-        with: { root: state, path: "mcp52-${run.id}/config.toml" }
-        expect: { equal: { $.exists: true } }
-      - id: answers
-        do: anthropic.respond
-        as: answers
-        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "toolbox", input: { action: "open", tool: "fake__slow" } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 3 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 3 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 4 } } } } }, { anthropic: { text: "Done ${run.id}." } }] }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: mcp-print, args: [".", "--autopilot", "Go ${run.id}"], env: { ZEST_HOME: "${state}/mcp52-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "repeats one whose outcome is unknown, so" }
-          excludes: { $.stderr_text: "after a crash" }
-      - id: asked
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 5 }
-          contains: { "$.entries[2].body.messages[4].content[0].content": "timed out", "$.entries[3].body.messages[6].content[0].content": "Not run (no-approval-channel)", "$.entries[4].body.messages[8].content[0].content": "timed out" }
-
   - id: mcp-53-search-skips-short-words
     name: a search through the MCP tools leaves out words of one or two letters, which would match nearly every tool, and one match reads 1 tool matches
     steps:
@@ -2132,8 +2097,8 @@ scenarios:
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
         expect: { matches: { $.text: "started http [^\\n]+\\nunauthorized request\\ndescribed as /mcp\\nauthorized known-app for /mcp\\nrefused client known-app\\nunauthorized request\\n" } }
 
-  - id: mcp-55-same-call-after-a-stop-asks
-    name: under autopilot with that kind on, an MCP call stopped with Ctrl+C asks when the model sends it again unchanged, since the server may have carried it out, and it still asks after the session is resumed
+  - id: mcp-55-same-call-after-a-stop
+    name: "under autopilot, an MCP call stopped with Ctrl+C runs when the model sends it again unchanged, with a line that says that it may happen twice, since the server may have carried it out, and after the session is resumed without autopilot the question about it says so"
     steps:
       - id: state
         do: zest.run
@@ -2142,7 +2107,7 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/mcp55-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n\n[permissions]\nautopilot_asks = [\"repeats\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/mcp55-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -2151,7 +2116,7 @@ scenarios:
       - id: answers
         do: anthropic.respond
         as: answers
-        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "toolbox", input: { action: "open", tool: "fake__slow" } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { text: "Left it ${run.id}." } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { text: "Left it again ${run.id}." } }] }
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "toolbox", input: { action: "open", tool: "fake__slow" } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { text: "Left it again ${run.id}." } }] }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -2190,26 +2155,18 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "mcp55-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: asks
+      - id: runs
         do: zest.run
         with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Call this MCP tool?", "MCP call whose outcome is unknown"] }
-          excludes: { $.stdout_text: "after a crash" }
-      - id: deny
+          contains: { $.stdout_text: ["so it may happen twice", "Ctrl+C to stop"] }
+      - id: stop-again
         do: zest.run
         wait: 500ms
-        with: { command: tmux, args: [keys, "mcp55-${run.id}", n] }
+        with: { command: tmux, args: [keys, "mcp55-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: left
-        do: zest.run
-        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Left it ${run.id}." }
       - id: quit-text-idle
         do: zest.run
         with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
@@ -2232,17 +2189,17 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Continue: zest --resume" } }
       - id: resumed
         do: zest.run
-        with: { command: mcp-print, args: [".", "--continue", "--autopilot", "Once more ${run.id}"], env: { ZEST_HOME: "${home}" } }
-        expect: { equal: { $.exit_code: 3 } }
+        with: { command: mcp-print, args: [".", "--continue", "Once more ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 3 }, contains: { $.stderr_text: "whose outcome is unknown" } }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 6 }
-          contains: { "$.entries[5].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
+          equal: { $.count: 5 }
+          contains: { "$.entries[4].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
 
   - id: mcp-56-timeout-remembered-on-resume
-    name: under autopilot, a resumed session asks before it sends again an MCP call that timed out before the session was closed, while a call with other arguments runs
+    name: "under autopilot, a resumed session runs again an MCP call that timed out before the session was closed, and a line says once that it may happen twice, not at a call with other arguments"
     steps:
       - id: state
         do: zest.run
@@ -2251,7 +2208,7 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp56-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ncall_timeout_seconds = 1\n\n[permissions]\nautopilot_asks = [\"repeats\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp56-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ncall_timeout_seconds = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -2272,13 +2229,13 @@ scenarios:
       - id: resumed
         do: zest.run
         with: { command: mcp-print, args: [".", "--continue", "--autopilot", "Go on ${run.id}"], env: { ZEST_HOME: "${home}" } }
-        expect: { equal: { $.exit_code: 3 } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stderr_text: '(?s).*slow \{"seconds":3\}\nzest: the last run of this was cut off, so it may happen twice; autopilot runs it all the same\n  timed out [^\n]*\n[^\n]*slow \{"seconds":0\}\n  completed\n.*' } }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 6 }
-          contains: { "$.entries[2].body.messages[4].content[0].content": "timed out", "$.entries[4].body.messages[8].content[0].content": "Not run (no-approval-channel)", "$.entries[5].body.messages[10].content[0].content": "slept 0 s" }
+          contains: { "$.entries[2].body.messages[4].content[0].content": "timed out", "$.entries[4].body.messages[8].content[0].content": "timed out", "$.entries[5].body.messages[10].content[0].content": "slept 0 s" }
 
   - id: mcp-57-silent-server-ends-at-its-limit
     name: a server that never answers and doesn't stop when its input closes holds up the start for its start_timeout_seconds, not for the 5 seconds a stopping server gets on top
@@ -6045,8 +6002,8 @@ scenarios:
         with: { root: state, path: "mcp97-${run.id}/fake.log" }
         expect: { equal: { $.text: "${server_log}" } }
 
-  - id: mcp-98-broken-call-asks-again
-    name: a call during which the connection to the MCP server broke is recorded with its outcome unknown, so the same call in the resumed session asks under autopilot with that kind on
+  - id: mcp-98-broken-call-runs-with-a-line
+    name: "a call during which the connection to the MCP server broke is recorded with its outcome unknown, so the same call in the resumed session runs under autopilot with a line that says that it may happen twice"
     steps:
       - id: state
         do: zest.run
@@ -6055,7 +6012,7 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp98-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--crash-on", "echo", "--log", "${home}/fake.log"]\n\n[permissions]\nautopilot_asks = ["repeats"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp98-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--crash-on", "echo", "--log", "${home}/fake.log"]\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -6066,7 +6023,7 @@ scenarios:
             - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "crash mcp98-${run.id}" } } } } }
             - { anthropic: { text: "Broke for ${run.id}." } }
             - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "crash mcp98-${run.id}" } } } } }
-            - { anthropic: { text: "Asked for ${run.id}." } }
+            - { anthropic: { text: "Again for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -6083,14 +6040,14 @@ scenarios:
         do: zest.run
         with: { command: mcp-print, args: [".", --autopilot, --continue, "Call it again for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
-          equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
-          contains: { $.stderr_text: "whose outcome is unknown" }
+          equal: { $.exit_code: 0, $.stdout_text: "Again for ${run.id}.\n" }
+          contains: { $.stderr_text: "the last run of this was cut off, so it may happen twice; autopilot runs it all the same" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
-          contains: { "$.entries[3].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
+          contains: { "$.entries[3].body.messages[-1].content[0].content": "broke during the call to echo" }
 
   - id: mcp-99-server-ended-between-calls
     name: when a program server ended between two calls, the model is told that the second call never reached it, not that the server may have carried it out, and the same call in the resumed session runs under --autopilot without asking
@@ -6432,7 +6389,7 @@ scenarios:
         expect: { matches: { $.text: '^(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*(?:call echo [^\n]*\n(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*){2}$' } }
 
   - id: mcp-107-sign-in-that-ends-during-a-call
-    name: "a call that reached a remote server isn't said never to have reached it when its event stream drops after its sign-in ran out and the server refuses to renew it: its time runs out, the server may still carry it out, and the same call asks under --autopilot"
+    name: "a call that reached a remote server isn't said never to have reached it when its event stream drops after its sign-in ran out and the server refuses to renew it: its time runs out, and the server may still carry it out"
     steps:
       - id: state
         do: zest.run
@@ -6453,7 +6410,7 @@ scenarios:
         save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp107-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\ncall_timeout_seconds = 21\n\n[permissions]\nautopilot_asks = ["repeats"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp107-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\ncall_timeout_seconds = 21\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: login
         do: zest.run
@@ -6466,23 +6423,22 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "once ${run.id}" } } } } }
-            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "once ${run.id}" } } } } }
             - { anthropic: { text: "Dropped for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: mcp-jsonl, args: ["--autopilot", "Call it twice for ${run.id}"], env: { ZEST_HOME: "${state}/mcp107-${run.id}" } }
+        with: { command: mcp-jsonl, args: ["--autopilot", "Call it once for ${run.id}"], env: { ZEST_HOME: "${state}/mcp107-${run.id}" } }
         expect:
-          equal: { $.exit_code: 3, $.stdout_json.invalid: [] }
-          contains: { $.stdout_text: ['"status":"timed_out"', '"status":"not_run"'] }
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: '"status":"timed_out"' }
           excludes: { $.stdout_text: '"status":"outcome_unknown"' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 3
+            $.count: 2
             "$.entries[1].body.messages[-1].content[0].content": "timed out: the MCP server s didn't answer within 21 s, and it may still carry out the call"
       - id: server-log
         do: files.read
@@ -8216,7 +8172,7 @@ tables:
       - [mcp-112-mcp-error, busy, overloaded, "too busy for this call", "the MCP server s failed the call to echo: too busy for this call", "(?s).*call echo .*call echo .*"]
 
   - id: mcp-105-remote-call-that-may-have-run
-    name: "a remote server that carries a call out and then ends its event stream without an answer, answers HTTP 500, 502, 503 or 504, or answers with a web page may have carried it out: the model and JSON Lines are told so, and under --autopilot the same call sent again asks, so it is carried out once"
+    name: "a remote server that carries a call out and then ends its event stream without an answer, answers HTTP 500, 502, 503 or 504, or answers with a web page may have carried it out: the model and JSON Lines are told so, and under --autopilot the same call sent again runs with a line that says that it may happen twice"
     steps:
       - id: state
         do: zest.run
@@ -8237,7 +8193,7 @@ tables:
         save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp105-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n\n[permissions]\nautopilot_asks = ["repeats"]\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp105-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -8254,8 +8210,8 @@ tables:
         do: zest.run
         with: { command: mcp-jsonl, args: ["--autopilot", "Call it twice for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/mcp105-${row.key}-${run.id}" } }
         expect:
-          equal: { $.exit_code: 3, $.stdout_json.invalid: [] }
-          contains: { $.stdout_text: ['"status":"outcome_unknown"', '"status":"not_run"'] }
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: '"status":"outcome_unknown"', $.stderr_text: "the last run of this was cut off, so it may happen twice; autopilot runs it all the same" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -8264,11 +8220,10 @@ tables:
             $.count: 3
             "$.entries[1].body.messages[-1].content[0].is_error": true
             "$.entries[1].body.messages[-1].content[0].content": "the MCP server s failed the call to echo: ${row.reason}; it may have carried the call out"
-          contains: { "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp105-${row.key}-${run.id}/fake.log" }
-        expect: { matches: { $.text: '^(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*call echo [^\n]*\n(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*$' } }
+        expect: { matches: { $.text: '^(?:(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*call echo [^\n]*\n){2}(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*$' } }
     columns: [case, key, how, reason]
     rows:
       - [mcp-105-cut-stream, cut, cut-stream, "it ended its answer before the call's result"]

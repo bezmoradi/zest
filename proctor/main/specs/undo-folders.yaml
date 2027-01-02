@@ -220,7 +220,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "rm -rf vault again && mkdir again && chmod 755 again && printf 'new\\n' > again/k.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -r -f vault again && mkdir again && chmod 755 again && printf 'new\\n' > again/k.txt" } } }
             - { anthropic: { text: "Changed uf02 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1219,7 +1219,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "chmod 777 a a/b && chmod 755 c/d && rm -rf c" } } }
+                  - { tool_use: { name: bash, input: { command: "chmod 777 a a/b && chmod 755 c/d && rm -r -f c" } } }
             - { anthropic: { text: "Changed uf08 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2282,7 +2282,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "rm -rf d" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -r -f d" } } }
             - { anthropic: { text: "Changed uf14 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

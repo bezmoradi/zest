@@ -3,8 +3,6 @@ package domain
 import (
 	"slices"
 	"strings"
-
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 func (r ApprovalRequest) HookQuestion() string {
@@ -30,7 +28,7 @@ func (d Decision) AfterHooksAsked(question string) Decision {
 	}
 	d.HookQuestion, d.Reason = question, AsksAlso(d.Reason, question)
 	if d.Source == SourceNoChannel {
-		d.Detail, d.Asked = AsksAlso(d.Detail, question), asks.Kind{}
+		d.Detail = AsksAlso(d.Detail, question)
 	}
 	return d
 }

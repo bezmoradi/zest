@@ -42,16 +42,6 @@ func TakeOwnNamed[E any](inUse, before, after []E, name func(E) string, takeOwn 
 	return taken
 }
 
-func TakeOwnMembers[E comparable](all, inUse, before, after []E) []E {
-	return slices.DeleteFunc(slices.Clone(all), func(member E) bool {
-		was, is := slices.Contains(before, member), slices.Contains(after, member)
-		if was != is {
-			return !is
-		}
-		return !slices.Contains(inUse, member)
-	})
-}
-
 func TakeOwnEntries[E any](inUse, before, after []E, same func(a, b E) bool) []E {
 	gone, came := entriesBeyond(before, after, same), entriesBeyond(after, before, same)
 	taken := slices.Clone(inUse)

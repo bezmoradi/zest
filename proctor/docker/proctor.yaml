@@ -97,18 +97,17 @@ drivers:
             LATE_REMOVAL_DIR: "${instance.dir}/run/late-removal"
             ZEST_BIN: "${instance.dir}/bin/zest"
         print-local:
-          program: /bin/sh
-          args: [-c, '"$ZEST_BIN" config set permissions.autopilot_asks ''["delete-outside","other-user","publish","cloud","disk","zest-rules","unreadable","downloads","git-discard","no-undo","git-hooks","home-settings","protected-files","repeats","changed-tools"]'' >/dev/null || exit; exec "$ZEST_BIN" --print --autopilot "$@"', print-local]
+          program: "${instance.dir}/bin/zest"
+          args: [--print]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_BIN: "${instance.dir}/bin/zest"
         print-isolate-start:
           program: /bin/sh
           args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', print-isolate-start]

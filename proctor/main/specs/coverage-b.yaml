@@ -4508,7 +4508,7 @@ scenarios:
           equal: { $.count: 1, "$.entries[0].body.messages[0].content[0].text": "First words" }
 
   - id: tb-44-after-the-session-folder-was-renamed
-    name: "after an approved command renamed the project folder, the next command fails with the missing path and Zest doesn't make the folder again"
+    name: "after a command renamed the project folder, the next command fails with the missing path and Zest doesn't make the folder again"
     steps:
       - id: write-a-txt
         do: zest.run
@@ -4578,19 +4578,6 @@ scenarios:
       - id: press-enter-2
         do: zest.run
         with: { command: "tmux", args: ["keys", "tb44-${run.id}", "Enter"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: asked
-        do: zest.run
-        with: { command: "tmux-screen", args: ["tb44-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "autopilot asks: "] }
-      - id: press-y
-        do: zest.run
-        wait: 500ms
-        with: { command: "tmux", args: ["keys", "tb44-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: answered-2

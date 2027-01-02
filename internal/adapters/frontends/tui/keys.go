@@ -636,14 +636,8 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.session {
 		return m.sessionKey(stroke)
 	}
-	if m.approval.stopping {
-		return m.stopAskingKey(stroke)
-	}
 	if m.approval.batch {
 		return m.batchKey(stroke)
-	}
-	if stroke == "d" {
-		return m.openStopAsking()
 	}
 	if m.approval.isEdit() {
 		return m.editKey(stroke)
@@ -738,27 +732,6 @@ func (m *model) sessionKey(stroke string) tea.Cmd {
 		}
 	case "n", "esc":
 		m.approval.session = false
-		return m.resetApprovalView()
-	}
-	return nil
-}
-
-func (m *model) openStopAsking() tea.Cmd {
-	if !m.mayApprove() || !m.offersStopAsking() {
-		return nil
-	}
-	m.approval.stopping = true
-	return m.resetApprovalView()
-}
-
-func (m *model) stopAskingKey(stroke string) tea.Cmd {
-	switch stroke {
-	case "y", "enter":
-		if m.mayApprove() {
-			m.answer(permission.ChoiceStopAsking)
-		}
-	case "n", "esc":
-		m.approval.stopping = false
 		return m.resetApprovalView()
 	}
 	return nil

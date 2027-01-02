@@ -4286,7 +4286,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /permissions\n\n  Autopilot asks about · ", "A run is in progress: open /permissions once it ends to change it\n"] }
+          contains: { $.stdout_text: ["\n› /permissions\n\n  Ask · ", "A run is in progress: open /permissions once it ends to change it\n"] }
           excludes: { $.stdout_text: ["Add a rule", "to move"] }
       - id: stop
         do: zest.run

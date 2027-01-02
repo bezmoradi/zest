@@ -522,8 +522,11 @@ func (m *model) showStatus() {
 	}
 	commands, edits := value(screen.Plain, "ask before running"), value(screen.Plain, "ask before applying")
 	if m.autopilotOn {
-		ofCommands, ofEdits := m.autopilotLimits()
-		commands, edits = value(screen.Warning, "run without asking"+ofCommands), value(screen.Warning, "apply without asking"+ofEdits)
+		limits := ", except for your ask and deny rules"
+		if m.cfg.NoLimits() {
+			limits = noLimitsText
+		}
+		commands, edits = value(screen.Warning, "run without asking"+limits), value(screen.Warning, "apply without asking")
 	}
 	if m.cfg.Permissions().Isolate {
 		commands = value(screen.Warning, "run without asking, "+isolateOnText)

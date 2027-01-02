@@ -1269,10 +1269,23 @@ scenarios:
             - { delay: 60s, anthropic: { text: "Never read ovf23 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ovf23-${run.id}/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "ovf23-${run.id}/.keep" }
+        expect: { equal: { $.exists: true } }
       - id: work
-        do: judge.start
+        do: zest.start
         as: work
-        with: { command: print-auto-at-start, args: ["ovf23-${run.id}", "Work ovf23 ${run.id}"] }
+        with: { command: mcp-print-start, args: ["in:ovf23-${run.id}", "Work ovf23 ${run.id}"], env: { ZEST_HOME: "${state}" }, close_stdin: true }
         expect: { equal: { $.started: true } }
       - id: held
         do: anthropic.received
@@ -1280,15 +1293,15 @@ scenarios:
         eventually: { within: 40s, every: 200ms }
         expect: { equal: { $.count: 4, $.unmatched: 0, "$.entries[3].body.messages[0].content[0].type": compaction } }
       - id: crash
-        do: judge.signal
-        on: work
-        with: { signal: KILL }
-        expect: { equal: { $.signal: KILL } }
+        do: zest.run
+        with: { command: kill-zest, args: ["^zest --print --autopilot Work ovf23 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: killed-before-the-answer
-        do: judge.output
+        do: zest.output
         on: work
         eventually: { within: 10s, every: 100ms }
-        expect: { equal: { $.exited: true }, contains: { $.stderr_text: "compacted automatically" }, excludes: { $.stdout_text: "Never read ovf23" } }
+        expect: { equal: { $.exited: true }, contains: { $.stderr_text: "compacted automatically", $.stdout_text: "zest-exit=137" }, excludes: { $.stdout_text: "Never read ovf23" } }
       - id: resume
         do: zest.start
         as: zest

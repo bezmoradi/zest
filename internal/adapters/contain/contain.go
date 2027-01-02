@@ -126,20 +126,6 @@ func Holds(root string, rootInfo fs.FileInfo, path string) bool {
 	return Within(root, path) || UnderByIdentity(path, rootInfo)
 }
 
-func Exists(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
-}
-
-func OwnsFolder(path string) bool {
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() {
-		return false
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int64(stat.Uid) == int64(os.Getuid())
-}
-
 func RepositoryTop(root string) (top string, found bool, err error) {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		_, err := os.Lstat(filepath.Join(dir, ".git"))
@@ -153,11 +139,6 @@ func RepositoryTop(root string) (top string, found bool, err error) {
 			return root, false, nil
 		}
 	}
-}
-
-func TooLong(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, syscall.ENAMETOOLONG)
 }
 
 func Missing(err error) bool {

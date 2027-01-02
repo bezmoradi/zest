@@ -25,7 +25,6 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
@@ -170,8 +169,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Short: "Add one entry to a list in the config file",
 		Long: "`zest config add` adds one entry to a list key, keeping every other byte of the\n" +
 			"file. permissions.allow, permissions.deny and permissions.ask take a command,\n" +
-			"such as 'npm test', or 'npm *' for every npm command. permissions.autopilot_asks\n" +
-			"takes a kind of question, such as publish. hooks, tools,\n" +
+			"such as 'npm test', or 'npm *' for every npm command. hooks, tools,\n" +
 			"permissions.allow_mcp_tools, permissions.allow_extension_tools and mcp.servers\n" +
 			"take one TOML inline table, such as '{event = \"turn_end\", command = [\"make\",\n" +
 			"\"check\"]}'; an mcp.servers entry also holds the server's name = \"…\". The new\n" +
@@ -189,11 +187,10 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Short: "Remove one entry from a list in the config file",
 		Long: "`zest config remove` removes one entry from a list key, keeping every other\n" +
 			"byte of the file. Name the entry as `zest config add` takes it for the\n" +
-			"permissions lists, by its name for permissions.autopilot_asks, tools,\n" +
-			"permissions.allow_mcp_tools, permissions.allow_extension_tools and mcp.servers,\n" +
-			"or by its number as `zest config show` lists it, counting from 1. A kind of\n" +
-			"question has no number. The new file must pass the same checks as loading, or\n" +
-			"nothing is written.",
+			"permissions lists, by its name for tools, permissions.allow_mcp_tools,\n" +
+			"permissions.allow_extension_tools and mcp.servers, or by its number as\n" +
+			"`zest config show` lists it, counting from 1. The new file must pass the same\n" +
+			"checks as loading, or nothing is written.",
 		Example: "  zest config remove permissions.allow 'npm test'\n" +
 			"  zest config remove mcp.servers files",
 		Args: exactArgs(2, "`zest config remove` takes a list key and an entry, such as `zest config remove permissions.allow 'npm test'` or `zest config remove hooks 1`"),
@@ -204,83 +201,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	return cmd
 }
 
-type askSwitch struct {
-	to            func(asks.Set) asks.Set
-	done, already string
-}
-
-func askSwitchOf(name string, on bool) (askSwitch, error) {
-	if name == asks.Every {
-		return everyKindSwitch(on), nil
-	}
-	kind, err := configs.AskKind(name)
-	if err != nil {
-		return askSwitch{}, err
-	}
-	return kindSwitch(kind, on), nil
-}
-
-func kindSwitch(kind asks.Kind, on bool) askSwitch {
-	if on {
-		return askSwitch{
-			to:      func(inForce asks.Set) asks.Set { return inForce.With(kind) },
-			done:    "autopilot now asks about " + kind.Label(),
-			already: kind.Name() + " is already on",
-		}
-	}
-	return askSwitch{
-		to:      func(inForce asks.Set) asks.Set { return inForce.Without(kind) },
-		done:    "autopilot no longer asks about " + kind.Label(),
-		already: kind.Name() + " is already off",
-	}
-}
-
-func everyKindSwitch(on bool) askSwitch {
-	every := fmt.Sprintf("all %d kinds", len(asks.All()))
-	if on {
-		return askSwitch{
-			to:      func(asks.Set) asks.Set { return asks.All() },
-			done:    "autopilot now asks about " + every,
-			already: every + " are already on",
-		}
-	}
-	return askSwitch{
-		to:      func(asks.Set) asks.Set { return asks.Set{} },
-		done:    "autopilot no longer asks about any kind",
-		already: every + " are already off",
-	}
-}
-
-func switchAskKind(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, name string, on bool) error {
-	kind, err := configs.AskKind(name)
-	if err != nil {
-		*exitCode = configWriteExit(err)
-		return errors.New(newSanitizer().Reveal(err.Error()))
-	}
-	return switchAsks(ctx, stdout, stderr, exitCode, src, kindSwitch(kind, on))
-}
-
-func switchAsks(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, turned askSwitch) error {
-	sanitizer := newSanitizer()
-	change, err := configs.SetAskKinds(ctx, src, turned.to)
-	if err != nil {
-		*exitCode = configWriteExit(err)
-		return errors.New(sanitizer.Reveal(err.Error()))
-	}
-	if !change.Wrote {
-		_, err = fmt.Fprintf(stdout, "%s, so nothing was written\n", turned.already)
-		return err
-	}
-	if _, err = fmt.Fprintf(stdout, "%s, in %s\n", turned.done, sanitizer.Reveal(change.Path)); err != nil {
-		return err
-	}
-	return printSavedWarnings(stderr, sanitizer, src, configs.AskKindsKey)
-}
-
 func addConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
-	if key == configs.AskKindsKey {
-		return switchAskKind(ctx, stdout, stderr, exitCode, src, value, true)
-	}
 	sanitizer := newSanitizer()
 	change, err := configs.AddListEntry(ctx, src, key, value)
 	if err != nil {
@@ -297,9 +218,6 @@ func addConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src
 }
 
 func removeConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, which string) error {
-	if key == configs.AskKindsKey {
-		return switchAskKind(ctx, stdout, stderr, exitCode, src, which, false)
-	}
 	sanitizer := newSanitizer()
 	change, err := configs.RemoveListEntry(ctx, src, key, which)
 	if err != nil {

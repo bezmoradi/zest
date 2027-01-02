@@ -1226,7 +1226,6 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 	}
 	w.MCPTools, w.AddedMCP = p.MCPTools, p.AddedMCPTool
 	w.ExtTools, w.AddedExt = p.ExtensionTools, p.AddedExtensionTool
-	w.AskKinds = p.AskKinds
 }
 
 func decodePolicy(w wireEntry) (domain.Policy, error) {
@@ -1251,7 +1250,7 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.AddedExt != "" && !slices.Contains(w.ExtTools, w.AddedExt) {
 		return domain.Policy{}, errors.New("a policy_changed record whose added_extension_tool isn't in its allow_extension_tools")
 	}
-	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP, ExtensionTools: w.ExtTools, AddedExtensionTool: w.AddedExt, AskKinds: w.AskKinds}
+	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP, ExtensionTools: w.ExtTools, AddedExtensionTool: w.AddedExt}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")

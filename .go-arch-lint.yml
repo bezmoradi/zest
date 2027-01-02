@@ -30,7 +30,6 @@ components:
   conversation-ports:    { in: internal/core/conversation/ports }
   execution-domain:      { in: internal/core/execution/domain }
   execution-ports:       { in: internal/core/execution/ports }
-  permission-asks:       { in: internal/core/permission/domain/asks }
   permission-domain:     { in: internal/core/permission/domain }
   permission-ports:      { in: internal/core/permission/ports }
   permission-services:   { in: internal/core/permission/services/** }
@@ -94,12 +93,10 @@ deps:
     mayDependOn: [conversation-domain]
   execution-ports:
     mayDependOn: [execution-domain]
-  permission-domain:
-    mayDependOn: [permission-asks]
   permission-ports:
-    mayDependOn: [permission-asks, permission-domain]
+    mayDependOn: [permission-domain]
   permission-services:
-    mayDependOn: [permission-asks, permission-domain, permission-ports]
+    mayDependOn: [permission-domain, permission-ports]
   agent-domain:
     mayDependOn: [conversation-domain, execution-domain, permission-domain]
   agent-ports:
@@ -169,14 +166,14 @@ deps:
     mayDependOn: [contain, permission-domain, permission-ports]
     canUse: [mvdan-sh]
   configs:
-    mayDependOn: [conversation-domain, permission-asks, permission-domain]
+    mayDependOn: [conversation-domain, permission-domain]
     canUse: [go-toml]
   frontends:
     mayDependOn: [agent-domain, agent-ports, permission-domain, contracts]
   parts:
     mayDependOn: [screen-domain]
   tui:
-    mayDependOn: [screen-domain, agent-domain, agent-ports, conversation-domain, permission-asks, permission-domain, permission-ports, session-domain, session-ports, instructions-domain, contracts]
+    mayDependOn: [screen-domain, agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, session-ports, instructions-domain, contracts]
     canUse: [charm-ui, ansi, chroma]
   acp:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, instructions-domain, contracts]
@@ -192,10 +189,10 @@ deps:
   command-uses:
     mayDependOn: [private-file, agent-domain, agent-ports]
   known-rules:
-    mayDependOn: [private-file, permission-asks, permission-domain, permission-ports]
+    mayDependOn: [private-file, permission-domain, permission-ports]
 
   cmd:
-    mayDependOn: [parts, screen-domain, screen-ports, screen-services, contracts, contain, browser-login, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-asks, permission-domain, files, attachments, extensions, command-uses, known-rules, conversation-domain, docs]
+    mayDependOn: [parts, screen-domain, screen-ports, screen-services, contracts, contain, browser-login, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, command-uses, known-rules, conversation-domain, docs]
     anyVendorDeps: true
   proctor-tools:
     mayDependOn: [parts, screen-domain]

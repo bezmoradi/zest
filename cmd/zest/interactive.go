@@ -170,11 +170,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	cfg.Server, cfg.User.Providers = used.Server, used.User.Providers
 	fileConfig.Server, fileConfig.User.Providers = used.Server, used.User.Providers
-	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, homeRefusesAutopilot(rootHoldsHome(root), cfg.User.AskKinds()))
-	if err != nil {
-		return agentdomain.ExitUsage, err
-	}
-	opts.auto, sessions.auto = auto, auto
+	sessions.auto = opts.auto
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -226,11 +222,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if ok {
 		notices = append(notices, agentdomain.OwnNotices(firstRun)...)
 	}
-	switch {
-	case homeNotice != "":
-		notices = append(notices, agentdomain.OwnNotices(homeNotice)...)
-	case rootHoldsHome(root):
-		notices = append(notices, agentdomain.OwnNotices(homeNoticeWith(cfg.User.AskKinds()))...)
+	if rootHoldsHome(root) {
+		notices = append(notices, agentdomain.OwnNotices(homeFolderNotice)...)
 	}
 	if opts.clean {
 		notices = append(notices, agentdomain.OwnNotices(cleanScreenNotice)...)
@@ -534,19 +527,11 @@ func (s *uiSessions) config() configs.Config {
 	return s.cfg
 }
 
-func (s *uiSessions) settingsFor(cfg configs.Config, client conversationports.Provider, root string) (agentservices.SessionSettings, []agentdomain.Notice) {
+func (s *uiSessions) settingsFor(cfg configs.Config, client conversationports.Provider) agentservices.SessionSettings {
 	s.mu.Lock()
 	auto, readOnly := s.auto, s.readOnly
 	s.mu.Unlock()
-	auto, notices := autopilotIn(root, cfg, auto)
-	return sessionSettings(cfg, client, auto, readOnly, s.isolateOptions), notices
-}
-
-func autopilotIn(root string, cfg configs.Config, on bool) (bool, []agentdomain.Notice) {
-	if on && homeRefusesAutopilot(rootHoldsHome(root), cfg.User.AskKinds()) {
-		return false, agentdomain.OwnNotices(homeFolderNotice)
-	}
-	return on, nil
+	return sessionSettings(cfg, client, auto, readOnly, s.isolateOptions)
 }
 
 func (s *uiSessions) startAutopilot(on bool) {
@@ -740,7 +725,7 @@ func (s *uiSessions) newOnWaitingProvider(ctx context.Context, model string, kee
 func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, error) {
 	cfg := s.config()
 	cfg.Model = model
-	settings, notices := s.settingsFor(cfg, s.currentProvider(), s.cwd)
+	settings := s.settingsFor(cfg, s.currentProvider())
 	sh, _, err := s.shellFor(ctx, s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -754,7 +739,7 @@ func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, err
 		return tui.Session{}, err
 	}
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "provider", cfg.Provider, "model", cfg.Model)
-	sess, err := s.session(started, settings, false, false, notices)
+	sess, err := s.session(started, settings, false, false, nil)
 	if err != nil {
 		s.mcp.discard(ctx)
 		return tui.Session{}, withJournalClosed(started.Journal, err)
@@ -911,7 +896,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	if err := own.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
 		return tui.Session{}, err
 	}
-	settings, homeNotices := s.settingsFor(s.config(), s.currentProvider(), h.Root)
+	settings := s.settingsFor(s.config(), s.currentProvider())
 	started, err := s.core.Resume(ctx, opened, s.chooser)
 	if err != nil {
 		return tui.Session{}, err
@@ -926,7 +911,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	}
 	notices = append(notices, recoveredNotes(opened, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	resumed, err := s.session(started, settings, true, !fork, append(agentdomain.Notices(notices), homeNotices...))
+	resumed, err := s.session(started, settings, true, !fork, agentdomain.Notices(notices))
 	resumed.Interrupted = opened.Loaded.LastRunInterrupted()
 	if err == nil {
 		s.mu.Lock()
@@ -942,10 +927,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		return tui.Session{}, err
 	}
 	holdsHome := rootHoldsHome(started.Header.Root)
-	policy, err := newPolicy(s.prompter, s.allowlist, s.config, holdsHome)
-	if err != nil {
-		return tui.Session{}, err
-	}
+	policy := newPolicy(s.prompter, s.allowlist, s.config, holdsHome)
 	settings.ExploreApprover = exploreApprover(started.Header.Root, s.config().Paths)
 	settings.Asker, settings.Turns, settings.BuildsAside = s.asker, policy.Turns(), true
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
@@ -1019,7 +1001,6 @@ func (s *uiSessions) shown(started agentservices.Session, settings agentservices
 		AgentRunner:        reviewer,
 		OwnCommands:        runner,
 		Autopilot:          policy,
-		HomeRefusesAuto:    homeRefusesAutopilot(rootHoldsHome(started.Header.Root), s.config().User.AskKinds()),
 		ReadOnly:           runner,
 		Builder:            runner,
 		BuilderAside:       loggedAside{runner: runner, run: logged},

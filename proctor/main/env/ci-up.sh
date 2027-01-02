@@ -152,7 +152,6 @@ else
 		driver zest "$api_and_releases, HTTPS_PROXY: \"https://anthropic-sim:8443\", HTTP_PROXY: \"https://anthropic-sim:8443\", NO_PROXY: \"anthropic-sim,github-sim\""
 		driver telemetry "$api_and_releases, OTEL_EXPORTER_OTLP_ENDPOINT: \"http://otel-sim:4318\""
 		driver releases "$api_and_releases"
-		driver judge "$api_and_releases"
 		for api_driver in gemini services logins; do
 			driver "$api_driver" "$api"
 		done

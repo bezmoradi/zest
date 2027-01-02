@@ -422,7 +422,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*a link.*\x07.*' }
+          matches: { $.stdout_text: '(?s).*bell \\u0007 end(?:[^\x07\x1b]|\x1b[^\]]|\x1b\][^\x07]*\x07)*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest

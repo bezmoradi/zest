@@ -275,7 +275,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-52-${row.key}-${run.id}", inspect, "wasm:keep", pin, "edit_check = {}\n\n[permissions]\nautopilot_asks = [\"protected-files\"]"] }
+        with: { command: wx-cfg, args: ["ext-52-${row.key}-${run.id}", inspect, "wasm:keep", pin, "edit_check = {}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -293,7 +293,7 @@ tables:
         expect: { equal: { $.count: 2 } }
     columns: [case, key, path, exit]
     rows:
-      - [ext-52-protected, protected, "ext52-${run.id}/.env", 3]
+      - [ext-52-protected, protected, "ext52-${run.id}/.env", 0]
       - [ext-52-outside, outside, "../ext52-${run.id}-outside.txt", 0]
 scenarios:
   - id: ext-45-warn
@@ -562,7 +562,7 @@ scenarios:
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncurl-${run.id}\nstderr: empty" }
   - id: ext-43
-    name: a command_check that answers pass can't let a call through, so a deny-listed command is still refused, and a delete autopilot still asks about is still asked, so without a terminal it never runs
+    name: "a command_check that answers pass can't let a call through, so a deny-listed command is still refused, and a command on the ask list is still asked, so without a terminal it never runs"
     steps:
       - id: file
         do: zest.run
@@ -579,7 +579,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch ext43-${run.id}-denied" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "rm ../project/ext43-${run.id}/keep.txt" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "rm -rf ext43-${run.id}" } } } }
             - { anthropic: { text: "Done ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -592,7 +592,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-43-${run.id}", project, --autopilot, "Clean up for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: ["rm ../project/ext43-${run.id}/keep.txt", "denied (no-approval-channel)"] }
+          contains: { $.stderr_text: ["rm -rf ext43-${run.id}", "denied (no-approval-channel)"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1782,7 +1782,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
+        with: { command: wx-cfg, args: ["ext-33-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -1819,7 +1819,7 @@ scenarios:
         on: auto
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["cat ${orig}", "autopilot asks: it names a filtered call's saved original, which Zest keeps for you, not for the model"] }
+          contains: { $.stdout_text: ["cat ${orig}", "autopilot asks: it can change Zest's own settings"] }
       - id: auto-no
         do: zest.stdin
         on: auto
@@ -1842,7 +1842,7 @@ scenarios:
         on: listed
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["cat ${orig}", "asks: it names a filtered call's saved original, which Zest keeps for you, not for the model"] }
+          contains: { $.stdout_text: ["cat ${orig}", "asks: it can change Zest's own settings"] }
       - id: listed-no
         do: zest.stdin
         on: listed
@@ -1889,7 +1889,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33g-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
+        with: { command: wx-cfg, args: ["ext-33g-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -1921,13 +1921,13 @@ scenarios:
         with: { command: wx-print, args: ["ext-33g-${run.id}", project, --autopilot, "Cat it under autopilot for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "autopilot asks: it names a filtered call's saved original, which Zest keeps for you, not for the model" }
+          contains: { $.stderr_text: "autopilot asks: it can change Zest's own settings" }
       - id: listed
         do: zest.run
         with: { command: wx-print, args: ["ext-33g-${run.id}", project, "Cat it allowlisted for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "asks: it names a filtered call's saved original, which Zest keeps for you, not for the model; approval is unavailable: no terminal to ask on" }
+          contains: { $.stderr_text: "asks: it can change Zest's own settings; approval is unavailable: no terminal to ask on" }
           excludes: { $.stderr_text: "turns it on" }
       - id: sent
         do: anthropic.received
@@ -1956,7 +1956,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-33n-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]\nautopilot_asks = [\"protected-files\"]"] }
+        with: { command: wx-cfg, args: ["ext-33n-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -1984,7 +1984,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-33n-${run.id}", project, "Cat it allowlisted for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "asks: it names a filtered call's saved original, which Zest keeps for you, not for the model; approval is unavailable: no terminal to ask on" }
+          contains: { $.stderr_text: "asks: it can change Zest's own settings; approval is unavailable: no terminal to ask on" }
           excludes: { $.stderr_text: "turns it on" }
       - id: sent
         do: anthropic.received

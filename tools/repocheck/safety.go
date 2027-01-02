@@ -26,14 +26,13 @@ type marked struct {
 
 var (
 	safetyMarked = []marked{
-		{"model.askKindsScreen", "listScreen", 1},
 		{"model.forkConfirm", "Report", 1},
 		{"model.permissionsScreen", "listScreen", 1},
 		{"model.showStatus", "Record", 2},
 		{"model.showUndoPlan", "Report", 1},
 		{"settingListRows", "Record", 1},
 	}
-	safetyKeys = []string{"agent.autopilot", "permissions.autopilot_asks", "agent.read_only", "shell.runner"}
+	safetyKeys = []string{"agent.autopilot", "agent.read_only", "shell.runner"}
 	safetyRead = []string{"model.commitScreen", "model.drawScreen", "model.reportItems", "settingsPanel.asksTrust", "table.draw"}
 )
 

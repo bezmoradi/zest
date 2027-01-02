@@ -149,7 +149,7 @@ scenarios:
       - id: run
         do: zest.run
         with: {"command": "print-auto-home", "args": ["ts04-${run.id}", "work", "Tidy themes for ${run.id}"]}
-        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Themes for ${run.id}.\n"}, "contains": {"$.stderr_text": ["autopilot asks: it changes Zest's own config or permissions: bin/zest theme add ./ocean.json;", "autopilot asks: it changes Zest's own config or permissions: bin/zest theme use ocean;", "autopilot asks: it changes Zest's own config or permissions: bin/zest --config ./c.toml theme remove ocean;"]}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Themes for ${run.id}.\n"}, "matches": {"$.stderr_text": "(?s)(?:.*autopilot asks: it can change Zest's own settings;){3}.*"}}
       - id: only-harmless-ran
         do: files.read
         with: {"root": "project", "path": "ts04-${run.id}/work/ran.txt"}

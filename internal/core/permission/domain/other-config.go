@@ -1,41 +1,33 @@
 package domain
 
 import (
+	"cmp"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
-const (
-	homeVariable       = "HOME"
-	zestHomeVariable   = "ZEST_HOME"
-	configHomeVariable = "XDG_CONFIG_HOME"
-
-	editorCommand = "acp"
-	editorSetup   = "setup"
-	versionOption = "--version"
-)
+const zestHomeVariable = "ZEST_HOME"
 
 var (
-	HoldOtherRules    = asks.ZestRules.Reason("it starts Zest with another config file")
-	HoldMayOtherRules = asks.ZestRules.Reason("it may start Zest with another config file")
-	HoldOtherHome     = asks.ZestRules.Reason("it may start Zest with another config folder, so without your permission rules")
+	movesConfig = []*regexp.Regexp{
+		regexp.MustCompile(`(?:^|[^A-Za-z0-9_$\{]|(?:^|[^$])\{)(?:HOME|ZEST_HOME|XDG_CONFIG_HOME)(?:[^A-Za-z0-9_]|$)`),
+		regexp.MustCompile("\\b(?:export|declare|typeset|local|readonly|read|unset|getopts|mapfile|readarray|let|eval|printf\\s+-v|wait\\s+-\\w*p)\\b[^;&|\\n]*?\\s[$`]"),
+		regexp.MustCompile("\\b(?:declare|typeset|local)\\s+-\\w*n[^;&|\\n]*[$`]"),
+		regexp.MustCompile("\\benv(?:\\s+(?:-[uCP]\\s+\\S+|-\\S*|\\w+=\\S*))*?\\s+(?:[$`]|-\\s|-[0v]*i|--ignore-e)"),
+		regexp.MustCompile(`\bexec(?:\s+[^\s;&|]+)*?\s+-l?c|(?:^|[;&|\n])\s*(?:source|\.)\s`),
+	}
+
+	configChanges = map[string][]string{
+		configGroup:      configVerbs,
+		themeGroup:       themeVerbs,
+		permissionsGroup: {"add", "remove"},
+		extensionGroup:   {"add", "pin", "on", "off", "remove"},
+	}
+	folderChangers = []string{"cd", "pushd", "popd"}
 )
-
-var shellCommands = []string{"agents", "completion", "config", extensionGroup, zestHelp, "key", "mcp", "permissions", "sessions", "skills", themeGroup, "update", "version"}
-
-var configVariables = []string{homeVariable, zestHomeVariable, configHomeVariable}
-
-var configChanges = map[string][]string{
-	"config":       configVerbs,
-	themeGroup:     themeVerbs,
-	"permissions":  {"add", "remove", "on", "off"},
-	extensionGroup: {"add", "pin", "on", "off", "remove"},
-}
 
 type ConfigFiles struct {
 	Session  string
@@ -48,95 +40,68 @@ type changedConfigs struct {
 	unclear bool
 }
 
-func (s Spot) OtherConfig(survey Survey) string {
-	session := s.Places.Config.Session
-	if session == "" {
+func (p Places) OtherConfig(survey Survey, a Action, root string) string {
+	if p.Config.Session == "" {
 		return ""
 	}
+	text := quotesOut.Replace(a.Command)
+	moved := slices.ContainsFunc(movesConfig, func(way *regexp.Regexp) bool { return way.MatchString(text) }) || survey.Any(func(step Step) bool {
+		return slices.ContainsFunc(step.Commands, func(call Call) bool { return commandWrappers[ProgramKey(call.Words[0])].account })
+	})
+	left := survey.changesFolder()
 	var found changedConfigs
 	survey.Any(func(step Step) bool {
 		for _, call := range step.Commands {
-			s.addConfig(&found, call)
+			if file, changes, certain := call.changedConfig(); changes {
+				unclear := !certain || file == "" && moved || Unread(file) || file != "" && !filepath.IsAbs(file) && left
+				found.add(p, file, unclear, cmp.Or(a.Dir, root), root)
+			}
 		}
 		return false
 	})
-	return found.line(s.shownConfig(session))
+	return found.line(ShownEditPath(p.Config.Session, root, p.Home))
 }
 
-func (s Spot) addConfig(found *changedConfigs, call Call) {
-	if ProgramKey(call.Words[0]) != zestProgram {
-		return
-	}
-	file, args, help := configNamed(call.Words[1:])
-	if help {
-		return
-	}
-	named := file != ""
-	changes, certain := changesConfig(args)
-	if !changes {
-		return
-	}
-	switch {
-	case !certain, !named && call.Values.Changes(configVariables...), named && (Unread(file) || !filepath.IsAbs(file) && call.AfterCd):
-		found.unclear = true
-		return
-	case !named:
-		file = s.Places.Config.Commands
-	case !filepath.IsAbs(file):
-		file = filepath.Join(s.Root, file)
-	}
-	shown := s.shownConfig(file)
-	switch {
-	case same(s.real(file), s.real(s.Places.Config.Session)):
-		found.session = true
-	case !slices.Contains(found.others, shown):
-		found.others = append(found.others, shown)
-	}
+func (s Survey) changesFolder() bool {
+	return s.Any(func(step Step) bool {
+		return slices.ContainsFunc(step.Commands, func(call Call) bool { return slices.Contains(folderChangers, ProgramKey(call.Words[0])) })
+	})
 }
 
-func (s Spot) otherRulesHold(call Call) Hold {
-	words := call.Words[1:]
-	file, _, help := configNamed(words)
+func (c Call) changedConfig() (file string, changes, certain bool) {
+	if ProgramKey(c.Words[0]) != zestProgram {
+		return "", false, false
+	}
+	file, args, help := configNamed(c.Words[1:])
+	changes, certain = changesConfig(args)
+	return file, changes && !help, certain
+}
+
+func (c *changedConfigs) add(p Places, file string, unclear bool, folder, root string) {
 	switch {
-	case help || !startsSession(words):
-		return Hold{}
-	case file == "" && !call.Values.Changes(configVariables...):
-		return Hold{}
+	case unclear:
+		c.unclear = true
+		return
 	case file == "":
-		return s.hold(HoldOtherHome, call.shown(call.Words))
-	case Unread(file), !filepath.IsAbs(file) && call.AfterCd:
-		return s.hold(HoldMayOtherRules, call.shown(call.Words))
+		file = p.Config.Commands
+	case !filepath.IsAbs(file):
+		file = filepath.Join(folder, file)
 	}
-	path := file
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(s.Root, path)
+	shown := ShownEditPath(file, root, p.Home)
+	switch {
+	case p.sameFile(file, p.Config.Session):
+		c.session = true
+	case !slices.Contains(c.others, shown):
+		c.others = append(c.others, shown)
 	}
-	if slices.ContainsFunc([]string{s.Places.Config.Session, s.Places.Config.Commands}, func(own string) bool { return own != "" && same(s.real(path), s.real(own)) }) {
-		return Hold{}
-	}
-	return s.hold(HoldOtherRules, Tilde(file, s.Places.Home))
 }
 
-func startsSession(words []string) bool {
-	for i := 0; i < len(words); i++ {
-		word := Written(words[i])
-		option, _, attached := strings.Cut(word, "=")
-		switch {
-		case option == zestConfigOption:
-			if !attached {
-				i++
-			}
-		case option == versionOption:
-			return false
-		case strings.HasPrefix(word, "-"):
-			return true
-		case word == editorCommand:
-			return !slices.Contains(words[i+1:], editorSetup)
-		default:
-			return Unread(words[i]) || !slices.Contains(shellCommands, word)
-		}
+func (p Places) sameFile(a, b string) bool {
+	if foldedPath(a) == foldedPath(b) {
+		return true
 	}
-	return true
+	below, found := p.respelled(a, []string{filepath.Dir(b)})
+	return found && foldedPath(below) == foldedPath(b)
 }
 
 func (c changedConfigs) line(session string) string {
@@ -174,52 +139,4 @@ func changesConfig(args []string) (changes, certain bool) {
 		certain = certain && !Unread(group)
 	}
 	return false, true
-}
-
-func (s Spot) real(file string) string {
-	if s.onDisk == nil {
-		return file
-	}
-	if real, ok := s.RealPath(file); ok {
-		return real
-	}
-	return file
-}
-
-func configNamed(words []string) (file string, args []string, help bool) {
-	for i := 0; i < len(words); i++ {
-		word := words[i]
-		if word == "--" {
-			return file, append(args, words[i+1:]...), help
-		}
-		option, value, attached := strings.Cut(Written(word), "=")
-		switch {
-		case option == zestConfigOption && attached && Unread(word):
-			file = UnreadWord(value)
-		case option == zestConfigOption && attached:
-			file = value
-		case option == zestConfigOption && i+1 < len(words):
-			i++
-			file = words[i]
-		case helpOption(option):
-			help = !attached || switchedOn(value)
-		case !strings.HasPrefix(option, "-"):
-			args = append(args, word)
-		}
-	}
-	return file, args, help
-}
-
-func helpOption(option string) bool {
-	letters, short := strings.CutPrefix(option, "-")
-	return slices.Contains(helpFlags, option) || short && letters != "" && strings.Trim(letters, "h") == ""
-}
-
-func switchedOn(value string) bool {
-	on, err := strconv.ParseBool(value)
-	return err == nil && on
-}
-
-func (s Spot) shownConfig(file string) string {
-	return ShownEditPath(file, s.Root, s.Places.Home)
 }

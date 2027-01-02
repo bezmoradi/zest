@@ -65,11 +65,6 @@ func (m *model) removeEntry(e SavedEntry) {
 	m.removing(e.Key, e.Label, func(ctx context.Context) (EntryChange, error) { return settings.RemoveEntry(ctx, e) })
 }
 
-func (m *model) removeEvery(key, label string) {
-	settings := m.cfg.Settings
-	m.removing(key, label, func(ctx context.Context) (EntryChange, error) { return settings.RemoveEvery(ctx, key, label) })
-}
-
 func (m *model) removing(key, label string, remove func(ctx context.Context) (EntryChange, error)) {
 	p, change := m.panel, EntryChange{}
 	var job *saveJob

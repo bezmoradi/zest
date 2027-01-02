@@ -311,17 +311,13 @@ scenarios:
           equal: { $.exists: false }
 
   - id: s15c-still-running
-    name: a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and a repeat asks under autopilot with that kind on, so it never runs twice
+    name: "a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and the question about a repeat says so, so with nobody to answer it never runs twice"
     steps:
       - id: state
         do: zest.run
         with: { command: fixture, args: [path, zest-home, "-"] }
         expect: { equal: { $.exit_code: 0 } }
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: kinds-on
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/s15c-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"repeats\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -362,9 +358,10 @@ scenarios:
           equal: { $.lines: ["once-${run.id}"] }
       - id: resume-after
         do: zest.run
-        with: { command: mcp-print, args: [".", --autopilot, --continue, "Resume 15c late ${run.id}"], env: { ZEST_HOME: "${state}/s15c-${run.id}" } }
+        with: { command: mcp-print, args: [".", --continue, "Resume 15c late ${run.id}"], env: { ZEST_HOME: "${state}/s15c-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Recovered 15c for ${run.id}.\n" }
+          contains: { $.stderr_text: "whose outcome is unknown" }
       - id: ran-once
         do: files.read
         with: { root: project, path: "m15c-${run.id}", format: lines }

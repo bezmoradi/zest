@@ -130,11 +130,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg.Model = opts.model
 	}
 	home := rootHoldsHome(root)
-	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, homeRefusesAutopilot(home, cfg.User.AskKinds()))
-	if err != nil {
-		return agentdomain.ExitUsage, err
-	}
-	opts.auto = auto
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -194,16 +189,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	watch := newRuleWatch(cfg.Paths, sanitizer, logger)
 	userCfg := newUserConfig(cfg, watch)
 	prompter := newLinePrompter(sanitizer, stderr)
-	policy, err := newApprover(prompter, userCfg, always(cfg), home)
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
+	policy := newApprover(prompter, userCfg, always(cfg), home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
-	if homeNotice != "" {
-		if err := printNotice(stderr, homeNotice); err != nil {
-			return agentdomain.ExitError, err
-		}
-	}
 	if err := showFirstRunNotice(cfg.Paths, opts.isolate, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}

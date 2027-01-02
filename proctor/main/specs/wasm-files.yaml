@@ -361,7 +361,7 @@ tables:
     rows:
       - [ext-97-hidden]
   - id: ext-124
-    name: "REQ-186 and REQ-203: an extension's write to .git/hooks asks with autopilot off and on, a write to another protected path asks only with autopilot off, an ordinary file is written without asking, and with nobody to ask a held write fails with permission denied and a denied record"
+    name: "REQ-186 and REQ-203: under autopilot an extension's write to .git/hooks, to another protected path and to an ordinary file goes through without asking"
     steps:
       - id: answer
         do: anthropic.respond
@@ -375,24 +375,24 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-124-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        with: { command: wx-cfg, args: ["ext-124-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-124-${run.id}", project, --autopilot, "Protected for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Protected ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused files.write e124-${run.id}/.git/hooks/pre-commit (", "⚑ x changed 2 files"] }
+          contains: { $.stderr_text: ["⚑ x changed 3 files"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e124-${run.id}/.git/hooks/pre-commit: Permission denied\n", "wrote:", "/.github/workflows/ci.yml\n", "/plain.txt"] }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["wrote:", "/.git/hooks/pre-commit", "/.github/workflows/ci.yml\n", "/plain.txt"] }
       - id: hook
         do: files.read
         with: { root: project, path: "e124-${run.id}/.git/hooks/pre-commit" }
-        expect: { equal: { $.exists: false } }
+        expect: { equal: { $.text: "hook-${run.id}" } }
       - id: workflow
         do: files.read
         with: { root: project, path: "e124-${run.id}/.github/workflows/ci.yml" }
@@ -403,23 +403,35 @@ tables:
   - id: ext-138
     name: "a refused files.write line shows a path inside the project relative to it, and when the path is still too long it is shortened from its start, never the reason"
     steps:
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e138-${run.id}/cmds.txt", "fs write {root}/e138-${run.id}/.git/hooks/pre-commit short-${run.id}\nfs write {root}/e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks/pre-commit long-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-short
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e138-${run.id}/.git/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-long
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "mkdir -p e138-${run.id}/.git/hooks e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks && cat <<'WX'\nfs write {root}/e138-${run.id}/.git/hooks/pre-commit short-${run.id}\nfs write {root}/e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks/pre-commit long-${run.id}\nWX"} } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "e138-${run.id}/cmds.txt" } } } }
             - { anthropic: { text: "Refused ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-138-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        with: { command: wx-cfg, args: ["ext-138-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: wx-print, args: ["ext-138-${run.id}", project, --autopilot, "Refuse for ${run.id}"] }
+        with: { command: wx-print, args: ["ext-138-${run.id}", project, "Refuse for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Refused ${run.id}.\n" }
           contains: { $.stderr_text: ["⚑ x was refused files.write e138-${run.id}/.git/hooks/pre-commit (", "⚑ x was refused files.write …", "/.git/hooks/pre-commit ("] }
@@ -654,23 +666,27 @@ tables:
         do: zest.run
         with: { command: fixture, args: [write, "project/e306-${run.id}/.git/hooks/keep", "keep"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e306-${run.id}/cmds.txt", "fs each {root}/e306-${run.id}/.git/hooks 1003\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo 'fs each {root}/e306-${run.id}/.git/hooks 1003'" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "e306-${run.id}/cmds.txt" } } } }
             - { anthropic: { text: "Refused ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-306-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        with: { command: wx-cfg, args: ["ext-306-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: wx-print, args: ["ext-306-${run.id}", project, --autopilot, "Refuse for ${run.id}"] }
+        with: { command: wx-print, args: ["ext-306-${run.id}", project, "Refuse for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Refused ${run.id}.\n" }
           contains: { $.stderr_text: ["⚑ x was refused files.write e306-${run.id}/.git/hooks/19 (", "⚑ x: 980 more operations in this request (see the journal)"] }
@@ -823,7 +839,7 @@ tables:
     rows:
       - [ext-307]
   - id: ext-291
-    name: "with autopilot on and nobody to ask, an extension's write to a hook or the config of a git repository whose folder isn't named .git fails with permission denied, while a file in an ordinary folder named hooks is written"
+    name: "with autopilot off and nobody to ask, an extension's write to a hook or the config of a git repository whose folder isn't named .git fails with permission denied, while a file in an ordinary folder named hooks is written"
     steps:
       - id: cmds
         do: zest.run
@@ -861,11 +877,11 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-291-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]"] }
+        with: { command: wx-cfg, args: ["ext-291-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: wx-print, args: ["ext-291-${run.id}", project, --autopilot, "Named for ${run.id}"] }
+        with: { command: wx-print, args: ["ext-291-${run.id}", project, "Named for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Named ${run.id}.\n" }
           contains: { $.stderr_text: ["⚑ x was refused files.write e291-${run.id}/bare/hooks/pre-commit (", "⚑ x was refused files.write e291-${run.id}/bare/config (", "⚑ x changed 1 file"] }
@@ -891,7 +907,7 @@ tables:
     rows:
       - [ext-291]
   - id: ext-132
-    name: "D10-4: a tool the model calls opens a secret-looking file only after a y; with nobody to ask the open fails with permission denied and a denied record, a second open of it in the same request fails without asking, and an ordinary file reads and writes"
+    name: "D10-4: with autopilot off a tool the model calls opens a secret-looking file only after a y; after n the open fails with permission denied, a second open of it in the same request fails without asking, and an ordinary file reads and writes"
     steps:
       - id: secret
         do: zest.run
@@ -918,15 +934,48 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-132-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}\n\n[permissions]\nautopilot_asks = [\"protected-files\"]"] }
+        with: { command: wx-cfg, args: ["ext-132-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: run
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
         do: zest.run
-        with: { command: wx-print, args: ["ext-132-${run.id}", project, --autopilot, "Secret for ${run.id}"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e132-${run.id}", "--config=../zest-home/wx/ext-132-${run.id}/config.toml", "Secret for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Secret ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused files.read e132-${run.id}/.env (", "⚑ x changed 1 file"] }
-          excludes: { $.stderr_text: ["×2"] }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Y or Enter"] }
+      - id: tool-allow
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: secret-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Read this file?", "e132-${run.id}/.env", "asked by the extension x (its tool "] }
+      - id: secret-deny
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Secret ${run.id}." }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

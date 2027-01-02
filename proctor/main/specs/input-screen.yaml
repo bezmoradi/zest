@@ -1978,7 +1978,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Commands +run without asking, except 6 of 15 kinds of action\n    Edits +apply without asking, except 6 of 15 kinds of action\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Commands +run without asking, except for your ask and deny rules\n    Edits +apply without asking\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
@@ -3890,7 +3890,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  ▸ Autopilot           off                       Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  ▸ Autopilot           off                       Run commands and edits without asking\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
@@ -4639,7 +4639,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /permissions\n\n  ↑↓ to move · [^\n]*\n  ▸ Add a rule\n\n  Autopilot asks about · .*\n\n  Built-in · [^\n]*\n    sudo .*\n\n  Saved in\s[^─]*\n\n  [^\s·]+ · read-only · autopilot on · Opus 5\.6 \(default\) · \$[0-9.]+\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n› /permissions\n\n  ↑↓ to move · [^\n]*\n  ▸ Add a rule\n\n  Ask · [^\n]*\n    sudo .*\n\n  Saved in\s[^─]*\n\n  [^\s·]+ · read-only · autopilot on · Opus 5\.6 \(default\) · \$[0-9.]+\n\n*' }
       - id: to-26
         do: zest.run
         wait: 300ms
@@ -5253,12 +5253,12 @@ scenarios:
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/ins200-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"off\"\n\n[permissions]\nautopilot_asks = []\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/ins200-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"off\"\n\n[permissions]\nask = []\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "keys/ins200-${run.id}/config.toml" }
-        expect: { contains: { $.text: "autopilot_asks = []" } }
+        expect: { contains: { $.text: "ask = []" } }
       - id: answer
         do: anthropic.respond
         as: answers

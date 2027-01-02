@@ -106,76 +106,9 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "\nUse `zest config [command] --help` for more information about a command.\n" }
-  - id: cit-03-the-model-reads-a-refused-name-as-it-is
-    name: the reason of a refused command that the model reads has backticks around Zest's own command, and the file name in it keeps the backticks it has
-    steps:
-      - id: head
-        do: zest.run
-        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: objects
-        do: zest.run
-        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/objects/keep", ""] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: refs
-        do: zest.run
-        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.git/refs/keep", ""] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: ignore
-        do: zest.run
-        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/.gitignore", "*.key\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: key
-        do: zest.run
-        with: { command: fixture, args: [write, "hostile/cit03-${run.id}/proj/my`own`.key", "kept\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: answers
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "rm 'my`own`.key'" } } }] } }
-            - { anthropic: { text: "Told ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: judge.run
-        with: { command: clean-print, args: ["cit03-${run.id}", "--autopilot", "Delete the key of ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 3, $.stdout_text: "Told ${run.id}.\n" }
-          contains: { $.stderr_text: "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: my`own`.key" }
-      - id: told
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-          contains:
-            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes what git ignores, which `/undo` can't bring back: my`own`.key, and nobody could approve"
-      - id: kept
-        do: files.read
-        with: { root: hostile, path: "cit03-${run.id}/proj/my`own`.key" }
-        expect: { equal: { $.text: "kept\n" } }
   - id: cit-04-approvals-show-every-backtick
-    name: on a screen with colors an approval question shows the command, the path, the diff and the file name in its reason with every backtick, also one around a command of Zest's, while Zest's own words in the reason show their command without backticks
+    name: "on a screen with colors an approval question shows the command, the path and the diff with every backtick, also one around a command of Zest's"
     steps:
-      - id: head
-        do: zest.run
-        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: objects
-        do: zest.run
-        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/objects/keep", ""] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: refs
-        do: zest.run
-        with: { command: fixture, args: [write, "project/cit04-${run.id}/.git/refs/keep", ""] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: ignore
-        do: zest.run
-        with: { command: fixture, args: [write, "project/cit04-${run.id}/.gitignore", "*.key\n"] }
-        expect: { equal: { $.exit_code: 0 } }
       - id: key
         do: zest.run
         with: { command: fixture, args: [write, "project/cit04-${run.id}/my`zest update`.key", "kept\n"] }
@@ -232,8 +165,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["► rm 'my`zest update`.key'\n", "it deletes what git ignores, which /undo can't bring back: my`zest update`.key\n"] }
-          excludes: { $.stdout_text: ["`/undo`"] }
+          contains: { $.stdout_text: ["► rm 'my`zest update`.key'\n"] }
       - id: command-denied
         wait: 500ms
         do: zest.run

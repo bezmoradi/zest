@@ -83,11 +83,6 @@ func (m *model) readLists(p *settingsPanel) error {
 	if err != nil {
 		return err
 	}
-	rules, err := m.cfg.Settings.SavedRules()
-	if err != nil {
-		return err
-	}
-	p.values[autopilotAsksKey] = ConfigKey{Value: askKindsSummary(rules.Kinds)}
 	p.values[serversKey] = ConfigKey{Value: serversSummary(servers)}
 	p.values[toolsKey] = ConfigKey{Value: toolsSummary(tools)}
 	return nil
@@ -246,5 +241,5 @@ func (e toolTimeError) Error() string { return keyNamed(e.cause.Error(), e.key, 
 func (e toolTimeError) Unwrap() error { return e.cause }
 
 func (s setting) isList() bool {
-	return slices.Contains([]settingKind{settingAskKinds, settingServers, settingTools}, s.kind)
+	return slices.Contains([]settingKind{settingServers, settingTools}, s.kind)
 }

@@ -270,28 +270,12 @@ specifications:
     path: specs/always-asks.yaml
   - id: autopilot
     path: specs/autopilot.yaml
-  - id: autopilot-list
-    path: specs/autopilot-list.yaml
-  - id: autopilot-git
-    path: specs/autopilot-git.yaml
-  - id: autopilot-programs
-    path: specs/autopilot-programs.yaml
-  - id: autopilot-kinds
-    path: specs/autopilot-kinds.yaml
-  - id: autopilot-screens
-    path: specs/autopilot-screens.yaml
-  - id: autopilot-dont-ask
-    path: specs/autopilot-dont-ask.yaml
+  - id: simple-autopilot-review
+    path: specs/simple-autopilot-review.yaml
+  - id: autopilot-asks
+    path: specs/autopilot-asks.yaml
   - id: known-rules
     path: specs/known-rules.yaml
-  - id: autopilot-scripts
-    path: specs/autopilot-scripts.yaml
-  - id: autopilot-paths
-    path: specs/autopilot-paths.yaml
-  - id: autopilot-writes
-    path: specs/autopilot-writes.yaml
-  - id: autopilot-known
-    path: specs/autopilot-known.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start

@@ -414,10 +414,6 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
 	notices = append(notices, extensions.notices...)
-	auto, homeNotice := configuredAutopilot(cfg.Autopilot, homeRefusesAutopilot(rootHoldsHome(root), cfg.User.AskKinds()))
-	if homeNotice != "" {
-		notices = append(notices, homeNotice)
-	}
 	sh, err := h.shellFor(ctx, root)
 	if err != nil {
 		return acpWorkspace{}, err
@@ -503,7 +499,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
 	}, agentservices.SessionConfig{ZestVersion: zestVersion, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays, ResumeCommand: h.resumeCommand})
-	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto, extensions: extensions.active}, nil
+	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: cfg.Autopilot, extensions: extensions.active}, nil
 }
 
 func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error) {
@@ -601,11 +597,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		return acp.Session{}, err
 	}
 	w.saved.use(folders)
-	policy, err := newPolicy(setup.Prompter, h.allowlist, always(h.cfg), rootHoldsHome(w.Header.Root))
-	if err != nil {
-		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, err
-	}
+	policy := newPolicy(setup.Prompter, h.allowlist, always(h.cfg), rootHoldsHome(w.Header.Root))
 	settings.ExploreApprover = exploreApprover(w.Header.Root, h.cfg.Paths)
 	settings.Asker = setup.Asker
 	settings.SizeKey = sizeKeyOf(h.cfg)

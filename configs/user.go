@@ -24,7 +24,6 @@ import (
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
@@ -60,7 +59,6 @@ type User struct {
 	Allow                []permission.Entry
 	Deny                 []permission.Entry
 	Ask                  []permission.Entry
-	AutopilotAsks        *asks.Set
 	CompactAtTokens      int
 	Theme                string
 	Notify               string
@@ -144,11 +142,8 @@ func (u User) Asklist() permission.Asklist {
 	return permission.Asklist{Entries: append([]permission.Entry(nil), u.Ask...)}
 }
 
-func (u User) AskKinds() asks.Set {
-	if u.AutopilotAsks == nil {
-		return asks.Defaults()
-	}
-	return slices.Clone(*u.AutopilotAsks)
+func unsetUser() User {
+	return User{Ask: permission.StartingAsklist()}
 }
 
 func (p Paths) UserConfig() string {
@@ -197,7 +192,7 @@ func loadUserFile(path string, required bool) (User, error) {
 		if required {
 			return User{}, userError(path, "there is no such file (given with `--config`)")
 		}
-		return User{}, nil
+		return unsetUser(), nil
 	}
 	if err != nil {
 		return User{}, userError(path, "%v", err)
@@ -305,7 +300,8 @@ type userDecoder struct {
 }
 
 func validateUser(path string, doc map[string]any) (User, error) {
-	d := &userDecoder{path: path, user: User{named: namedKeys("", doc)}}
+	d := &userDecoder{path: path, user: unsetUser()}
+	d.user.named = namedKeys("", doc)
 	if err := d.keys("", doc, "schema_version", "model", "explore", "builder", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "instructions", "undo", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry", "extensions"); err != nil {
 		return User{}, err
 	}
@@ -705,16 +701,9 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "autopilot_asks", "allow", "deny", "ask", "allow_mcp_tools", "allow_extension_tools")
+	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools", "allow_extension_tools")
 	if err != nil || t == nil {
 		return err
-	}
-	if raw, set := t["autopilot_asks"]; set {
-		kinds, problem := decodeAskKinds(raw)
-		if problem != "" {
-			return d.err("%s", problem)
-		}
-		d.user.AutopilotAsks = &kinds
 	}
 	if d.user.AllowMCPTools, err = d.mcpTools(t); err != nil {
 		return err
@@ -728,7 +717,9 @@ func (d *userDecoder) permissions(doc map[string]any) error {
 	if d.user.Deny, err = d.permissionEntries(t, "deny"); err != nil {
 		return err
 	}
-	d.user.Ask, err = d.permissionEntries(t, "ask")
+	if d.user.Names(askKey) {
+		d.user.Ask, err = d.permissionEntries(t, "ask")
+	}
 	return err
 }
 

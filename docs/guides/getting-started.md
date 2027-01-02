@@ -6,7 +6,7 @@ This guide assumes Zest is installed and has a key or a sign-in ([Installation](
 
 - **Commit or stash your work.** [`/undo`](../reference/commands.md#undo) takes back the file changes of your last task, but only in the project's files that git doesn't ignore. Nothing brings back what a command did anywhere else, such as ignored files, files outside the project or a `git push`; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
 - **Know what it costs.** Every request costs money or uses up your plan, and there is no spending limit until you set one: [What it costs](providers.md#what-it-costs).
-- **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and autopilot covers every unprotected file below it. Started in your home folder or above it, that would include files such as `~/.ssh/config` and your shell's startup files, so Zest refuses to turn autopilot on there, unless you turned off the kind `delete-outside`.
+- **Start Zest in the project folder.** The folder you start in is the session root: commands start there, and "inside the project" means under it. Don't start in your home folder or above it: reads and searches ask there, and `/undo` doesn't work.
 
 ## Your first task
 
@@ -122,16 +122,16 @@ A call is refused when any command in it matches, also inside a pipeline, a `&&`
 
 ## Autopilot
 
-With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. It still asks about six kinds of action: deleting outside the project, `sudo`, `git push` and publishing, changes in the cloud, wiping a disk and changing Zest's own rules. Nine more are off until you turn them on, such as throwing away git work, so `git reset --hard` runs ([all 15](../reference/commands.md#what-autopilot-still-asks-for)). Choose them in `/permissions`, or press `D` at a question to stop that kind. Add commands of your own to [`permissions.ask`](../reference/config.md#the-ask-list). Each prompt names its reason, and Zest tells you when [these rules changed](../reference/commands.md#when-your-permission-rules-changed) since you last used it.
+Autopilot runs commands and edits without asking, so Zest can keep working while you're away. Use it only where you can afford a mistake, or with [`--isolate`](../reference/isolation.md).
 
-Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
+Zest doesn't check what a command would do: `rm -r ~/old` and `git reset --hard` run at once. It stops only at a command on your deny list or your ask list, which starts with a few, such as `sudo`, `git push` and `rm -rf`, and before a change to its own settings. [Autopilot](../reference/autopilot.md) has the whole list and how to change it. Zest tells you when [these rules changed](../reference/commands.md#when-your-permission-rules-changed) since you last used it.
 
-A line at the start says whether it is on, and while it is on, the line above the input says `autopilot on`, or `autopilot on, no limits` once you turned every kind off and have no ask or deny rule. Turn it on in one of these ways:
+A line at the start says whether it is on, and while it is on, the line above the input says `autopilot on`, or `autopilot on, no limits` once your ask list and your deny list are both empty. Turn it on in one of these ways:
 
 - Shift+Tab, or `/autopilot on`: for this session, until Shift+Tab again or `/autopilot off`. A resumed session starts with it off.
 - `zest --autopilot`: on from the start, in every session of this invocation.
 
-Neither works when the session root is your home folder or holds it, unless you turned off the kind `delete-outside`. Autopilot checks what a command says, not what the programs it starts do, and `/undo` takes back only the file changes made in the project, so keep your work committed.
+`/undo` takes back only the file changes made in the project, so keep your work committed.
 
 ## Stopping and exiting
 
@@ -160,7 +160,7 @@ zest sessions rm 20261210-174347-66250a58
 
 `--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. `/model <id>` switches the model from the next request in the same session and, unless you choose `this session only`, saves it as the default for new sessions, and a resumed session continues with the model it last used; `--model` when you resume switches it the same way, while `model.id` in the config file doesn't. Only one Zest process can use a session at a time.
 
-If Zest stopped in the middle of an action, for example after a crash, resuming the session never runs that action again. An action that may or may not have happened is marked *outcome unknown*, and if the model asks for the same action again, Zest asks you; under autopilot it runs it and says so, unless you turned on the kind `repeats`. If a command from before the crash is still running, the UI asks whether to wait for it (`W`), terminate it (`T`, offered only when Zest can confirm it is the same process) or carry on (`C`); `--print` names the command and its process group, runs nothing and exits 1.
+If Zest stopped in the middle of an action, for example after a crash, resuming the session never runs that action again. An action that may or may not have happened is marked *outcome unknown*, and if the model asks for the same action again, Zest asks you; under autopilot it runs it and says so. If a command from before the crash is still running, the UI asks whether to wait for it (`W`), terminate it (`T`, offered only when Zest can confirm it is the same process) or carry on (`C`); `--print` names the command and its process group, runs nothing and exits 1.
 
 ## Run once with `--print`
 
@@ -185,7 +185,7 @@ Approvals in `--print`:
 
 - With a terminal, Zest asks on it: `Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:`. `S` also runs the exact same command without asking until this run ends, and `A` adds it to your allowlist, for every later run too. A call that can't be allowed for longer, such as an edit, offers only `Y` and `N`. Enter alone means no ([every answer](../reference/commands.md#at-a---print-prompt)).
 - Without a terminal, as in CI, every call that needs approval is denied, and Zest exits with code 3 after the run. Allowlisted commands still run.
-- `--autopilot` runs every call except the few autopilot still asks for, which are denied and make Zest exit with code 3. Never use it on input you don't control, such as issue or pull request text: it is close to running that text as a script, with your key readable.
+- `--autopilot` runs every call. Only a command on your ask list, or one that could change [Zest's own settings](../reference/autopilot.md#what-still-stops-it), is denied and makes Zest exit with code 3. Never use it on input you don't control, such as issue or pull request text: it is close to running that text as a script, with your key readable.
 
 When anything ran without asking, the run ends with a line that counts it by kind and reason, such as `zest: ran without asking: 3 commands (allowlist), 2 edits (autopilot)`, on stderr in `--print` and at the end of the run in the session. With `--output jsonl` the line is left out, and each such call has a `decision` record with its `source` instead. The reasons are the allowlist, a command you allowed for the session (`session grant`), autopilot, `--isolate`, `/review` and `an extension with no asking door`; reads that never ask, such as loading a skill or reading a file inside the project, aren't counted, while a read outside the project that autopilot ran is.
 

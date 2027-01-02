@@ -11,6 +11,8 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
+const gitEntry = ".git"
+
 func ownGitFolder(top string) (string, error) {
 	entry := filepath.Join(top, gitEntry)
 	info, err := os.Stat(entry)

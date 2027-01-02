@@ -69,7 +69,7 @@ It asks as [read](read.md#when-it-asks) does for the folder or file named in `pa
 | the folder with [the older part of this conversation](read.md#the-older-part-of-a-conversation), or a file in it | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |
 | Zest's own config and state folders otherwise, and on Linux Zest's own process folder under `/proc`, after following links | refused, even under autopilot |
 
-Under [autopilot](commands.md#autopilot), a search outside the project runs without asking; one whose path has a secret-looking name, or is another process's environment under `/proc`, still asks while the kind [`protected-files`](commands.md#what-autopilot-still-asks-for) is on, which it isn't until you turn it on. Under `--isolate`, it searches only inside the project and the older part of this conversation. A search is never part of an "allow these N" prompt.
+Under [autopilot](commands.md#autopilot), every other search runs without asking, one of a path with a secret-looking name or outside the project too. Under `--isolate`, it searches only inside the project and the older part of this conversation. A search is never part of an "allow these N" prompt.
 
 ## Where it shows
 

@@ -17,7 +17,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-local, args: ["Keep the shell for ${run.id}"] }
+        with: { command: print-local, args: [--autopilot, "Keep the shell for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Still beating for ${run.id}.\n" }
       - id: requests
@@ -47,12 +47,12 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-local, args: ["Detach a program for ${run.id}"] }
+        with: { command: print-local, args: [--autopilot, "Detach a program for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Detached checked for ${run.id}.\n" }
       - id: after
         do: zest.run
-        with: { command: print-local, args: ["Look again for ${run.id}"] }
+        with: { command: print-local, args: [--autopilot, "Look again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Checked again for ${run.id}.\n" }
       - id: requests
@@ -80,7 +80,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-local, args: ["Leave programs behind for ${run.id}"] }
+        with: { command: print-local, args: [--autopilot, "Leave programs behind for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Leftovers checked for ${run.id}.\n" }
       - id: requests

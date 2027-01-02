@@ -79,12 +79,11 @@ When a change applies: [saved on one of Zest's screens](commands.md#when-a-saved
 | `read.max_lines` | `2000` | The most lines one call of the [read tool](read.md) returns, before its 64 KiB cap: a whole number from 1 to 8192, since a numbered line takes at least 8 bytes and more never fit. The tool's description and its footer state it. It applies as [every setting of its kind](commands.md#when-a-saved-setting-applies). |
 | `read.max_line_chars` | `2000` | Where the read tool cuts a long line, which then ends in `…`: a whole number of characters from 1 to 65536. The tool's description and its footer state it. It applies as [every setting of its kind](commands.md#when-a-saved-setting-applies). |
 | `instructions.max_bytes` | `32768` | How many bytes of [instruction files](files.md#instruction-files) Zest sends in total: a whole number from 1024 to 262144 (256 KiB). A file that would go past it is skipped with a notice. The files go with every request, so a higher limit costs more and leaves less room for the work: 256 KiB is about 65,000 tokens. It applies as [every setting of its kind](commands.md#when-a-saved-setting-applies). |
-| `undo.enabled` | `true` | `false` takes and stores no [undo snapshots](commands.md#when-zest-takes-no-snapshots) of the project's files, so nothing waits for one, and `/undo` and `/fork <n> undo` can't bring files back, also not those autopilot deletes without asking, which Zest warns about when autopilot is on. It applies as [every setting of its kind](commands.md#when-a-saved-setting-applies). |
+| `undo.enabled` | `true` | `false` takes and stores no [undo snapshots](commands.md#when-zest-takes-no-snapshots) of the project's files, so nothing waits for one, and `/undo` and `/fork <n> undo` can't bring files back, also not those autopilot deletes, which Zest warns about when autopilot is on. It applies as [every setting of its kind](commands.md#when-a-saved-setting-applies). |
 | `isolate.image` | `docker.io/library/buildpack-deps:trixie`, [pinned by digest](isolation.md#the-image) | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
 | `permissions.deny` | `[]` | Commands that never run, whatever else allows them; see [the deny list](#the-deny-list). |
-| `permissions.ask` | `[]` | Commands that still ask under autopilot; see [the ask list](#the-ask-list). |
-| `permissions.autopilot_asks` | the six that are on at first | The kinds of question autopilot asks, such as `["publish", "cloud"]`; see [What autopilot asks about](#what-autopilot-asks-about). |
+| `permissions.ask` | 15 entries, such as `sudo *` and `rm -rf *` | Commands that still ask under autopilot; see [the ask list](#the-ask-list). |
 | `permissions.allow_mcp_tools` | `[]` | MCP tools that run without asking while their server offers them unchanged, each a table `{ tool = "<server>__<tool>", fingerprint = "<64 hex digits>" }`: `tool` as the model sees it, at most 64 letters, digits, `_` and `-`, named once; `fingerprint` the tool's SHA-256 that `zest mcp list` shows; for a server that an editor names, it also covers the server's program and arguments, or its address. A bare tool name is refused. `A` at an MCP approval prompt adds one, or saves a changed tool's new fingerprint. See [MCP servers](mcp.md#fingerprints). |
 | `permissions.allow_extension_tools` | `[]` | Extension tools that run without asking while their extension's module is unchanged, each a table `{ tool = "x_<extension>__<tool>", sha256 = "<64 hex digits>" }`: `tool` as the model sees it, named once; `sha256` the module's SHA-256, as the extension's `[[extensions]]` entry holds it. `A` at an extension tool's approval prompt adds one, or saves a changed module's new SHA-256. It never skips the question for a tool whose extension holds a `files` grant reaching outside the project. See [extensions](extensions.md). |
 | `mcp.servers.<name>` | none | An MCP server Zest starts (`command`, `args`, `cwd`: the folder it starts in, your home folder when unset) or reaches (`url`, `client_id`, `issuer`, and `headers`, which name the environment variables that hold its keys, never one with a provider's API key), with `tools` (the server's tools the model is offered; unset offers them all, and an empty list is refused) or `exclude_tools` (the ones to leave out), `start_timeout_seconds` (default 30) and `call_timeout_seconds` (default 120). `zest config show` shows each server's `headers`, `tools` and `exclude_tools`, never a key. See [MCP servers](mcp.md#setting-up-a-server). |
@@ -153,7 +152,7 @@ The rules, the refusals and the moment a change applies are those of [`explore.m
 
 `agent.autopilot` and `agent.read_only` count in the terminal UI, with `--print` and under `zest acp`.
 
-- What autopilot still asks and the deny list stay as they are with `agent.autopilot = true`. When the session root is your home folder or holds it and [`delete-outside`](#what-autopilot-asks-about) is on, the session starts with autopilot off and a notice says why, instead of the refusal `--autopilot` gets.
+- [The ask list and the deny list](autopilot.md#what-still-stops-it) hold as they do with `--autopilot`.
 - Shift+Tab, `/autopilot` and `/read-only` switch the mode for the session only. The Autopilot and Read-only rows of `/settings` can also save the key ([Session-only or saved](commands.md#session-only-or-saved)), and so can `zest config set`.
 - A value saved in `/settings` holds at once and for every session opened after it; one changed elsewhere applies after `/reload` or `/new`.
 
@@ -310,7 +309,7 @@ zest config remove hooks 1
 zest config remove mcp.servers files
 ```
 
-They take the list keys: `permissions.autopilot_asks`, whose entry is [a kind of question](#what-autopilot-asks-about), `permissions.allow`, `permissions.deny` and `permissions.ask`, whose entry is a rule, and `hooks`, `tools`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools` and `mcp.servers`, whose entry is one TOML inline table holding the keys of one entry as its page lists them. `zest permissions add` and `remove` ([Commands](commands.md)) do the same for the three rule lists; `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name and reads the fingerprint from the server.
+They take the list keys: `permissions.allow`, `permissions.deny` and `permissions.ask`, whose entry is a rule, and `hooks`, `tools`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools` and `mcp.servers`, whose entry is one TOML inline table holding the keys of one entry as its page lists them. `zest permissions add` and `remove` ([Commands](commands.md)) do the same for the three rule lists; `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name and reads the fingerprint from the server.
 
 - **A rule** is a command's words, such as `npm test`, which becomes the exact entry `["npm", "test"]`, or words ending in `*`, such as `npm *`, which becomes the prefix entry `{ prefix = ["npm"] }`. Each word must be plain, as in [the allowlist](#the-allowlist): no quotes, spaces or shell characters.
 - **An `mcp.servers` entry** also holds `name = "…"`, the server's name, which becomes its table, `[mcp.servers.<name>]`. A server starts in your home folder unless its `cwd` names another, never in the project, so give `command` and any folder in `args` as full paths ([MCP](mcp.md)).
@@ -318,7 +317,7 @@ They take the list keys: `permissions.autopilot_asks`, whose entry is [a kind of
 - **`zest config remove`** takes a rule as `zest config add` takes it, the name of a command tool, server, MCP tool or extension tool, or an entry's number as `zest config show` lists it, counting from 1; a hook has no name, so it takes only its number. It removes a rule or an allowed tool with the comment behind it on its line, unless another entry stands on that line too, and a hook, tool or server with its `[[hooks]]`, `[[tools]]` or `[mcp.servers.<name>]` table, from its header to its last key, and the empty lines behind it. A comment on a line of its own above the entry or table, or below the table's last key, stays, since it can be about something else, such as a hook you switched off. It prints `Removed <entry> from <key> in <path>.` When the list held that entry more than once, it removes one and warns that the entry still applies.
 - Both write under the same lock and with the same atomic write as `zest config set`, keeping every other byte. The new file must pass every check loading makes and hold exactly the changed list, or nothing is written and they exit 2 with the problem; so do an unknown key, a key that holds one value, an entry that isn't one inline table, and an entry that isn't there. `telemetry.headers` is refused: its values are secrets, so you edit them by hand and they never land in your shell history.
 - A list written in a form they can't change safely is refused with exit code 2 and a message to edit it by hand: one inside an inline table, such as `permissions = { allow = [...] }`, hooks or tools as an array, such as `tools = [{ ... }]`, and a new rule list beside dotted keys, such as `permissions.allow = [...]`.
-- With autopilot on, the model running one of them through `bash`, on any key, still asks while the kind `zest-rules` is on ([Commands](commands.md#zest-commands-that-change-zests-rules)).
+- With autopilot on, the model running one of them through `bash`, on any key, still asks ([Commands](commands.md#zest-commands-that-change-zests-rules)).
 
 A running session reads its rules from the file again only on `/reload`, as for a change made by hand.
 
@@ -332,7 +331,7 @@ Allowlisted calls also run without a terminal, so a `--print` run whose calls we
 
 At a command's approval prompt, `A` (always allow) offers the exact entry for that command, such as `go test`, `P` shortens it to a prefix entry one word at a time, such as `go test *` and then `go *`, and `Y` writes it. `P` goes back to the exact entry instead of offering a prefix that:
 
-- would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`, and any command through `git bisect run`), also behind such a program, as in `env git *`, or `touch` when `permissions.ask` holds a `touch` entry;
+- would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`, and any command through `git bisect run`) while `git push` is on [your ask list](#the-ask-list), also behind such a program, as in `env git *`;
 - ends in a program that runs another, with no command after it, such as `env FOO=1 *`, `nice -n 5 *`, `stdbuf -o0 *` or `watch *`, since the command to run is then open. That holds for every one [the deny list](#the-deny-list) looks through; for `tmux`, `screen`, `parallel`, `gdb` and `lldb`, whose words can hold a command anywhere, `P` offers no prefix at all;
 - leaves open which git setting it changes, or names one outside the sections `advice`, `branch`, `color`, `column`, `commit`, `fetch`, `pull`, `push`, `rerere`, `status` and `user`, such as `git config *`, `git config core.hooksPath *` or `git config gc.auto *`. `git config user.name *` and `git config --get *` are offered;
 - reaches a shell, `eval`, `find`, `fd` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `bash *`, `sh -c *` or `git rebase *`. So `bash -c pwd` offers only its exact entry;
@@ -347,7 +346,7 @@ Zest writes the file atomically under a lock: it takes an advisory `flock` on a 
 `P` stops before a prefix with nothing but one of these programs and its options:
 
 - the ones that delete: `rm`, `rmdir`, `unlink`, `shred`, `srm`, `trash`, `trash-put`, `rmtrash`, `gio trash` and `gio remove`
-- the writers [autopilot](commands.md#autopilot) looks for: `tee`, `cp`, `mv`, `install`, `link`, `ln`, `rsync`, `ditto`, `truncate`, `touch`, `dd`, `patch`, `sort`, `sed`, `awk`, `tar`, `bsdtar`, `pax`, `cpio`, `unzip`, `plutil`, `curl`, `wget`, `scp`, `zip`, `7z`, `7za`, `7zr`, `7zz`, `rar`, `unrar`, `gpg`, `gpg2`, `base64`, `openssl`, `shuf`, `uniq`, `xxd`, `sqlite3`, `script`, `sponge`, the editors `ed`, `ex`, `vi`, `vim` and `nvim`, the compressors `gzip`, `gunzip`, `pigz`, `unpigz`, `bzip2`, `bunzip2`, `lbzip2`, `lbunzip2`, `pbzip2`, `xz`, `unxz`, `pixz`, `lzma`, `unlzma`, `lzip`, `lunzip`, `plzip`, `lrzip`, `lrunzip`, `lrzcat`, `lrzuntar`, `lrz`, `p7zip`, `compress`, `uncompress`, `zstd`, `zstdmt`, `pzstd`, `unzstd`, `lz4`, `unlz4`, `brotli` and `lzop`, the formatters `autopep8`, `black`, `clang-format`, `isort`, `ruff`, `shfmt` and `yapf`, and `dos2unix`, `unix2dos`, `mac2unix` and `unix2mac`
+- the ones that write files: `tee`, `cp`, `mv`, `install`, `link`, `ln`, `rsync`, `ditto`, `truncate`, `touch`, `dd`, `patch`, `sort`, `sed`, `awk`, `tar`, `bsdtar`, `pax`, `cpio`, `unzip`, `plutil`, `curl`, `wget`, `scp`, `zip`, `7z`, `7za`, `7zr`, `7zz`, `rar`, `unrar`, `gpg`, `gpg2`, `base64`, `openssl`, `shuf`, `uniq`, `xxd`, `sqlite3`, `script`, `sponge`, the editors `ed`, `ex`, `vi`, `vim` and `nvim`, the compressors `gzip`, `gunzip`, `pigz`, `unpigz`, `bzip2`, `bunzip2`, `lbzip2`, `lbunzip2`, `pbzip2`, `xz`, `unxz`, `pixz`, `lzma`, `unlzma`, `lzip`, `lunzip`, `plzip`, `lrzip`, `lrunzip`, `lrzcat`, `lrzuntar`, `lrz`, `p7zip`, `compress`, `uncompress`, `zstd`, `zstdmt`, `pzstd`, `unzstd`, `lz4`, `unlz4`, `brotli` and `lzop`, the formatters `autopep8`, `black`, `clang-format`, `isort`, `ruff`, `shfmt` and `yapf`, and `dos2unix`, `unix2dos`, `mac2unix` and `unix2mac`
 - others that change files or who may use them: `emacs`, `chmod`, `chown`, `chgrp` and `mkfs`, also as `mkfs.ext4` and the like
 - the ones that send files or connect: `sftp`, `ssh`, `nc`, `ncat`, `netcat`, `socat`, `ftp`, `lftp`, `rclone`, `gsutil` and `telnet`
 - the ones that publish or change the cloud: `npm`, `pnpm`, `yarn`, `cargo`, `docker`, `terraform`, `tofu`, `kubectl`, `helm`, `gh`, `aws`, `gcloud` and `az`
@@ -364,8 +363,8 @@ An allowlisted command runs with your permissions and no review. Known traps:
 - A project's own scripts and test runners (`go test`, `make`, `npm test`) run project code.
 - An entry's first word names a program that `bash` finds on `PATH`, so a project folder on `PATH` (an activated `.venv/bin`, `node_modules/.bin`, direnv's `PATH_add`) can turn an allowlisted `ls` into the project's own program. Zest checks for that ([below](#a-program-the-project-supplies)), but not everywhere.
 - `git log --output=<file>` and `git diff --output=<file>` write any file you can write, and `--ext-diff` runs a configured program, all with literal words.
-- With autopilot on, the model can write the files that allowlisted commands then run, such as a `Makefile` or `package.json`, without asking, and the next allowlisted `make` runs what it wrote. Only [the kinds you chose](commands.md#what-autopilot-still-asks-for) ask, so keep autopilot off, or use `--isolate`, in a project where that matters. Without autopilot every edit asks, and an edit of a [protected path](#protected-paths) asks on its own.
-- While [`delete-outside`](#what-autopilot-asks-about) is on, Zest refuses to turn autopilot on when the session root is your home folder or holds it, compared by path and by file identity, since autopilot would then cover files such as `~/.gitconfig`, `~/.ssh/config` and shell startup files: `--autopilot` stops with exit code 2 before anything is sent, `agent.autopilot = true` starts the session with autopilot off and a notice that says why, and Shift+Tab and `/autopilot on` say to start Zest in a project folder. Everything still works there, with a prompt each. With that kind off, autopilot works there too, and Zest warns that `/undo` has no snapshots there. When `/reload` finds it on again in such a session, autopilot goes off.
+- With autopilot on, the model can write the files that allowlisted commands then run, such as a `Makefile` or `package.json`, without asking, and the next allowlisted `make` runs what it wrote. So keep autopilot off, or use `--isolate`, in a project where that matters. Without autopilot every edit asks, and an edit of a [protected path](#protected-paths) asks on its own.
+- Autopilot works in your home folder too. It then covers files such as `~/.gitconfig`, `~/.ssh/config` and your shell's startup files, and `/undo` has no snapshots there.
 - [`/undo`](commands.md#undo) takes back only the file changes autopilot's commands and edits made in the project's files that git doesn't ignore, so commit first.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
@@ -387,7 +386,7 @@ Not caught:
 
 ## Protected paths
 
-Without autopilot, an edit of a protected path asks on its own, never in a [batch](commands.md#at-an-approval-prompt), with `asks: a protected path` as its reason. With autopilot on, most of them are written without asking; only [the kinds you chose](commands.md#what-autopilot-still-asks-for) ask.
+Without autopilot, an edit of a protected path asks on its own, never in a [batch](commands.md#at-an-approval-prompt), with `asks: a protected path` as its reason. With autopilot on they are written without asking, except those in Zest's own folders and the file `--config` names.
 
 These are protected in any folder of the project:
 
@@ -429,11 +428,11 @@ The deny list comes before everything else that decides a call: `--isolate`, aut
 It stops a command the model writes out, such as a `git push` you never want made, also behind the wrappers and inside the shell strings above. It misses the same command when:
 
 - another command does the same work: an entry for `git push` doesn't cover `git send-pack`, `git subtree push` or `git lfs push`, so give each its own entry;
-- it runs from a file or from another program's own settings: a script, a `Makefile` target, a `git` alias, a hook, or a heredoc or pipe fed to a shell (`bash <<EOF`, `echo "git push" | sh`);
-- `bash` itself runs a string later: an alias your shell's own files set, a nested shell's `BASH_ENV`, or a command inside a subscript or `PS4` whose text [Zest doesn't judge](autopilot.md#a-command-inside-a-value);
+- it runs from a file or from another program's own settings: a script, a `Makefile` target, a `git` alias, a hook, or a pipe into a shell whose text the command doesn't show, such as `cat list | sh` or `echo 'git push' | tee log | sh`;
+- `bash` itself runs a string later: an alias your shell's own files set, a nested shell's `BASH_ENV`, or some commands inside a subscript or `PS4`;
 - another program runs it that Zest doesn't follow: `ssh`, `tmux`, `screen`, `parallel`, a debugger such as `gdb`, a shell not named above, `sqlite3` with `.shell`, `.system` or `-init`, `awk` with `system()`, `vim` with `:!`, and the rest;
-- its words come from an expansion: `$GIT push`, `git $(echo push)`, `eval "$CMD"`, `bash -c "$CMD"`;
-- it is spelled another way: a symbolic link to `git` under another name, or another program's option before its subcommand, such as `npm --prefix . publish` against `{ prefix = ["npm", "publish"] }`. For `git` alone, Zest skips the options before the subcommand, so `git -C . push` and `git -c key=value push` match `{ prefix = ["git", "push"] }`;
+- its words come from an expansion, also of a variable the same command sets: `$GIT push`, `X=push; git $X`, `{git,push}`, `git $(echo push)`, `eval "$CMD"`, `bash -c "$CMD"`;
+- it is spelled another way: a symbolic link to `git` under another name, or another program's option before its subcommand, such as `npm --prefix . publish` against `{ prefix = ["npm", "publish"] }`, or `rm -r -f` against `{ prefix = ["rm", "-rf"] }`. For `git` alone, Zest skips the options before the subcommand, so `git -C . push` and `git -c key=value push` match `{ prefix = ["git", "push"] }`;
 - `xargs` adds the words from its input, so `xargs rm` matches `{ prefix = ["rm"] }` but not an exact entry such as `["rm", "-rf", "build"]`.
 
 Quotes and backslashes don't hide a word: `g"it" 'push'` and `g\it push` still match. It can also err the other way: when a wrapper has an option Zest doesn't know, a word that would be the option's value is checked as a command too, so such a call can be refused although it would never run the denied program.
@@ -442,7 +441,9 @@ To contain what commands can do, use `--isolate` ([isolation.md](isolation.md)) 
 
 ## The ask list
 
-`permissions.ask` lists commands that still ask while [autopilot](commands.md#autopilot) is on, on top of [the kinds it asks about](#what-autopilot-asks-about). It is empty by default, so autopilot runs every other command. Its entries are written like the deny list's and checked the same way: against every part of the call, behind the same wrappers and inside the same shell strings, up to 4 deep.
+`permissions.ask` lists commands that still ask while [autopilot](autopilot.md) is on. Without the key, the list is [the one Zest starts with](autopilot.md#the-ask-list). With it, only your own entries count, and `ask = []` means none.
+
+Its entries are written like the deny list's and checked the same way: against every part of the call, behind the same wrappers and inside the same shell strings, up to 4 deep.
 
 ```toml
 [permissions]
@@ -452,24 +453,13 @@ ask = [
 ]
 ```
 
-A matching call shows its prompt with `autopilot asks: <entry> is on your ask list (permissions.ask)`; with `--print` and no terminal it doesn't run, and Zest exits 3. With autopilot off every command asks anyway, so the list changes nothing then. An allowlisted command still runs without asking, since the allowlist is your own yes. `/reload` reads the list again. It misses a command in the same ways [the deny list](#the-deny-list-is-a-safety-net-not-a-security-boundary) does, so it's a convenience, not a boundary. While the list or the deny list has an entry, a command Zest can't read asks too, whatever kinds are on, since an entry may cover it.
+- **A matching call** shows its prompt with `autopilot asks: <entry> is on your ask list (permissions.ask)`. With `--print` and no terminal it doesn't run, and Zest exits 3.
+- **Your first change** in `/permissions`, or with `zest permissions add ask` or `remove ask`, writes the whole list to the file, so the other entries stay. To go back to the list Zest starts with, delete the `ask` key by hand.
+- **With autopilot off** every command asks anyway. The list then only decides that a command on it gets no `A` and no `S` at its prompt.
+- **An allowlisted command** still runs without asking, since the allowlist is your own yes.
+- **A command Zest can't check,** because it is nested more than 4 deep or too long, asks while the list has an entry.
 
-## What autopilot asks about
-
-`permissions.autopilot_asks` names the kinds of question [autopilot](commands.md#autopilot) asks. [Its page](commands.md#what-autopilot-still-asks-for) says what each kind covers.
-
-```toml
-[permissions]
-autopilot_asks = ["delete-outside", "other-user", "publish", "cloud", "disk", "zest-rules"]
-```
-
-- **Not set:** these six, or those of the release you run.
-- **Set:** exactly the kinds it names. A kind that a later release adds is off for you until you add it.
-- **`[]`:** autopilot asks about none of them. The ask and deny lists and read-only mode still hold.
-- **A word that is no kind, or a kind named twice,** makes the config invalid, and the message names every kind.
-- [`zest permissions on <kind>`](commands.md#zest-permissions) turns one on and `off` turns one off, starting from the six when the key isn't set; `zest config add permissions.autopilot_asks <kind>` and `remove` do the same. Each writes the whole list, in the order of the page, and says what changed: `autopilot no longer asks about git push and publishing, in <path>`. One that changes nothing says so and writes nothing. [`/permissions`](commands.md#rules-in-permissions) turns them on and off too.
-- `zest config set permissions.autopilot_asks '["publish", "cloud"]'` writes the whole list, and `unset` goes back to the six.
-- An open session takes the new list with `/reload`.
+`/reload` reads the list again. It misses a command in the same ways [the deny list](#the-deny-list-is-a-safety-net-not-a-security-boundary) does, so it's a convenience, not a boundary.
 
 ## Allowlisted git commands
 

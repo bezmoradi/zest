@@ -42,7 +42,6 @@ type Session struct {
 	AgentRunner        agentports.AgentRunner
 	OwnCommands        agentports.OwnCommands
 	Autopilot          permissionports.AutopilotSwitch
-	HomeRefusesAuto    bool
 	ReadOnly           agentports.ReadOnlySwitch
 	Builder            agentports.BuilderSwitch
 	BuilderAside       agentports.BuilderAside

@@ -83,7 +83,7 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		return ListChange{}, err
 	}
 	change := ListChange{Entry: label}
-	var asked []permission.Entry
+	var asked permission.Asklist
 	path, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
 		if src.Writing != nil {
 			held, err := heldAgain(src, key, block, old)
@@ -95,9 +95,13 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		if holdsEntry(key, old, block, label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
-		return addEntry(data, blank, key, block)
+		data, started, err := withStartingRules(data, old, blank, key)
+		if err != nil {
+			return nil, err
+		}
+		return addEntry(data, blank && !started, key, block)
 	}, func(old, updated User) bool {
-		asked = updated.Ask
+		asked = updated.Asklist()
 		before, after := renderList(key, old), renderList(key, updated)
 		if key == mcpServersKey {
 			return len(after) == len(before)+1 && slices.Contains(entryNames(key, updated), name) && containsAll(after, before)
@@ -110,7 +114,7 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		if parseErr != nil {
 			return change, parseErr
 		}
-		change.Warning = permission.AllowEntryWarning(entry, permission.Asklist{Entries: asked})
+		change.Warning = permission.AllowEntryWarning(entry, asked)
 	}
 	return change, err
 }
@@ -129,16 +133,6 @@ func RemoveListedEntry(ctx context.Context, src Sources, key, label string, nth 
 			return nil, goneError(key, label)
 		}
 		return at[nth-1 : nth], nil
-	})
-}
-
-func RemoveEveryEntry(ctx context.Context, src Sources, key, label string) (ListChange, error) {
-	return removeFound(ctx, src, key, func(_ User, labels []string) ([]int, error) {
-		at := placesOf(label, labels)
-		if len(at) == 0 {
-			return nil, goneError(key, label)
-		}
-		return at, nil
 	})
 }
 
@@ -162,7 +156,7 @@ func removeFound(ctx context.Context, src Sources, key string, find func(old Use
 	}
 	var change ListChange
 	var found []int
-	path, err := editList(ctx, src, key, func(data []byte, old User, _ bool) (_ []byte, err error) {
+	path, err := editList(ctx, src, key, func(data []byte, old User, blank bool) (_ []byte, err error) {
 		labels := listLabels(key, old)
 		if found, err = find(old, labels); err != nil {
 			if src.Writing == nil {
@@ -182,6 +176,9 @@ func removeFound(ctx context.Context, src Sources, key string, find func(old Use
 		change.Entry = labels[found[0]]
 		if slices.Contains(without(labels, found), change.Entry) {
 			change.Warning = key + " held " + change.Entry + " more than once, so it still applies"
+		}
+		if data, _, err = withStartingRules(data, old, blank, key); err != nil {
+			return nil, err
 		}
 		for _, i := range slices.Backward(found) {
 			if data, err = removeEntry(data, key, i, entryNames(key, old)); err != nil {
@@ -440,6 +437,14 @@ func addEntry(data []byte, blank bool, key, block string) ([]byte, error) {
 		return appendBlock(data, fmt.Appendf(nil, "schema_version = %d\n\n%s", UserSchemaVersion, block)), nil
 	}
 	return appendBlock(data, []byte("\n"+block)), nil
+}
+
+func withStartingRules(data []byte, old User, blank bool, key string) (out []byte, started bool, err error) {
+	if key != askKey || old.Names(askKey) {
+		return data, false, nil
+	}
+	out, err = addEntry(data, blank, key, strings.Join(renderList(key, old), ",\n"+entryIndent))
+	return out, true, err
 }
 
 func findEntry(key, which string, old User, labels []string) (int, error) {

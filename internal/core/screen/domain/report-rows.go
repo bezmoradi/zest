@@ -167,5 +167,5 @@ func putBehind(groups [][]string, before, row string) {
 }
 
 func SaysHowFreely(setting string) bool {
-	return slices.Contains([]string{"agent.autopilot", "permissions.autopilot_asks", "agent.read_only", "shell.runner"}, setting)
+	return slices.Contains([]string{"agent.autopilot", "agent.read_only", "shell.runner"}, setting)
 }

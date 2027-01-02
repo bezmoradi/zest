@@ -14,7 +14,6 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const completionLong = "The script lets Tab complete Zest's commands, options and values. Add your\n" +
@@ -127,8 +126,6 @@ func completeValues(root *cobra.Command) error {
 		"config remove":      completeListEntry,
 		"permissions add":    firstArgument(fixedWords(slices.Concat(ruleLists, []string{mcpList}))),
 		"permissions remove": firstArgument(fixedWords(slices.Concat(ruleLists, []string{mcpList, extensionList}))),
-		"permissions on":     firstArgument(fixedWords(append(askKindNames(), asks.Every))),
-		"permissions off":    firstArgument(fixedWords(append(askKindNames(), asks.Every))),
 		"mcp on":             firstArgument(serversThat(func(s configs.MCPServer) bool { return !s.Enabled })),
 		"mcp off":            firstArgument(serversThat(func(s configs.MCPServer) bool { return s.Enabled })),
 		"mcp login":          remoteServers,
@@ -253,21 +250,10 @@ func completeSetting(cmd *cobra.Command, args []string, typed string) ([]string,
 }
 
 func completeListEntry(_ *cobra.Command, args []string, typed string) ([]string, cobra.ShellCompDirective) {
-	switch {
-	case len(args) == 0:
-		return offer(append(configs.ListKeys(), configs.AskKindsKey), typed)
-	case len(args) == 1 && args[0] == configs.AskKindsKey:
-		return offer(askKindNames(), typed)
+	if len(args) == 0 {
+		return offer(configs.ListKeys(), typed)
 	}
 	return offer(nil, typed)
-}
-
-func askKindNames() []string {
-	var names []string
-	for _, kind := range asks.All() {
-		names = append(names, kind.Name())
-	}
-	return names
 }
 
 func typedSources(cmd *cobra.Command) configs.Sources {

@@ -693,7 +693,7 @@ scenarios:
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: isg-17-a-repeat-stays-in-the-container
-    name: under --isolate and --autopilot a command with sudo whose first run a crash cut off runs again in the container without asking, with a line that says it may happen twice, though autopilot asks about sudo on this computer
+    name: under --isolate and --autopilot a command with sudo whose first run a crash cut off runs again in the container without asking, with a line that says it may happen twice, though sudo is on the ask list
     steps:
       - id: answer
         do: anthropic.respond

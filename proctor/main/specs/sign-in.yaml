@@ -2956,7 +2956,7 @@ scenarios:
       - id: fake
         do: logins.start
         as: fake
-        with: {"command": "fake", "args": ["sg28-${run.id}", "--config", "\\n[permissions]\\nallow = [{ prefix = [\"cat\"] }]\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
+        with: {"command": "fake", "args": ["sg28-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
         expect: {"equal": {"$.started": true}}
       - id: fake-up
         do: logins.output
@@ -2971,12 +2971,12 @@ scenarios:
       - id: answers
         do: anthropic.respond
         as: answers
-        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_sg28_1\", \"call_id\": \"call_sg28_1\", \"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"cat ../zest-home/keys/sg28-${run.id}/chatgpt-login.json\\\"}\", \"status\": \"completed\", \"namespace\": \"zest\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 20}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Read ${run.id}\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"role\": \"assistant\", \"phase\": \"final_answer\", \"content\": [{\"type\": \"output_text\", \"text\": \"Read ${run.id}\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 5}}}\n\n"}]}
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_sg28_1\", \"call_id\": \"call_sg28_1\", \"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"cat ../zest-home/keys/sg2[8]-${run.id}/chatgpt-login.json\\\"}\", \"status\": \"completed\", \"namespace\": \"zest\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 20}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Read ${run.id}\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"role\": \"assistant\", \"phase\": \"final_answer\", \"content\": [{\"type\": \"output_text\", \"text\": \"Read ${run.id}\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 5}}}\n\n"}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: s05
         do: logins.run
-        with: {"command": "home", "args": ["sg28-${run.id}", "zest", "--print", "--output", "jsonl", "--trace", "Show it ${run.id}"]}
+        with: {"command": "home", "args": ["sg28-${run.id}", "zest", "--print", "--autopilot", "--output", "jsonl", "--trace", "Show it ${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["[Zest's API key, hidden]"]}, "excludes": {"$.stdout_text": ["proctor-plan-access", "proctor-plan-refresh"], "$.stderr_text": ["proctor-plan-access", "proctor-plan-refresh"]}}
         save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
       - id: received
@@ -2992,7 +2992,7 @@ scenarios:
         with: {"root": "state", "path": "keys/sg28-${run.id}/logs/trace-${sid}.jsonl"}
         expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "[Zest's API key, hidden]"}, "excludes": {"$.text": ["proctor-plan-access", "proctor-plan-refresh"]}}
 
-  - id: sg-29-autopilot-asks
+  - id: sg-29-signing-in-or-out-asks
     name: "under autopilot, a command that signs in to an account or out of one asks, in every form of the call, while zest key status runs"
     steps:
       - id: fake
@@ -3019,7 +3019,7 @@ scenarios:
       - id: s05
         do: logins.run
         with: {"command": "home", "args": ["sg29-${run.id}", "zest", "--print", "--autopilot", "Sign in ${run.id}"]}
-        expect: {"equal": {"$.exit_code": 3}, "contains": {"$.stderr_text": ["autopilot asks: it signs in to an account: zest key login;", "autopilot asks: it signs in to an account: zest key login --another-account;", "autopilot asks: it signs out of your account: zest key logout;"]}}
+        expect: {"equal": {"$.exit_code": 3}, "matches": {"$.stderr_text": "(?s)(?:.*autopilot asks: it can change Zest's own settings;){3}.*"}}
       - id: received
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "responses"}}

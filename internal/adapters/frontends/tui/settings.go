@@ -297,10 +297,6 @@ func (m *model) useReloaded(r Reloaded, used keyUse, why reloadFor) [][]cell {
 		r.OnReload = slices.DeleteFunc(r.OnReload, func(key string) bool { return key == itemsKey })
 		now = append(now, m.settingName(itemsKey))
 	}
-	if why == forSettings && m.autopilotOn && m.session.Autopilot != nil && !m.session.Autopilot.Autopilot() {
-		now = append(now, "autopilot off, as this folder holds your home folder")
-		m.autopilotOn = false
-	}
 	if len(now) > 0 {
 		rows = append(rows, m.reloadRow("applied now: ", now))
 	}

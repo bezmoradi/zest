@@ -3,14 +3,11 @@ package domain
 import (
 	"fmt"
 	"slices"
-
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const maxRuleLines = 5
 
 type Rules struct {
-	Kinds          asks.Set
 	Allow          []Entry
 	Deny           []Entry
 	Ask            []Entry
@@ -63,14 +60,6 @@ func (r Rules) ChangedTo(now Rules) RuleChanges {
 			out.tightened = append(out.tightened, text)
 		}
 	}
-	for _, kind := range asks.All() {
-		switch asked, asksNow := r.Kinds.Has(kind), now.Kinds.Has(kind); {
-		case asked && !asksNow:
-			add(true, "autopilot no longer asks about "+kind.Label())
-		case !asked && asksNow:
-			add(false, "autopilot asks about "+kind.Label())
-		}
-	}
 	before, after := r.listed(), now.listed()
 	for _, rule := range missingFrom(before, after) {
 		add(rule.loosens, "`"+shortSubject(rule.name)+"` was added to "+rule.listed)
@@ -108,10 +97,14 @@ func (k Known) News(now Rules, ending, seeAll string) []string {
 		return k.Rules.ChangedTo(now).Lines(ending, seeAll)
 	case k.Lost:
 		return []string{"your permission rules now: " + now.counted(seeAll)}
-	case len(now.listed()) == 0 && slices.Equal(now.Kinds, asks.Defaults()):
+	case slices.Equal(now.listed(), startingRules().listed()):
 		return nil
 	}
 	return []string{"first session with this config file: " + now.counted(seeAll)}
+}
+
+func startingRules() Rules {
+	return Rules{Ask: StartingAsklist()}
 }
 
 func (r Rules) counted(seeAll string) string {
@@ -122,8 +115,8 @@ func (r Rules) counted(seeAll string) string {
 			tools = "; 1 always allowed tool"
 		}
 	}
-	return fmt.Sprintf("autopilot asks about %d of %d kinds; %d allow, %d ask and %d deny rules%s; see %s",
-		len(r.Kinds), len(asks.All()), len(r.Allow), len(r.Ask), len(r.Deny), tools, seeAll)
+	return fmt.Sprintf("%d allow, %d ask and %d deny rules%s; see %s",
+		len(r.Allow), len(r.Ask), len(r.Deny), tools, seeAll)
 }
 
 func missingFrom(old, now []listedRule) []listedRule {

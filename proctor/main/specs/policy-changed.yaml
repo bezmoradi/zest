@@ -59,9 +59,9 @@ scenarios:
         expect:
           length: { $.lines: 16 }
           matches:
-            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":true\}'
             "$.lines[6]": '\{"seq":6,.*"type":"user_message",.*"text":"Resume with autopilot ${run.id}".*'
-            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":false\}'
             "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume without autopilot ${run.id}".*'
             "$.lines[12]": '\{"seq":12,.*"type":"run_completed".*'
             "$.lines[13]": '\{"seq":13,.*"type":"user_message",.*"text":"Resume unchanged ${run.id}".*'
@@ -199,10 +199,10 @@ scenarios:
           length: { $.lines: 7 }
           matches:
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
-            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["true","pc02-${run.id}"\]\},\{"words":\["pwd"\]\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["true","pc02-${run.id}"\]\},\{"words":\["pwd"\]\}\],"autopilot":false\}'
             "$.lines[3]": '\{"seq":3,.*"type":"user_message",.*"text":"Ask pc02 ${run.id}".*'
             "$.lines[5]": '\{"seq":5,.*"type":"run_completed".*'
-            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["pwd"\]\},\{"words":\["touch","pc02-${run.id}"\],"prefix":true\}\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[6]": '\{"seq":6,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"reload","allow":\[\{"words":\["pwd"\]\},\{"words":\["touch","pc02-${run.id}"\],"prefix":true\}\],"autopilot":false\}'
 
   - id: pc-03-always-allow
     name: always allow at a --print line prompt appends one policy_changed record inside the run, with trigger always_allow, the entry added and the whole allowlist after it, between the call's tool_requested and approval_resolved
@@ -280,7 +280,7 @@ scenarios:
           length: { $.lines: 14 }
           matches:
             "$.lines[4]": '\{"seq":4,.*"type":"tool_requested",.*'
-            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","run_id":"[0-9a-f]{16}","trigger":"always_allow","allow":\[\{"words":\["true","pc03-${run.id}"\]\},\{"words":\["touch","pc03-${run.id}-marker"\]\}\],"added":\{"words":\["touch","pc03-${run.id}-marker"\]\},"autopilot":false\}'
             "$.lines[6]": '\{"seq":6,.*"type":"approval_resolved",.*"allowed":true,"source":"user".*'
             "$.lines[12]": '\{"seq":12,.*"type":"snapshot_after",.*'
             "$.lines[13]": '\{"seq":13,.*"type":"run_completed".*'
@@ -386,9 +386,9 @@ scenarios:
         expect:
           length: { $.lines: 8 }
           matches:
-            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
-            "$.lines[3]": '\{"seq":3,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
-            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":true\}'
+            "$.lines[2]": '\{"seq":2,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
+            "$.lines[3]": '\{"seq":3,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":false\}'
+            "$.lines[4]": '\{"seq":4,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"autopilot","allow":\[\],"autopilot":true\}'
             "$.lines[5]": '\{"seq":5,.*"type":"user_message".*"hello pc05".*'
       - id: resume
         do: zest.start
@@ -421,7 +421,7 @@ scenarios:
         expect:
           length: { $.lines: 9 }
           matches:
-            "$.lines[8]": '\{"seq":8,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[8]": '\{"seq":8,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\],"autopilot":false\}'
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -652,7 +652,7 @@ scenarios:
         with: { root: state, path: "sessions/pc07-${run.id}.jsonl", format: lines }
         expect:
           matches:
-            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"autopilot_asks":\["delete-outside","other-user","publish","cloud","disk","zest-rules"\],"autopilot":false\}'
+            "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"autopilot":false\}'
             "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\. Files may have changed since your last turn, so read a file again before you rely on its content\.\\n\\nResume pc07 ${run.id}",.*"typed":"Resume pc07 ${run.id}".*'
           excludes: { "$.lines[9]": "pc07-${run.id}-marker" }
 

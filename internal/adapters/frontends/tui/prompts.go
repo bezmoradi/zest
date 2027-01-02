@@ -10,7 +10,6 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -20,10 +19,7 @@ const (
 
 	scrollNoteRows = 1
 
-	sessionAsk     = "Run this command now, and don't ask again for this exact command in this session?"
-	stopAskingAsk  = "Stop asking about %s under autopilot, in every project?"
-	turnedOnAgain  = "Turn it on again in `/permissions`."
-	stopAskingHint = "don't ask about this again"
+	sessionAsk = "Run this command now, and don't ask again for this exact command in this session?"
 
 	repeatNote = "it repeats %s whose outcome is unknown, so it asks; check its effects first"
 )
@@ -43,23 +39,17 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.session && !a.stopping && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
 }
 
 func (m *model) offersSession() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.session && !a.stopping && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
-}
-
-func (m *model) offersStopAsking() bool {
-	a := m.approval
-	unnamed := a.isEdit() && a.req.Action.Edit.Path == ""
-	return a.kind == promptApproval && !a.batch && !a.session && a.always == nil && !a.stopping && !unnamed && a.req.Offer.StopAsking != (asks.Kind{})
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
 }
 
 func (m *model) offersBatch() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.session && !a.stopping && a.always == nil && len(a.req.Batch) > 0
+	return a.kind == promptApproval && !a.batch && !a.session && a.always == nil && len(a.req.Batch) > 0
 }
 
 func (m *model) batchPathsKnown() bool {
@@ -122,8 +112,6 @@ func (m *model) actionTitle() string {
 		return "Always allow this command?"
 	case a.session:
 		return sessionAsk
-	case a.stopping:
-		return fmt.Sprintf(stopAskingAsk, a.req.Offer.StopAsking.Label())
 	}
 	return a.req.Action.AskTitle()
 }
@@ -159,8 +147,6 @@ func (m *model) approvalBody() []bodyLine {
 			m.addPrefixMeans(add, words, "allows "+m.revealLine(means))
 		}
 		add(span{"to    ", th.muted}, m.revealLine(a.req.Offer.AllowlistPath), th.plain)
-	case a.stopping:
-		m.addStopAsking(words, a.req.Offer.StopAsking)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
 	case a.isMCP():
@@ -183,9 +169,6 @@ func (m *model) approvalBody() []bodyLine {
 			words(span{"note: ", th.warning}, th.prose(permission.BackgroundLifetime+"; `/shells stop <id>` stops it sooner", th.warning)...)
 		}
 	}
-	if a.stopping {
-		return out
-	}
 	if a.kind == promptApproval && !a.batch && a.always == nil {
 		m.addFlags(words, a.req.Flags())
 	}
@@ -193,27 +176,9 @@ func (m *model) approvalBody() []bodyLine {
 		words(span{"", th.plain}, span{"asked by the extension " + m.escapeSymbols(m.revealLine(a.req.Extension)), th.warning})
 	}
 	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
-		words(span{"", th.plain}, m.reason(a.req.Reason)...)
+		words(span{"", th.plain}, span{m.askedWords(a.req.Reason), th.muted})
 	}
 	return out
-}
-
-func (m *model) addStopAsking(words addWords, kind asks.Kind) {
-	facts := []string{kind.About()}
-	if kind == asks.ZestRules {
-		facts = append(facts, modelChangesRules)
-	}
-	for _, fact := range append(facts, turnedOnAgain) {
-		words(span{"", m.th.plain}, m.th.prose(fact, m.th.plain)...)
-	}
-}
-
-func (m *model) reason(reason string) []span {
-	own, named := permission.OwnWords(reason)
-	if own == "" {
-		return []span{{m.askedWords(named), m.th.muted}}
-	}
-	return append(m.th.prose(own, m.th.muted), span{m.askedWords(named), m.th.muted})
 }
 
 func (m *model) addPrefixMeans(add addLine, words addWords, means string) {
@@ -309,7 +274,7 @@ func (m *model) addBatch(add addLine, words addWords, calls []permission.Approva
 		m.addBatchCall(add, words, call)
 		m.addFlags(words, call.Flags())
 		if call.Reason != "" {
-			words(span{"", th.plain}, m.reason(call.Reason)...)
+			words(span{"", th.plain}, span{m.askedWords(call.Reason), th.muted})
 		}
 	}
 }
@@ -435,7 +400,7 @@ func (m *model) promptFacts(bar string, inner int) []string {
 		return m.recoveryInfo(bar, inner)
 	case a.kind == promptQuestion:
 		return barred(bar, wrapSpans([]span{{m.askedWords(a.question.AllowsNothing()), th.muted}}, inner))
-	case a.kind == promptLeftovers, a.kind == promptLeave, a.always != nil, a.stopping:
+	case a.kind == promptLeftovers, a.kind == promptLeave, a.always != nil:
 		return nil
 	case a.batch:
 		for _, call := range a.batchCalls() {
@@ -678,8 +643,6 @@ func (m *model) promptKeys(seenAll bool) []span {
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
 		case a.always != nil, a.session:
 			return join(key("↓", what), no("back"), stop)
-		case a.stopping:
-			return join(key("↓", "read all of it first"), no("back"), stop)
 		case a.batch:
 			return join(key("↓", fmt.Sprintf("read all %d first", calls)), no(fmt.Sprintf("deny all %d", calls)), key("O", "one at a time"), stop)
 		case a.isEdit():
@@ -713,8 +676,6 @@ func (m *model) promptKeys(seenAll bool) []span {
 		return join(yes("add it and run"), key("P", "prefix entry"), no("back"), stop)
 	case a.session:
 		return join(key("Enter", "run it"), no("back"), stop)
-	case a.stopping:
-		return join(yes("stop asking and "+a.allows()), no("back"), stop)
 	case a.batch:
 		return join(yes(fmt.Sprintf("allow these %d", calls)), no(fmt.Sprintf("deny all %d", calls)), key("O", "one at a time"), stop)
 	}
@@ -724,9 +685,6 @@ func (m *model) promptKeys(seenAll bool) []span {
 	}
 	if m.offersSession() {
 		groups = append(groups, key("S", "session"))
-	}
-	if m.offersStopAsking() {
-		groups = append(groups, key("D", stopAskingHint))
 	}
 	return join(withBatch(all, append(groups, no(a.denies()), stop)...)...)
 }

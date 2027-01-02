@@ -105,7 +105,6 @@ type pendingApproval struct {
 	scrolled  bool
 	always    *alwaysChoice
 	session   bool
-	stopping  bool
 	batch     bool
 	repaint   bool
 	told      bool

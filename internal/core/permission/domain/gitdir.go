@@ -14,6 +14,7 @@ const (
 	gitEntryName  = ".git"
 	gitFileStart  = "gitdir:"
 	commonDirName = "commondir"
+	headFile      = "HEAD"
 	endsOfLine    = "\r\n"
 )
 

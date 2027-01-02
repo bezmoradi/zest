@@ -5,9 +5,7 @@ import (
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
-	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 type ownConfig struct {
@@ -63,11 +61,7 @@ func (o *ownConfig) writing(before, after configs.User) func(wrote bool) {
 func (o *ownConfig) takes(before, after configs.User) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	kinds := asks.Set(agentdomain.TakeOwnMembers(asks.All(), o.user.AskKinds(), before.AskKinds(), after.AskKinds()))
 	o.user = takeOwnChange(o.user, before, after)
-	if !slices.Equal(before.AskKinds(), after.AskKinds()) {
-		o.user.AutopilotAsks = &kinds
-	}
 }
 
 func (o *ownConfig) dropsModel() {

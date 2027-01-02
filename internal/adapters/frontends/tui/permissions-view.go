@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
@@ -27,17 +26,12 @@ type AllowedToolState struct {
 
 type PermissionsView struct {
 	Isolate        bool
-	Asks           asks.Set
 	Session        []permission.Entry
 	Allow          []permission.Entry
 	Deny           []permission.Entry
 	Ask            []permission.Entry
 	MCPTools       []AllowedToolState
 	ExtensionTools []AllowedToolState
-}
-
-func (v PermissionsView) rules() permission.Rules {
-	return permission.Rules{Kinds: v.Asks, Allow: v.Allow, Deny: v.Deny, Ask: v.Ask}
 }
 
 func (m *model) permissionsCommand(args []string) {
@@ -52,7 +46,8 @@ func (m *model) permissionsScreen() listScreen {
 	view := m.cfg.Permissions()
 	s := listScreen{actions: actions{}, safety: true}
 	s.rows = []screen.Record{{Name: addRuleLabel, Action: s.actions.named("add", m.addRule)}}
-	add := func(title, about string, rows []screen.Record, err error) {
+	addSaved := func(title, about, key string, inUse []screen.Record) {
+		rows, err := m.withSaved(s.actions, key, inUse)
 		if err != nil && s.problem == "" {
 			s.problem = m.errorText(err)
 		}
@@ -61,18 +56,10 @@ func (m *model) permissionsScreen() listScreen {
 		}
 		s.rows = append(s.rows, rows...)
 	}
-	addSaved := func(title, about, key string, inUse []screen.Record) {
-		rows, err := m.withSaved(s.actions, key, inUse)
-		add(title, about, rows, err)
-	}
-	inUse := view.rules()
-	saved, err := m.savedRules(inUse)
-	add(askKindsTitle, askKindsSummary(saved.Kinds), m.askKindRows(s.actions, inUse.Kinds, saved.Kinds, err), err)
 	for _, list := range ruleLists {
 		entries := map[string][]permission.Entry{allowKey: view.Allow, denyKey: view.Deny, askKey: view.Ask}[list.key]
 		addSaved(list.title, list.about, list.key, m.ruleRows(entries))
 	}
-	add(builtInTitle, builtInAbout(view.Isolate), m.builtInRows(s.actions, inUse, saved, err), err)
 	addSaved("MCP tools", allowedToolsAbout, allowMCPKey, m.allowedToolRows(mcpToolNotOffered, view.MCPTools))
 	addSaved("Extension tools", allowedToolsAbout, allowExtKey, m.allowedToolRows(extensionNotOffered, view.ExtensionTools))
 	for _, e := range view.Session {
@@ -90,7 +77,7 @@ func (m *model) withSaved(does actions, key string, inUse []screen.Record) ([]sc
 		at := slices.IndexFunc(saved, func(e SavedEntry) bool { return m.reveal(e.name()) == row.Name })
 		switch {
 		case err != nil:
-			row.Action = does.named("say", m.answerRow(m.configUnread(err)))
+			row.Action = does.named("say", m.answerRow("Zest can't read the config file: "+m.errorText(err)))
 		case at < 0:
 			row.Text = []screen.Value{value(screen.Warning, goneFromFile)}
 			row.Action = does.named("say", m.answerRow(row.Name+goneFromFileLong))
@@ -106,24 +93,10 @@ func (m *model) withSaved(does actions, key string, inUse []screen.Record) ([]sc
 	return rows, err
 }
 
-func (m *model) configUnread(err error) string {
-	return "Zest can't read the config file: " + m.errorText(err)
-}
-
 func (m *model) ruleRows(entries []permission.Entry) []screen.Record {
 	rows := make([]screen.Record, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, screen.Record{Name: m.reveal(e.Typed())})
-	}
-	return rows
-}
-
-func (m *model) answeringUnread(does actions, rows []screen.Record, err error) []screen.Record {
-	if err == nil {
-		return rows
-	}
-	for i := range rows {
-		rows[i].Action = does.named("say", m.answerRow(m.configUnread(err)))
 	}
 	return rows
 }

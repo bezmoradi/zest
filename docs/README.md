@@ -18,7 +18,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 ## Reference
 
 - [Commands](reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
-- [Autopilot](reference/autopilot.md): what autopilot asks about and what it runs, command by command.
+- [Autopilot](reference/autopilot.md): what it runs, what still stops it, and the list of commands that ask.
 - [What the model sees, and when](reference/context.md): why the model knows something and how to make it forget it, what each request holds, how long each part stays and costs context, who controls it, what helpers get, and what never goes to the model.
 - [The config file](reference/config.md): every key in `config.toml`, strict loading, `zest config`, and the allowlist with its caveats.
 - [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept, and which instruction files Zest reads.

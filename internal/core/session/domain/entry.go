@@ -368,11 +368,10 @@ type Policy struct {
 	ExtensionTools     []string
 	AddedExtensionTool string
 	Autopilot          bool
-	AskKinds           []string
 }
 
 func (p Policy) SameRules(other Policy) bool {
-	return p.Autopilot == other.Autopilot && slices.Equal(p.AskKinds, other.AskKinds) && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
+	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
 		slices.EqualFunc(p.Allowlist, other.Allowlist, func(a, b AllowEntry) bool {
 			return a.Prefix == b.Prefix && slices.Equal(a.Words, b.Words)
 		})

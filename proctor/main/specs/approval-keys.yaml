@@ -2121,7 +2121,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /permissions\n\n  Autopilot asks about · ", "    zest extension *     on\n\n    Saved in", "\n    A run is in progress: open /permissions once it ends to change it\n", "Run this command?", "N or Esc deny"] }
+          contains: { $.stdout_text: ["\n› /permissions\n\n  Ask · ", "    rm -fr *\n\n    Saved in", "\n    A run is in progress: open /permissions once it ends to change it\n", "Run this command?", "N or Esc deny"] }
           excludes: { $.stdout_text: ["Add a rule", "to move", "your text:"] }
       - id: nothing-ran
         do: files.read

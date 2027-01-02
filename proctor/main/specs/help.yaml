@@ -10,7 +10,7 @@ scenarios:
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains:
             $.stdout_text:
-              - "--autopilot       run commands and edits without asking (risky ones ask)\n"
+              - "--autopilot       run commands and edits unasked, except your ask list\n"
               - "--config string   use this config file instead of the default one\n"
               - "--continue        resume this folder's latest session\n"
               - "--effort string   effort level: low, medium, high, xhigh or max;\n                        with Google Gemini: minimal, low, medium, high or xhigh;\n                        with Grok (xAI): low, medium, high or xhigh\n"
@@ -120,13 +120,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: ["Usage:\n  zest acp", "--effort string   effort level: low, medium, high, xhigh or max;\n                        with Google Gemini: minimal, low, medium, high or xhigh;\n                        with Grok (xAI): low, medium, high or xhigh\n"] }
-      - id: permissions-off
+      - id: permissions-add
         do: zest.run
-        with: { command: help-for, args: [permissions, "off"] }
+        with: { command: help-for, args: [permissions, add] }
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "Usage:\n  zest permissions off" }
+          contains: { $.stdout_text: "Usage:\n  zest permissions add" }
       - id: extension
         do: zest.run
         with: { command: help-for, args: [extension] }

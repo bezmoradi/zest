@@ -31,7 +31,6 @@ var (
 )
 
 var directDrawing = []string{
-	"ask-kinds.go",
 	"at.go",
 	"attach.go",
 	"builder-mode.go",

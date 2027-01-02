@@ -218,7 +218,7 @@ func (f userFile) writeSaved(src Sources, before, updated []byte) error {
 
 func (f userFile) decoded(data []byte) (User, error) {
 	if data == nil {
-		return User{}, nil
+		return unsetUser(), nil
 	}
 	user, err := DecodeUser(f.path, data)
 	user.Found = true
@@ -252,11 +252,11 @@ func withUserFile(ctx context.Context, path string, do func(f userFile) error) (
 
 func (f userFile) user() (user User, blank bool, err error) {
 	if f.data == nil {
-		return User{}, true, nil
+		return unsetUser(), true, nil
 	}
 	doc, err := decodeDoc(f.path, f.data)
 	if err != nil || len(doc) == 0 {
-		return User{}, true, err
+		return unsetUser(), true, err
 	}
 	user, err = validateUser(f.path, doc)
 	return user, false, err

@@ -46,7 +46,6 @@ tables:
       - [sl-18-theme, h, "/theme", "↑↓ to move · Enter to choose · Esc to close\n"]
       - [sl-18-provider, i, "/provider", "↑↓ to move · Enter to choose · K to change the key · Esc to close\n"]
       - [sl-18-autopilot, j, "/autopilot", "↑↓ to move · Enter to choose · Esc to close\n"]
-      - [sl-18-autopilot-asks, k, "/autopilot-asks", "↑↓ to move · Enter to choose · Esc to close\n  ▸ all of them\n"]
       - [sl-18-builder, l, "/builder", "↑↓ to move · Enter to choose · Esc to close\n"]
       - [sl-18-read-only, m, "/read-only", "↑↓ to move · Enter to choose · Esc to close\n"]
       - [sl-18-web-search, n, "/web-search", "↑↓ to move · Enter to choose · Esc to close\n"]
@@ -2675,13 +2674,13 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  type to filter · ↑↓ to move · Enter to change"] } }
       - id: found
         do: zest.run
-        with: { command: tmux, args: ["type", "sl16-${run.id}", "autopilot asks"] }
+        with: { command: tmux, args: ["type", "sl16-${run.id}", "command timeout"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: found-on-one-line
         do: zest.run
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["sl16-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: autopilot asks  · Enter to change · Esc to clear\n", "\n  ▸ Autopilot asks "] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: command timeout  · Enter to change · Esc to clear\n", "\n  ▸ Command timeout "] } }
       - id: wide-window
         do: zest.run
         with: { command: tmux, args: ["resize", "sl16-${run.id}", "100", "40"] }
@@ -2690,7 +2689,7 @@ scenarios:
         do: zest.run
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["sl16-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: autopilot asks  · ↑↓ to move · Enter to change · Esc to clear\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: command timeout  · ↑↓ to move · Enter to change · Esc to clear\n"] } }
       - id: below-the-keys
         do: zest.run
         with: { command: tmux, args: ["resize", "sl16-${run.id}", "64", "40"] }
@@ -2699,7 +2698,7 @@ scenarios:
         do: zest.run
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["sl16-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: autopilot asks  · ↑↓ to move · Enter to change · Esc\n  to clear\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  filter: command timeout  · ↑↓ to move · Enter to change · Esc\n  to clear\n"] } }
       - id: usual-window
         do: zest.run
         with: { command: tmux, args: ["resize", "sl16-${run.id}", "80", "40"] }
@@ -2708,7 +2707,7 @@ scenarios:
         do: zest.run
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["sl16-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["filter: autopilot asks  · Enter to change · Esc to clear\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["filter: command timeout  · Enter to change · Esc to clear\n"] } }
       - id: found-cleared
         do: zest.run
         with: { command: tmux, args: ["keys", "sl16-${run.id}", "C-u"] }
@@ -3254,38 +3253,3 @@ scenarios:
         with: { command: tmux-screen, args: ["sl22-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n\n  a new provider takes effect from the next session\n\n  "] }, matches: { $.stdout_text: '(?s).*the next session\n\n  [^\s·]+ · Opus 5\.6 \(default\) · \$0\.00\n*' } }
 
-  - id: sl-23-choice-before-empty-row
-    name: "a list with lines about the selected choice and facts under it, one row too low for all choices with the empty row, shows the last choice instead of the empty row"
-    steps:
-      - id: server
-        do: zest.start
-        as: tmux
-        with: { command: tmux-server }
-        expect: { equal: { $.started: true } }
-      - id: start
-        do: zest.run
-        with: { command: tmux, args: ["start-home", "sl23-${run.id}", "100", "25", "sl23-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: ready
-        do: zest.run
-        eventually: { within: 20s, every: 200ms }
-        with: { command: tmux-screen, args: ["sl23-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
-      - id: command
-        do: zest.run
-        with: { command: tmux, args: ["type", "sl23-${run.id}", "/autopilot-asks"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: command-typed
-        do: zest.run
-        eventually: { within: 20s, every: 200ms }
-        with: { command: tmux-screen, args: ["sl23-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /autopilot-asks\n"] } }
-      - id: command-enter
-        do: zest.run
-        with: { command: tmux, args: ["keys", "sl23-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: last-choice
-        do: zest.run
-        eventually: { within: 20s, every: 200ms }
-        with: { command: tmux-screen, args: ["sl23-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  ▸ all of them", "\n    changed-tools "] } }

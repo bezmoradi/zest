@@ -232,7 +232,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Add a rule\n", "zest-rules", "git push *"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Add a rule\n", "  Ask · asks, even with autopilot on\n", "git push *"]}}
       - id: permissions-look-a
         do: zest.run
         with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
@@ -317,13 +317,13 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Autopilot ", "Autopilot asks"]}, "excludes": {"$.stdout_text": ["API address"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Autopilot "]}, "excludes": {"$.stdout_text": ["API address"]}}
       - id: settings-look-a
         do: zest.run
         with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Autopilot asks"]}}
-        save: {"selected": {"from": "$.stdout_text", "capture": "\\n([^\\n]*▸ Autopilot [^\\n]*)\\n"}, "about": {"from": "$.stdout_text", "capture": "\\n([^\\n]*Run most commands and edits without asking[^\\n]*)\\n"}, "other": {"from": "$.stdout_text", "capture": "\\n([^\\n]*Autopilot asks [^\\n]*)\\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Autopilot "]}}
+        save: {"selected": {"from": "$.stdout_text", "capture": "\\n([^\\n]*▸ Autopilot [^\\n]*)\\n"}, "about": {"from": "$.stdout_text", "capture": "\\n([^\\n]*Run commands and edits without asking[^\\n]*)\\n"}}
       - id: choose-a
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "a-${run.id}", "Enter"]}
@@ -332,7 +332,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ on"]}, "excludes": {"$.stdout_text": ["Autopilot asks"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ on"]}}
       - id: choice-look-a
         do: zest.run
         with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
@@ -378,7 +378,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Add a rule\n", "zest-rules", "git push *"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Add a rule\n", "  Ask · asks, even with autopilot on\n", "git push *"]}}
       - id: permissions-look-b
         do: zest.run
         with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
@@ -460,12 +460,12 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Autopilot ", "Autopilot asks"]}, "excludes": {"$.stdout_text": ["API address"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  ▸ Autopilot "]}, "excludes": {"$.stdout_text": ["API address"]}}
       - id: settings-look-b
         do: zest.run
         with: {"command": "tmux-colors", "args": ["b-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${selected}", "${other}", "${about}"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["${selected}", "${about}"]}}
       - id: choose-b
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "b-${run.id}", "Enter"]}
@@ -474,7 +474,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ on"]}, "excludes": {"$.stdout_text": ["Autopilot asks"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ on"]}}
       - id: choice-look-b
         do: zest.run
         with: {"command": "tmux-colors", "args": ["b-${run.id}"]}

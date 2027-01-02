@@ -659,8 +659,8 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
 
-  - id: uis-06-crash-carry-on-autopilot
-    name: a key typed before the recovery prompt can't answer it and stands there as a draft, which Esc puts away; carrying on leaves the command to finish once with outcome unknown, and repeating it asks under autopilot with that kind on, so it never runs twice
+  - id: uis-06-crash-carry-on
+    name: "a key typed before the recovery prompt can't answer it and stands there as a draft, which Esc puts away; carrying on leaves the command to finish once with outcome unknown, and the question about a repeat says so, so it never runs twice"
     steps:
       - id: answer
         do: anthropic.respond
@@ -679,14 +679,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest-exit=137" }
-      - id: kinds-on
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/uis06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"repeats\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.start
         as: zest
-        with: { command: ui-continue-at, args: ["uis06-${run.id}", "--config=../../zest-home/uis06-${run.id}/config.toml"] }
+        with: { command: ui-continue-at, args: ["uis06-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: early-t
         do: zest.stdin
@@ -731,7 +727,7 @@ scenarios:
         wait: 500ms
         with: { text: "Try it again ${run.id}\r" }
         expect: { equal: { $.closed: false } }
-      - id: asked-under-autopilot
+      - id: asked
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }

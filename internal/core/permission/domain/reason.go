@@ -2,8 +2,6 @@ package domain
 
 import (
 	"strings"
-
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 const (
@@ -16,6 +14,7 @@ const (
 	AsksOutside           = asksFirst + "outside the project"
 	AsksHardLink          = asksFirst + readHardLinkWhere
 	AsksProtected         = asksFirst + "a protected path"
+	AsksHomeSettings      = asksFirst + "a settings file in your home folder"
 	AsksSecret            = asksFirst + "a secret-looking file"
 	AsksReadOnly          = asksFirst + readOnlyFile
 	AsksOutsideReadOnly   = AsksOutside + "; " + readOnlyFile
@@ -24,25 +23,8 @@ const (
 	AsksAutopilotOff      = asksFirst + "autopilot is off"
 )
 
-var commandReasons = []asks.Reason{HoldDeleteIgnored, HoldDeleteRepository, HoldDeleteCommits, HoldMoveIgnored}
-
-func OwnWords(reason string) (own, named string) {
-	for _, held := range commandReasons {
-		for _, opening := range []string{autopilotAsks + held.Text(), AsksBecause(held.Text())} {
-			if after, found := strings.CutPrefix(reason, opening); found {
-				return opening, after
-			}
-		}
-	}
-	return "", reason
-}
-
 func AsksBecause(why string) string {
 	return asksFirst + why
-}
-
-func AsksWithoutAutopilot(hold Hold) string {
-	return AsksBecause(hold.Why())
 }
 
 func AsksAlso(reason, also string) string {

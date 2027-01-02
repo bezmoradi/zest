@@ -51,7 +51,7 @@ func newRuleWatch(paths configs.Paths, sanitizer contracts.Sanitizer, logger con
 }
 
 func (r userRules) named() permission.Rules {
-	out := permission.Rules{Kinds: r.asks, Allow: r.list.Entries, Deny: r.deny.Entries, Ask: r.ask.Entries}
+	out := permission.Rules{Allow: r.list.Entries, Deny: r.deny.Entries, Ask: r.ask.Entries}
 	for _, tool := range r.mcpTools {
 		out.MCPTools = append(out.MCPTools, tool.Tool)
 	}

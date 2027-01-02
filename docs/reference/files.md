@@ -7,7 +7,7 @@
 
 `ZEST_HOME`, when set to an absolute path, puts everything in that one folder. `zest config path` prints the exact paths on your machine.
 
-Zest also reads your `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, and [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, files other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them. An edit the model asks for in your own `~/.agents` is a [protected path](config.md#protected-paths), and under autopilot it asks while the kind `home-settings` is on, like any write to a dot folder in your home folder. One that reaches those files through a folder `~/.agents` links to, from inside the project, runs.
+Zest also reads your `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, and [skills](skills.md) from `~/.agents/skills/` and the project's `.agents/skills/`, files other agents share. It never writes to them or creates them, and `ZEST_HOME` doesn't move them. An edit the model asks for in your own `~/.agents` is a [protected path](config.md#protected-paths), so it asks with autopilot off and runs with it on.
 
 ## Instruction files
 
@@ -63,7 +63,7 @@ Your [skills](skills.md) and [agents](agent.md) aren't here but in `~/.agents/sk
 | `extensions/<name>/` | Each extension's `state` folder, with its count and lock files beside it | by `zest extension clear` or `remove` |
 | `isolate/<SHA-256 of the project path>` | One small file per project [`--isolate`](isolation.md#recovery-after-a-crash) ran in, listing its `.git` entries, so the next isolated start finds a `.git` a crashed command made. Deleting it only loses that check for the next start | never |
 | `command-uses.json` | When you ran each `/` command, setting and skill, for [the list's most used ones](commands.md#the-list-of-commands): names and times, nothing you typed after a name. When Zest can't use it, it says why once and counts nothing. Delete it to start counting again; with `ui.most_used = 0` Zest leaves it alone | a use after 30 days, when the next one is written |
-| `known-rules.json` | The permission rules Zest last saw in each config file, to [tell you when they changed](commands.md#when-your-permission-rules-changed): the kinds autopilot asks about, the `allow`, `deny` and `ask` rules and the names of the always allowed tools. When Zest can't use it, it says why, counts your rules in one line and writes it anew. Delete it to start over, as [in a first session](commands.md#when-your-permission-rules-changed) | the entry of a config file that is gone, at the next write |
+| `known-rules.json` | The permission rules Zest last saw in each config file, to [tell you when they changed](commands.md#when-your-permission-rules-changed): the `allow`, `deny` and `ask` rules and the names of the always allowed tools. When Zest can't use it, it says why, counts your rules in one line and writes it anew. Delete it to start over, as [in a first session](commands.md#when-your-permission-rules-changed) | the entry of a config file that is gone, at the next write |
 | `theme-notices-shown/` | One empty file for each item that a [theme](themes.md#lines) of yours neither places nor hides and that Zest named to you. Delete one to be told again | never |
 | `guide-started` | An empty file that records that you have started [`/zest`](skills.md#the-built-in-skill), so that new sessions stop reminding you of it. Delete it to be reminded again | never |
 | `first-run-notice-shown`, `first-isolated-run-notice-shown`, `env-key-notice-shown`, `chatgpt-plan-notice-shown`, `permissions-hint-shown` | Empty files that record that a one-time notice was shown. Delete one to see its notice again | never |
@@ -86,7 +86,7 @@ Zest refuses to start a session when `ZEST_HOME` is the project folder or inside
 
 Folders are compared by file identity with links followed, so a link that leads into the project counts as inside. Zest exits with code 2, or refuses `session/new` and `session/resume` with `-32602` in an editor, and names the folder: `ZEST_HOME is /tmp/p/home (which is /private/tmp/p/home), inside the session root /private/tmp/p`. Commands that start no session, such as `zest config`, `zest key` and `zest version`, still work there.
 
-Zest needs `HOME` set, also when `ZEST_HOME` is: without it, every command but `zest version`, `zest help`, `zest completion` and `zest update`, which use nothing in your home folder, exits with code 2 and `HOME is not set`. A `HOME` that isn't an absolute path stops them the same way. Zest finds your `~/.agents` files, and guards your home folder's dot files under autopilot while the kind `home-settings` is on, through it.
+Zest needs `HOME` set, also when `ZEST_HOME` is: without it, every command but `zest version`, `zest help`, `zest completion` and `zest update`, which use nothing in your home folder, exits with code 2 and `HOME is not set`. A `HOME` that isn't an absolute path stops them the same way. Zest finds your `~/.agents` files through it.
 
 ## Lock files and temporary files
 

@@ -1097,13 +1097,13 @@ scenarios:
         with: { command: print, args: [--autopilot, "Pin it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          matches: { $.stderr_text: '(?s).*\n► zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: it changes your extensions: zest extension pin ext206-${run.id} --yes; approval is unavailable: no terminal to ask on\n.*' }
+          matches: { $.stderr_text: '(?s).*\n► zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: it can change Zest''s own settings; approval is unavailable: no terminal to ask on\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it changes your extensions: zest extension pin ext206-${run.id} --yes" }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it can change Zest's own settings" }
   - id: ext-194-pin-no-doors
     name: zest extension pin in a terminal of a new build that asks for no doors asks whether to trust the build, not to allow all of no doors, and on n says the build isn't trusted and writes nothing
     steps:
@@ -1201,7 +1201,7 @@ scenarios:
               - "  open network connections (TCP, UDP, TLS) to db.internal.example (and to whatever address that name leads to, including this computer and your local network)"
               - "  listen for network connections on this computer only ([::1])"
               - "  listen for network connections on 192.0.2.10, which other computers can reach"
-              - "  run commands as you, which can read anything you can, Zest's key file included; those that would ask under autopilot, such as git push, still ask"
+              - "  run commands as you, which can read anything you can, Zest's key file included; each asks while autopilot is off, and your ask and deny lists always hold"
               - "  read the environment variable GITHUB_TOKEN"
               - "  keep its files across sessions and projects"
               - "  show you messages and ask you questions"
@@ -1469,7 +1469,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
   - id: ext-79
-    name: with autopilot on and no allowlist entry for zest, a zest extension command that changes something asks by every spelling the model can reach it with, with it changes your extensions and the command, only Y run and N deny, and --print with no terminal refuses each with exit code 3
+    name: "with autopilot on and no allowlist entry for zest, a zest extension command that changes something asks by every spelling the model can reach it with, saying that it can change Zest's own settings, only Y run and N deny, and --print with no terminal refuses each with exit code 3"
     steps:
       - id: answer
         do: anthropic.respond
@@ -1510,7 +1510,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "zest extension add /tmp/ext79-${run.id}.wasm --tool", "\n┃ autopilot asks: it changes your extensions: zest extension add", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["Run this command?", "zest extension add /tmp/ext79-${run.id}.wasm --tool", "\n┃ autopilot asks: it can change Zest's own settings\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: add-deny
         do: zest.run
         wait: 500ms
@@ -1522,7 +1522,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/usr/local/bin/zest extension pin ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: /usr/local/bin/zest extension pin", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["/usr/local/bin/zest extension pin ext79-${run.id}\n", "\n┃ autopilot asks: it can change Zest's own settings\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: pin-deny
         do: zest.run
         wait: 500ms
@@ -1534,7 +1534,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["env zest extension off ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: zest extension off", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["env zest extension off ext79-${run.id}\n", "\n┃ autopilot asks: it can change Zest's own settings\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: env-deny
         do: zest.run
         wait: 500ms
@@ -1546,7 +1546,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["bash -c 'zest extension remove ext79-${run.id}'\n", "\n┃ autopilot asks: it changes your extensions: zest extension remove", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["bash -c 'zest extension remove ext79-${run.id}'\n", "\n┃ autopilot asks: it can change Zest's own settings\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: shell-deny
         do: zest.run
         wait: 500ms
@@ -1558,7 +1558,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n", "\n┃ autopilot asks: it changes your extensions: zest --config", "\n┃ Y or Enter run · D don't ask about this again · N or Esc deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n", "\n┃ autopilot asks: it can change Zest's own settings\n", "\n┃ Y or Enter run · N or Esc deny · Ctrl+C stop\n"] }
       - id: config-option-deny
         do: zest.run
         wait: 500ms
@@ -1589,15 +1589,15 @@ scenarios:
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Extensions refused for ${run.id}.\n" }
           contains: { $.stderr_text: ["► zest extension add /tmp/ext79-${run.id}.wasm --tool\n  denied (no-approval-channel): it changes ~/", "► /usr/local/bin/zest extension pin ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "► env zest extension off ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "► bash -c 'zest extension remove ext79-${run.id}'\n  denied (no-approval-channel): it changes ~/", "► zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n  denied (no-approval-channel): it changes /tmp/ext79-${run.id}.toml, not the config file this session uses, "] }
-          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): (it changes [^\n;]*\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; )?autopilot asks: it changes your extensions: [^\n;]*; approval is unavailable: no terminal to ask on){5}.*' }
+          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): (it changes [^\n;]*\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; )?autopilot asks: it can change Zest''s own settings; approval is unavailable: no terminal to ask on){5}.*' }
       - id: print-requests
         do: anthropic.received
         with: { after: "${mark2}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
-            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it changes your extensions: zest extension add"
-            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it changes your extensions: zest --config"
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it can change Zest's own settings"
   - id: ext-80
     name: a hand-written allowlist entry for zest extension lets the model's zest extension off and on run without asking, with and without autopilot, decided by the allowlist
     steps:

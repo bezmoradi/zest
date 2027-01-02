@@ -128,14 +128,6 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
-func (e Entry) SkipsAsking(ask Asklist) string {
-	covered := e.alwaysAskCovered(ask)
-	if covered == "" && AlwaysAsksWhy(commandsIn(e.Words), ask) != "" {
-		covered = shown(e.Words)
-	}
-	return covered
-}
-
 func AllowEntryWarning(e Entry, ask Asklist) string {
 	covered := e.SkipsAsking(ask)
 	if covered == "" {
@@ -153,7 +145,7 @@ func EntryChoices(words []string, ask Asklist) []Entry {
 	choices := []Entry{ExactEntry(words...)}
 	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
-		if prefix.coversAlwaysAsk(ask) || prefix.OpensFileChanger() {
+		if prefix.covers(ask) != "" || prefix.OpensFileChanger() {
 			break
 		}
 		choices = append(choices, prefix)

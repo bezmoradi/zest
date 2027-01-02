@@ -292,15 +292,11 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	r.sessions.cfg = plan.next
 	r.sessions.forgetChangedPick(plan.fresh)
 	r.sessions.theme = &plan.out.Theme
-	policy := r.sessions.policy
 	r.sessions.mu.Unlock()
 	r.allowlist.replace(rulesOf(plan.fresh.User))
 	r.sessions.setup.usesSettings(r.sessions.ctx, plan.fresh, plan.out.Theme)
 	plan.out.Notices = agentdomain.Notices(r.sessions.rules.changed(r.sessions.ctx), ruleHints...)
-	if policy != nil {
-		err = policy.DropRefusedAutopilot(r.sessions.ctx)
-	}
-	return plan.out, err
+	return plan.out, nil
 }
 
 func (r *reloader) read(why reading) (reloadPlan, error) {
@@ -565,9 +561,6 @@ func (r *reloader) saveModel(ctx context.Context, id string) error {
 
 func (r *reloader) changedLists(fresh configs.User) (allowed, others []string) {
 	now, wanted := r.allowlist.rules(), rulesOf(fresh)
-	if !slices.Equal(now.asks, wanted.asks) {
-		allowed = append(allowed, configs.AskKindsKey)
-	}
 	if !reflect.DeepEqual(now.list, wanted.list) {
 		allowed = append(allowed, "permissions.allow")
 	}
@@ -596,7 +589,7 @@ func (r *reloader) recordAllowlist(fresh configs.User) error {
 	}
 	before := r.allowlist.rules()
 	wanted := before
-	wanted.allowLists, wanted.asks = listsOf(fresh), fresh.AskKinds()
+	wanted.allowLists = listsOf(fresh)
 	r.allowlist.replace(wanted)
 	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
 		r.allowlist.replace(before)

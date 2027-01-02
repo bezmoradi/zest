@@ -21,7 +21,6 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -651,35 +650,8 @@ func (s uiSettings) RemoveEntry(ctx context.Context, e tui.SavedEntry) (tui.Entr
 	return entryChange(configs.RemoveListedEntry(ctx, s.src, e.Key, e.Label, e.Nth))
 }
 
-func (s uiSettings) RemoveEvery(ctx context.Context, key, label string) (tui.EntryChange, error) {
-	return entryChange(configs.RemoveEveryEntry(ctx, s.src, key, label))
-}
-
 func entryChange(change configs.ListChange, err error) (tui.EntryChange, error) {
 	return tui.EntryChange{Label: change.Entry, Warning: change.Warning, Wrote: change.Wrote}, err
-}
-
-func (s uiSettings) SavedRules() (permission.Rules, error) {
-	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return permission.Rules{}, err
-	}
-	return rulesOf(cfg.User).named(), nil
-}
-
-func (s uiSettings) TurnAskKind(ctx context.Context, name string, on bool) (tui.AskKindTurned, error) {
-	turned, err := askSwitchOf(name, on)
-	if err != nil {
-		return tui.AskKindTurned{}, err
-	}
-	change, err := configs.SetAskKinds(ctx, s.src, turned.to)
-	if err != nil {
-		return tui.AskKindTurned{}, err
-	}
-	if !change.Wrote {
-		return tui.AskKindTurned{Said: turned.already}, nil
-	}
-	return tui.AskKindTurned{Said: turned.done, Wrote: true}, nil
 }
 
 func (s uiSettings) MCPServers() ([]tui.MCPServer, error) {

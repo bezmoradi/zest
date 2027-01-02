@@ -76,8 +76,7 @@ var settingsTable = []setting{
 	{key: "provider.*.model", heading: headingModel, name: "Server's model", about: "The model of your own server when no model is chosen", servers: true},
 	{key: "provider.*.silence_timeout_seconds", heading: headingModel, name: "Silence timeout", about: "How long Zest waits while the provider sends nothing", unit: unitSeconds},
 
-	{key: autopilotKey, heading: headingWorking, name: "Autopilot", about: "Run most commands and edits without asking", kind: settingAutopilot, reserved: true},
-	{key: autopilotAsksKey, heading: headingWorking, name: "Autopilot asks", about: "The kinds of action autopilot still asks about", kind: settingAskKinds},
+	{key: autopilotKey, heading: headingWorking, name: "Autopilot", about: "Run commands and edits without asking", kind: settingAutopilot, reserved: true},
 	{key: builderKey, heading: headingWorking, name: "Builder", about: "The model plans and reviews; a second model, the builder, makes the changes", kind: settingBuilder},
 	{key: serversKey, heading: headingWorking, name: "MCP servers", about: "Turn each of your MCP servers on or off", kind: settingServers, empty: noneYet},
 	{key: readOnlyKey, heading: headingWorking, name: "Read-only", about: "Run no command and change none of your files", kind: settingReadOnly, reserved: true},

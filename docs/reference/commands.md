@@ -9,9 +9,8 @@ zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
 zest config add|remove <list-key> <entry>  add or remove one entry of a list key
-zest permissions list       list what autopilot asks about, the permission rules and the allowed tools
+zest permissions list       list the permission rules and the allowed tools
 zest permissions add|remove <list> <rule|tool>  add or remove one
-zest permissions on|off <kind|all>  choose what autopilot asks about
 zest key set|login|logout|status|rm  store, check or remove the API key, or sign in
 zest sessions list|rm <id>  list or delete saved sessions
 zest agents list            list your agents and this project's
@@ -60,7 +59,7 @@ A single word that is a slip in the name of `config`, `update`, `version`, `agen
 |---|---|
 | `-p`, `--print` | Run once, without the full-screen UI. The final answer goes to stdout, actions and their results to stderr: an edit shows as `✎ src/main.go` with `edited · 3 lines added, 1 removed` or `created · 12 lines` under it, and a file outside the folder Zest runs in with its full path. [Who approves](#approvals-with---print) |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
-| `--autopilot` | Start with [autopilot](#autopilot) on. **The model can then run most commands as you: never use it on input you don't control.** Refused with exit code 2 when the session root is your home folder or holds it, unless you turned off the kind [`delete-outside`](#what-autopilot-still-asks-for). `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
+| `--autopilot` | Start with [autopilot](#autopilot) on. **The model can then run almost any command as you: never use it on input you don't control.** `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
 | `--read-only` | Start in [read-only mode](#read-only-mode), also with `--print` and `zest acp`. `agent.read_only = true` in the [config file](config.md) does the same for every start; `--read-only=false` overrides it. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). `shell.runner = "container"` in the config file does the same; `--isolate=false` overrides it. |
 | `--clean` | Start without skills, agents, hooks, MCP servers, command tools, extensions, `[[ui.items]]`, your theme and your own keys, to find out whether [one of them causes a problem](#starting-with---clean). |
@@ -117,11 +116,10 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 
 | Command | What it does |
 |---|---|
-| `zest permissions list` | List which of the [15 kinds](#what-autopilot-still-asks-for) autopilot asks about, then the `allow`, `deny` and `ask` rules and the allowed MCP and extension tools of the config file, each with the number `remove` takes. It starts no server. [`/permissions`](#rules-in-permissions) in a session also shows the built-in rules, with what your own rules make of each, and what the session allowed. |
+| `zest permissions list` | List the `allow`, `deny` and `ask` rules and the allowed MCP and extension tools of the config file, each with the number `remove` takes. It starts no server. [`/permissions`](#rules-in-permissions) in a session also shows what the session allowed. |
 | `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. An allow rule that covers a command that always asks, such as `'git *'` (which covers `git push`, and any command through `git bisect run`) or `'sudo *'`, is saved, and both commands add a `warning:` line on stderr naming what it lets run without asking, under autopilot too: an approval prompt's `A` key never offers such a rule. |
 | `zest permissions add mcp <server>__<tool>` | Allow an MCP tool by its name, as `A` at its prompt does: start that server alone, read the tool's [fingerprint](mcp.md#fingerprints) from it, stop it, show the tool's whole description and its fingerprint, and then save name and fingerprint in `permissions.allow_mcp_tools`. The description's later lines are indented. For a tool you allowed before it changed, it saves the new fingerprint. A name no server offers exits 2, a server that you turned off exits 2, and one that failed exits 1, with nothing written. |
 | `zest permissions remove <allow\|deny\|ask\|mcp\|extension> <rule\|tool\|number>` | Remove a rule or an allowed MCP or extension tool, named as `add` takes it or by its number in the list, as `zest config remove` does. Another list is refused with exit code 2. |
-| `zest permissions on <kind>`<br>`zest permissions off <kind>` | Let autopilot ask about a [kind](#what-autopilot-still-asks-for), or stop it from asking, in `permissions.autopilot_asks`: `autopilot no longer asks about git push and publishing, in <path>`. `all` stands for every kind. A kind that is on or off already writes nothing, and a word that is no kind is refused with exit code 2. A new session has the change, and an open one after `/reload`; in an editor, start `zest acp` again. |
 
 ## `zest mcp`
 
@@ -268,8 +266,8 @@ These values are offered:
 | After | Tab offers |
 |---|---|
 | `zest config get`, `set` and `unset` | the keys, and after `set` a key's values when there are only a few, except the themes for `ui.theme` |
-| `zest config add` and `remove` | the list keys, and the kinds for `permissions.autopilot_asks` |
-| `zest permissions add`, `remove`, `on` and `off` | the lists, or the kinds and `all` |
+| `zest config add` and `remove` | the list keys |
+| `zest permissions add` and `remove` | the lists |
 | `zest mcp on`, `off`, `login` and `logout` | the servers in your config file the command can act on |
 | `zest extension pin`, `on`, `off`, `clear` and `remove` | the extensions in your config file, for `on` and `off` those it changes |
 | `zest extension add` | folders and `.wasm` files |
@@ -320,7 +318,7 @@ A command that this table shows without an argument takes none: given any, it do
 | `/settings` | Open the list of [every setting](#settings), to read or change one. |
 | `/shells`, `/shells stop <id>` | List the [background shells](background-shells.md) of this session, or stop one. |
 | `/skills` | List the [skills](skills.md) this session found, and every problem found with them. Enter puts the selected one in the input. A skill you add appears after `/reload` or `/new`. |
-| `/status` | Show the session, folder, provider, model and effort, [explore](explore.md) model, context, cost and spending limit, tokens, cache hit rate, whether commands and edits ask first, and with autopilot on what still does. Tokens and cost cover the whole session, from before a resume too, and a cost no answer told is `unknown`; the spending limit counts each run on its own. A [theme](themes.md#reports) can order and hide the rows, except whether commands and edits ask first. |
+| `/status` | Show the session, folder, provider, model and effort, [explore](explore.md) model, context, cost and spending limit, tokens, cache hit rate, and whether commands and edits ask first. Tokens and cost cover the whole session, from before a resume too, and a cost no answer told is `unknown`; the spending limit counts each run on its own. A [theme](themes.md#reports) can order and hide the rows, except whether commands and edits ask first. |
 | `/undo` | Show what undoing the last task that changed files would do. See [Undo](#undo). |
 | `/undo yes`, `/undo overwrite` | Undo the task `/undo` just showed; `overwrite` also puts back the files under Leave alone. |
 | `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does. The new version runs from the next start. |
@@ -526,13 +524,6 @@ Before the first response, and after a compaction until the next one, the total 
   ↑↓ to move · Enter to choose · Esc to close
   ▸ Add a rule
 
-  Autopilot asks about · 6 of 15 kinds
-    all of them
-    delete-outside       on    deleting outside the project
-    other-user           on    running as another user
-    publish              on    git push and publishing
-    …
-
   Allow · runs without asking
     npm test
 
@@ -540,44 +531,21 @@ Before the first response, and after a compaction until the next one, the total 
     git clean *
 
   Ask · asks, even with autopilot on
-    docker *
-
-  Built-in · on asks first, off runs without asking
-    sudo *               on
-    git push *           off   runs without asking, with autopilot too
+    sudo *
+    git push *
+    …
 ```
 
 A group without an entry isn't shown.
 
 - **`Add a rule`** takes a command, such as `npm test`, or `npm *` for every npm command, and asks which list it goes on. An allow rule that covers a command that [always asks](#commands-that-always-ask), such as `git *`, is saved with a warning.
-- **A [kind](#what-autopilot-still-asks-for)** under `Autopilot asks about` counts only while [autopilot](#autopilot) is on. Enter turns a kind on or off, and the lines below the list say what the selected one means. `all of them` turns every kind on or off at once. Zest saves the list, and it holds from the next call on, also in this session, as [`zest permissions on` and `off`](#zest-permissions) save it for new ones. Turning off `zest-rules`, or all of them, first says what that allows and asks once more; the shell commands don't ask.
-- **A rule of yours**, on `Allow`, `Deny` or `Ask`: Enter removes it after asking.
-- **A `Built-in` rule** names commands that ask even when the allowlist covers them: `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `git push`, `git send-pack`, `git subtree push`, `git lfs push` and `zest extension`, except `zest extension list`. Enter turns one on or off, and all are on until you change one ([below](#built-in-rules-on-and-off)).
+- **A rule** on `Allow`, `Deny` or `Ask`: Enter removes it after asking. `Ask` starts with [a list of Zest's own](autopilot.md#the-ask-list), and your first change to it writes the whole list to the config file.
 - **`MCP tools` and `Extension tools`** are the ones you always allow, from `permissions.allow_mcp_tools` and `permissions.allow_extension_tools`: `ok`, `changed, will ask again`, `no running server offers it now` or `no extension in this session offers it`. Enter removes one after asking.
 - **`This session`** holds the commands allowed with `S` at a prompt, which ask again in the next session.
 
-The line under the list says which file the rules are saved in. In a low window, Down past the last row scrolls to it. From the shell, [`zest permissions`](#zest-permissions) changes the same rules, such as `zest permissions off publish`.
+The line under the list says which file the rules are saved in. In a low window, Down past the last row scrolls to it. From the shell, [`zest permissions`](#zest-permissions) changes the same rules, such as `zest permissions remove ask 'git push *'`.
 
-A change is written as [`zest config add` and `remove`](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove) write it and applies from the next request; a refused one writes nothing and shows its reason. Only the rule the question named is removed, wherever it then stands in the file; when another Zest or an editor has taken it out meanwhile, nothing is removed and the list says so. A change made to the file by hand, or by another Zest, applies after `/reload` or with the next choice you save on one of these screens or as a setting that takes the rest of the file with it. Zest then [names what else changed](#when-your-permission-rules-changed), with that choice and before a command can run under it. Until then a new rule and a kind turned on or off say `applies after /reload`, and a rule you took out `no longer in the config file`. During a run `/permissions` prints the rules, without anything to change, and so do `/hooks` and `/extensions` with their lists.
-
-### Built-in rules, on and off
-
-- **On** asks while autopilot is off, and with it on while the rule's kind is on: `other-user` for the first six, `publish` for the four that push, and `zest-rules` for `zest extension`. While that kind is off, the row says `asks only while autopilot is off`.
-- **Off** saves the rule on your allow list, such as `git push *`, and **on** takes it out again. A command that starts with those words then runs without asking, **under autopilot too, whatever its kind**. As with every [allow rule](config.md#the-allowlist), that holds for a single simple command written that way: `git -C lib push`, `env git push` and `git push && make` still ask. From the shell, `zest permissions add allow 'git push *'` and `zest permissions remove allow 'git push *'` do the same.
-- **Turning `zest extension *` off** first says that the model can then add and change extensions itself, and asks once more; the shell command warns instead.
-- With `--isolate` the model's commands run in the container without asking, whatever a row says, and the group's title says so: `Built-in · commands run without asking in a container (--isolate)`.
-
-Your own rules can decide instead, and the row names the first of them:
-
-| Your rule | What the row says | What happens |
-|---|---|---|
-| a wider allow rule, such as `git *` | `off   runs without asking: your allow list has git *` | It runs. Enter says to remove that rule first, since turning the row on would change nothing |
-| an allow rule for a part of it, such as `git push origin *`, for a program that runs any command, such as `timeout *`, `uv run *` or `sudo *`, or for a text that holds it, such as `eval git push origin main` | `on    asks, except with git push origin * on your allow list` | What that rule covers runs, and the rest asks. `git *` shows this way at the rows that aren't git's, since `git bisect run` starts any command |
-| a deny rule for all of it, such as `git push *` | `never runs: your deny list has git push *` | It never runs, on or off. Enter says to remove that rule first |
-| a deny rule for a part of it, such as `git push --force` | `never runs git push --force` | That part never runs |
-| an ask rule, while the row is off | `your ask list doesn't stop it with git push *` | It runs: the allow list comes before the ask list |
-
-A row can't name a rule whose program runs code Zest doesn't read, such as `npm *`, `make *`, `python3 *` or a script of your own: whatever that code starts runs without asking too.
+A change is written as [`zest config add` and `remove`](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove) write it and applies from the next request; a refused one writes nothing and shows its reason. Only the rule the question named is removed, wherever it then stands in the file; when another Zest or an editor has taken it out meanwhile, nothing is removed and the list says so. A change made to the file by hand, or by another Zest, applies after `/reload` or with the next choice you save on one of these screens or as a setting that takes the rest of the file with it. Zest then [names what else changed](#when-your-permission-rules-changed), with that choice and before a command can run under it. Until then a new rule says `applies after /reload`, and a rule you took out `no longer in the config file`. During a run `/permissions` prints the rules, without anything to change, and so do `/hooks` and `/extensions` with their lists.
 
 ### Changing hooks and extensions
 
@@ -585,7 +553,7 @@ A row can't name a rule whose program runs code Zest doesn't read, such as `npm 
 
 `/extensions` lists `Add an extension` and each extension with its state, what it is used for, the size of its data and any problem. Enter on one shows what it is used for, its doors, module and the start of its SHA-256, and lets you turn it on or off, re-pin it, clear its data or remove it, as the [`zest extension`](extensions.md#managing-extensions) commands do; Esc goes back to the list. Each change [applies by itself](#when-a-saved-setting-applies).
 
-The kinds autopilot asks about are in [`/settings`](#settings) too, as `Autopilot asks`, and so are MCP servers and command tools: it turns each server on or off and sets how long each tool may run. `zest config add` and `zest config remove` add and remove them.
+MCP servers and command tools are in [`/settings`](#settings): it turns each server on or off and sets how long each tool may run. `zest config add` and `zest config remove` add and remove them.
 
 ### Exporting the conversation
 
@@ -608,7 +576,7 @@ The states and the shells stand on the line above the input, the folder on the l
                                               Opus 5.6 (max) · 72% context · $1.20
 ```
 
-- **Above, in the center:** `read-only` while [read-only mode](#read-only-mode) is on, `draft kept` while a draft waits behind [the list your shortcut opened](#a-shortcut-for-the-list) or a prompt you add or change, and `autopilot on`, in the warning color, while [autopilot](#autopilot) is on. It says `autopilot on, no limits` once every [kind](#what-autopilot-still-asks-for) is off and you have no ask and no deny rule. While autopilot is off, the line says nothing about it.
+- **Above, in the center:** `read-only` while [read-only mode](#read-only-mode) is on, `draft kept` while a draft waits behind [the list your shortcut opened](#a-shortcut-for-the-list) or a prompt you add or change, and `autopilot on`, in the warning color, while [autopilot](#autopilot) is on. It says `autopilot on, no limits` once your ask list and your deny list are both empty. While autopilot is off, the line says nothing about it.
 - **Above, right:** the number of running [background shells](background-shells.md), such as `2 shells`, while some run.
 - **Below, left:** the folder, shortened (`/status` shows the full path).
 - **After the folder:** the [items of your own](config.md#items-of-your-own-beside-the-input) and those of [extensions](extensions.md#panel), each with `⚑` in front, such as `⚑ main`.
@@ -680,7 +648,6 @@ Each setting has this key in the config file:
 | Model and provider | Server's model | `provider.<name>.model` |
 | Model and provider | Silence timeout | `provider.<name>.silence_timeout_seconds` |
 | Working | Autopilot | `agent.autopilot` |
-| Working | Autopilot asks | `permissions.autopilot_asks` |
 | Working | Builder | `agent.builder` |
 | Working | MCP servers | `mcp.servers` |
 | Working | Read-only | `agent.read_only` |
@@ -887,15 +854,14 @@ What was shown of an answer stays when Zest discards it, marked `(discarded)`, s
 
 | Prompt | Keys |
 |---|---|
-| Run this command?, also in the background | `Y` or Enter run it, `N` or Esc deny, `D` [don't ask about this again](#dont-ask-about-this-again), `A` always allow, `S` [allow for this session](#allowing-a-command-for-this-session), `B` [see all N](#several-calls-at-once) |
+| Run this command?, also in the background | `Y` or Enter run it, `N` or Esc deny, `A` always allow, `S` [allow for this session](#allowing-a-command-for-this-session), `B` [see all N](#several-calls-at-once) |
 | Run this command now, and don't ask again for this exact command in this session? | Enter run it, `N` or Esc back; `Y` does nothing here |
 | Always allow this command? | `Y` or Enter add the entry and run, `P` [prefix entry](#always-allowing-a-command), `N` or Esc back |
-| Call this MCP tool? | `Y` or Enter call it, `A` always allow this tool while its fingerprint is unchanged, `D` [don't ask about this again](#dont-ask-about-this-again), `N` or Esc don't call |
-| Call this extension tool? | `Y` or Enter call it, `A` always allow this tool while its extension is unchanged (not offered when the extension holds a `files` grant reaching outside the project), `D` [don't ask about this again](#dont-ask-about-this-again), `N` or Esc don't call |
-| Apply this edit? | `Y` or Enter apply it, `N` or Esc don't apply, `D` [don't ask about this again](#dont-ask-about-this-again), `B` [see all N](#several-calls-at-once) |
-| Read this file? | `Y` or Enter read it, `N` or Esc don't read, `D` [don't ask about this again](#dont-ask-about-this-again) ([The read tool](read.md)) |
-| Search inside the project? or Search outside the project? | `Y` or Enter search, `N` or Esc don't search, `D` [don't ask about this again](#dont-ask-about-this-again) ([Search](search.md)) |
-| Stop asking about … under autopilot, in every project? | `Y` or Enter stop asking and run it, `N` or Esc back |
+| Call this MCP tool? | `Y` or Enter call it, `A` always allow this tool while its fingerprint is unchanged, `N` or Esc don't call |
+| Call this extension tool? | `Y` or Enter call it, `A` always allow this tool while its extension is unchanged (not offered when the extension holds a `files` grant reaching outside the project), `N` or Esc don't call |
+| Apply this edit? | `Y` or Enter apply it, `N` or Esc don't apply, `B` [see all N](#several-calls-at-once) |
+| Read this file? | `Y` or Enter read it, `N` or Esc don't read ([The read tool](read.md)) |
+| Search inside the project? or Search outside the project? | `Y` or Enter search, `N` or Esc don't search ([Search](search.md)) |
 | Allow these N calls? | `Y` or Enter allow these N, `N` or Esc deny all N, `O` one at a time |
 | Stop these commands a crashed session left running? | `Y` or Enter stop them, `N` or Esc leave them running ([Background shells](background-shells.md)) |
 | Leave read-only mode? | `Y` leave, `N` or Esc stay; Enter on its own does nothing |
@@ -935,15 +901,6 @@ A question from the model ([the `ask_user` tool](ask-user.md)) or from an [exten
 
 `A` offers the exact command as an entry for [the allowlist](config.md#the-allowlist), and `Y` adds it and runs the command. `P` turns it into a prefix entry, which also allows every command that starts with those words, and says so, such as `allows any command that starts with npm run`. Press `P` again to drop a word. It never goes down to a prefix that would cover a [command that always asks](#commands-that-always-ask) or that [opens too much](config.md#the-allowlist), such as `rm` alone. The line shown once the entry is saved says how to take it back, such as `/permissions removes it`.
 
-#### Don't ask about this again
-
-With [autopilot](#autopilot) on, `D` turns off the [kind of question](#what-autopilot-still-asks-for) in front of you, in every project. It first says what the kind means and how to turn it on again; `Y` saves the choice in the config file, says so in the conversation, and runs the call. Zest judges the call once more first: when another kind that is on finds a reason too, it asks about that one.
-
-- **When it is there:** at a question about one call that autopilot asks because of a kind. It isn't there with autopilot off, for a command on your own ask list or one a rule of yours may cover, on the screen `B` opens, when Zest couldn't look at a place the command reaches, in an editor, or at a `--print` prompt.
-- **From the next call on** the kind is off in this session too. Turn it on again in [`/permissions`](#rules-in-permissions) or with `zest permissions on <kind>`.
-- **When the choice can't be saved,** Zest says why, runs the call this once, and the kind stays on.
-- For `zest-rules` it warns that the model can then change these rules itself.
-
 #### Several calls at once
 
 When one reply holds several calls that would ask, `B` shows every one of them in full under *Allow these N calls?*. `Y` needs every line on screen and allows exactly those calls, once: it adds no allowlist entry and doesn't turn on autopilot. `N` denies them all. The calls still run one at a time, in order.
@@ -957,7 +914,7 @@ The journal records each call on its own, with source `user` and detail `allow t
 
 #### At a `--print` prompt
 
-With `--print` and a terminal, the prompt is a line, such as `Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:`, where **Enter alone means no**. `S`, `A` and `B` are offered for the same calls as in the UI, and `D` never is:
+With `--print` and a terminal, the prompt is a line, such as `Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:`, where **Enter alone means no**. `S`, `A` and `B` are offered for the same calls as in the UI:
 
 - `Y` runs this call and nothing else: the next one asks again.
 - `S` runs the command, and the exact same command runs without asking until this `zest --print` ends, which the UI calls [allowing it for the session](#allowing-a-command-for-this-session). A later run with `--continue` asks again.
@@ -983,58 +940,49 @@ A question that takes a typed answer keeps what you type after the pause as its 
 
 - It is offered for a single simple command that doesn't [always ask](#commands-that-always-ask), as `A` is, never for a compound one such as `make && make install`.
 - It lives only in the running Zest: nothing is written to the config file, and `/new`, switching to another session and exiting drop it. `/permissions` lists it under `This session`.
-- Like an allowlist entry, it also covers a command autopilot would ask for, such as `git reset --hard`.
 - These still win over it: [the deny list](config.md#the-deny-list), read-only mode, a command that comes to always ask later, such as by `/reload`, and a git command whose [repository's config](config.md#allowlisted-git-commands) could run a program.
 - The journal records each call that runs on it with the source `session-grant`.
 
 ### Commands that always ask
 
-With autopilot off, these always ask; with it on, those whose [kind](#what-autopilot-still-asks-for) is on do. They can only be run once or denied at their prompt. It offers no `A` or `S`, and they never join the calls `B` shows together:
+These ask with autopilot off and on. They can only be run once or denied at their prompt. It offers no `A` or `S`, and they never join the calls `B` shows together:
 
-- `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `git push`, `git send-pack`, `git subtree push`, `git lfs push`;
+- a command on [the ask list](autopilot.md#the-ask-list), such as `sudo` or `git push`;
 - a `zest` command that [changes Zest or its rules](#zest-commands-that-change-zests-rules);
-- a command on your [`permissions.ask`](config.md#the-ask-list) list;
-- a command that names a filtered call's [saved original](extensions.md#output_filter), by its path or by a pattern that could match it.
+- a command that names Zest's own [config or state folder](files.md), also only to read it. The [saved originals](extensions.md#output_filter) of filtered calls are in there.
 
-They ask also through a wrapper such as `env` or a shell such as `bash -c`. The prompt names the reason, such as `asks: git push needs your yes` or `asks: docker * is on your ask list (permissions.ask)`.
+They ask also through a wrapper such as `env` or a shell such as `bash -c`. The prompt names the reason, such as `asks: git push * is on your ask list (permissions.ask)` or `asks: it can change Zest's own settings`.
 
-**An allowlist entry you write in the config file yourself still lets a plain command it covers run without asking,** under autopilot too, such as `{ prefix = ["git", "push"] }`, as long as no [deny entry](config.md#the-deny-list) matches it. Turning a [built-in rule](#built-in-rules-on-and-off) off in `/permissions` writes such an entry; only the prompts can't add one. No allowlist entry covers a command that names a saved original.
+**An allowlist entry you write in the config file yourself still lets a plain command it covers run without asking,** under autopilot too, such as `{ prefix = ["git", "push"] }`, as long as no [deny entry](config.md#the-deny-list) matches it. The prompts can't add such an entry. No allowlist entry covers a command that names Zest's own folders or a link that leads into one.
 
-For saved originals, as with autopilot's list, Zest guards against mistakes, not against a model hiding the path. A word it can't read, such as `$(echo ../home)/originals/*`, isn't checked, nor is a command that reads a folder above them, such as `grep -r … ~`. Under [`--isolate`](isolation.md) a command can't reach them at all.
+Zest looks for the folder's path in the text of the command, and that is all. So it guards against mistakes, not against a model that hides the path: it misses a path with a wildcard or put together from variables, and a command that reads a folder above, such as `grep -r … ~`. Under [`--isolate`](isolation.md) a command can't reach them at all.
 
 ### Zest commands that change Zest's rules
 
-The model could otherwise let its own commands run: `zest permissions add allow 'rm *'` would change what runs without asking from then on. So these always ask, under autopilot too while the kind [`zest-rules`](#what-autopilot-still-asks-for) is on, as it is until you turn it off:
+The model could otherwise let its own commands run: `zest permissions add allow 'rm *'` would change what runs without asking from then on. So these ask, under autopilot too, with the reason `it can change Zest's own settings`:
 
-| Command | Reason |
-|---|---|
-| any `zest permissions` command except `list`; `zest config set`, `unset`, `add` or `remove` on any key | `it changes Zest's own config or permissions` |
-| `zest update` | `it replaces the zest program` |
-| `zest key login` | `it signs in to an account` |
-| `zest key logout` | `it signs out of your account` |
-| `zest key rm` | `it deletes your saved API key` |
-| `zest sessions rm` | `it deletes a saved session` |
-| `zest mcp on` and `off`; `zest theme add`, `use` and `remove` | `it changes Zest's own config or permissions` |
-| `zest mcp login` | `it signs in to an MCP server` |
-| `zest mcp logout` | `it deletes the sign-in of an MCP server` |
-| any [`zest extension`](extensions.md#managing-extensions) command except `list` | `it changes your extensions`: `add` and `pin` grant a module its doors, `clear` and `remove` delete its data |
+- any `zest permissions` command except `list`;
+- `zest config set`, `unset`, `add` and `remove`;
+- any [`zest extension`](extensions.md#managing-extensions) command except `list`;
+- `zest theme add`, `use` and `remove`;
+- `zest mcp on`, `off`, `login` and `logout`;
+- `zest key login`, `logout` and `rm`;
+- `zest sessions rm`;
+- `zest update`;
+- any `zest` command with `--config`, since that file may hold other rules;
+- a `zest` command with a word Zest can't read, as in `zest sessions $VERB`, or `xargs zest < words.txt`, whose added words the command line doesn't show.
 
-- A `zest` command with a word Zest can't read asks too, as in `zest sessions $VERB`, or `xargs zest < words.txt`, whose added words the command line doesn't show.
-- Under autopilot, a command that starts Zest with another config file asks as well, since that file may hold other rules: `it starts Zest with another config file: ci/zest.toml` for `zest --config ci/zest.toml release` or `zest acp --config …`, `it may start Zest with another config file` for a relative path after a `cd`, and `it may start Zest with another config folder, so without your permission rules` after a change of `ZEST_HOME`, `HOME` or `XDG_CONFIG_HOME`, as in `ZEST_HOME=/tmp/x zest …`. This session's config file and the standard one don't count, and a command such as `zest --config … config get` starts no session. A script or a `make` target that starts such a Zest isn't seen.
-- A link to `zest` under another name counts as `zest` when the command gives its path, as in `./zz update`. One found through `PATH` doesn't.
-- Every other `zest` command, such as `zest config get model.id`, `zest permissions list` or `zest extension list`, is an ordinary command, and so is one that only prints help.
-- Under autopilot an edit or a shell write into Zest's own config or state folders, or the file `--config` names, asks too, wherever they are: `autopilot asks: it writes to Zest's own config or state folder`. So does [unpacking an archive into a folder that holds one](autopilot.md#unpacking-above-zests-own-folder), such as `tar -xf a.tar -C ~`: `it may write to Zest's own config or state folder: ~`. So does a delete or a move of one, such as `rm -rf ~/.zest`: `it deletes Zest's own config or state folder, or something in it`.
-- An allowlist entry you write yourself that covers the command lets it run without asking.
-- With `zest-rules` off, or through a command Zest can't read while `unreadable` is off, the model can change these rules without your yes. [Zest names such a change](#when-your-permission-rules-changed) when the run ends.
+Every other `zest` command, such as `zest config get model.id` or `zest permissions list`, is an ordinary command, and so is one that only prints help. An allowlist entry you write yourself that covers the command lets it run without asking.
+
+A script that runs `zest`, or a copy of `zest` under another name, gets past this under autopilot. [Zest names a change of the rules](#when-your-permission-rules-changed) when the run ends.
 
 **Which config file a command changes.** Commands don't get your `ZEST_HOME`, so without a `--config` of their own they change the standard file. When that isn't the file this session uses, a line above the prompt names both: `it changes ~/.zest/config.toml, not the config file this session uses, /srv/zest/config.toml`. When Zest can't tell which file it is, such as after a change of `ZEST_HOME` or `HOME` in the same command or under `sudo`, the line says `it may change another config file than the one this session uses`.
 
 ### When your permission rules changed
 
-Zest tells you when the rules that decide what runs without asking are no longer the ones you last saw: the [kinds](#what-autopilot-still-asks-for) autopilot asks about, the `allow`, `deny` and `ask` rules, and the MCP and extension tools you always allow.
+Zest tells you when the rules that decide what runs without asking are no longer the ones you last saw: the `allow`, `deny` and `ask` rules, and the MCP and extension tools you always allow.
 
 ```text
-! autopilot no longer asks about git push and publishing (changed since your last session)
 ! `npm *` was added to your allow list (changed since your last session)
 ! `git push *` was removed from your ask list (changed since your last session)
 ```
@@ -1044,14 +992,14 @@ Zest tells you when the rules that decide what runs without asking are no longer
 | A session starts, also with `--print` and in an editor | Each change since the last session with this config file |
 | [`/new`](#commands-during-a-run) or `/reload` | Each change `(changed outside this session)` since this session last looked |
 | A run ends | The same, with a line that says how to use the new rules, such as `/reload` |
-| You save a choice in the terminal UI, or press always allow or [`D`](#dont-ask-about-this-again) at a question | The same, for what somebody else changed before that. A screen takes over the whole file, always allow only the allow lists, and `D` only its own kind. When something named doesn't hold in this session yet, a line says so and how to apply it |
+| You save a choice in the terminal UI, or press always allow at a question | The same, for what somebody else changed before that. A screen takes over the whole file, always allow only the allow lists. When something named doesn't hold in this session yet, a line says so and how to apply it |
 
 - **Each change is named once in a session.** Another open session names it too. In an editor, a new session also says when its server doesn't use the rules now in the file, since `zest acp` reads them once, when it starts: ``to use it, start `zest acp` again in the editor``. A choice you save in the terminal UI isn't named again; one you make in the shell is.
 - **At most five changes,** the ones that let more run first, then how many more there are. With `--print` the lines go to stderr.
-- **The first session with a config file** has nothing to compare with. When its rules aren't Zest's defaults, one line counts them: `first session with this config file: autopilot asks about 3 of 15 kinds; 4 allow, 0 ask and 1 deny rules; see /permissions`.
-- **What it remembers** is in [`known-rules.json`](files.md) in Zest's state folder. A deleted record looks to Zest like a first session: the next one counts the rules in one line, or says nothing when they are the defaults, and never names what changed before it. When Zest can't use the record, since it is damaged or other users can read it, the next session says why and counts the rules in any case: `your permission rules now: autopilot asks about 6 of 15 kinds; …`.
+- **The first session with a config file** has nothing to compare with. When its rules aren't Zest's defaults, one line counts them: `first session with this config file: 4 allow, 15 ask and 1 deny rules; see /permissions`.
+- **What it remembers** is in [`known-rules.json`](files.md) in Zest's state folder. A deleted record looks to Zest like a first session: the next one counts the rules in one line, or says nothing when they are the defaults, and never names what changed before it. When Zest can't use the record, since it is damaged or other users can read it, the next session says why and counts the rules in any case: `your permission rules now: 4 allow, …`.
 
-It helps you notice a change; it stops none. With `zest-rules` off, the model can change both the config file and that record, and a Zest that a script starts after your session can use up the message.
+It helps you notice a change; it stops none. Through a script, the model can change both the config file and that record, and a Zest that a script starts after your session can use up the message.
 
 ### When something new waits for `/reload`
 
@@ -1069,25 +1017,24 @@ When a run ends, Zest names what the model, or you in another window, added, cha
 
 ### Why Zest asks
 
-Every approval prompt has one muted line that says why Zest is asking, naming the part that caused it. With `--print` it is the `why:` line, and an editor over [ACP](acp.md) gets it in the permission request's description. The journal saves it as `reason`, and `--output jsonl` puts it on the `decision`. With autopilot on, only a reason whose [kind](#what-autopilot-still-asks-for) is on asks, and the line starts with `autopilot asks:`, except for a call that repeats one whose outcome is unknown and for a changed command tool, which read as below. With autopilot off it is one of:
+Every approval prompt has one muted line that says why Zest is asking, naming the part that caused it. With `--print` it is the `why:` line, and an editor over [ACP](acp.md) gets it in the permission request's description. The journal saves it as `reason`, and `--output jsonl` puts it on the `decision`. [With autopilot on](autopilot.md#what-still-stops-it) the line starts with `autopilot asks:` and names an entry of your ask list or `it can change Zest's own settings`. With autopilot off it is one of:
 
 | Reason | When |
 |---|---|
 | `asks: not on your allowlist` | a command no entry covers |
 | `asks: not one plain command, which your allowlist can't cover` | a command with pipes, variables or more than one statement |
 | `asks: a quoted word, which your allowlist never matches` | one plain command with a quoted or escaped word, such as `echo "two words"` |
-| `asks: it throws away uncommitted git changes: git checkout -- .` and the like | a command that loses work: `git reset --hard`, `git clean`, discarding changes, deleting a stash or branch, or deleting what git ignores. It stands second behind another reason, such as `git push needs your yes` |
 | `asks: the session root is your home folder or holds it` | a read or search there ([The read tool](read.md)) |
 | `asks: PATH could run a program from the project in place of the allowlisted one` | a command on your allowlist or allowed for the session |
 | `asks: the repository's git config sets …` | an [allowlisted git command](config.md#allowlisted-git-commands) held by the repository's config |
-| `asks: outside the project`, `asks: a protected path`, `asks: a secret-looking file` | an edit, a read or a search |
+| `asks: outside the project`, `asks: a protected path`, `asks: a secret-looking file`, `asks: a settings file in your home folder` | an edit, a read or a search; the last for a file an [extension](extensions.md#files) writes |
 | `asks: a read-only file, which the edit replaces anyway` | an edit of a file nobody has write permission for, also beside one of the three above |
 | `asks: more than one hard link, may be outside the project` | a read or search of such a file ([The read tool](read.md)) |
 | `asks: the MCP tool <name> isn't always allowed`, `… changed since you allowed it: …`, `… isn't what Zest saved when you allowed it: …` | an [MCP](mcp.md) call; the last for an editor's server |
 | `asks: the extension <name> can use <doors>`, also with `<name> can read outside the project: …`, `asks: the extension <name> changed since you allowed <tool>: …` | a call of an [extension's tool](extensions.md#tool) |
-| `asks: the command tool <name> changed since it last ran`, `… since this session first had it` | a [command tool](command-tools.md) whose command, description or inputs in the config file aren't those of its last run in this session, or, when it never ran, those the session first had; under autopilot only with the kind `changed-tools` on |
-| `asks: git push needs your yes`, `asks: it replaces the zest program`, `asks: <entry> is on your ask list (permissions.ask)` and the like | a [command that always asks](#commands-that-always-ask) |
-| `asks: it repeats an action whose outcome is unknown` | a call a crash interrupted, or an [MCP](mcp.md#results) or [extension](extensions.md#tool) call that timed out or that you stopped, or an MCP call whose connection broke; under autopilot only with the kind `repeats` on |
+| `asks: the command tool <name> changed since it last ran`, `… since this session first had it` | a [command tool](command-tools.md) whose command, description or inputs in the config file aren't those of its last run in this session, or, when it never ran, those the session first had |
+| `asks: <entry> is on your ask list (permissions.ask)`, `asks: it can change Zest's own settings` | a [command that always asks](#commands-that-always-ask) |
+| `asks: it repeats an action whose outcome is unknown` | a call a crash interrupted, or an [MCP](mcp.md#results) or [extension](extensions.md#tool) call that timed out or that you stopped, or an MCP call whose connection broke |
 | `asks: autopilot is off` | anything else, such as an edit inside the project |
 
 A [hook that asks](hooks.md#a-hook-that-asks) has a line of its own above it, starting with `⚑`, in every mode; when only a hook asks, there is no other reason to show.
@@ -1242,94 +1189,13 @@ The session's first snapshot starts as it opens and has no time limit. A task th
 
 ### Autopilot
 
-With autopilot on, every command, edit and [MCP](mcp.md) call runs without a prompt, except [the kinds below](#what-autopilot-still-asks-for), which you choose. It guards against mistakes, not against a model set on getting around it: a script, a build or code in `python -c` can do anything your account can. For work you don't trust, use [`--isolate`](isolation.md), which runs commands in a container. [`/undo`](#undo) takes back only file changes in the project, so commit first.
+With autopilot on, commands, edits and [MCP](mcp.md) calls run without a prompt. Use it only where you can afford a mistake, or with [`--isolate`](isolation.md). [Autopilot](autopilot.md) says what still asks, how to change that, and what it doesn't catch.
 
-Shift+Tab, `/autopilot on|off` and `/settings` turn it on and off, also during a run. A session, a resumed one too, starts with it off unless Zest was started with `--autopilot`, `agent.autopilot = true` is in the [config file](config.md) or you saved it as on in `/settings`. A fork keeps the mode of the session it comes from. The terminal UI starts with a line that says which it is and names the key: `autopilot is off (Shift+Tab to turn on)`, or `! autopilot is on (Shift+Tab to turn off)` in the warning color. Under it, a new session reminds you of [`/zest`](skills.md#the-built-in-skill) until you have started it once. In a session [without `undo.enabled`](#when-zest-takes-no-snapshots), a warning says `/undo is off, so what autopilot deletes or changes can't come back`: at the start of the session, a new, resumed or forked one, and each time you turn autopilot on there. `--print` and an editor get it at the start too; read-only mode doesn't, since nothing can change there. It can't be turned on when the session root is your home folder or holds it, unless the kind `delete-outside` is off, since then every file you own would be inside the project; a notice says so when a saved setting asks for it.
+Shift+Tab, `/autopilot on|off` and `/settings` turn it on and off, also during a run. A session, a resumed one too, starts with it off unless Zest was started with `--autopilot`, `agent.autopilot = true` is in the [config file](config.md) or you saved it as on in `/settings`. A fork keeps the mode of the session it comes from. The terminal UI starts with a line that says which it is and names the key: `autopilot is off (Shift+Tab to turn on)`, or `! autopilot is on (Shift+Tab to turn off)` in the warning color. Under it, a new session reminds you of [`/zest`](skills.md#the-built-in-skill) until you have started it once. In a session [without `undo.enabled`](#when-zest-takes-no-snapshots), a warning says `/undo is off, so what autopilot deletes or changes can't come back`: at the start of the session, a new, resumed or forked one, and each time you turn autopilot on there. `--print` and an editor get it at the start too; read-only mode doesn't, since nothing can change there.
 
-#### What autopilot still asks for
+In your home folder, or a folder that holds it, autopilot works too, but `/undo` has no snapshots there, and Zest says so at the start.
 
-Its questions come in 15 kinds, and you choose which of them it asks. They count only while autopilot is on. Six are on until you choose:
-
-| Kind | At first | What asks |
-|---|---|---|
-| `delete-outside` | on | **[Deleting outside the project](autopilot.md#deleting-outside-the-project):** `rm`, a deleting `find`, `mv` from there, `rsync --delete`, a compressor that removes the original, such as `gzip`, or an archiver told to, such as `zip -m` or `7z a -sdel`, also through a wrapper, a link, `..` or a path Zest can't read; `git clean`, `git rm`, `git mv` and `git worktree remove` [there](autopilot.md#git-work) too. `/tmp` and, on a Mac, [your own temporary folder](autopilot.md#your-temporary-folder-on-a-mac) don't count: `rm -rf ~/old` asks, `rm -rf /tmp/x` runs. This kind also keeps autopilot off [in your home folder](config.md#starting-in-a-mode). |
-| `other-user` | on | **Running as another user:** `sudo`, `su`, `doas`, `pkexec`, `run0` and `sudoedit`. |
-| `publish` | on | **`git push` and publishing:** `git push`, `git send-pack`, `npm`, `pnpm` and `yarn publish`, `cargo publish`, `docker push` and `gh release create`. |
-| `cloud` | on | **[Changing or deleting in the cloud and on GitHub](autopilot.md#cloud-tools-and-github):** `terraform apply`, `kubectl` and `gh` commands that change something, and `aws`, `gcloud` and `az` commands that delete. What those three create or change runs. |
-| `disk` | on | **[Wiping a disk](autopilot.md#disks):** `mkfs`, and `dd` to a device. |
-| `zest-rules` | on | **Changing Zest itself:** a write to its config or state folders, a delete or move of them, and [a `zest` command](#zest-commands-that-change-zests-rules) that changes its config or permissions, updates it, deletes a key or a session, signs in or out of an account or an MCP server, changes an [extension](extensions.md#managing-extensions), or starts Zest with another config file. |
-| `unreadable` | off | **[A command Zest can't read or check](autopilot.md#commands-zest-cant-read-or-check):** `$CMD foo`, `bash $X`, a script piped into a shell, or text given to `fish`. |
-| `downloads` | off | **[Running a download](autopilot.md#downloads-and-programs-zest-cant-see):** `curl … \| sh`, `python3 -c "$(curl …)"`, and installing an add-on, such as `gh extension install`. |
-| `git-discard` | off | **[Throwing away git work](autopilot.md#git-work):** `git reset --hard`, `git clean -fd`, `git checkout -- .`, or deleting a stash or a branch. |
-| `no-undo` | off | **Deletes `/undo` can't bring back:** the project's [`.git` folder](autopilot.md#deleting-the-projects-git-folder), anything in it or the whole project (`rm -rf .`), [a folder that is its own git repository](autopilot.md#deleting-a-folder-that-is-its-own-git-repository), such as a clone in `vendor/lib`, and [what git ignores](autopilot.md#deleting-what-git-ignores), such as `.env` or a data folder. Folders that can be rebuilt, such as `node_modules` or `dist`, don't ask. |
-| `git-hooks` | off | **[Git hooks and git config](autopilot.md#git-hooks-and-git-config):** a write to `.git/hooks` or `.git/config`, also those of a submodule in `.git/modules`, a `git config` that changes a setting, a git command that names a program to run, and [a search that changes files inside a `.git` folder](autopilot.md#changing-files-inside-a-git-folder): `find . -type f -exec sed -i … {} +`. |
-| `home-settings` | off | **[Writing to your settings](autopilot.md#writing-to-your-settings):** a file or folder in your home folder whose name starts with a dot, such as `~/.zshrc`, `~/.ssh` or `~/.config`, by a command or an edit. |
-| `protected-files` | off | **Secret and read-only files:** a read or search of a file with [a secret-looking name](read.md#when-it-asks) by the `read` or `search` tool, [an edit](autopilot.md#edits-of-secret-looking-and-read-only-files) of one, such as `.env` or `server.pem`, or of a read-only file, and a command that names a filtered call's [saved original](extensions.md#output_filter), which Zest keeps for you, not for the model. Another command that reads or writes such a file isn't checked. |
-| `repeats` | off | **Repeating an unfinished action:** a call whose outcome is unknown, since a crash interrupted it, or an [MCP call](mcp.md#results) timed out or you stopped it. |
-| `changed-tools` | off | **Command tools that changed:** a call of a [command tool](command-tools.md) whose command, description or inputs in the config file aren't those of the last call you let run in this session. |
-
-A command asks when any of its reasons has a kind that is on, and the prompt names the first such reason and the part that matched, such as `autopilot asks: it deletes outside the project: ~/old`. With `--print` and no terminal nobody can answer, so such a call doesn't run, the model is told why, and Zest exits 3. For you, stderr then names the command that turns the kind off, once for each kind: ``to allow it: `zest permissions off publish` ``. The model never gets that line, so a `zest --print` that a command of Zest starts leaves it out.
-
-**To choose,** name the kind:
-
-```sh
-zest permissions on git-discard
-zest permissions off publish
-zest permissions off all
-zest config unset permissions.autopilot_asks
-```
-
-The first two change one kind, the third turns every kind off, and the last goes back to the six ([config.md](config.md#what-autopilot-asks-about)). A new session has the new list, and an open one after `/reload`; in an editor, start `zest acp` again. In a session, choose them in [`/permissions`](#rules-in-permissions) or `/autopilot-asks`, which hold at once, or press [`D` at a question](#dont-ask-about-this-again).
-
-**What the six let run.** `rm -rf .git`, `rm -rf .` (the project), `git reset --hard`, `curl … | sh`, `kubectl $VERB pod x` and a read of `~/.ssh/id_rsa` all run without a question. So do a `git push` whose words braces make (`{git,push}`), and one in a script that a shell reads from its input when Zest can't see all of that text, such as `bash <<EOF` with an unset `$X` in it, or `ssh host <<EOF`. When the text stands in the command in full, as in `echo 'git push' | sh`, Zest reads it and asks. Turn on the kinds that would have stopped what you can't afford to lose.
-
-**A kind that is off weakens the others a little.** With `unreadable` off, a command Zest can't read runs, and it can do what another kind would have asked about: `$CMD foo` may be a `git push`. So a list without `unreadable` stops the plain cases, not every one.
-
-**What holds whatever you choose:**
-
-- [The deny list](config.md#the-deny-list) refuses its commands, and [the ask list](config.md#the-ask-list), which is empty until you add to it, still asks. When you have entries in either and Zest can't read a command, or a variable, a loop or `set --` fills in a word of a denied one (`V=run; docker $V x`), it asks: `autopilot asks: one of your ask or deny rules may cover it: $CMD foo`.
-- [Read-only mode](#read-only-mode) refuses every tool that could change something.
-- `read` and `search` refuse Zest's own config and state folders.
-- With autopilot off, every kind counts, also for an [extension](extensions.md)'s own commands and writes.
-- [`/review`](review.md) judges with every kind on.
-
-A command on [the allowlist](config.md#the-allowlist), or one you allowed for the session, runs without asking.
-
-When a command commits files whose names suggest secrets, Zest [names them](autopilot.md#files-with-secret-names-in-a-commit) and doesn't stop.
-
-#### What autopilot doesn't notice
-
-Autopilot watches files, git and the commands above. These run without asking:
-
-- **overwriting a file outside the project,** by `cp`, `mv`, `truncate`, `>`, the `edit` tool or another writer, unless it is one of your settings or a file named above; [`/undo`](#undo) doesn't bring it back. Deleting there asks;
-- **a database, a web request or another cloud tool:** `psql`, `DROP TABLE`, a `curl` that changes something;
-- **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
-- **a secret file read or written by a command,** such as `cat .env`;
-- **a file that some programs' options name,** such as `rsync --log-file=…` or `find -fprint …`, one that `gpg` names itself (`gpg ~/.zshenv.gpg` writes `~/.zshenv`), and a copy that `find -exec cp` or `xargs cp` makes;
-- **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
-- **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
-- **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
-- **a command run through a program Zest doesn't follow,** such as `ssh`, `tmux`, `screen`, `parallel` or `gdb`: it follows [the ones listed](autopilot.md#how-zest-reads-a-command) and no other;
-- **what another program's own code or commands do:** a program or a file that `sqlite3` runs or reads with `.shell`, `.system`, `.read`, `-init` or a `|` before its name, or a `:!` in `vim`;
-- **a program git runs because of a variable** such as `GIT_PAGER`, `GIT_EXTERNAL_DIFF` or `GIT_SSH_COMMAND`, or because of the settings or hooks that `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL` or `GIT_TEMPLATE_DIR` brings in;
-- **a change of who may use a file** (`chmod`, `setfacl`), and a write by an editor's own code (`emacs --eval`);
-- **some links:** a hard link that was there before the command, one the command makes whose name or target Zest can't read, one inside a folder that `find -exec mv` moves, one that an archive another command made or a repository it clones brings along, one in an archive that `ditto -c -k` or `find … | xargs tar -cf` makes, or whose names `tar -s`, `--transform`, `--one-top-level` or `pax -s` change, and one that leads to `/dev/stdin`;
-- **a variable whose value Zest would have to work out,** such as `${X%/*}`, `${X:-~/.zshrc}` or one that a file, a `declare -n` or a `$(…)` other than `$(mktemp)` gives; a path that only one combination of several variables' values gives; and the arguments after `set -- "$@" …` when Zest doesn't know what `$@` holds. A delete of such a path still asks;
-- **an option in words `xargs` reads from input Zest can't see** (`cat list | xargs git reset`).
-
-To be asked for some of these, list them in the config file:
-
-```toml
-[permissions]
-ask = [
-  { prefix = ["psql"] },
-  { prefix = ["aws"] },
-  { prefix = ["docker"] },
-  { prefix = ["ssh"] },
-  { prefix = ["scp"] },
-  { prefix = ["gh", "auth", "token"] },
-]
-```
+Two kinds of call run under autopilot with a line that says so, and ask with autopilot off: a call that repeats one whose outcome is unknown, such as after a crash (`the last run of this was cut off, so it may happen twice; autopilot runs it all the same`), and a call of a [command tool](command-tools.md), an [MCP tool](mcp.md#fingerprints) or an [extension's tool](extensions.md#tool) that changed.
 
 ### Read-only mode
 

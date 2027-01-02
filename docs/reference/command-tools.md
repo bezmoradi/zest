@@ -62,7 +62,7 @@ Each command tool is a tool with your name and description, followed by a note t
 
 A session you open again, with `--resume`, `--continue`, `/sessions` or `/fork`, has the tools there are now: the next message tells the model which ones are new, changed or gone, those of extensions included, names the [MCP servers](mcp.md) that came, changed or went, and a call to one that is gone is rejected as an unknown tool.
 
-When a tool's command, your description of it or its inputs differ from those of the last call you let run in that session, or from the first the session knew when none ran, a notice says so when the session opens, and its next call asks you, also under `--isolate` or an allowlist entry. Under autopilot it asks only while the kind [`changed-tools`](commands.md#what-autopilot-still-asks-for) is on; until you turn it on, the call runs, and a line says that the tool changed. Once you allowed it, later calls follow the usual rules, also after you exit and open the session again. In builder mode the builder's call asks too, and one answer counts for the main conversation and the builder.
+When a tool's command, your description of it or its inputs differ from those of the last call you let run in that session, or from the first the session knew when none ran, a notice says so when the session opens, and its next call asks you, also under `--isolate` or an allowlist entry. Under autopilot the call runs, and a line says that the tool changed. Once you allowed it, later calls follow the usual rules, also after you exit and open the session again. In builder mode the builder's call asks too, and one answer counts for the main conversation and the builder.
 
 ## Running a call
 

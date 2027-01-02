@@ -20,7 +20,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs real && ln -s real docs && rm -rf a && ln -s b a"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs real && ln -s real docs && rm -r -f a && ln -s b a"} } } }
             - { anthropic: { text: "Moved for us01-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -772,7 +772,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > one.txt"} } } }
             - { anthropic: { text: "Changed for us07-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'aa\\n' > lib/a.md && rm lib/b.md && git init -q lib && git -C lib add -A && git -c user.name=P -c user.email=p@example.invalid -C lib commit -q -m a && rm -rf web && git clone -q lib web"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'aa\\n' > lib/a.md && rm lib/b.md && git init -q lib && git -C lib add -A && git -c user.name=P -c user.email=p@example.invalid -C lib commit -q -m a && rm -r -f web && git clone -q lib web"} } } }
             - { anthropic: { text: "Turned for us07-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1589,14 +1589,6 @@ scenarios:
   - id: us-13-folder-in-the-way-and-deleted-repository
     name: "/undo overwrite brings back a bare repository a task deleted, and leaves alone a folder that holds a file git ignores where a file of the task's was, both one the user made and one the task made"
     steps:
-      - id: write-kinds
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/us13-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: read-kinds
-        do: files.read
-        with: { root: state, path: "keys/us13-${run.id}/config.toml" }
-        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n" } }
       - id: write-f
         do: zest.run
         with: { command: fixture, args: ["write", "project/us13-${run.id}/f", "f\n"] }
@@ -1617,7 +1609,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "git init -q --bare old.git && rm -r old.git/hooks old.git/info old.git/description"} } } }
             - { anthropic: { text: "Made for us13-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf old.git && rm f g && mkdir f && printf 'x\\n' > f/x"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f old.git && rm f g && mkdir f && printf 'x\\n' > f/x"} } } }
             - { anthropic: { text: "Deleted for us13-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1660,18 +1652,6 @@ scenarios:
       - id: enter-delete
         do: zest.run
         with: { command: tmux, args: ["keys", "us13-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: delete-asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["us13-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ autopilot asks: it deletes a folder that is its own git repository, which /undo can't bring back:\n┃ old.git\n", "Y or Enter run"] }
-      - id: delete-allowed
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: ["keys", "us13-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: delete-ended
         do: zest.run

@@ -218,7 +218,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	}
 	changed := changedSince(sess.vetted, sess.workspace.Tools.Specs())
 	for _, tool := range changed {
-		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: permission.ToolChanged(tool.Name, tool.Change) + "; its next call asks you; under autopilot it runs with a warning unless autopilot asks about `changed-tools`"}); err != nil {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: permission.ToolChanged(tool.Name, tool.Change) + "; its next call asks you; under autopilot it runs with a warning"}); err != nil {
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}

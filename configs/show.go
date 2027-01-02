@@ -50,7 +50,6 @@ func (c Config) Settings() []Setting {
 		{Key: "read.max_line_chars", Value: strconv.Itoa(c.ReadMaxLineChars)},
 		{Key: "instructions.max_bytes", Value: strconv.Itoa(c.InstructionsMaxBytes)},
 		{Key: "undo.enabled", Value: strconv.FormatBool(c.Undo)},
-		{Key: AskKindsKey, Value: quotedArray(c.User.AskKinds().Names())},
 		{Key: allowKey, Value: entriesValue(c.User.Allow)},
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
 		{Key: askKey, Value: entriesValue(c.User.Ask)},

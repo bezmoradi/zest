@@ -3,8 +3,6 @@ package domain
 import (
 	"errors"
 	"slices"
-
-	"github.com/bezmoradi/zest/internal/core/permission/domain/asks"
 )
 
 var (
@@ -35,7 +33,6 @@ const (
 	SourceBuilder       Source = "builder"
 	SourceExtension     Source = "extension"
 	SourceExtensionTool Source = "extension-tool"
-	SourceExtensionExec Source = "extension-exec"
 	SourceReview        Source = "review"
 )
 
@@ -49,7 +46,6 @@ type Decision struct {
 	Reason       string
 	Prompted     bool
 	Notice       string
-	Asked        asks.Kind
 	HookQuestion string
 }
 
@@ -114,7 +110,6 @@ const (
 	ChoiceAllowBatch
 	ChoiceDenyBatch
 	ChoiceAllowSession
-	ChoiceStopAsking
 )
 
 type Answer struct {

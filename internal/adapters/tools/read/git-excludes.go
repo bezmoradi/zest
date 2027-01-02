@@ -4,18 +4,22 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
 const (
-	excludesFile = "info/exclude"
-	indexFile    = "index"
+	maxIgnoreFileBytes = 1 << 20
+	excludesFile       = "info/exclude"
+	indexFile          = "index"
 )
 
 func UserExcludes(home, configHome string) string {
@@ -177,4 +181,23 @@ func partsAfter(before [][]string, name string) [][]string {
 		}
 	}
 	return after
+}
+
+func ignoreFileText(file string) ([]byte, error) {
+	info, err := os.Lstat(file)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if filepath.Base(file) == ignoreFile {
+			return nil, nil
+		}
+		info, err = os.Stat(file)
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), err == nil && info.IsDir():
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case !info.Mode().IsRegular(), info.Size() > maxIgnoreFileBytes:
+		return nil, fmt.Errorf("%s isn't a file Zest reads whole", file)
+	}
+	return os.ReadFile(file)
 }

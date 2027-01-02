@@ -59,8 +59,8 @@ scenarios:
         expect: { equal: { $.exit_code: 0, $.stdout_text: "--output\t--print output format: text or jsonl\n:4\n" } }
       - id: topic
         do: zest.run
-        with: { command: shell-line, args: [__complete, help, permissions, o] }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "off\tStop autopilot from asking about a kind of action\non\tLet autopilot ask about a kind of action\n:36\n" } }
+        with: { command: shell-line, args: [__complete, help, permissions, re] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "remove\tRemove a rule or an allowed tool, by its text or its number\n:36\n" } }
 
   - id: cpl-03-values-from-the-config-file
     name: Tab offers the names of the config file's MCP servers and extensions a command can act on, and the effort levels of its provider, and nothing at all when the file is broken, while the keys that mend it are still offered
@@ -221,8 +221,7 @@ tables:
       - [cpl-07-switch, config, set, agent.builder, t, "true\n:36\n"]
       - [cpl-07-number, config, set, agent.max_turns, "", ":36\n"]
       - [cpl-07-file, config, set, shell.executable, "", ":0\n"]
-      - [cpl-07-list, --config=none.toml, config, add, permissions.a, "permissions.allow\npermissions.ask\npermissions.allow_mcp_tools\npermissions.allow_extension_tools\npermissions.autopilot_asks\n:36\n"]
-      - [cpl-07-kind, --config=none.toml, permissions, "on", pu, "publish\n:36\n"]
+      - [cpl-07-list, --config=none.toml, config, add, permissions.a, "permissions.allow\npermissions.ask\npermissions.allow_mcp_tools\npermissions.allow_extension_tools\n:36\n"]
       - [cpl-07-lists, --config=none.toml, permissions, remove, a, "allow\nask\n:36\n"]
       - [cpl-07-module, --config=none.toml, extension, add, "", "wasm\n:8\n"]
       - [cpl-07-nothing-more, config, get, model.id, "", ":36\n"]
@@ -243,5 +242,4 @@ tables:
       - [cpl-08-config-add, config, add, "  zest config add permissions.allow 'npm test'\n"]
       - [cpl-08-config-remove, config, remove, "  zest config remove permissions.allow 'npm test'\n"]
       - [cpl-08-permissions-add, permissions, add, "  zest permissions add allow 'npm test'\n"]
-      - [cpl-08-permissions-off, permissions, "off", "  zest permissions off publish\n"]
       - [cpl-08-extension-add, extension, add, "  zest extension add ./guard.wasm --command-check bash\n"]

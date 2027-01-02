@@ -22,7 +22,7 @@ zest extension add ./go-tools.wasm --output-filter bash,read --command-check bas
 go-tools asks for:
   read files in the project
   send HTTP requests to api.github.com (and to whatever address that name leads to, including this computer and your local network)
-  run commands as you, which can read anything you can, Zest's key file included; those that would ask under autopilot, such as git push, still ask
+  run commands as you, which can read anything you can, Zest's key file included; each asks while autopilot is off, and your ask and deny lists always hold
 Allow all of these? [y/N]
 ```
 
@@ -82,7 +82,7 @@ The model's commands have no terminal, so `zest extension add` and `zest extensi
 2. Name each door to the user, with what it allows ([Doors](#doors)), and wait for a yes. A module that asks for no door needs no yes for doors.
 3. Run the command once with one `--grant '<door>'` for each of those doors, and for `zest extension pin` with `--yes` too.
 
-Zest still asks you before that command runs. When the model runs `zest extension`, every subcommand except `list` asks, also under autopilot while the kind [`zest-rules`](commands.md#what-autopilot-still-asks-for) is on, and through a wrapper such as `env` or a shell such as `bash -c`, with `it changes your extensions`, and the prompt offers only `Y` and `N` ([commands that always ask](commands.md#commands-that-always-ask)); with `--print` and nobody to ask, it doesn't run and Zest exits 3. An allowlist entry you write yourself, such as `{ prefix = ["zest", "extension"] }`, lets it run without asking, and so does turning its [built-in rule](commands.md#built-in-rules-on-and-off) off in `/permissions`, which writes that entry; Zest never offers one at a prompt. A command that hides the name gets past this: a renamed copy of `zest`, a script or `make` target that runs it, or an interpreter writing the config file directly. Under [`--isolate`](isolation.md) the container can't reach your config.
+Zest still asks you before that command runs. When the model runs `zest extension`, every subcommand except `list` asks, also under autopilot, and through a wrapper such as `env` or a shell such as `bash -c`, with `it can change Zest's own settings`, and the prompt offers only `Y` and `N` ([commands that always ask](commands.md#commands-that-always-ask)); with `--print` and nobody to ask, it doesn't run and Zest exits 3. An allowlist entry you write yourself, such as `{ prefix = ["zest", "extension"] }`, lets it run without asking; Zest never offers one at a prompt. A command that hides the name gets past this: a renamed copy of `zest`, a script or `make` target that runs it, or an interpreter writing the config file directly. Under [`--isolate`](isolation.md) the container can't reach your config.
 
 ## The config entry
 
@@ -128,7 +128,7 @@ A door string names what the extension may reach. `<folder>` is `{project}` (the
 | `http:<host>`, `http:*` | send HTTP requests to the host (and, for a name, to whatever address it leads to), or to any server |
 | `net.connect:<host>`, `net.connect:*` | open network connections (TCP, UDP, TLS) to the host, or to any server |
 | `net.listen:<address>`, `net.listen:*` | listen for network connections on that local address (`127.0.0.1` reads "on this computer only"), or from other computers on every address |
-| `exec` | run commands as you; commands that would ask under autopilot, such as `git push`, still ask |
+| `exec` | run commands as you; each asks while autopilot is off, and your ask and deny lists always hold |
 | `env:<NAME>` | read one environment variable |
 | `state` | keep its own files between calls |
 | `model` | send its own requests to the AI through Zest |
@@ -173,10 +173,13 @@ In read-only mode, in explore helpers and `/review`, and in the main conversatio
 
 A general input/output error (WASI's `io`) can also mean that the disk is full, here and in `state`: the WebAssembly runtime Zest uses has no code of its own for a full disk.
 
-**When it asks.** With `files.write`, a create, write, rename, delete or folder change of a protected path asks first, naming the extension, exactly when the `edit` tool's change of that path would:
+**When it asks.** With autopilot off, a create, write, rename, delete or folder change through `files.write` asks first, naming the extension, when its path is one of these, also as the old name of a rename:
 
-- under autopilot, what [the kinds you chose](commands.md#what-autopilot-still-asks-for) ask for an edit, of these: `.git/hooks` and `.git/config` of any repository, also a submodule's in `.git/modules`, a settings file in your home folder, Zest's own folders, a secret-looking name such as `.env`, also as the old name of a rename;
-- with autopilot off, all of those, whatever kinds you chose, and every other [protected path](config.md#protected-paths) in the project, so turning autopilot off never lets a change through unasked.
+- a [protected path](config.md#protected-paths) in the project, or `.git/hooks` and `.git/config` of any repository;
+- a settings file in your home folder, such as `~/.zshrc`;
+- a secret-looking name such as `.env`.
+
+With autopilot on it runs without asking.
 
 A `N`, or nobody to answer, fails that change with "permission denied", records it refused, and fails it again without asking for the rest of the request.
 
@@ -206,14 +209,13 @@ Under `--isolate` only `{project}` folders are mounted, and what isolation keeps
 
 1. Your `before_tool` hooks whose `tools` is empty or names `bash` see it as a `bash` call, with an `extension` field naming the entry ([hooks](hooks.md#an-extensions-command)). One that fails makes the door answer `denied` with its reason, and the command doesn't run; one that [asks](hooks.md#a-hook-that-asks) asks you about the command, whatever the next steps let run. No `command_check` runs for it, and no `after_tool` hook.
 2. The deny list refuses what it matches.
-3. An allowlist entry that matches lets it run.
-4. Anything autopilot would ask about if the same line came as `bash`, run in the `cwd` folder as after a `cd` to it, asks: the always-ask list, `permissions.ask`, and autopilot's holds such as a write to a settings file in your home folder. With autopilot on, [the kinds you chose](commands.md#what-autopilot-still-asks-for) count, and with it off all of them. The reason is the same, which starts with `asks:` while it is off and `autopilot asks:` while it is on.
-5. Everything else runs without asking.
+3. An allowlist entry that matches, or the same command [allowed for the session](commands.md#allowing-a-command-for-this-session), lets it run.
+4. With autopilot on, it runs, except what [autopilot stops](autopilot.md#what-still-stops-it): a command on your ask list, or one that could change Zest's own settings, asks.
+5. With autopilot off, it asks.
 
 **What the command gets as input (`stdin`) is part of it.** Zest judges it like the same text piped into the command:
 
-- A shell that reads its script from it is judged by that script, by the deny list too.
-- A program that an interpreter such as `python3 -` reads from it is [one Zest can't read](autopilot.md#commands-zest-cant-read-or-check).
+- A shell that reads its script from it is checked by that script, against the deny list and the ask list.
 - An allowlist entry doesn't cover a command with input, as it covers none with a pipe.
 
 The prompt shows the input under the command, whole up to 10,000 characters. Of a longer one it shows the first 8,000 and the last 2,000, and a row of Zest's own between them says how many it leaves out; Zest still judges all of it. At a `--print` prompt and in an editor each line of the input starts with `│`, which no row of Zest's does. An editor also gets the whole input as `stdin` in the tool call's `rawInput`. An API key in it is hidden in the prompt, for your hooks and in the journal.
@@ -312,7 +314,7 @@ A check that fails in any way blocks the call: `Not run (denied): the check go-g
 
 ### `tool`
 
-Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers, [agents](agent.md) or `/review`'s reviewer and adjudicators. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again, also after the session is resumed, under autopilot only while the kind [`repeats`](commands.md#what-autopilot-still-asks-for) is on.
+Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers, [agents](agent.md) or `/review`'s reviewer and adjudicators. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again, also after the session is resumed, except under autopilot.
 
 **When a tool asks:**
 
@@ -326,7 +328,7 @@ Under `--isolate` only `{project}` folders are mounted, so a `files` grant outsi
 
 **Always allow.** `A` at the prompt saves `{ tool = "x_<entry>__<tool>", sha256 = "…" }` in `permissions.allow_extension_tools` ([config](config.md)). The tool then runs without asking, with the decision's source `allowlist`, while the extension's module keeps that SHA-256. After a new build the prompt says the extension changed and `A` saves the new SHA-256; under autopilot the call runs, and a line says once in a session that the extension changed.
 
-**A secret-looking file.** Whatever the call's own answer, an open of one (`.env`, `*.pem`, anything under `.ssh` and the rest of [read](read.md#names-that-look-secret)'s list) by a tool asks first, *Read this file?* naming the extension and the path, `Y` or `N` only, in every mode. A `N`, or nobody to answer, fails that open with "permission denied" and a refused record, and the same path fails again without asking for the rest of the request. Filters and checks open such files without asking.
+**A secret-looking file.** Whatever the call's own answer, an open of one (`.env`, `*.pem`, anything under `.ssh` and the rest of [read](read.md#names-that-look-secret)'s list) by a tool asks first while autopilot is off, *Read this file?* naming the extension and the path, `Y` or `N` only. With autopilot on it runs. A `N`, or nobody to answer, fails that open with "permission denied" and a refused record, and the same path fails again without asking for the rest of the request. Filters and checks open such files without asking.
 
 A tool that fails in any way shows `⚑ the tool jq of the extension json-tools failed: …` and fails its call: `the tool jq of the extension json-tools failed (exit_code: …), so it has no result`.
 

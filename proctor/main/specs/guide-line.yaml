@@ -443,7 +443,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["zest: Zest has a built-in skill of this name", "\n  autopilot is off (Shift+Tab to turn on)\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
   - id: gdl-05-where-there-is-no-autopilot-line
-    name: "in a read-only session and in the home folder, which have no autopilot line, the start names the guide where that line would stand"
+    name: "in a read-only session, which has no autopilot line, the start names the guide where that line would stand, and with autopilot on it does so below that line"
     steps:
       - id: server
         do: zest.start
@@ -461,26 +461,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", " read-only ─"] }
-          excludes: { $.stdout_text: ["autopilot is"] }
-      - id: home
-        do: zest.run
-        with: { command: fixture, args: [write, "project/gdl05-${run.id}/notes.md", "notes\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: home-there
-        do: files.read
-        with: { root: project, path: "gdl05-${run.id}/notes.md" }
-        expect: { equal: { $.text: "notes\n" } }
-      - id: at-home
-        do: zest.run
-        with: { command: tmux, args: [start-default-home, "h-${run.id}", "120", "40", "gdl05-${run.id}", "."] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: home-named
-        do: zest.run
-        with: { command: tmux-screen, args: ["h-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! this folder is your home folder or holds it", "\n  Not sure how to do something in Zest? Type /zest and your question\n\n", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           excludes: { $.stdout_text: ["autopilot is"] }
       - id: autopilot
         do: zest.run

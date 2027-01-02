@@ -39,25 +39,6 @@ func (g DenyGate) match(ctx context.Context, list domain.Denylist, req domain.Ap
 	if ctx.Err() != nil {
 		return "", false
 	}
-	return refusal(list, read)
-}
-
-func refusal(list domain.Denylist, s domain.Survey) (string, bool) {
-	for _, step := range s.Steps {
-		if entry, denied := list.Match(step.Words()); denied {
-			return entry.Typed(), true
-		}
-		for _, inner := range step.Inner {
-			if detail, denied := refusal(list, inner); denied {
-				return detail, true
-			}
-		}
-	}
-	switch {
-	case s.TooDeep:
-		return domain.DenyNestingDetail, true
-	case s.Exhausted:
-		return domain.DenyEffortDetail, true
-	}
-	return "", false
+	denied := read.Match(list.Entries)
+	return denied.String(), denied.Found()
 }

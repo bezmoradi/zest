@@ -1687,7 +1687,7 @@ tables:
       - [bad-toml, bad-toml, "schema_version = 1\n\n[permissions]\nallow = [\n"]
 
   - id: r4p-03-one-word-prefix-offers
-    name: "with --print on a terminal, p at the always-allow step never offers a prefix that leaves a program that deletes, writes or sends files or runs any code with nothing but its options, also behind env, nor one that ends in a program which runs another, such as stdbuf, watch or bundle exec, or that covers git push behind env, and wraps back to the exact entry; for a program that only reads, such as cat, for gofmt, make or bundle install, which autopilot doesn't look for, and for a git config key that names no program, it goes on"
+    name: "with --print on a terminal, p at the always-allow step never offers a prefix that leaves a program that deletes, writes or sends files or runs any code with nothing but its options, also behind env, nor one that ends in a program which runs another, such as stdbuf, watch or bundle exec, or that covers git push behind env, and wraps back to the exact entry; for a program that only reads, such as cat, for gofmt, make, bundle install or git lfs, which your ask list doesn't name, and for a git config key that names no program, it goes on"
     steps:
       - id: state
         do: zest.run
@@ -1782,7 +1782,7 @@ tables:
     columns: [case, key, command, last]
     rows:
       - [rm, rm, "rm", 'rm r4p03-[^\n *]*']
-      - [rm-options, rm-options, "rm -rf", 'rm -rf r4p03-[^\n *]*']
+      - [rm-options, rm-options, "rm -R", 'rm -R r4p03-[^\n *]*']
       - [curl, curl, "curl -s", 'curl -s r4p03-[^\n *]*']
       - [behind-env, behind-env, "env cp -r", 'env cp -r r4p03-[^\n *]*']
       - [formatter, formatter, "gzip", 'gzip r4p03-[^\n *]*']
@@ -1829,7 +1829,7 @@ tables:
       - [r11r-08-direnv, r11r-direnv, "direnv exec .", 'direnv exec \. r4p03-[^\n *]*']
       - [r11r-08-bundle, r11r-bundle, "bundle exec", 'bundle exec r4p03-[^\n *]*']
       - [r11r-08-env-git, r11r-env-git, "env git", 'env git r4p03-[^\n *]*']
-      - [r11r-08-git-lfs, r11r-git-lfs, "git lfs", 'git lfs r4p03-[^\n *]*']
+      - [r11r-08-git-lfs, r11r-git-lfs, "git lfs", 'git lfs \*']
       - [r11r-08-base64, r11r-base64, "base64", 'base64 r4p03-[^\n *]*']
       - [r11r-08-openssl, r11r-openssl, "openssl", 'openssl r4p03-[^\n *]*']
       - [r11r-08-uniq, r11r-uniq, "uniq -c", 'uniq -c r4p03-[^\n *]*']

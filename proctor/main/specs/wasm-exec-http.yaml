@@ -55,7 +55,7 @@ tables:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
           any:
             $.stdout_json.records:
-              - { type: extension_io, extension: x, kind: output_filter, door: exec, argv: [echo, "jl-${run.id}"], cwd: ".", exit_code: 0, decision: extension-exec }
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, argv: [echo, "jl-${run.id}"], cwd: ".", exit_code: 0, decision: autopilot }
           at_most: { "$.stdout_json.records[?@.argv[0]=='sleep'].duration_ms": 4500 }
       - id: sent
         do: anthropic.received
@@ -142,11 +142,11 @@ tables:
     rows:
       - [ext-103]
   - id: ext-121
-    name: "an extension's command that autopilot would ask for (git push, a write to a home settings file, sudo, zest extension) asks under autopilot too, so with nobody to answer each is denied, while true runs without asking"
+    name: "an extension's command that autopilot asks about (git push and sudo on the ask list, and a zest extension command that changes something) asks under autopilot too, so with nobody to answer each is denied, while true runs without asking"
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/ext-121-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"sh\",\"-c\",\"echo x >> ~/.bashrc\"]}\nexec {\"argv\":[\"sudo\",\"true\"]}\nexec {\"argv\":[\"zest\",\"extension\",\"list\"]}\nexec {\"argv\":[\"true\"]}\n"] }
+        with: { command: fixture, args: [write, "project/ext-121-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"sudo\",\"true\"]}\nexec {\"argv\":[\"zest\",\"extension\",\"off\",\"x\"]}\nexec {\"argv\":[\"true\"]}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: file-made
         do: files.read
@@ -164,13 +164,14 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-121-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }\n\n[permissions]\nautopilot_asks = [\"other-user\", \"publish\", \"home-settings\"]"] }
+        with: { command: wx-cfg, args: ["ext-121-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-121-${run.id}", "project", "--autopilot", "Ask for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Asked ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused exec git push (needs your answer, and nobody can answer)", "⚑ x was refused exec sudo true (needs your answer, and nobody can answer)", "⚑ x was refused exec zest extension off x (needs your answer, and nobody can answer)", "⚑ x ran: true (exit 0, "] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -181,11 +182,11 @@ tables:
     rows:
       - [ext-121]
   - id: ext-121-off
-    name: "with autopilot off an extension's plain command still runs without asking, and the commands autopilot would ask for are denied with nobody to answer"
+    name: "with autopilot off an extension's command asks, a plain one too, so with nobody to answer it is denied, while one your allowlist holds runs without asking"
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/ext-121-off-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"sh\",\"-c\",\"echo x >> ~/.bashrc\"]}\nexec {\"argv\":[\"sudo\",\"true\"]}\nexec {\"argv\":[\"zest\",\"extension\",\"list\"]}\nexec {\"argv\":[\"true\"]}\n"] }
+        with: { command: fixture, args: [write, "project/ext-121-off-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"true\"]}\nexec {\"argv\":[\"echo\",\"listed\"]}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: file-made
         do: files.read
@@ -203,13 +204,14 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-121-off-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        with: { command: wx-cfg, args: ["ext-121-off-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }\n\n[permissions]\nallow = [[\"echo\", \"listed\"]]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-121-off-${run.id}", "project", "Ask for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Asked ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused exec git push (needs your answer, and nobody can answer)", "⚑ x was refused exec true (needs your answer, and nobody can answer)", "⚑ x ran: echo listed (exit 0, "] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -288,10 +290,10 @@ tables:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
           any:
             $.stdout_json.records:
-              - { type: extension_io, door: exec, argv: [sh], stdin: "echo made-e320 > e320-${run.id}.txt\n", exit_code: 0, decision: extension-exec }
+              - { type: extension_io, door: exec, argv: [sh], stdin: "echo made-e320 > e320-${run.id}.txt\n", exit_code: 0, decision: autopilot }
               - { type: extension_io, door: exec, argv: [sh], stdin: "rm -rf ../hostile/e320-${run.id}\n", error: denied, message: "needs your answer, and nobody can answer" }
-              - { type: extension_io, door: exec, argv: [cat], stdin: "key [Zest's API key, hidden] e320", exit_code: 0, decision: extension-exec }
-              - { type: extension_io, door: exec, argv: [cat], stdin: "plain e320 rm -rf ../hostile/e320-${run.id}", exit_code: 0, decision: extension-exec }
+              - { type: extension_io, door: exec, argv: [cat], stdin: "key [Zest's API key, hidden] e320", exit_code: 0, decision: autopilot }
+              - { type: extension_io, door: exec, argv: [cat], stdin: "plain e320 rm -rf ../hostile/e320-${run.id}", exit_code: 0, decision: autopilot }
       - id: made
         do: files.read
         with: { root: project, path: "e320-${run.id}.txt" }
@@ -365,17 +367,17 @@ tables:
     columns: [case]
     rows:
       - [ext-323-deny-list-reads-the-input]
-  - id: ext-321-input-zest-cannot-read
-    name: "a program an interpreter reads from the input of an extension's command is one Zest can't read, so it asks with the kind unreadable on and with autopilot off, and is refused where nobody can answer; a program that only reads data from it runs"
+  - id: ext-321-an-entry-covers-no-input
+    name: "with autopilot off an allowlist entry for a command doesn't cover it once an extension gives it input, so with nobody to answer it is denied, while the same command without input runs"
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/e321-${run.id}.txt", "exec {\"argv\":[\"python3\",\"-\"],\"stdin\":\"print('ran-e321')\\n\"}\nexec {\"argv\":[\"cat\"],\"stdin\":\"read-e321-${run.id}\"}\n"] }
+        with: { command: fixture, args: [write, "project/e321-${run.id}.txt", "exec {\"argv\":[\"cat\"]}\nexec {\"argv\":[\"cat\"],\"stdin\":\"read-e321-${run.id}\"}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: file-made
         do: files.read
         with: { root: project, path: "e321-${run.id}.txt" }
-        expect: { contains: { $.text: "ran-e321" } }
+        expect: { contains: { $.text: "read-e321" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -388,27 +390,26 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-321-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nautopilot_asks = [\"unreadable\"]\nallow = [[\"cat\"]]"] }
+        with: { command: wx-cfg, args: ["ext-321-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nallow = [[\"cat\"]]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: wx-jsonl, args: ["ext-321-${run.id}", project, "${row.mode}", "Program for ${run.id}"] }
+        with: { command: wx-jsonl, args: ["ext-321-${run.id}", project, "Program for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
           any:
             $.stdout_json.records:
-              - { type: extension_io, door: exec, argv: [python3, "-"], error: denied, message: "needs your answer, and nobody can answer" }
-              - { type: extension_io, door: exec, argv: [cat], stdin: "read-e321-${run.id}", exit_code: 0 }
+              - { type: extension_io, door: exec, argv: [cat], stdin: "read-e321-${run.id}", error: denied, message: "needs your answer, and nobody can answer" }
+              - { type: extension_io, door: exec, argv: [cat], exit_code: 0 }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\"", "\"stdout\":\"read-e321-${run.id}\""] }
-    columns: [case, mode]
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\"", "\"exit_code\":0"] }
+    columns: [case]
     rows:
-      - [ext-321-kind-on, "--autopilot"]
-      - [ext-321-autopilot-off, "--autopilot=false"]
+      - [ext-321-an-entry-covers-no-input]
   - id: ext-322-prompt-shows-the-input
     name: "the prompt for an extension's command shows what the command gets as input under it, and of a long input its start and its end, which autopilot judges whole; the row that says how many characters are left out between them stands where no line of the input can, also when the input holds such a line; an API key is hidden in the command and in its input"
     steps:
@@ -445,7 +446,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ► sh -s 'A [Zest's API key, hidden]'\n┃ input echo start # [Zest's API key, hidden]\n┃       rm -rf ../hostile/e322-${run.id}\n", "\n┃ asked by the extension x (a filter on bash)\n", "autopilot asks: it deletes a path with ..:"] }
+          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ► sh -s 'A [Zest's API key, hidden]'\n┃ input echo start # [Zest's API key, hidden]\n┃       rm -rf ../hostile/e322-${run.id}\n", "\n┃ asked by the extension x (a filter on bash)\n", "autopilot asks: rm -rf * is on your ask list (permissions.ask)"] }
       - id: no
         do: zest.run
         wait: 600ms
@@ -469,7 +470,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ … 6,368 characters here aren.t shown\n.*\n┃       … 9 characters here aren.t shown\n.*\n┃       echo last-long\n.*autopilot asks: it deletes a path with \.\.:.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ … 6,368 characters here aren.t shown\n.*\n┃       … 9 characters here aren.t shown\n.*\n┃       echo last-long\n.*autopilot asks: rm -rf \* is on your ask list \(permissions\.ask\).*' }
       - id: no-again
         do: zest.run
         wait: 600ms
@@ -1059,7 +1060,7 @@ tables:
     rows:
       - [ext-102-deny]
   - id: ext-139
-    name: "an extension's exec is judged in the folder its cwd names, so under autopilot a relative write into .git/hooks from cwd .git asks and with nobody to ask is refused, a cwd leading through a link out of the session root is bad_request, and a before_tool hook gets the command's folder"
+    name: "an extension's exec runs in the folder its cwd names, so under autopilot a relative write into .git/hooks from cwd .git lands there, a cwd leading through a link out of the session root is bad_request, and a before_tool hook gets the command's folder"
     steps:
       - id: file
         do: zest.run
@@ -1089,18 +1090,18 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-139-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nautopilot_asks = [\"git-hooks\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"sh\", \"-c\", \"cat >> e139-hook-${run.id}.jsonl\"]"] }
+        with: { command: wx-cfg, args: ["ext-139-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"sh\", \"-c\", \"cat >> e139-hook-${run.id}.jsonl\"]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-139-${run.id}", "project", "--autopilot", "Cwd for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Cwd ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused exec sh -c 'echo pwned-${run.id} > hooks/pre-commit' (needs your answer, and nobody can answer)", "⚑ x ran: true (exit 0, "] }
-      - id: no-hook
+          contains: { $.stderr_text: ["⚑ x ran: sh -c 'echo pwned-${run.id} > hooks/pre-commit' (exit 0, ", "⚑ x ran: true (exit 0, "] }
+      - id: hook
         do: files.read
         with: { root: project, path: "e139-${run.id}/.git/hooks/pre-commit" }
-        expect: { equal: { $.exists: false } }
+        expect: { equal: { $.text: "pwned-${run.id}\n" } }
       - id: no-escape
         do: files.read
         with: { root: state, path: "e139-out-${run.id}.txt" }
@@ -1115,7 +1116,7 @@ tables:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\",\"message\":\"needs your answer, and nobody can answer\"}", "\"code\":\"bad_request\",\"message\":\"cwd \\\"e139-${run.id}/link\\\" leads outside the session root\"}", "\"exit_code\":0"] }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"bad_request\",\"message\":\"cwd \\\"e139-${run.id}/link\\\" leads outside the session root\"}", "\"exit_code\":0"] }
     columns: [case]
     rows:
       - [ext-139]
@@ -1189,7 +1190,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-149-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nautopilot_asks = []"] }
+        with: { command: wx-cfg, args: ["ext-149-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -1603,7 +1604,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-195-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
+        with: { command: wx-cfg, args: ["ext-195-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[permissions]\nallow = [[\"echo\", \"hello-e195\"]]"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
@@ -1683,7 +1684,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Run this command?", "git push", "asked by the extension x (a filter on read)"] }
-          matches: { $.stdout_text: '(?s).*\n┃ asks: git push needs your yes\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ asks: git push \* is on your ask list \(permissions\.ask\)\n.*' }
       - id: deny
         do: zest.run
         wait: 500ms
@@ -1759,7 +1760,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Run this command?", "git push", "asked by the extension x (a filter on read)"] }
-          matches: { $.stdout_text: '(?s).*\n┃ autopilot asks: git push needs your yes\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ autopilot asks: git push \* is on your ask list \(permissions\.ask\)\n.*' }
       - id: deny
         do: zest.run
         wait: 500ms

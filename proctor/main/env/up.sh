@@ -123,7 +123,6 @@ else
 		driver zest "$api_and_releases, HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1"
 		driver telemetry "$api_and_releases, OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel")"
 		driver releases "$api_and_releases"
-		driver judge "$api_and_releases"
 		for api_driver in gemini services logins; do
 			driver "$api_driver" "$api"
 		done

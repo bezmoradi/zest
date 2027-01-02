@@ -192,7 +192,7 @@ A result the server marks as an error reaches the model as an error. A result ov
 
 ### When a call fails
 
-A call whose outcome is unknown may have done its work. So when the model sends the same call with the same arguments again, it asks, also after the session is resumed: *it repeats an MCP call whose outcome is unknown, so it asks; check its effects first*. Without a terminal it's denied. Under autopilot that holds while the kind [`repeats`](commands.md#what-autopilot-still-asks-for) is on; until you turn it on, the call runs, and a line says `the last run of this was cut off, so it may happen twice; autopilot runs it all the same`.
+A call whose outcome is unknown may have done its work. So when the model sends the same call with the same arguments again, it asks, also after the session is resumed: *it repeats an MCP call whose outcome is unknown, so it asks; check its effects first*. Without a terminal it's denied. Under autopilot the call runs, and a line says `the last run of this was cut off, so it may happen twice; autopilot runs it all the same`.
 
 | What happened | What the model is told | The same call asks again | The server |
 |---|---|---|---|
@@ -272,4 +272,4 @@ Starts each server that is [turned on](#turning-a-server-off), as a session woul
 
 ## The journal and JSON Lines
 
-An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text the model sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks, under autopilot only while the kind [`repeats`](commands.md#what-autopilot-still-asks-for) is on. A call that failed but [may have been carried out](#results) has the same status, `outcome_unknown`, in both.
+An MCP call is an action of kind `mcp` with `server`, `name` (the tool's own name) and `arguments` (the exact JSON text the model sent), in the [journal](journal.md) and in [JSON Lines](jsonl.md) output. When Zest stops while a call runs, resume gives it *outcome unknown*, since the server may have carried it out, and the same call later asks, except under autopilot. A call that failed but [may have been carried out](#results) has the same status, `outcome_unknown`, in both.

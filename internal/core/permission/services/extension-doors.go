@@ -22,34 +22,18 @@ func (p *Policy) extensionWrite(ctx context.Context, req domain.ApprovalRequest)
 }
 
 func (p *Policy) writeHold(req domain.ApprovalRequest) string {
-	if hold := p.hold(req); hold.Asks() {
-		return p.holdReason(req, hold)
+	if req.Autopilot {
+		return p.hold(req)
 	}
-	if p.autopilotApplies(req) {
-		return ""
-	}
-	if req.Action.Edit.Location == domain.LocationProtected {
-		return domain.AsksProtected
-	}
-	return ""
-}
-
-func (p *Policy) holdReason(req domain.ApprovalRequest, hold domain.Hold) string {
-	if p.autopilotApplies(req) {
-		return hold.String()
-	}
-	return domain.AsksWithoutAutopilot(hold)
+	return p.cfg.Places.ExtensionWriteAsks(req.Action.Edit)
 }
 
 func (p *Policy) extensionOpen(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
-	if !req.AsksAboutSecrets || !req.Action.Read.Secret() || p.autopilotRuns(req) {
+	if !req.AsksAboutSecrets || !req.Action.Read.Secret() || req.Autopilot {
 		return domain.Decision{Allowed: true, Source: domain.SourceExtension, Detail: detailExtensionOpen}, nil
 	}
 	if req.Reason == "" {
 		req.Reason = domain.AsksSecret
-		if p.autopilotApplies(req) {
-			req.Reason = p.hold(req).String()
-		}
 	}
 	return p.askForExtension(ctx, req)
 }

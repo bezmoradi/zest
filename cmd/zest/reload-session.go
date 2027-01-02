@@ -85,9 +85,9 @@ func (s *uiSessions) reopen(ctx context.Context, plan reloadPlan, r reopening) (
 			return tui.Session{}, err
 		}
 	}
-	settings, notices := s.settingsFor(cfg, s.currentProvider(), r.root)
+	settings := s.settingsFor(cfg, s.currentProvider())
 	if !plan.changes(configs.AutopilotKey) {
-		settings.Autopilot, notices = autopilotIn(r.root, cfg, r.live.Autopilot)
+		settings.Autopilot = r.live.Autopilot
 	}
 	if !plan.changes(configs.ReadOnlyKey) {
 		settings.ReadOnly = r.live.ReadOnly
@@ -124,7 +124,7 @@ func (s *uiSessions) reopen(ctx context.Context, plan reloadPlan, r reopening) (
 	keeps := s.keepsFolders(r.root)
 	s.usesReads()
 	servers := s.settleReload(started, runner, r)
-	shown := s.shown(started, settings, runner, r.policy, !unsent, !unsent, notices)
+	shown := s.shown(started, settings, runner, r.policy, !unsent, !unsent, nil)
 	shown.Servers = servers
 	s.useItems(r.root)
 	shown.Also = s.setup.opens(started, live, keeps)

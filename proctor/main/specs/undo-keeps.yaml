@@ -502,7 +502,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p"} } } }
             - { anthropic: { text: "Done 1 for uk05-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -630,7 +630,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p; echo z > k"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p; echo z > k"} } } }
             - { anthropic: { text: "Done 1 for uk06-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1668,7 +1668,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p; echo z > k"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p; echo z > k"} } } }
             - { anthropic: { text: "Done 1 for uk14-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1853,7 +1853,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p; echo z > k"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p; echo z > k"} } } }
             - { anthropic: { text: "Done 1 for uk15-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1966,7 +1966,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p; echo z > k"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p; echo z > k"} } } }
             - { anthropic: { text: "Done 1 for uk16-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2059,7 +2059,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf p; echo z > k"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f p; echo z > k"} } } }
             - { anthropic: { text: "Done 1 for uk17-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2291,18 +2291,6 @@ scenarios:
             - { anthropic: { text: "Edited for uk19-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: kinds-on-mac
-        do: zest.run
-        with: { command: fixture, args: [write, "project/uk19-${run.id}/.zest/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: kinds-on-linux
-        do: zest.run
-        with: { command: fixture, args: [write, "project/uk19-${run.id}/.config/zest/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"no-undo\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: kinds-there
-        do: files.read
-        with: { root: project, path: "uk19-${run.id}/.zest/config.toml" }
-        expect: { contains: { $.text: "no-undo" } }
       - id: server
         do: zest.start
         as: tmux
@@ -2346,16 +2334,6 @@ scenarios:
       - id: delete-enter
         do: zest.run
         with: { command: tmux, args: [keys, "uk19-${run.id}", Enter] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: delete-asks
-        do: zest.run
-        with: { command: tmux-screen, args: ["uk19-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "rm AGENTS.md d/x.md" }, matches: { $.stdout_text: '(?s).*Run this command\?.*' } }
-      - id: delete-yes
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: [keys, "uk19-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: deleted
         do: zest.run

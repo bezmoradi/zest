@@ -282,7 +282,7 @@ scenarios:
         expect: { equal: { $.count: 1 } }
 
   - id: nw-05-autopilot-reasons-wrap-between-words
-    name: on an 80-column window an autopilot reason wraps between words or after a path separator, never inside a word, a subject longer than 80 characters keeps its start and its end, the file name, with … between, and a read of a secret-looking file names the read
+    name: "on an 80-column window an autopilot reason wraps between words, never inside a word, and a listed command longer than 80 characters is shown whole in the question"
     steps:
       - id: answer
         do: anthropic.respond
@@ -291,20 +291,22 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "zest config set ui.theme dark" } } } }
-            - { anthropic: { tool_use: { name: edit, input: { path: ".git/hooks/pre-commit", old_text: "", new_text: "echo nw05\n" } } } }
-            - { anthropic: { tool_use: { name: edit, input: { path: "deeply/nested/folders/that/go/on/for/a/while/.git/hooks/pre-commit-checks-for-the-nw05-run", old_text: "", new_text: "echo nw05\n" } } } }
-            - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "deploy the-service-of-the-nw05-run to-the-first-region and-to-the-second-region with-the-last-build" } } } }
             - { anthropic: { text: "All held for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/nw05-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [[\"deploy\", \"the-service-of-the-nw05-run\", \"to-the-first-region\", \"and-to-the-second-region\", \"with-the-last-build\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: folder
         do: zest.run
-        with: { command: fixture, args: [write, "project/nw05-${run.id}/.env", "NW05=never-shown\n"] }
+        with: { command: fixture, args: [write, "project/nw05-${run.id}/notes.txt", "nw05\n"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: kinds-on
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/nw05-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"zest-rules\", \"git-hooks\", \"protected-files\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "nw05-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "nw05\n" } }
       - id: server
         do: zest.start
         as: tmux
@@ -337,22 +339,8 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n┃ ► zest config set ui.theme dark\n┃ autopilot asks: it changes Zest's own config or permissions: zest config set\n┃ ui.theme dark\n┃ in "
+              - "\n┃ ► zest config set ui.theme dark\n┃ autopilot asks: it can change Zest's own settings\n┃ in "
       - id: deny-config
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: [keys, "s-${run.id}", n] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: hook-asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains:
-            $.stdout_text:
-              - "\n┃ autopilot asks: an edit of a git hook or a repository's git config:\n┃ .git/hooks/pre-commit\n┃ Y or Enter apply it"
-      - id: deny-hook
         do: zest.run
         wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", n] }
@@ -363,22 +351,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains:
-            $.stdout_text:
-              - "\n┃ autopilot asks: an edit of a git hook or a repository's git config: deeply/\n┃ nested/folders/th…or/a/while/.git/hooks/pre-commit-checks-for-the-nw05-run\n┃ Y or Enter apply it"
+          contains: { $.stdout_text: ["\n┃ autopilot asks: deploy the-service-of-the-nw05-run to-the-first-region\n┃ and-to-the-second-region with-the-last-build is on your ask list\n┃ (permissions.ask)\n"] }
       - id: deny-long
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: [keys, "s-${run.id}", n] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: read-asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n┃ Read this file?\n", "\n┃ autopilot asks: a read of a secret-looking file: .env\n┃ Y or Enter read it"] }
-      - id: deny-read
         do: zest.run
         wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", n] }
@@ -393,11 +367,11 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 5 } }
-      - id: env-kept
+        expect: { equal: { $.count: 3 } }
+      - id: config-kept
         do: files.read
-        with: { root: project, path: "nw05-${run.id}/.env" }
-        expect: { equal: { $.text: "NW05=never-shown\n" } }
+        with: { root: state, path: "keys/nw05-${run.id}/config.toml" }
+        expect: { excludes: { $.text: ["theme"] }, contains: { $.text: ["the-service-of-the-nw05-run"] } }
 
   - id: nw-06-permissions-panel-wraps
     name: on an 80-column window the line under the /permissions list wraps, and the Add a rule field's keys wrap between words, instead of being cut with …
@@ -435,7 +409,7 @@ scenarios:
           contains:
             $.stdout_text:
               - "\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add a rule\n"
-              - "    zest extension *     on\n\n  Saved in "
+              - "    rm -fr *\n\n  Saved in "
           matches: { $.stdout_text: '(?s).*\n  Saved\s+in\s+/[^─…]*/config\.toml\n\n.*' }
       - id: add
         do: zest.run

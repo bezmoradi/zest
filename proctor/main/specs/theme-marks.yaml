@@ -387,7 +387,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["a-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it deletes a saved session"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it can change Zest's own settings"]}}
       - id: question-a
         do: zest.run
         with: {"command": "tmux-colors", "args": ["a-${run.id}"]}
@@ -436,7 +436,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["b-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it deletes a saved session"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► zest sessions rm none\n", "it can change Zest's own settings"]}}
       - id: question-b
         do: zest.run
         with: {"command": "tmux-colors", "args": ["b-${run.id}"]}

@@ -670,7 +670,7 @@ func doorWords(d permission.Door) string {
 		}
 		return "listen for network connections on " + d.Target + ", which other computers can reach"
 	case permission.DoorExec:
-		return "run commands as you, which can read anything you can, Zest's key file included; those that would ask under autopilot, such as git push, still ask"
+		return "run commands as you, which can read anything you can, Zest's key file included; each asks while autopilot is off, and your ask and deny lists always hold"
 	case permission.DoorEnv:
 		return "read the environment variable " + d.Target
 	case permission.DoorState:

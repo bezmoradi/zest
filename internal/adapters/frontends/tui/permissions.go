@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -58,18 +57,15 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 		reason = m.errorText(effect.Err)
 	}
 	text := m.revealLine(effect.Describe(effect.Path, reason))
-	switch {
-	case effect.Kind == permission.EffectAskingStopped:
-		text += "; `/permissions` turns it on again"
-	case effect.TakenBackWith() != "":
+	if effect.TakenBackWith() != "" {
 		text += "; `/permissions` removes it"
 	}
 	switch effect.Kind {
-	case permission.EffectAllowlistFailed, permission.EffectAskingGoesOn:
+	case permission.EffectAllowlistFailed:
 		m.commitWarning(text)
 	case permission.EffectAllowlistHad:
 		m.commitNote(text, asDetail)
-	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated, permission.EffectSessionGranted, permission.EffectAskingStopped:
+	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated, permission.EffectSessionGranted:
 		m.commitDone([]cell{{text, asValue}})
 	}
 	if effect.Warning != "" {
@@ -79,13 +75,12 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 }
 
 func (m *model) sayAutopilot() {
-	switch {
-	case m.autopilotOn:
-		m.commitWarning(permission.AutopilotOnNotice + " (" + m.keyOf(screen.SwitchAutopilot) + " to turn off)")
-		m.sayWithoutUndo()
-	case !m.session.HomeRefusesAuto:
+	if !m.autopilotOn {
 		m.commitNote(autopilotIsOff+" ("+m.keyOf(screen.SwitchAutopilot)+" to turn on)", asValue)
+		return
 	}
+	m.commitWarning(permission.AutopilotOnNotice + " (" + m.keyOf(screen.SwitchAutopilot) + " to turn off)")
+	m.sayWithoutUndo()
 }
 
 func (m *model) sayWithoutUndo() {
@@ -116,9 +111,6 @@ func (m *model) autopilotCommand(args []string) {
 	err := switcher.SetAutopilot(m.parent, on)
 	m.autopilotOn = switcher.Autopilot()
 	switch {
-	case errors.Is(err, permission.ErrAutopilotAtHome):
-		m.using = ""
-		m.commitWarning(m.errorText(err))
 	case err != nil:
 		m.commitError("couldn't switch autopilot: " + m.errorText(err))
 	case on:

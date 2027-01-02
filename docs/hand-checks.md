@@ -188,8 +188,8 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 
 A spec can't tell slow judging from a slow machine.
 
-- Steps: have a simulated model ask for `git submodule foreach ls` followed by `'a b'` 50,000 times, about 292 KB, in the terminal UI under autopilot, with the kind `unreadable` on (`zest config add permissions.autopilot_asks unreadable`); then again with 100,000 times, pressing Ctrl+C at once. Then do the same with `ln -s ../a`, `a` 30,000 times and `web/`, pressing Ctrl+C at once.
-- Expected: Zest settles the first in under half a second on an Apple silicon Mac under normal load. The other two never run: Ctrl+C stops them, or Zest asks because they're too long to check, the `ln` within about 2 seconds.
+- Steps: have a simulated model ask for `git submodule foreach ls` followed by `'a b'` 50,000 times, about 292 KB, in the terminal UI under autopilot; then again with 100,000 times, pressing Ctrl+C at once.
+- Expected: Zest settles the first in under half a second on an Apple silicon Mac under normal load. The second never runs: Ctrl+C stops it, or Zest asks because it is too long to check.
 
 ### HC-301: A session whose first record doesn't fit takes the prompt again
 
@@ -237,7 +237,7 @@ The two pieces must arrive 12 ms apart. A busy machine can stretch the gap past 
 
 Which start gets the lock first changes from run to run, so no specification can name what each one prints.
 
-- Steps, with a dummy key, a simulator and a fresh `ZEST_HOME`: start `zest --print hi` once, then run `zest permissions off publish` and start 20 `zest --print hi` at once, each with its stderr in a file of its own. Then run `chmod 644` on `known-rules.json` and start 20 more.
+- Steps, with a dummy key, a simulator and a fresh `ZEST_HOME`: start `zest --print hi` once, then run `zest permissions remove ask 'git push *'` and start 20 `zest --print hi` at once, each with its stderr in a file of its own. Then run `chmod 644` on `known-rules.json` and start 20 more.
 - Expected: exactly one of the first 20 names the change and none warns. Exactly one of the second 20 says that other users can read the file and counts the rules, and the others say nothing. All exit with code 0, and each time `known-rules.json` is whole JSON with mode 0600 and without a `.known-rules.json.tmp-*` beside it.
 
 ### HC-316: Signing in to an MCP server through a silent SOCKS proxy
@@ -251,8 +251,8 @@ The sign-in waits 5 minutes, longer than a step of the specifications may take.
 
 A step can't send a command this long.
 
-- Steps: in a scratch git repository, against the simulator, with the kinds `unreadable` and `no-undo` added to `permissions.autopilot_asks`, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern, and 48,000 assignments `GIT_WORK_TREE=aN;`, each with its own number for `N`, before `git clone x`.
-- Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, the assignments end in a question of either kind, and none keeps Zest busy after Ctrl+C.
+- Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern, and 48,000 assignments `GIT_WORK_TREE=aN;`, each with its own number for `N`, before `git clone x`.
+- Expected: each is judged within about 2 seconds on an unloaded machine; each runs, or asks because it is too long or too nested to check against the ask list, and none keeps Zest busy after Ctrl+C.
 
 ### HC-350: The example extension builds and works as written
 
@@ -393,20 +393,6 @@ The start script waits only as long as Zest takes to write the launch to the jou
 
 - Steps: in a scratch copy of the repository, add `time.Sleep(3 * time.Second)` before the line that makes `go\n` in `release` in `internal/adapters/shells/local/runner.go`, and build. With a dummy key, a local stand-in for the API and a fresh `ZEST_HOME`, run `TMOUT=1 zest --print --autopilot "run it"` and have the model run `echo ran T=$TMOUT`.
 - Expected: the model gets exit code 0 and `ran T=1`.
-
-### HC-484: A folder that never answers, under autopilot
-
-It needs a network drive that stops answering, and no specification can mount one.
-
-- Steps, on a Mac: write a WebDAV server for 127.0.0.1 that answers `OPTIONS` and `PROPFIND` for `/`, lists one folder `slow` there, and holds every request about that folder for 40 seconds. Mount it with `mount_webdav -S -o nobrowse http://127.0.0.1:<port>/ <empty folder>`, and put a link `LINK` to the folder above the mount into a scratch project. With a dummy key, a local stand-in for the API and a fresh `ZEST_HOME`, have the model ask for `touch LINK/*/*/*/x` in the terminal UI under autopilot, answer no, and have it ask for the same again. Then put `{ prefix = ["cat"] }` in `permissions.allow`, start a second session and have the model ask for `cat LINK/<the mount>/slow/a`, with autopilot on, with it off, and in a `/review`. Then stop the server and run `umount -f` on the folder.
-- Expected: about 2 seconds after the first call the approval opens with `Zest couldn't look at every place the command reaches` and the path of `slow`; the second opens at once. The allowlisted `cat` asks too, on or off, with the same words and the path; the review refuses it with them. Zest goes on taking prompts. After Ctrl+C twice it may end only once the drive answers, since macOS doesn't end a program in the middle of such a read.
-
-### HC-485: Long commands judged on a slow processor, under autopilot
-
-It needs a processor that hardly gives Zest any time, which no specification can ask for.
-
-- Steps, on a Mac: with a dummy key, a local stand-in for the API and a fresh `ZEST_HOME` and the kind `unreadable` added to `permissions.autopilot_asks`, have the model call all eight commands of `r13s-03` in `proctor/main/specs/autopilot-writes.yaml` in one reply, and run `GOMAXPROCS=1 taskpolicy -b zest --print --autopilot go` in a scratch project, twice.
-- Expected: each of the eight is told `it writes to a path that only a variable names, in a command too long for Zest to follow`, and none that Zest couldn't look at a place.
 
 ### HC-442: Spans still open when Zest exits
 
@@ -656,8 +642,8 @@ The test terminal never answers Zest's background-color query, so the specs only
 
 `proctor/main/specs/theme-screens.yaml` checks the looks a theme gives lists and reports, but the test terminal never tells its background, so no spec sees them, or Zest's own rows between them, on a light one.
 
-- Steps: write a theme file with `marks.selected`, a role, bold or italic of its own for each `list-` and `report-` text, and `muted` as `#000000`. Use it with `zest theme use` in a terminal with a light background and in one with a dark background, both 80 columns wide and with true color, with `zest` against the simulator. In each, open `/settings`, stop on `Retries`, `Autopilot`, `Autopilot asks`, `Read-only` and `Run commands in`, then open `/model`, `/status`, `/context` and `/permissions`.
-- Expected: lists and reports have the theme's mark and looks in both. All of `/permissions`, the rows `Commands` and `Edits` of `/status`, and those four settings with the text under the list and the titles of their groups have the colors and the `▸` of the built-in `default`: its light ones on the light background, its dark ones on the dark one, easy to read on both.
+- Steps: write a theme file with `marks.selected`, a role, bold or italic of its own for each `list-` and `report-` text, and `muted` as `#000000`. Use it with `zest theme use` in a terminal with a light background and in one with a dark background, both 80 columns wide and with true color, with `zest` against the simulator. In each, open `/settings`, stop on `Retries`, `Autopilot`, `Read-only` and `Run commands in`, then open `/model`, `/status`, `/context` and `/permissions`.
+- Expected: lists and reports have the theme's mark and looks in both. All of `/permissions`, the rows `Commands` and `Edits` of `/status`, and the settings `Autopilot`, `Read-only` and `Run commands in` with the text under the list and the titles of their groups have the colors and the `▸` of the built-in `default`: its light ones on the light background, its dark ones on the dark one, easy to read on both.
 
 ### HC-505: Results and answers an extension draws have no data race, and a view is quick enough
 
@@ -1624,7 +1610,6 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
 | HC-488 | 880488f4 with this command | macOS 27.3, arm64, Docker Desktop | 2026-12-30 | Pass, with another image that has bash: `uname` printed `Linux`, the new file was the user's own, a `sleep` in the container ended at Ctrl+C, and so did `vim` outside it, after which the next command ran. | coding agent |
-| HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
 | HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |
 | HC-350 | 1d9a19d2 | macOS 27.3.1, arm64 | 2026-12-24 | Pass with Go 1.27.5: it built as written, `zest extension add` added it without a question, `echo terraform apply` didn't run and the model read the denial as given, and `echo hello` ran. | coding agent |
 | HC-360 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass against a local stand-in for the API: no keyword colored while slowed, all 200 `fn` colored after the change of width. A build of f22de996 still showed none. | coding agent |
@@ -1640,9 +1625,6 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 | HC-383 | e9eff0ec with the change for it | Linux in Docker, arm64 | 2026-12-29 | Pass: `zest key set` stored 3,000 characters; 3,001 and 5,000 exited 2 and left the first key. `zest mcp login` took 4,094 and tried to sign in; 4,095 and 5,000 exited 2. A build of 281e490e tried to sign in with what was left of 5,000. | coding agent |
 | HC-480 | 7fc39ff8 with the change for it | macOS 27.3, arm64 | 2026-12-29 | Pass: exit code 0 and `ran T=1`. A build of 7fc39ff8 with the same delay said `the command could not be started … broken pipe`. Linux not run. | coding agent |
 | HC-483 | c0c34197 with the change for it | macOS 27.3, arm64 | 2026-12-29 | Pass, with a build made with `-race`, which reported nothing. The build before wasn't run in an editor session. | coding agent |
-| HC-484 | 42e5b277 with the change for it | macOS 27.3, arm64 | 2026-12-29 | Pass at a load of about 20: the first approval opened after 2.1 s, the second within 0.5 s, and the text wrapped cleanly at 40, 80, 120 and 200 columns. After Ctrl+C twice Zest ended 32 s later, once the server let go. The judge of 42e5b277, called by itself with the same command, hadn't answered after 10 s and was killed. Linux not run. | coding agent |
-| HC-484 | e0eeefc6 | macOS 27.3, arm64 | 2026-12-29 | Pass for the allowlisted `cat`, run with `--print`: with autopilot and without it was asked about, and `/review` refused it, each naming the drive's folder, 2.4 to 4.6 s after the start of Zest. In a build of 3bdecaa7 `cat` ran and hung on the drive, and the review said that Zest can't read the command. The terminal UI not run again. Linux not run. | coding agent |
-| HC-485 | 1f7ee2a5 with the change for it | macOS 27.3, arm64 | 2026-12-29 | Pass: 16 of 16 questions, in 17 and 15 s. A build of 1f7ee2a5 said `Zest couldn't look at every place the command reaches` for 9 of 16: the look ahead at later calls had stopped in the middle of a look, and that place then counted as one that doesn't answer. | coding agent |
 | HC-486 | 330d9513 with the change for it | macOS 27.3, arm64 | 2026-12-29 | Pass: 40 of 40 exited 0; one of the first 20 named the change and none warned; one of the second 20 told of mode 0644 and counted the rules, in each of 9 rounds, where 330d9513 told up to 7 times; the record was whole. Linux not run. | coding agent |
 | HC-26 | d3f43335 | macOS 27.3, arm64, Docker Desktop | 2026-12-30 | Pass: the image wasn't there and was downloaded for arm64, the notice named it, the start line named Docker, and the reply came with exit 0. Linux not run. | coding agent |
 | HC-314 | 6fd86842 with the change for it | macOS 27.3, arm64 | 2026-12-31 | Pass: 15 of 16 with the `j`, 16 of 16 without. Linux not run. | coding agent |

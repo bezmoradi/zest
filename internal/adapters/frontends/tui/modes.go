@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 type modeWrite int
@@ -111,10 +109,7 @@ func (m *model) switchMode(kind settingKind, on bool) error {
 		}
 		err := switcher.SetAutopilot(m.parent, on)
 		m.autopilotOn = switcher.Autopilot()
-		switch {
-		case errors.Is(err, permission.ErrAutopilotAtHome):
-			return err
-		case err != nil:
+		if err != nil {
 			return fmt.Errorf("couldn't switch autopilot: %w", err)
 		}
 		return nil

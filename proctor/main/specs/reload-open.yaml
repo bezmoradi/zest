@@ -799,7 +799,7 @@ scenarios:
         expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}}
 
   - id: ro-07-changed-command-asks-once
-    name: "a command tool the user let run asks once more after /reload changed its command, under autopilot with the kind changed-tools on, and then runs without asking"
+    name: "a command tool the user let run asks once more after /reload changed its command, although the allowlist covers both, and then runs without asking"
     steps:
       - id: state
         do: zest.run
@@ -808,12 +808,12 @@ scenarios:
         save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: write-1
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/ro07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo before\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ro07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"echo\", \"before\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: write-1-done
         do: files.read
         with: {"root": "state", "path": "keys/ro07-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo before\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"echo\", \"before\"]\n"}}
       - id: answer
         do: anthropic.respond
         as: answers
@@ -835,7 +835,7 @@ scenarios:
         expect: {"equal": {"$.started": true}}
       - id: start
         do: zest.run
-        with: {"command": "tmux", "args": ["start-in-home", "ro07-${run.id}", "160", "50", "ro07-${run.id}", "ro07-${run.id}", "--autopilot"]}
+        with: {"command": "tmux", "args": ["start-in-home", "ro07-${run.id}", "160", "50", "ro07-${run.id}", "ro07-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: ready
         do: zest.run
@@ -857,12 +857,12 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
       - id: write-3
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/ro07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo after-${run.id}\"]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ro07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"echo\", \"after-${run.id}\"]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: write-3-done
         do: files.read
         with: {"root": "state", "path": "keys/ro07-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"changed-tools\"]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo after-${run.id}\"]\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"probe\"\ndescription = \"Same.\"\ncommand = [\"echo\", \"after-${run.id}\"]\n"}}
       - id: reload
         do: zest.run
         with: {"command": "tmux", "args": ["type", "ro07-${run.id}", "/reload"]}

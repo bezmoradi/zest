@@ -1,6 +1,6 @@
 scenarios:
   - id: un-101-checkout-over-your-own-edits
-    name: "when autopilot asks before a git checkout that throws away your uncommitted edit and you allow it, /undo yes brings the edit back"
+    name: "after a git checkout that throws away your uncommitted edit, which autopilot runs, /undo yes brings the edit back"
     steps:
       - id: set-a-txt
         do: zest.run
@@ -32,10 +32,6 @@ scenarios:
             - { anthropic: { text: "Reset for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: kinds-on
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/un101-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nautopilot_asks = [\"git-discard\"]\n"] }
-        expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
         as: tmux
@@ -61,24 +57,6 @@ scenarios:
       - id: enter-prompt
         do: zest.run
         with: { command: tmux, args: ["keys", "un101-${run.id}", "Enter"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: asks
-        do: zest.run
-        with: { command: tmux-screen, args: ["un101-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot asks: it throws away uncommitted git changes: git checkout -- a.txt"] }
-      - id: still-mine
-        do: files.read
-        with: { root: project, path: "un101-${run.id}/a.txt" }
-        expect:
-          equal: { $.type: file, $.text: "mine ${run.id}\n" }
-      - id: allow
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: ["keys", "un101-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ran
@@ -1394,19 +1372,6 @@ scenarios:
       - id: enter-move
         do: zest.run
         with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: asked
-        do: zest.run
-        with: { command: tmux-screen, args: ["un112-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "autopilot asks: "] }
-      - id: allow
-        do: zest.run
-        wait: 500ms
-        with: { command: tmux, args: ["keys", "un112-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: moved-told

@@ -965,7 +965,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▸ Add a rule", "Autopilot asks about", " · autopilot on · Opus 5.6 (default) · 55% context · "] }
+          contains: { $.stdout_text: ["▸ Add a rule", "Ask · asks, even with autopilot on", " · autopilot on · Opus 5.6 (default) · 55% context · "] }
       - id: under-the-rules
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
@@ -973,9 +973,9 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n *\x1b\[38;2;142;145;135m[^\s·\x1b]+ · autopilot on · Opus 5\.6 \(default\) · 55% context · \$[0-9.]+(?:\x1b\[[0-9;]*m)*\n*' }
-      - id: a-kind
+      - id: a-rule
         do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: rule-asked
         do: zest.run
@@ -983,7 +983,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["deleting outside the project · ↑↓ to move", "▸ on\n", " · autopilot on · Opus 5.6 (default) · 55% context · "] }
+          contains: { $.stdout_text: ["Remove sudo * from Ask rules?", "▸ Cancel\n", " · autopilot on · Opus 5.6 (default) · 55% context · "] }
       - id: under-a-question-about-a-rule
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
@@ -1001,7 +1001,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Autopilot asks about", "Esc to close"] }
+          contains: { $.stdout_text: ["Ask · asks, even with autopilot on", "Esc to close"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }

@@ -544,7 +544,7 @@ scenarios:
                   - { tool_use: { name: edit, input: {"path": "local.js", "old_text": "k=1", "new_text": "k=2"} } }
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: {"command": "rm -rf data"} } }
+                  - { tool_use: { name: bash, input: {"command": "rm -r -f data"} } }
             - { anthropic: { text: "Cleaned for up05 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

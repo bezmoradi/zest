@@ -393,7 +393,7 @@ scenarios:
         expect: {"equal": {"$.exists": true}, "excludes": {"$.text": "theme"}}
 
   - id: ext-06-script-in-zests-own-folder
-    name: "under autopilot, a change of a script in Zest's own folder by the edit tool or by a command asks, so it is blocked where nobody can answer, while the same script elsewhere changes without a question; the read tool refuses it and cat shows it"
+    name: "under autopilot, a change of a script in Zest's own folder by the edit tool or by a command asks, and so does a command that only shows it, so each is blocked where nobody can answer, while the same script elsewhere changes without a question; the read tool refuses it"
     steps:
       - id: state
         do: zest.run
@@ -421,7 +421,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "an edit in Zest's own config or state folder", "$.entries[1].body.messages[2].content[1].content": "it writes to Zest's own config or state folder", "$.entries[1].body.messages[2].content[2].content": "Zest's own", "$.entries[1].body.messages[2].content[3].content": "#!/bin/sh\nexit 1\n"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].content": "it can change Zest's own settings", "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings", "$.entries[1].body.messages[2].content[2].content": "Zest's own", "$.entries[1].body.messages[2].content[3].content": "it can change Zest's own settings"}}
       - id: kept
         do: files.read
         with: {"root": "state", "path": "keys/ext06-${run.id}/scripts/guard"}

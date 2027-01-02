@@ -9,7 +9,6 @@ func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) fun
 	return func() tui.PermissionsView {
 		view := tui.PermissionsView{
 			Isolate: isolated,
-			Asks:    store.AskKinds(),
 			Session: sessions.sessionGrants(),
 			Allow:   store.Current().Entries,
 			Deny:    store.Denylist().Entries,

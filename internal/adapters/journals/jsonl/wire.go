@@ -51,7 +51,6 @@ type wireEntry struct {
 	MCPTools    []string         `json:"allow_mcp_tools,omitzero"`
 	AddedMCP    string           `json:"added_mcp_tool,omitzero"`
 	ExtTools    []string         `json:"allow_extension_tools,omitzero"`
-	AskKinds    []string         `json:"autopilot_asks,omitzero"`
 	AddedExt    string           `json:"added_extension_tool,omitzero"`
 	Text        *string          `json:"text,omitzero"`
 	Typed       string           `json:"typed,omitzero"`

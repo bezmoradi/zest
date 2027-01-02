@@ -70,7 +70,7 @@ func (m *model) builderAsks() bool {
 
 func (m *model) enterMayMislead() bool {
 	a := m.approval
-	return m.building != nil && a.kind == promptApproval && a.always == nil && !a.session && !a.stopping && !a.batch
+	return m.building != nil && a.kind == promptApproval && a.always == nil && !a.session && !a.batch
 }
 
 func (m *model) tellAtPrompt(text string) tea.Cmd {
@@ -157,14 +157,12 @@ func (a *pendingApproval) answerKeys() string {
 		return "ynp"
 	case a.session:
 		return "n"
-	case a.stopping:
-		return "yn"
 	case a.batch:
 		return "yno"
 	case a.isEdit():
-		return "ynbd"
+		return "ynb"
 	}
-	return "ynasbd"
+	return "ynasb"
 }
 
 func (a *pendingApproval) answers(stroke string) bool {
@@ -246,8 +244,6 @@ func (m *model) letterDoes(k tea.KeyPressMsg) string {
 		return "shows what to always allow"
 	case letter == "s" && m.offersSession():
 		return "says what it allows"
-	case letter == "d" && m.offersStopAsking():
-		return "says what stops asking"
 	}
 	return m.heldElsewhere(letter)
 }
@@ -272,7 +268,7 @@ func (m *model) heldNo() string {
 		return "leaves them running"
 	case a.kind == promptLeave:
 		return a.leave.heldNo
-	case a.always != nil, a.session, a.stopping:
+	case a.always != nil, a.session:
 		return "goes back"
 	case a.batch:
 		return "denies all of them"
@@ -289,8 +285,6 @@ func (m *model) heldYes() string {
 		return a.leave.heldYes
 	case a.always != nil:
 		return "adds it and runs"
-	case a.stopping:
-		return "stops asking and allows it"
 	case a.batch && !m.batchPathsKnown():
 		return ""
 	case a.batch:

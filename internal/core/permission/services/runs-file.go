@@ -45,6 +45,5 @@ func (p *Policy) runsUnasked(ctx context.Context, entry domain.Entry, root strin
 	if p.cfg.Denylist == nil {
 		return true
 	}
-	_, denied := refusal(p.cfg.Denylist.Denylist(), command.Shell)
-	return !denied
+	return !command.Shell.Match(p.cfg.Denylist.Denylist().Entries).Found()
 }

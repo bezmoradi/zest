@@ -1669,130 +1669,6 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
 
-  - id: och-13-kind-turned-off-at-a-question
-    name: "a kind of command turned off at a question while the config file already had it off from outside stays off after the next change on a screen, and no other kind that the file lost goes with it"
-    steps:
-      - id: config
-        do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc13-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: config-done
-        do: files.read
-        with: {"root": "state", "path": "keys/oc13-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n"}}
-      - id: note
-        do: zest.run
-        with: {"command": "fixture", "args": ["write", "project/oc13-${run.id}/note.txt", "x"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: note-done
-        do: files.read
-        with: {"root": "project", "path": "oc13-${run.id}/note.txt"}
-        expect: {"equal": {"$.text": "x"}}
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git push nowhere-${run.id}"}}}]}}, {"anthropic": {"text": "One ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "git push again-${run.id}"}}}]}}, {"anthropic": {"text": "Two ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "rm -rf ~/gone-${run.id}"}}}]}}, {"anthropic": {"text": "Three ${run.id}."}}]}
-        expect: {"equal": {"$.active": true}}
-        save: {"mark": "$.last_seq"}
-      - id: server
-        do: zest.start
-        as: tmux
-        with: {"command": "tmux-server"}
-        expect: {"equal": {"$.started": true}}
-      - id: start
-        do: zest.run
-        with: {"command": "tmux", "args": ["start-in-home", "oc13-${run.id}", "160", "60", "oc13-${run.id}", "oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: ready
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
-      - id: first
-        do: zest.run
-        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "First"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: first-enter
-        do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Enter"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: first-shown
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "autopilot asks: git push needs your yes"]}}
-      - id: outside
-        do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc13-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"other-user\"]\n"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: outside-done
-        do: files.read
-        with: {"root": "state", "path": "keys/oc13-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"other-user\"]\n"}}
-      - id: d
-        do: zest.run
-        wait: 500ms
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "D"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: explains
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Stop asking about git push and publishing under autopilot, in every project?"]}}
-      - id: yes
-        do: zest.run
-        wait: 500ms
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Y"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: first-over
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
-      - id: snapshots
-        do: zest.run
-        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "/snapshots off"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: snapshots-enter
-        do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Enter"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: snapshots-shown
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ Snapshots: off", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
-      - id: second
-        do: zest.run
-        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "Second"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: second-enter
-        do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Enter"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: second-shown
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}, "excludes": {"$.stdout_text": ["Run this command?"]}}
-      - id: third
-        do: zest.run
-        with: {"command": "tmux", "args": ["type", "oc13-${run.id}", "Third"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: third-enter
-        do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc13-${run.id}", "Enter"]}
-        expect: {"equal": {"$.exit_code": 0}}
-      - id: third-shown
-        do: zest.run
-        eventually: {"within": "20s", "every": "200ms"}
-        with: {"command": "tmux-screen", "args": ["oc13-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "it deletes outside the project"]}}
-      - id: sent
-        do: anthropic.received
-        with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
-
   - id: och-14-default-the-file-already-has
     name: "a setting put back to its default while its line was already removed from the config file outside goes back to the default in the open session too"
     steps:
@@ -1885,16 +1761,16 @@ scenarios:
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}, "contains": {"$.entries[2].body.messages[-1].content[0].content": "waited-${run.id}"}}
 
   - id: och-15-choices-the-file-already-has
-    name: "a kind turned off and a rule added in /permissions, both already in the config file from outside, count for the open session; the other rule that the file got stays waiting"
+    name: "a rule removed and a rule added in /permissions, both already so in the config file from outside, count for the open session; the other rule that the file got stays waiting"
     steps:
       - id: config
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nask = [{ prefix = [\"git\", \"push\"] }]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: config-done
         do: files.read
         with: {"root": "state", "path": "keys/oc15-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n"}}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nask = [{ prefix = [\"git\", \"push\"] }]\n"}}
       - id: note
         do: zest.run
         with: {"command": "fixture", "args": ["write", "project/oc15-${run.id}/note.txt", "x"]}
@@ -1951,21 +1827,21 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add a rule\n"]}}
       - id: outside
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"other-user\"]\nask = [{ prefix = [\"touch\"] }, { prefix = [\"mkdir\"] }]\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/oc15-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nask = [{ prefix = [\"touch\"] }, { prefix = [\"mkdir\"] }]\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: outside-done
         do: files.read
         with: {"root": "state", "path": "keys/oc15-${run.id}/config.toml"}
-        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nautopilot_asks = [\"other-user\"]\nask = [{ prefix = [\"touch\"] }, { prefix = [\"mkdir\"] }]\n"}}
-      - id: publish
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\nask = [{ prefix = [\"touch\"] }, { prefix = [\"mkdir\"] }]\n"}}
+      - id: push-rule
         do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Down", "Down", "Down", "Down"]}
+        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Down"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: on-publish
+      - id: on-push-rule
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["oc15-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ publish "]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ git push *\n"]}}
       - id: choose
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Enter"]}
@@ -1974,19 +1850,19 @@ scenarios:
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["oc15-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["git push and publishing · ↑↓ to move"]}}
-      - id: off
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Remove git push * from Ask rules?"]}}
+      - id: remove
         do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Up", "Enter"]}
+        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Down", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: is-off
+      - id: removed
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["oc15-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["so nothing was written"]}}
       - id: up
         do: zest.run
-        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Up", "Up", "Up", "Up"]}
+        with: {"command": "tmux", "args": ["keys", "oc15-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: on-add
         do: zest.run

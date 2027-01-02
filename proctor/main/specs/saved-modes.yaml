@@ -111,58 +111,6 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
           contains: { "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
-  - id: sm-03-print-config-autopilot-at-home
-    name: with agent.autopilot = true in the config file and the session root at your home folder, zest --print starts with autopilot off and says why on stderr, so a command has nobody to ask and doesn't run; --autopilot there is still refused with exit 2
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sm03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "sm03-${run.id}/config.toml" }
-        expect: { contains: { $.text: "autopilot = true" } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm03-${run.id}-ran" } } } }
-            - { anthropic: { text: "Home for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: print-at-home, args: ["sm03-home-${run.id}", "Touch at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 3 }
-          contains:
-            $.stdout_text: "Home for ${run.id}."
-            $.stderr_text: "autopilot stays off here, though the config file turns it on: this folder is your home folder or holds it, so every file in it counts as inside the project and Zest couldn't ask before deleting one; start Zest in a project folder, or run `zest permissions off delete-outside` to allow it"
-          excludes: { $.stderr_text: "autopilot is on" }
-      - id: not-run
-        do: files.read
-        with: { root: project, path: "sm03-home-${run.id}/sm03-${run.id}-ran" }
-        expect: { equal: { $.exists: false } }
-      - id: flag-refused
-        do: zest.run
-        with: { command: print-at-home, args: ["sm03-home-${run.id}", --autopilot, "Flag at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "`--autopilot` can't be used here: this folder is your home folder or holds it, so every file in it counts as inside the project and Zest couldn't ask before deleting one; start Zest in a project folder, or run `zest permissions off delete-outside` to allow it" }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
-
   - id: sm-04-acp-config-modes
     name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says only that read-only mode is on, and tells the model it may use only the read tools
     steps:
@@ -285,7 +233,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Working\n    Autopilot           on                        Run most commands and edits without asking\n    Autopilot asks      6 of 15 kinds             The kinds of action autopilot still asks about\n    Builder             off                       The model plans and reviews; a second model, the builder, makes the changes\n    MCP servers         none                      Turn each of your MCP servers on or off\n    Read-only           on                        Run no command and change none of your files\n"] }
+          contains: { $.stdout_text: ["  Working\n    Autopilot           on                        Run commands and edits without asking\n    Builder             off                       The model plans and reviews; a second model, the builder, makes the changes\n    MCP servers         none                      Turn each of your MCP servers on or off\n    Read-only           on                        Run no command and change none of your files\n"] }
   - id: sm-06-settings-saves-modes
     name: the Autopilot and Read-only rows of /settings say this session only just when the session's mode differs from the saved one; a choice that differs from the saved value asks the scope question with this session preselected, saving writes agent.autopilot or agent.read_only, and a choice equal to the saved value asks nothing and writes nothing; turning read-only off still asks Leave read-only mode? first, then the scope question
     steps:
@@ -324,7 +272,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Working\n    Autopilot           off                       Run most commands and edits without asking\n    Autopilot asks      6 of 15 kinds             The kinds of action autopilot still asks about\n    Builder             off                       The model plans and reviews; a second model, the builder, makes the changes\n    MCP servers         none                      Turn each of your MCP servers on or off\n    Read-only           off                       Run no command and change none of your files\n"] }
+          contains: { $.stdout_text: ["  Working\n    Autopilot           off                       Run commands and edits without asking\n    Builder             off                       The model plans and reviews; a second model, the builder, makes the changes\n    MCP servers         none                      Turn each of your MCP servers on or off\n    Read-only           off                       Run no command and change none of your files\n"] }
       - id: to-autopilot
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "autopilot"] }
@@ -335,7 +283,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  ▸ Autopilot           off                       Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  ▸ Autopilot           off                       Run commands and edits without asking\n"] }
       - id: autopilot-on
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter, Down, Enter] }
@@ -357,7 +305,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  ▸ Autopilot           on                        Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  ▸ Autopilot           on                        Run commands and edits without asking\n"] }
       - id: autopilot-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -383,7 +331,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: off, this session only\n", "  ▸ Autopilot           off, this session only    Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: off, this session only\n", "  ▸ Autopilot           off, this session only    Run commands and edits without asking\n"] }
       - id: autopilot-off-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -398,7 +346,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  ▸ Autopilot           on                        Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  ▸ Autopilot           on                        Run commands and edits without asking\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }

@@ -5419,7 +5419,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n", "  Working\n    Autopilot           off\n    Autopilot asks      6 of 15 kinds\n    Builder             off\n    MCP servers         none\n    Read-only           off\n    Web search          on\n\n  Limits\n    Reply limit         no limit\n    Spending limit      no limit\n    Tool call limit     no limit\n\n  Running commands\n    Command timeout     2 minutes\n    Command tools       none\n", "    Output limit        64 KiB\n    Run commands in     local\n    Shell               bash\n    Shell notice        2 minutes\n    Shell reminder      10 minutes\n\n  Reading files\n    Instruction limit   32 KiB\n    Line length         2,000\n    Lines per read      2,000\n\n  Context and sessions\n    Auto compaction     auto\n    Compact at          300,000 tokens\n    Keep sessions for   until you delete them\n    Snapshots           on\n\n  Screen\n    Code colors         on\n    Command list key    not set\n    Context meter       auto\n    Modes place         center\n    Most used           3\n    Notifications       auto\n    Paste characters    800\n    Paste lines         3\n    Prompt history      1,000\n    Resumed lines       3\n    Resumed messages    6\n    Save changes        ask\n    Suggestions         on\n    Theme               default\n    Verbosity           minimal\n\n  Updates and telemetry\n    Telemetry           on\n    Telemetry address   not set\n    Telemetry content   off\n    Telemetry headers   not set\n    Update check        on\n\n  Where Zest reaches the provider's API\n"] }
+          contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n", "  Working\n    Autopilot           off\n    Builder             off\n    MCP servers         none\n    Read-only           off\n    Web search          on\n\n  Limits\n    Reply limit         no limit\n    Spending limit      no limit\n    Tool call limit     no limit\n\n  Running commands\n    Command timeout     2 minutes\n    Command tools       none\n", "    Output limit        64 KiB\n    Run commands in     local\n    Shell               bash\n    Shell notice        2 minutes\n    Shell reminder      10 minutes\n\n  Reading files\n    Instruction limit   32 KiB\n    Line length         2,000\n    Lines per read      2,000\n\n  Context and sessions\n    Auto compaction     auto\n    Compact at          300,000 tokens\n    Keep sessions for   until you delete them\n    Snapshots           on\n\n  Screen\n    Code colors         on\n    Command list key    not set\n    Context meter       auto\n    Modes place         center\n    Most used           3\n    Notifications       auto\n    Paste characters    800\n    Paste lines         3\n    Prompt history      1,000\n    Resumed lines       3\n    Resumed messages    6\n    Save changes        ask\n    Suggestions         on\n    Theme               default\n    Verbosity           minimal\n\n  Updates and telemetry\n    Telemetry           on\n    Telemetry address   not set\n    Telemetry content   off\n    Telemetry headers   not set\n    Update check        on\n\n  Where Zest reaches the provider's API\n"] }
           excludes: { $.stdout_text: ["Advanced", "shell.timeout_seconds"] }
           matches: { $.stdout_text: '(?s).*\n  Model and provider\n  ▸ API address +http[^\n]+\n    API key source +[^\n]+\n    API key variable +ANTHROPIC_API_KEY\n    Builder model +the session''s model\n    Effort +The model''s default\n    Explore model +the session''s model\n    Longest answer +64,000 tokens\n    Model +Claude Opus 5\.6\n    Provider +Anthropic\n    Retries +[0-9]+\n    Retry wait +1 minute\n    Silence timeout +1 minute 30 seconds\n\n  Working\n.*' }
       - id: up
@@ -5455,7 +5455,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  ▸ Autopilot           off\n    Autopilot asks ", "\n  Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  ▸ Autopilot           off\n    Builder ", "\n  Run commands and edits without asking\n"] }
 
   - id: r5n-02-filter-the-settings
     name: "in /settings typing filters the rows by the words of their names or their keys and leaves out headings without rows; a digit and a space are part of the filter, Esc clears it first and closes the list only then"
@@ -5818,7 +5818,7 @@ scenarios:
           contains: { $.stdout_text: ["  type to filter · ↑↓ to move · Enter to\n  change · Esc to close\n  Model and provider\n  ▸ API address "] }
       - id: down
         do: zest.run
-        with: { command: tmux, args: ["repeat", "r5n04-${run.id}", "14", "Down"] }
+        with: { command: tmux, args: ["repeat", "r5n04-${run.id}", "13", "Down"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: builder
         do: zest.run
@@ -9367,7 +9367,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  Command tools · Esc to go back\n\n  No command tools yet. From your terminal: zest config add tools "] }
   - id: st-58-servers-and-tools-under-clean
-    name: under --clean, the screens of the MCP servers and the command tools list what the config file holds and say that this Zest uses none of it, and Autopilot asks, which --clean leaves in force, says no such thing
+    name: "under --clean, the screens of the MCP servers and the command tools list what the config file holds and say that this Zest uses none of it"
     steps:
       - id: config
         do: zest.run
@@ -9461,34 +9461,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  ▸ go_test   10 minutes\n", "\n  Zest started with --clean, so it uses none of these\n"] }
-      - id: tools-close
-        do: zest.run
-        with: { command: tmux, args: [keys, "st58-${run.id}", Escape] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: tools-closed
-        do: zest.run
-        with: { command: tmux-screen, args: ["st58-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-      - id: kinds
-        do: zest.run
-        with: { command: tmux, args: [type, "st58-${run.id}", "/autopilot-asks"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: kinds-enter
-        do: zest.run
-        with: { command: tmux, args: [keys, "st58-${run.id}", Enter] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: kinds-in-use
-        do: zest.run
-        with: { command: tmux-screen, args: ["st58-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["    changed-tools     off   command tools that changed\n", "\n  Saved in "] }
-          excludes: { $.stdout_text: ["uses none of these"] }
-
   - id: r5n-18-names-and-values-of-settings
     name: "/resumed-lines 0 says all in the saved line and in the line of what applied, /reload gives a number that stands for a word as that word, and a refused value stays as it was typed, though it is the key of a setting"
     steps:

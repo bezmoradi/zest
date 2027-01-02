@@ -71,7 +71,7 @@ Ask Zest in plain words, such as `add a command /standup to yourself`, or do it 
 ### When the model adds it
 
 1. **It says first what it will add and where**, and waits for a yes before it adds something that runs by itself or makes Zest ask less. A hook runs by itself.
-2. **It never loosens a permission rule on its own:** no allow rule, no kind of question turned off, no autopilot, unless you asked for exactly that.
+2. **It never loosens a permission rule on its own:** no allow rule, no ask rule taken away, no autopilot, unless you asked for exactly that.
 3. **Yours or the project's:** a skill can be either, so the model says which one it takes, and asks when that matters, as in a repository you share. Command tools, hooks and themes are always yours and hold in every project; for one project only, the script checks the folder it starts in.
 4. **It tries the script and checks the result** as the part's page says, before it says that it's done. [With `--isolate`](#with---isolate) it can't, and you do.
 5. **You type `/reload`**, or start a new session with `/new`. The model can't. [A line after the run](../reference/commands.md#when-something-new-waits-for-reload) names what waits.
@@ -82,8 +82,8 @@ Ask Zest in plain words, such as `add a command /standup to yourself`, or do it 
 Put the script of a hook or a command tool in a folder `scripts` in Zest's config folder, `~/.zest/scripts/` on macOS and `~/.config/zest/scripts/` on Linux; `zest config path` prints the config folder. Name it in the config by its full path, since Zest doesn't expand `~` there. Zest starts the script as it is at that moment: a change to it holds at once, without `/reload`, and no line names it. So it matters what asks before the model changes it:
 
 - **With autopilot off,** an edit or a command asks there as it does anywhere.
-- **With autopilot on,** an edit there and a command that writes there still ask, while the kind [`zest-rules`](../reference/commands.md#what-autopilot-still-asks-for) is on, as it is until you turn it off. In another folder, such as `~/bin`, autopilot changes the script without a question.
-- **Never noticed under autopilot:** a change that another script or a program's own code makes, and a `chmod` ([What autopilot doesn't notice](../reference/commands.md#what-autopilot-doesnt-notice)).
+- **With autopilot on,** an edit there and a command that names the folder [still ask](../reference/autopilot.md#what-still-stops-it). In another folder, such as `~/bin`, autopilot changes the script without a question.
+- **Never noticed under autopilot:** a change that a script or a program makes when the command doesn't name the folder.
 
 The `read` and `search` tools refuse Zest's own folders, so the model looks at the script with `cat`.
 
@@ -146,7 +146,7 @@ Start at the top, and go down only as far as the work needs.
 | Everyday changes | `zest`, with nothing more | Every command and edit | You approve something you didn't read |
 | The same command again and again, such as the tests | `S`, then Enter, at its prompt | Everything but that exact command, until the session ends | It runs whatever the project's code does by then |
 | A harmless command you use every day | `A` at its prompt, which puts it on the [allowlist](getting-started.md#the-allowlist) | Everything not on the list | It holds in every project and every session from then on |
-| A long task in a project you trust | Shift+Tab for [autopilot](getting-started.md#autopilot), after a commit | Only [a short list](../reference/commands.md#what-autopilot-still-asks-for), such as `git push` | A mistake outside the project stays: `/undo` covers only the project's files that git doesn't ignore |
+| A long task in a project you trust | Shift+Tab for [autopilot](getting-started.md#autopilot), after a commit | Only [a short list](../reference/autopilot.md#what-still-stops-it), such as `git push` | A mistake outside the project stays: `/undo` covers only the project's files that git doesn't ignore |
 | Commands you don't trust | [`zest --isolate`](../reference/isolation.md), after a commit | Edits. Commands run without asking, in a container with no network | A command can still change or delete any file in the project, and read its `.env` |
 | A project or a request you don't trust at all | `zest --read-only`, or a virtual machine with nothing of yours in it | As above | Without either, a project's files can talk the model into harm |
 
