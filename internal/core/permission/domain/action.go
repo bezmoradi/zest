@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -217,6 +218,7 @@ type Action struct {
 	Kind       ActionKind
 	Tool       string
 	Command    string
+	Judged     string
 	Input      CommandInput
 	Dir        string
 	Background bool
@@ -263,6 +265,20 @@ func HelperLabel(id string, op HelperOp) string {
 		return "explore"
 	}
 	return id
+}
+
+func JudgedAs(ownersWord string) string {
+	if !wholePath.MatchString(ownersWord) {
+		return ownersWord
+	}
+	return path.Base(ownersWord)
+}
+
+func (a Action) ForOwnFolders() Action {
+	if a.Judged != "" {
+		a.Command = a.Judged
+	}
+	return a
 }
 
 func (a Action) Script() Script {

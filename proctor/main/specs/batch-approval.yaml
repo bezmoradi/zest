@@ -1978,3 +1978,92 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ba-21-ui-allow-two-command-tool-calls
+    name: in the UI, allow these 2 covers both calls of a command tool from the config file, so the second runs without another question
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ba21-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"make_file\"\ndescription = \"Makes a file\"\ncommand = [\"touch\", \"{name}\"]\ninputs = { name = \"The file\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: make_file, input: { name: "ba21-${run.id}-one" } } }
+                  - { tool_use: { name: make_file, input: { name: "ba21-${run.id}-two" } } }
+            - { anthropic: { text: "Made both for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Make two files for ${run.id}"], env: { ZEST_HOME: "${state}/ba21-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: first-prompt
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*ba21-${run.id}-one.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+      - id: batch-key
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "b" }
+        expect: { equal: { $.closed: false } }
+      - id: batch-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*ba21-${run.id}-two.*' }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: two-ran
+        do: files.read
+        with: { root: project, path: "ba21-${run.id}-two" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: one-ran
+        do: files.read
+        with: { root: project, path: "ba21-${run.id}-one" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Made both for ${run.id}.*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: both-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[0].is_error"
+            - "$.entries[1].body.messages[2].content[1].is_error"

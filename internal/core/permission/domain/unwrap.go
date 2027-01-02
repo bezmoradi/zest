@@ -359,6 +359,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	open := i >= len(words) && (w.verb == "" || w.operands > 0)
 	u.open = u.open || i >= len(words)
+	u.out.Unseen = u.out.Unseen || open && name != xargsProgram && call.Args.unseen()
 	rest := call.from(i)
 	switch {
 	case w.trailing && strings.HasPrefix(wordAt(words, i), optionMark):

@@ -2028,6 +2028,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["undo.enabled is false, so this session takes no snapshots of your files and /undo can't bring any back\n", "  nothing was forked\n", "\nbusy=no\n"] }
           excludes: { $.stdout_text: ["forked session"] }
+      - id: journals
+        do: files.tree
+        with: { root: state, path: "keys/un120-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' } }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "keys/un120-${run.id}/sessions/${journal}" }
+        expect:
+          contains: { $.text: '"type":"run_completed"' }
+          excludes: { $.text: ['"type":"snapshot_before"', '"type":"snapshot_after"'] }
       - id: fork
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/fork 1"] }
@@ -2058,17 +2069,6 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/un120-${run.id}/snapshots" }
         expect: { equal: { $.exists: false } }
-      - id: journals
-        do: files.tree
-        with: { root: state, path: "keys/un120-${run.id}/sessions", depth: 1 }
-        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' } }
-        save: { journal: "$.entries[0].path" }
-      - id: journal
-        do: files.read
-        with: { root: state, path: "keys/un120-${run.id}/sessions/${journal}" }
-        expect:
-          contains: { $.text: '"type":"run_completed"' }
-          excludes: { $.text: ['"type":"snapshot_before"', '"type":"snapshot_after"'] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

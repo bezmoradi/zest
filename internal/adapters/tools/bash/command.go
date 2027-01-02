@@ -145,17 +145,19 @@ func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.
 			return domain.PreparedCall{}, fmt.Errorf("%q contains a NUL character", in.Name)
 		}
 	}
-	args := make([]string, len(c.spec.Args))
+	args, judged := make([]string, len(c.spec.Args)), make([]string, len(c.spec.Args))
 	for i, a := range c.spec.Args {
-		args[i] = a.Text
-		if a.Input != "" {
-			args[i] = *values[a.Input]
+		if a.Input == "" {
+			args[i], judged[i] = a.Text, permission.JudgedAs(a.Text)
+			continue
 		}
+		args[i] = *values[a.Input]
+		judged[i] = args[i]
 	}
 	return domain.PreparedCall{
 		CallID: callID,
 		Tool:   c.spec.Name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: c.spec.Name, Command: execution.CommandLine(args)},
+		Action: permission.Action{Kind: permission.ActionCommand, Tool: c.spec.Name, Command: execution.CommandLine(args), Judged: execution.CommandLine(judged)},
 		Args:   args,
 	}, nil
 }

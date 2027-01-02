@@ -733,10 +733,67 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "zest-home/homes/sr10-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+  - id: sr-11-a-command-tools-own-words
+    name: "under autopilot a command tool with a fixed empty argument runs, and one that hands the model's text to a shell asks when that text writes through a link into Zest's folder, also when the link has the name of the tool's own program, written whole or in pieces"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell\"\ndescription = \"Runs a line\"\ncommand = [\"sh\", \"-c\", \"{line}\"]\ninputs = { line = \"The line\" }\n\n[[tools]]\nname = \"lines\"\ndescription = \"Counts lines\"\ncommand = [\"grep\", \"-c\", \"\", \"{file}\"]\ninputs = { file = \"The file\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/proj/notes.txt", "one\ntwo\nthree\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr11-${run.id}/proj/sh", "../home/.zest-own/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr11-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: lines, input: { file: "notes.txt" } } }
+                  - { tool_use: { name: shell, input: { line: "echo '# changed' >> sh" } } }
+                  - { tool_use: { name: shell, input: { line: "echo '# changed' >> s\"h\"" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr11-${run.id}", --autopilot, "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[2].content": "it can change Zest's own settings"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\b3\n.*'
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr11-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.exists: true }, excludes: { $.text: "changed" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
 tables:
   - id: sr-01-links-into-zests-folder
-    name: "with autopilot ${row.key} a command asks when a word of it is a link that leads into Zest's own folder, to a filtered call's saved original, its folder, another link to it or the config file, also behind env, with cat and head on the allow list, while cat of a plain file runs"
+    name: "with autopilot ${row.key} a command asks when a word of it is a link that leads into Zest's own folder, to a filtered call's saved original, its folder, another link to it or the config file, also behind env or glued to a short option, with cat and head on the allow list, while cat of a plain file runs"
     steps:
       - id: config
         do: zest.run
@@ -785,6 +842,8 @@ tables:
                   - { tool_use: { name: bash, input: { command: "cat notes.txt settings" } } }
                   - { tool_use: { name: bash, input: { command: "echo x >>settings; true" } } }
                   - { tool_use: { name: bash, input: { command: "cat notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sort -osettings notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sort -uoall/s/call.txt notes.txt" } } }
             - { anthropic: { text: "Tried for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -804,6 +863,8 @@ tables:
             "$.entries[1].body.messages[2].content[3].content": "${row.told}"
             "$.entries[1].body.messages[2].content[4].content": "${row.told}"
             "$.entries[1].body.messages[2].content[5].content": "plain-${run.id}"
+            "$.entries[1].body.messages[2].content[6].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[7].content": "${row.told}"
       - id: config-kept
         do: files.read
         with: { root: hostile, path: "sr01-${run.id}-${row.key}/home/.zest-own/config.toml" }

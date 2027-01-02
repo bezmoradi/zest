@@ -19,7 +19,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[0].body.tools[?@.name=='skill'].description": ["to add a command, tool, check or theme to it,", "when the user gives a rule that must last, such as \"from now on, always ask me before you …\""], "$.entries[0].body.tools[?@.name=='notes'].description": "ends with this session if only the notes hold it: load the zest skill, if there is one", "$.entries[1].body.messages[2].content[0].content": ["a rule that must hold from now on,", "open `guides/what-to-use.md#add-something-to-zest` first", "/config.toml`, which this session doesn't use: add `--config /"], "$.entries[3].body.messages[2].content[0].content": ["path=\"guides/what-to-use.md#add-something-to-zest\">\n## Add something to Zest\n", "(../reference/skills.md#a-command-of-your-own)", "(../reference/command-tools.md#a-tool-with-a-script)", "(../reference/hooks.md#adding-a-hook)", "(../reference/themes.md#a-theme-of-your-own)", "(../reference/extensions.md)", "before it adds something that runs by itself or makes Zest ask less", "never loosens a permission rule", "`/reload`", "### Where its script goes\n", "`zest-rules`", "### With `--isolate`\n", "gives you the finished `zest config add …` command"]}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*\\nZest's config folder in this session is `/[^`\\n]+`: a theme goes there, whatever folder a document names, and a script goes in `scripts` in it\\. .*"}, "excludes": {"$.entries[3].body.messages[2].content[0].content": "## Skill, agent, explore"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[0].body.tools[?@.name=='skill'].description": ["to add a command, tool, check or theme to it,", "when the user gives a rule that must last, such as \"from now on, always ask me before you …\""], "$.entries[0].body.tools[?@.name=='notes'].description": "ends with this session if only the notes hold it: load the zest skill, if there is one", "$.entries[1].body.messages[2].content[0].content": ["a rule that must hold from now on,", "open `guides/what-to-use.md#add-something-to-zest` first", "/config.toml`, which this session doesn't use: add `--config /"], "$.entries[3].body.messages[2].content[0].content": ["path=\"guides/what-to-use.md#add-something-to-zest\">\n## Add something to Zest\n", "(../reference/skills.md#a-command-of-your-own)", "(../reference/command-tools.md#a-tool-with-a-script)", "(../reference/hooks.md#adding-a-hook)", "(../reference/themes.md#a-theme-of-your-own)", "(../reference/extensions.md)", "before it adds something that runs by itself or makes Zest ask less", "never loosens a permission rule", "`/reload`", "### Where its script goes\n", "a command that names the folder [still ask](../reference/autopilot.md#what-still-stops-it)", "### With `--isolate`\n", "gives you the finished `zest config add …` command"]}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*\\nZest's config folder in this session is `/[^`\\n]+`: a theme goes there, whatever folder a document names, and a script goes in `scripts` in it\\. .*"}, "excludes": {"$.entries[3].body.messages[2].content[0].content": "## Skill, agent, explore"}}
 
   - id: ext-02-example-of-a-skill
     name: "the skill on the page about skills, saved as the page writes it, is listed without a problem, starts as /standup with its arguments, and is gone once its folder is deleted"
@@ -83,7 +83,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "zest"}, "excludes": {"$.stdout_text": "standup"}}
 
   - id: ext-03-example-of-a-command-tool
-    name: "the script and the entry on the page about command tools work as written: the tool lists the commits since a branch, says when there is none of that name, and zest config remove takes it back"
+    name: "the script and the entry on the page about command tools work as written: the tool lists the commits since a branch under autopilot although its script lies in Zest's folder, says when there is none of that name, asks when the model hands it a path in that folder, and zest config remove takes it back"
     steps:
       - id: state
         do: zest.run
@@ -140,17 +140,17 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "commits_since", "input": {"start": "main"}}}, {"tool_use": {"name": "commits_since", "input": {"start": "nowhere"}}}]}}, {"anthropic": {"text": "Listed for ${run.id}."}}]}
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "commits_since", "input": {"start": "main"}}}, {"tool_use": {"name": "commits_since", "input": {"start": "nowhere"}}}, {"tool_use": {"name": "commits_since", "input": {"start": "${state}/keys/ext03-${run.id}/config.toml"}}}]}}, {"anthropic": {"text": "Listed for ${run.id}."}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: run
         do: zest.run
         with: {"command": "git-at", "args": ["ext03-${run.id}", "--print", "--autopilot", "What is new for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/ext03-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Listed for ${run.id}.\n"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Listed for ${run.id}.\n"}}
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*[0-9a-f]{7,} second\\n.*", "$.entries[1].body.messages[2].content[1].content": "(?s).*no tag, branch or commit named nowhere.*"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": " first\n"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "matches": {"$.entries[1].body.messages[2].content[0].content": "(?s).*[0-9a-f]{7,} second\\n.*", "$.entries[1].body.messages[2].content[1].content": "(?s).*no tag, branch or commit named nowhere.*", "$.entries[1].body.messages[2].content[2].content": "(?s).*it can change Zest's own settings.*"}, "excludes": {"$.entries[1].body.messages[2].content[0].content": " first\n"}}
       - id: removed
         do: zest.run
         with: {"command": "with-home", "args": ["${state}/homes/ext03-${run.id}", "config", "remove", "tools", "commits_since"], "env": {"ZEST_HOME": "${state}/keys/ext03-${run.id}"}}

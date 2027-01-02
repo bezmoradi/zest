@@ -93,6 +93,9 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 			s.withdraw(wait)
 			out = <-wait
 		}
+		if out.told != nil {
+			defer close(out.told)
+		}
 		a.conn.untrack(id)
 		if out.err != nil {
 			a.conn.fail(id, out.err)

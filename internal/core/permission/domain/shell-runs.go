@@ -91,6 +91,7 @@ func (u *unwrapper) shell(name string, call Call) {
 	u.out.Unseen = u.out.Unseen || hidesText(run.startup)
 	switch {
 	case run.command:
+		u.out.Unseen = u.out.Unseen || run.at >= len(args) && call.Args.unseen()
 		u.script(call.script(wordAt(args, run.at)))
 	case run.readsInput():
 		u.out.Unseen = u.out.Unseen || call.Stdin.unseen() || Unread(run.script)

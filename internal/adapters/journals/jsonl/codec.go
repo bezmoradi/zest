@@ -85,7 +85,7 @@ var discardReasons = map[domain.DiscardReason]bool{
 	domain.DiscardUnexpectedStop: true, domain.DiscardRepeatedCallID: true, domain.DiscardCompaction: true,
 }
 
-var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "stop_asking": true, "autopilot": true}
+var policyTriggers = map[string]bool{"resume": true, "reload": true, "always_allow": true, "autopilot": true}
 
 var callStates = map[domain.CallState]bool{
 	domain.StateNone: true, domain.StateToolRequested: true, domain.StateApprovalResolved: true,

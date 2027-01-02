@@ -6,18 +6,22 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
 	changesOwnSettings = "it can change Zest's own settings"
 	nameMarks          = "_-."
 	pathSteps          = 40
+	longestName        = 255
 )
 
 var (
 	homeSpellings = []string{"~", "$HOME", "${HOME}"}
 	namesHome     = regexp.MustCompile(`(?:^|[^\pL\pN_.-])~|\bhome\b|homedir|pw_dir|chdir`)
 	otherFolder   = regexp.MustCompile(`^(?:-[A-Za-z]*C|--chdir|--directory)`)
+	shortOptions  = regexp.MustCompile(`^-[A-Za-z]+`)
+	wholePath     = regexp.MustCompile(`^(?:/[\pL\pN_.-]*[\pL\pN_-])+$`)
 	samePlace     = strings.NewReplacer("/./", "/", "//", "/")
 )
 
@@ -62,10 +66,24 @@ func (p Places) reaches(effort *Effort, s Survey, folder string, counts func(pat
 		_, value, _ := strings.Cut(word, "=")
 		return leads(below(folder, word)) || value != "" && leads(below(folder, value))
 	}
+	named := func(word string) bool {
+		return reaches(word) || slices.ContainsFunc(attachedValues(word), reaches)
+	}
 	return slices.ContainsFunc(s.Redirected, reaches) || s.Any(func(step Step) bool {
-		return slices.ContainsFunc(step.Commands, func(call Call) bool { return slices.ContainsFunc(call.Words, reaches) }) ||
+		return slices.ContainsFunc(step.Commands, func(call Call) bool { return slices.ContainsFunc(call.Words, named) }) ||
 			slices.ContainsFunc(step.Inner, func(inner Survey) bool { return slices.ContainsFunc(inner.Redirected, reaches) })
 	})
+}
+
+func attachedValues(word string) []string {
+	var values []string
+	letters := len(shortOptions.FindString(word))
+	rest, _, _ := strings.Cut(word[letters:], "/")
+	fits := letters - max(0, longestName-utf8.RuneCountInString(rest))
+	for at := max(2, fits); at <= letters && at < len(word); at++ {
+		values = append(values, word[at:])
+	}
+	return values
 }
 
 func (a Action) searched() string {

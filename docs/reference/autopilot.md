@@ -9,7 +9,7 @@ With autopilot on, every command, edit and [MCP](mcp.md) call runs at once, in y
 - **[The deny list](config.md#the-deny-list)** refuses the commands on it.
 - **The ask list**, below, asks before the commands on it.
 - **[Read-only mode](commands.md#read-only-mode)** refuses every command and every edit.
-- **Zest's own settings.** Zest asks before an edit in its own [config or state folder](files.md), a command that names one of these folders, a link that leads into one or `ZEST_HOME`, even only to read, [a `zest` command that changes something](commands.md#zest-commands-that-change-zests-rules), and `zest --config`. The `read` and `search` tools can't open these folders at all.
+- **Zest's own settings.** Zest asks before an edit in its own [config or state folder](files.md), a command that names one of these folders, a link that leads into one or `ZEST_HOME`, even only to read, [a `zest` command that changes something](commands.md#zest-commands-that-change-zests-rules), and `zest --config`. For [a command tool](command-tools.md) only what the model fills in counts, so its script may lie there. The `read` and `search` tools can't open these folders at all.
 - **A [hook](hooks.md#a-hook-that-asks)** of yours can refuse a call or ask about it.
 
 With `--print` and no terminal nobody can answer. Such a call then doesn't run, the model is told why, and Zest exits 3.

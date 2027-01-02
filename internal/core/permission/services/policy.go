@@ -332,7 +332,11 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	if req.Action.Input.Given() || req.Action.Dir != "" {
 		out.Simple, out.PathTrap = false, ""
 	}
-	out.NamesOwn = p.cfg.Places.NamesOwn(req.Action, req.RunsIn()) || p.cfg.Places.ReachOwn(effort, out, req.RunsIn())
+	judged, seen := req.Action.ForOwnFolders(), out
+	if judged != req.Action {
+		seen = survey(effort, p.cfg.Classifier, judged.Script(), req.SessionRoot)
+	}
+	out.NamesOwn = p.cfg.Places.NamesOwn(judged, req.RunsIn()) || p.cfg.Places.ReachOwn(effort, seen, req.RunsIn())
 	if req.Review != domain.NoReview {
 		out.NamesAgents = p.cfg.Places.NamesAgents(effort, out, req.Action, req.RunsIn())
 	}

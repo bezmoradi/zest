@@ -2108,6 +2108,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "source /dev/stdin <<< 'git tag rvp25'" } } }
                   - { tool_use: { name: bash, input: { command: ". \"$RVP25\"" } } }
                   - { tool_use: { name: bash, input: { command: "eval eval eval eval eval eval eval git tag rvp25" } } }
+                  - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs -0 sh -c" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -a notes.txt env bash -c" } } }
+                  - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs env" } } }
+                  - { tool_use: { name: bash, input: { command: "echo notes.txt | xargs sh -c 'cat $0'" } } }
                   - { tool_use: { name: bash, input: { command: "git log \"$RVP25\" -1 --format=%s" } } }
                   - { tool_use: { name: bash, input: { command: "d=out; mkdir $d; echo x > $d/made.txt" } } }
             - { anthropic: { text: "Clean rvp25.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
@@ -2119,7 +2123,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 3 }
           contains:
-            $.stdout_text: "Zest refused 10 calls of the reviewer or an adjudicator"
+            $.stdout_text: "Zest refused 13 calls of the reviewer or an adjudicator"
             $.stderr_text:
               - "zest: adversarial reviewer: asked to run c=tag; git $c rvp25: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run g=git; $g tag rvp25: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
@@ -2131,6 +2135,10 @@ scenarios:
               - "zest: adversarial reviewer: asked to run source /dev/stdin <<< 'git tag rvp25': denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run . \"$RVP25\": denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run eval eval eval eval eval eval eval git tag rvp25: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
+              - "zest: adversarial reviewer: asked to run cat notes.txt | xargs -0 sh -c: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
+              - "zest: adversarial reviewer: asked to run xargs -a notes.txt env bash -c: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
+              - "zest: adversarial reviewer: asked to run cat notes.txt | xargs env: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
+              - "zest: adversarial reviewer: running echo notes.txt | xargs sh -c 'cat $0'\n"
               - "zest: adversarial reviewer: running git log \"$RVP25\" -1 --format=%s\n"
               - "zest: adversarial reviewer: running d=out; mkdir $d; echo x > $d/made.txt\n"
       - id: told

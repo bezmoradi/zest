@@ -33,6 +33,7 @@ const (
 type outcome struct {
 	messageID string
 	err       error
+	told      chan struct{}
 }
 
 type job struct {
@@ -344,9 +345,7 @@ func (s *sess) failed(j *job, err error) {
 	waiters := j.waiters
 	j.waiters, j.ended = nil, true
 	s.mu.Unlock()
-	for _, w := range waiters {
-		w <- outcome{err: err}
-	}
+	tell(waiters, outcome{err: err})
 }
 
 func (s *sess) insertCommand(j *job) {
@@ -385,8 +384,14 @@ func (s *sess) markInserted(j *job) {
 	waiters := j.waiters
 	j.waiters = nil
 	s.mu.Unlock()
+	tell(waiters, outcome{messageID: j.messageID})
+}
+
+func tell(waiters []chan outcome, out outcome) {
 	for _, w := range waiters {
-		w <- outcome{messageID: j.messageID}
+		out.told = make(chan struct{})
+		w <- out
+		<-out.told
 	}
 }
 
