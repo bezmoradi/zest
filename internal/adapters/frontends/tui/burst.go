@@ -218,11 +218,12 @@ func (m *model) waitsOn(msg tea.Msg) bool {
 	return waited && m.moreKeysCome() && time.Since(m.waiting.taken) < longTextShown
 }
 
-func (m *model) onTypedTick() tea.Cmd {
-	if m.burst.on && m.keysComeBefore(m.burst.at.Add(burstGap)) {
-		return flushLater()
+func (m *model) moreTextComes(msg tea.Msg) bool {
+	if _, ticked := msg.(typedMsg); !ticked {
+		return false
 	}
-	return m.flushTyped()
+	m.flushing = false
+	return len(m.typed) > 0 && m.burst.on && m.keysComeBefore(m.burst.at.Add(burstGap))
 }
 
 func (m *model) textFollowsWaiting(next tea.Msg) bool {

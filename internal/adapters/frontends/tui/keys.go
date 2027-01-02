@@ -80,13 +80,14 @@ func (m *model) bufferTyped(text string) tea.Cmd {
 	first := len(m.typed) == 0
 	m.typed = append(m.typed, text...)
 	m.lastTyped = time.Now()
-	if !first {
+	if !first || m.flushing {
 		return nil
 	}
-	return flushLater()
+	return m.flushLater()
 }
 
-func flushLater() tea.Cmd {
+func (m *model) flushLater() tea.Cmd {
+	m.flushing = true
 	return tea.Tick(typedFlush, func(time.Time) tea.Msg { return typedMsg{} })
 }
 

@@ -7354,6 +7354,58 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=  line-1000-of-a-long-text-that-a-terminal-without-pqaste-marks-sends\n" }
 
+  - id: r4v-08-text-in-pieces
+    name: "text that comes without paste marks in twelve short pieces and a long one, right behind each other, into an input that holds 2,001 lines, shows to its end within seconds"
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: [unmarked-pieces, "r4v08-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ready }
+      - id: text-there
+        do: files.read
+        with: { root: project, path: "r4v08-${run.id}/lines.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "r4v08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste-file-plain, "s-${run.id}", "r4v08-${run.id}/lines.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=  END\n" }
+      - id: pieces
+        do: zest.run
+        with: { command: tmux, args: [paste-in-pieces, "s-${run.id}", "r4v08-${run.id}/last.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pieces-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=  LAST\n" }
+
   - id: r4v-03-empty-selection-is-none
     name: "a selection taken back to nothing is over: the next one starts at the cursor, so Backspace deletes only what is selected, and Zest goes on when lines went in between"
     steps:

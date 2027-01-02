@@ -150,6 +150,7 @@ type model struct {
 	replaying     bool
 	reheld        int
 	burst         typedBurst
+	flushing      bool
 	pasteHead     string
 	hiddenAt      time.Time
 	hiddenAlone   bool
@@ -437,6 +438,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.waitsOn(msg) {
 		return m, m.waitLater()
+	}
+	if m.moreTextComes(msg) {
+		return m, m.flushLater()
 	}
 	before := m.input.Value()
 	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.loadRaisedHistory(), m.goOnWithOwnChanges(), m.startSave(), m.beginOpening(), m.readModels())
@@ -736,7 +740,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case waitedMsg:
 		return m.onWaited()
 	case typedMsg:
-		return m.onTypedTick()
+		return m.flushTyped()
 	case letterMsg:
 		return m.onLetter(msg)
 	case hintMsg:
