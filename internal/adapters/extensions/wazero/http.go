@@ -1,32 +1,17 @@
 package wazero
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"net/http/httptrace"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/extensions/network"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-)
-
-const (
-	dialTimeout     = 30 * time.Second
-	idleTimeout     = 90 * time.Second
-	tlsTimeout      = 10 * time.Second
-	maxIdleConns    = 100
-	maxMethodLength = 32
-	tokenChars      = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )
 
 type httpRequest struct {
@@ -37,93 +22,12 @@ type httpRequest struct {
 	TimeoutSeconds *int        `json:"timeout_seconds"`
 }
 
-type hostRefused struct{ host string }
-
-func (e *hostRefused) Error() string { return "the host " + e.host + " isn't granted" }
-
 type proxyFailure interface {
 	error
 	ProxyProblem() string
 }
 
-type ProxyFunc func(*http.Request) (*url.URL, error)
-
-type ProxyNaming func(*http.Transport) http.RoundTripper
-
-func newHTTPTransport(proxy ProxyFunc) *http.Transport {
-	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: dialTimeout}
-	return &http.Transport{
-		Proxy:                  proxy,
-		DialContext:            dialer.DialContext,
-		ForceAttemptHTTP2:      true,
-		MaxIdleConns:           maxIdleConns,
-		IdleConnTimeout:        idleTimeout,
-		TLSHandshakeTimeout:    tlsTimeout,
-		ExpectContinueTimeout:  time.Second,
-		MaxResponseHeaderBytes: domain.MaxDoorHTTPHeaders,
-	}
-}
-
-func normalizeHost(host string) (string, error) {
-	for _, r := range host {
-		if r >= 0x80 {
-			return "", errors.New("a host name with a non-ASCII character; use its xn-- form")
-		}
-	}
-	if strings.Contains(host, "%") {
-		return "", errors.New("an IPv6 address with a zone")
-	}
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if host == "" {
-		return "", errors.New("an empty host")
-	}
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addressHost(addr), nil
-	}
-	return host, nil
-}
-
-func addressHost(addr netip.Addr) string {
-	addr = addr.Unmap()
-	if addr.Is4() {
-		return addr.String()
-	}
-	return "[" + addr.String() + "]"
-}
-
-func hostGranted(host string, doors []permission.Door, kind permission.DoorKind) bool {
-	_, ok := hostGrant(host, doors, kind)
-	return ok
-}
-
-func hostGrant(host string, doors []permission.Door, kind permission.DoorKind) (string, bool) {
-	i := slices.IndexFunc(doors, func(d permission.Door) bool {
-		if d.Kind != kind {
-			return false
-		}
-		switch {
-		case d.Target == permission.AnyTarget:
-			return true
-		case strings.HasPrefix(d.Target, "*."):
-			return strings.HasSuffix(host, d.Target[1:])
-		}
-		return d.Target == host
-	})
-	if i < 0 {
-		return "", false
-	}
-	return doors[i].String(), true
-}
-
-func (d *doorCall) urlHost(raw *url.URL) (string, error) {
-	if raw.Scheme != "http" && raw.Scheme != "https" {
-		return "", fmt.Errorf("the scheme %q isn't http or https", raw.Scheme)
-	}
-	if raw.Host == "" {
-		return "", errors.New("the URL has no host")
-	}
-	return normalizeHost(raw.Hostname())
-}
+const methodChars = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 func (d *doorCall) http(ctx context.Context, data []byte) doorAnswer {
 	var req httpRequest
@@ -133,62 +37,46 @@ func (d *doorCall) http(ctx context.Context, data []byte) doorAnswer {
 	if req.Method == nil || *req.Method == "" || req.URL == nil {
 		return refused(domain.DoorBadRequest, "method and url are needed")
 	}
-	if !httpToken(*req.Method) {
-		return refused(domain.DoorBadRequest, "the method must be an HTTP token of at most %d characters", maxMethodLength)
+	if problem := domain.WebMethod(*req.Method, strings.Trim(*req.Method, methodChars) == ""); problem != nil {
+		return doorAnswer{err: problem}
 	}
 	target, err := url.Parse(*req.URL)
 	if err != nil {
 		return refused(domain.DoorBadRequest, "the URL doesn't parse: %s", firstLine(err.Error()))
 	}
-	host, err := d.urlHost(target)
-	if err != nil {
+	if _, err := domain.WebHost(target); err != nil {
 		return refused(domain.DoorBadRequest, "%s", err.Error())
 	}
 	var body []byte
 	if req.BodyBase64 != nil {
-		if base64.StdEncoding.DecodedLen(len(*req.BodyBase64)) > domain.MaxDoorHTTPBody+2 {
-			return refused(domain.DoorTooLarge, "the body is over %d bytes", domain.MaxDoorHTTPBody)
-		}
-		if body, err = base64.StdEncoding.DecodeString(*req.BodyBase64); err != nil {
-			return refused(domain.DoorBadRequest, "body_base64 isn't base64: %s", err.Error())
-		}
-		if len(body) > domain.MaxDoorHTTPBody {
-			return refused(domain.DoorTooLarge, "the body is %d bytes, over %d", len(body), domain.MaxDoorHTTPBody)
+		var problem *domain.DoorError
+		if body, problem = decoded("body_base64", *req.BodyBase64, domain.DoorPartBody); problem != nil {
+			return doorAnswer{err: problem}
 		}
 	}
-	headerBytes := 0
 	var headers [][]string
 	if req.Headers != nil {
 		headers = *req.Headers
 	}
-	for _, h := range headers {
-		if len(h) != 2 {
-			return refused(domain.DoorBadRequest, "each header is [name, value]")
-		}
-		headerBytes += len(h[0]) + len(h[1])
+	if slices.ContainsFunc(headers, func(header []string) bool { return len(header) != 2 }) {
+		return refused(domain.DoorBadRequest, "each header is [name, value]")
 	}
-	if headerBytes > domain.MaxDoorHTTPHeaders {
-		return refused(domain.DoorTooLarge, "the headers are %d bytes, over %d", headerBytes, domain.MaxDoorHTTPHeaders)
+	if problem := domain.WebHeaders(headers); problem != nil {
+		return doorAnswer{err: problem}
 	}
-	timeout, problem := d.timeout(req.TimeoutSeconds)
+	timeout, problem := domain.DoorTimeout(req.TimeoutSeconds, d.timer.Remaining())
 	if problem != nil {
 		return doorAnswer{err: problem}
 	}
 	use := domain.DoorUse{Door: permission.DoorHTTP, Method: *req.Method, URL: *req.URL, SentBytes: int64(len(body))}
-	if a, closed := d.closed(ctx, permission.DoorHTTP, use); closed {
-		return a
-	}
-	grant, granted := hostGrant(host, d.ext.Doors, permission.DoorHTTP)
-	if !granted {
-		use.Error, use.Message = domain.DoorDenied, "the host "+host+" isn't granted"
-		return d.refuse(ctx, use)
+	web := d.request.Web()
+	grant, refusal := web.Ask(target)
+	if refusal != nil {
+		return d.refusal(ctx, use, refusal)
 	}
 	use.Grant = grant
-	if a, over := d.operation(); over {
-		return a
-	}
 	started := time.Now()
-	answer := d.send(ctx, &use, target, headers, body, timeout)
+	answer := d.send(ctx, web, &use, network.WebCall{Method: use.Method, URL: target, Headers: headers, Body: body}, timeout)
 	use.Duration = time.Since(started)
 	if answer.err != nil {
 		use.Error, use.Message = answer.err.Code, answer.err.Message
@@ -197,67 +85,25 @@ func (d *doorCall) http(ctx context.Context, data []byte) doorAnswer {
 	return answer
 }
 
-func (d *doorCall) send(ctx context.Context, use *domain.DoorUse, target *url.URL, headers [][]string, body []byte, timeout time.Duration) doorAnswer {
+func (d *doorCall) send(ctx context.Context, web *domain.WebRequest, use *domain.DoorUse, call network.WebCall, timeout time.Duration) doorAnswer {
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	reqCtx = httptrace.WithClientTrace(reqCtx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
-		use.Remote = info.Conn.RemoteAddr().String()
-	}})
-	request, err := http.NewRequestWithContext(reqCtx, use.Method, target.String(), bytes.NewReader(body))
-	if err != nil {
-		return refused(domain.DoorBadRequest, "%s", firstLine(err.Error()))
-	}
-	for _, h := range headers {
-		request.Header.Add(h[0], h[1])
-	}
-	client := &http.Client{Transport: d.session.transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		if len(via) > domain.MaxDoorHTTPRedirects {
-			return fmt.Errorf("stopped after %d redirects", domain.MaxDoorHTTPRedirects)
-		}
-		host, err := d.urlHost(next.URL)
-		if err != nil {
-			return err
-		}
-		if !hostGranted(host, d.ext.Doors, permission.DoorHTTP) {
-			return &hostRefused{host: host}
-		}
-		return nil
-	}}
-	resp, err := client.Do(request)
+	got, err := d.session.web.Send(reqCtx, web, call)
+	use.Remote, use.Status, use.ReceivedBytes = got.Remote, got.Status, int64(len(got.Body))
 	if err != nil {
 		return d.sendFailure(ctx, reqCtx, err)
 	}
-	use.Status = resp.StatusCode
-	got, err := io.ReadAll(io.LimitReader(resp.Body, domain.MaxDoorHTTPBody+1))
-	if cerr := resp.Body.Close(); err == nil {
-		err = cerr
-	}
-	use.ReceivedBytes = int64(len(got))
-	if err != nil {
-		return d.sendFailure(ctx, reqCtx, err)
-	}
-	if len(got) > domain.MaxDoorHTTPBody {
-		return refused(domain.DoorTooLarge, "the response body is over %d bytes", domain.MaxDoorHTTPBody)
-	}
-	names := make([]string, 0, len(resp.Header))
-	for name := range resp.Header {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	list := [][]string{}
-	for _, name := range names {
-		for _, v := range resp.Header[name] {
-			list = append(list, []string{name, v})
-		}
+	if problem := domain.DoorPartAnswer.FitsAtLeast(len(got.Body)); problem != nil {
+		return doorAnswer{err: problem}
 	}
 	return doorAnswer{ok: map[string]any{
-		"status": resp.StatusCode, "headers": list, "body_base64": base64.StdEncoding.EncodeToString(got), "url": resp.Request.URL.String(),
+		"status": got.Status, "headers": got.Headers, "body_base64": base64.StdEncoding.EncodeToString(got.Body), "url": got.URL,
 	}}
 }
 
 func (d *doorCall) sendFailure(ctx, reqCtx context.Context, err error) doorAnswer {
-	if refusal, ok := errors.AsType[*hostRefused](err); ok {
-		return refused(domain.DoorDenied, "redirected to %s, which isn't granted", refusal.host)
+	if refusal, ok := errors.AsType[*network.Refused](err); ok {
+		return doorAnswer{err: &refusal.Problem}
 	}
 	switch {
 	case ctx.Err() != nil && d.timer.TimedOut():
@@ -274,16 +120,4 @@ func (d *doorCall) sendFailure(ctx, reqCtx context.Context, err error) doorAnswe
 		err = urlErr.Err
 	}
 	return refused(domain.DoorFailed, "%s", firstLine(err.Error()))
-}
-
-func httpToken(method string) bool {
-	if len(method) > maxMethodLength {
-		return false
-	}
-	for _, c := range []byte(method) {
-		if !strings.ContainsRune(tokenChars, rune(c)) {
-			return false
-		}
-	}
-	return true
 }

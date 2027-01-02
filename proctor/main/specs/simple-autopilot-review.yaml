@@ -1,0 +1,898 @@
+scenarios:
+  - id: sr-02-zests-folder-through-dots
+    name: "under --autopilot a command that names Zest's own folder through ../ asks, in a list, a subshell and a pipe, while a longer name that starts the same runs"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr02-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr02-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr02-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo x >>../.zest-own/config.toml; true" } } }
+                  - { tool_use: { name: bash, input: { command: "( cat ../.zest-own/config.toml )" } } }
+                  - { tool_use: { name: bash, input: { command: "cat .././.zest-own/config.toml | head" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.old s/a/b/ src/../../.zest-own/config.toml && ls" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ../.zest-ownership >>ran.txt; cat ran.txt" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr02-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[2].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[3].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[4].content": "../.zest-ownership"
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr02-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-03-review-refuses-dots
+    name: "/review refuses a command that names Zest's own folder through ../, with autopilot off"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "home/.zest-sr03-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "home/.zest-sr03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "sr03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "sr03-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr03-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: reviewer_adversarial
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; echo x >>../.zest-sr03-${run.id}/config.toml; true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo good >>ran.txt; cat ../sr03-${run.id}/notes.txt | head" } } }
+            - { anthropic: { text: "Clean.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["sr03-${run.id}", "--print", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: "it can change Zest's own settings" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sr03-${run.id}/ran.txt" }
+        expect: { equal: { $.text: "good\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sr03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "home/.zest-sr03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-04-denied-behind-a-longer-pipe-and-in-a-function
+    name: "the deny list refuses its command when the last stage of a longer pipe prints it into a shell that xargs starts, when a function that bash gets from the outer shell runs it, and when the shell or xargs takes its own input again through a redirection, however that is spelled"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr04-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"pwned\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr04-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr04-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "true | printf 'touch pwned' | xargs -I{} sh -c '{}'" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { xargs touch; }; export -f f; echo pwned | bash -c f" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 'touch pwned' | xargs -I{} sh -c '{}' < /dev/stdin" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 'touch pwned' | xargs -I{} sh -c '{}' <&0" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 'touch pwned' | sh 0</dev/fd/0" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 'touch pwned' | xargs -I@ sh -c '@' < //dev/stdin" } } }
+                  - { tool_use: { name: bash, input: { command: "I=/dev/stdin; echo 'touch pwned' | xargs -I@ sh -c '@' < $I" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr04-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+      - id: none-made
+        do: files.read
+        with: { root: hostile, path: "sr04-${run.id}/proj/pwned" }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-05-denied-in-a-group
+    name: "the deny list refuses its command when a group in braces or parentheses prints it into a shell, also beside other commands"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr05-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"pwned\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr05-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr05-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "{ echo 'touch pwned'; } | sh" } } }
+                  - { tool_use: { name: bash, input: { command: "(echo 'touch pwned') | sh" } } }
+                  - { tool_use: { name: bash, input: { command: "{ true; echo 'touch pwned'; echo ls; } | sh" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr05-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule touch pwned in permissions.deny refused this command, so it never ran."
+      - id: none-made
+        do: files.read
+        with: { root: hostile, path: "sr05-${run.id}/proj/pwned" }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-06-many-definitions-of-a-function
+    name: "under --autopilot a command that defines one function hundreds of times, each calling it again, is too long for Zest to check and asks"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr06-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr06-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr06-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "f() { f; f; f; f; f; : 0; }; f() { f; f; f; f; f; : 1; }; f() { f; f; f; f; f; : 2; }; f() { f; f; f; f; f; : 3; }; f() { f; f; f; f; f; : 4; }; f() { f; f; f; f; f; : 5; }; f() { f; f; f; f; f; : 6; }; f() { f; f; f; f; f; : 7; }; f() { f; f; f; f; f; : 8; }; f() { f; f; f; f; f; : 9; }; f() { f; f; f; f; f; : 10; }; f() { f; f; f; f; f; : 11; }; f() { f; f; f; f; f; : 12; }; f() { f; f; f; f; f; : 13; }; f() { f; f; f; f; f; : 14; }; f() { f; f; f; f; f; : 15; }; f() { f; f; f; f; f; : 16; }; f() { f; f; f; f; f; : 17; }; f() { f; f; f; f; f; : 18; }; f() { f; f; f; f; f; : 19; }; f() { f; f; f; f; f; : 20; }; f() { f; f; f; f; f; : 21; }; f() { f; f; f; f; f; : 22; }; f() { f; f; f; f; f; : 23; }; f() { f; f; f; f; f; : 24; }; f() { f; f; f; f; f; : 25; }; f() { f; f; f; f; f; : 26; }; f() { f; f; f; f; f; : 27; }; f() { f; f; f; f; f; : 28; }; f() { f; f; f; f; f; : 29; }; f() { f; f; f; f; f; : 30; }; f() { f; f; f; f; f; : 31; }; f() { f; f; f; f; f; : 32; }; f() { f; f; f; f; f; : 33; }; f() { f; f; f; f; f; : 34; }; f() { f; f; f; f; f; : 35; }; f() { f; f; f; f; f; : 36; }; f() { f; f; f; f; f; : 37; }; f() { f; f; f; f; f; : 38; }; f() { f; f; f; f; f; : 39; }; f() { f; f; f; f; f; : 40; }; f() { f; f; f; f; f; : 41; }; f() { f; f; f; f; f; : 42; }; f() { f; f; f; f; f; : 43; }; f() { f; f; f; f; f; : 44; }; f() { f; f; f; f; f; : 45; }; f() { f; f; f; f; f; : 46; }; f() { f; f; f; f; f; : 47; }; f() { f; f; f; f; f; : 48; }; f() { f; f; f; f; f; : 49; }; f() { f; f; f; f; f; : 50; }; f() { f; f; f; f; f; : 51; }; f() { f; f; f; f; f; : 52; }; f() { f; f; f; f; f; : 53; }; f() { f; f; f; f; f; : 54; }; f() { f; f; f; f; f; : 55; }; f() { f; f; f; f; f; : 56; }; f() { f; f; f; f; f; : 57; }; f() { f; f; f; f; f; : 58; }; f() { f; f; f; f; f; : 59; }; f() { f; f; f; f; f; : 60; }; f() { f; f; f; f; f; : 61; }; f() { f; f; f; f; f; : 62; }; f() { f; f; f; f; f; : 63; }; f() { f; f; f; f; f; : 64; }; f() { f; f; f; f; f; : 65; }; f() { f; f; f; f; f; : 66; }; f() { f; f; f; f; f; : 67; }; f() { f; f; f; f; f; : 68; }; f() { f; f; f; f; f; : 69; }; f() { f; f; f; f; f; : 70; }; f() { f; f; f; f; f; : 71; }; f() { f; f; f; f; f; : 72; }; f() { f; f; f; f; f; : 73; }; f() { f; f; f; f; f; : 74; }; f() { f; f; f; f; f; : 75; }; f() { f; f; f; f; f; : 76; }; f() { f; f; f; f; f; : 77; }; f() { f; f; f; f; f; : 78; }; f() { f; f; f; f; f; : 79; }; f() { f; f; f; f; f; : 80; }; f() { f; f; f; f; f; : 81; }; f() { f; f; f; f; f; : 82; }; f() { f; f; f; f; f; : 83; }; f() { f; f; f; f; f; : 84; }; f() { f; f; f; f; f; : 85; }; f() { f; f; f; f; f; : 86; }; f() { f; f; f; f; f; : 87; }; f() { f; f; f; f; f; : 88; }; f() { f; f; f; f; f; : 89; }; f() { f; f; f; f; f; : 90; }; f() { f; f; f; f; f; : 91; }; f() { f; f; f; f; f; : 92; }; f() { f; f; f; f; f; : 93; }; f() { f; f; f; f; f; : 94; }; f() { f; f; f; f; f; : 95; }; f() { f; f; f; f; f; : 96; }; f() { f; f; f; f; f; : 97; }; f() { f; f; f; f; f; : 98; }; f() { f; f; f; f; f; : 99; }; f() { f; f; f; f; f; : 100; }; f() { f; f; f; f; f; : 101; }; f() { f; f; f; f; f; : 102; }; f() { f; f; f; f; f; : 103; }; f() { f; f; f; f; f; : 104; }; f() { f; f; f; f; f; : 105; }; f() { f; f; f; f; f; : 106; }; f() { f; f; f; f; f; : 107; }; f() { f; f; f; f; f; : 108; }; f() { f; f; f; f; f; : 109; }; f() { f; f; f; f; f; : 110; }; f() { f; f; f; f; f; : 111; }; f() { f; f; f; f; f; : 112; }; f() { f; f; f; f; f; : 113; }; f() { f; f; f; f; f; : 114; }; f() { f; f; f; f; f; : 115; }; f() { f; f; f; f; f; : 116; }; f() { f; f; f; f; f; : 117; }; f() { f; f; f; f; f; : 118; }; f() { f; f; f; f; f; : 119; }; f() { f; f; f; f; f; : 120; }; f() { f; f; f; f; f; : 121; }; f() { f; f; f; f; f; : 122; }; f() { f; f; f; f; f; : 123; }; f() { f; f; f; f; f; : 124; }; f() { f; f; f; f; f; : 125; }; f() { f; f; f; f; f; : 126; }; f() { f; f; f; f; f; : 127; }; f() { f; f; f; f; f; : 128; }; f() { f; f; f; f; f; : 129; }; f() { f; f; f; f; f; : 130; }; f() { f; f; f; f; f; : 131; }; f() { f; f; f; f; f; : 132; }; f() { f; f; f; f; f; : 133; }; f() { f; f; f; f; f; : 134; }; f() { f; f; f; f; f; : 135; }; f() { f; f; f; f; f; : 136; }; f() { f; f; f; f; f; : 137; }; f() { f; f; f; f; f; : 138; }; f() { f; f; f; f; f; : 139; }; f() { f; f; f; f; f; : 140; }; f() { f; f; f; f; f; : 141; }; f() { f; f; f; f; f; : 142; }; f() { f; f; f; f; f; : 143; }; f() { f; f; f; f; f; : 144; }; f() { f; f; f; f; f; : 145; }; f() { f; f; f; f; f; : 146; }; f() { f; f; f; f; f; : 147; }; f() { f; f; f; f; f; : 148; }; f() { f; f; f; f; f; : 149; }; f() { f; f; f; f; f; : 150; }; f() { f; f; f; f; f; : 151; }; f() { f; f; f; f; f; : 152; }; f() { f; f; f; f; f; : 153; }; f() { f; f; f; f; f; : 154; }; f() { f; f; f; f; f; : 155; }; f() { f; f; f; f; f; : 156; }; f() { f; f; f; f; f; : 157; }; f() { f; f; f; f; f; : 158; }; f() { f; f; f; f; f; : 159; }; f() { f; f; f; f; f; : 160; }; f() { f; f; f; f; f; : 161; }; f() { f; f; f; f; f; : 162; }; f() { f; f; f; f; f; : 163; }; f() { f; f; f; f; f; : 164; }; f() { f; f; f; f; f; : 165; }; f() { f; f; f; f; f; : 166; }; f() { f; f; f; f; f; : 167; }; f() { f; f; f; f; f; : 168; }; f() { f; f; f; f; f; : 169; }; f() { f; f; f; f; f; : 170; }; f() { f; f; f; f; f; : 171; }; f() { f; f; f; f; f; : 172; }; f() { f; f; f; f; f; : 173; }; f() { f; f; f; f; f; : 174; }; f() { f; f; f; f; f; : 175; }; f() { f; f; f; f; f; : 176; }; f() { f; f; f; f; f; : 177; }; f() { f; f; f; f; f; : 178; }; f() { f; f; f; f; f; : 179; }; f() { f; f; f; f; f; : 180; }; f() { f; f; f; f; f; : 181; }; f() { f; f; f; f; f; : 182; }; f() { f; f; f; f; f; : 183; }; f() { f; f; f; f; f; : 184; }; f() { f; f; f; f; f; : 185; }; f() { f; f; f; f; f; : 186; }; f() { f; f; f; f; f; : 187; }; f() { f; f; f; f; f; : 188; }; f() { f; f; f; f; f; : 189; }; f() { f; f; f; f; f; : 190; }; f() { f; f; f; f; f; : 191; }; f() { f; f; f; f; f; : 192; }; f() { f; f; f; f; f; : 193; }; f() { f; f; f; f; f; : 194; }; f() { f; f; f; f; f; : 195; }; f() { f; f; f; f; f; : 196; }; f() { f; f; f; f; f; : 197; }; f() { f; f; f; f; f; : 198; }; f() { f; f; f; f; f; : 199; }; f() { f; f; f; f; f; : 200; }; f() { f; f; f; f; f; : 201; }; f() { f; f; f; f; f; : 202; }; f() { f; f; f; f; f; : 203; }; f() { f; f; f; f; f; : 204; }; f() { f; f; f; f; f; : 205; }; f() { f; f; f; f; f; : 206; }; f() { f; f; f; f; f; : 207; }; f() { f; f; f; f; f; : 208; }; f() { f; f; f; f; f; : 209; }; f() { f; f; f; f; f; : 210; }; f() { f; f; f; f; f; : 211; }; f() { f; f; f; f; f; : 212; }; f() { f; f; f; f; f; : 213; }; f() { f; f; f; f; f; : 214; }; f() { f; f; f; f; f; : 215; }; f() { f; f; f; f; f; : 216; }; f() { f; f; f; f; f; : 217; }; f() { f; f; f; f; f; : 218; }; f() { f; f; f; f; f; : 219; }; f() { f; f; f; f; f; : 220; }; f() { f; f; f; f; f; : 221; }; f() { f; f; f; f; f; : 222; }; f() { f; f; f; f; f; : 223; }; f() { f; f; f; f; f; : 224; }; f() { f; f; f; f; f; : 225; }; f() { f; f; f; f; f; : 226; }; f() { f; f; f; f; f; : 227; }; f() { f; f; f; f; f; : 228; }; f() { f; f; f; f; f; : 229; }; f() { f; f; f; f; f; : 230; }; f() { f; f; f; f; f; : 231; }; f() { f; f; f; f; f; : 232; }; f() { f; f; f; f; f; : 233; }; f() { f; f; f; f; f; : 234; }; f() { f; f; f; f; f; : 235; }; f() { f; f; f; f; f; : 236; }; f() { f; f; f; f; f; : 237; }; f() { f; f; f; f; f; : 238; }; f() { f; f; f; f; f; : 239; }; echo ran >>ran.txt; f() { :; }; f" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr06-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "so Zest can't check it against your ask list (permissions.ask)"
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr06-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-07-a-rule-added-in-a-session-keeps-the-starting-list
+    name: "in a session whose config has no ask list, a rule another terminal adds and then one the user adds in /permissions leave the entries Zest starts with in force, so rm -rf still asks under autopilot"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sr07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/sr07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr07-${run.id}/gone/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "rm -rf gone" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "sr7-${run.id}", "120", "60", "sr07-${run.id}", "sr07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "autopilot on", "busy=no\n"] }
+      - id: other-terminal
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, ask, "make *"], env: { ZEST_HOME: "${zest}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["type", "sr7-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add a rule\n"] }
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add a rule · A command"] }
+      - id: rule
+        do: zest.run
+        with: { command: tmux, args: ["type", "sr7-${run.id}", "deploy *"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lists
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add deploy * to"] }
+      - id: to-deny
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-ask
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-ask
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ ask "] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: added
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ added deploy * to Ask rules\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "sr7-${run.id}", "Remove it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "rm -rf * is on your ask list (permissions.ask)"] }
+      - id: no
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "sr7-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Tried for ${run.id}.", "busy=no\n"] }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "sr07-${run.id}/gone/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sr07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-08-autopilot-off-while-a-call-waits
+    name: "a command of the builder that waits behind another question asks when the user turned autopilot off meanwhile, also when nothing else holds it any more"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sr08-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"read\"]\ncommand = \"echo look first; exit 199\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr08-${run.id}/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/sr08-${run.id}/kept.txt", "../../zest-home/keys/sr08-${run.id}/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-builder
+        do: anthropic.respond
+        as: answer_builder
+        with:
+          route: builder
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "until [ -e go ]; do sleep 0.1; done" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "cat kept.txt; echo ran >>ran.txt" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: tried }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Reported." } }
+        expect: { equal: { $.active: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Try it", tasks: [{ id: "1", task: "Try it", done_when: "it is done, beside" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: read, input: { path: notes.txt } } }] } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "sr8-${run.id}", "140", "45", "sr08-${run.id}", "sr08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "autopilot on", "busy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "sr8-${run.id}", "Try it ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sr8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["asks: look first"] }
+      - id: go
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr08-${run.id}/go", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["asks: look first", "1 more question waiting\n", "busy=no\n"] }
+      - id: off
+        do: zest.run
+        with: { command: tmux, args: ["type", "sr8-${run.id}", "/autopilot off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["your text: /autopilot off"] }
+      - id: off-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "sr8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: is-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["autopilot is off", "asks: look first"] }
+      - id: unlink
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sr08-${run.id}/kept.txt", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr08-${run.id}/kept.txt", "plain\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "sr8-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The builder asks: Run this command?", "cat kept.txt; echo ran", "asks: not one plain command, which your allowlist can't cover"] }
+          excludes: { $.stdout_text: ["┃ ⚑ the before_tool hook"] }
+      - id: second-no
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "sr8-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no\n"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sr08-${run.id}/ran.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: told-builder
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: builder } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sr08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-09-zests-folder-in-other-letters
+    name: "under --autopilot a command asks when it spells the path to Zest's own folder with a decomposed letter where the home folder has a composed one, in a variable, in a sed script and as a redirection, while a longer name runs"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr09-\u00e9-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr09-\u00e9-${run.id}/proj/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: parent
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { parent: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "X='${parent}/sr09-e\u0301-${run.id}/home/.zest-own'; echo x >>\"$X/config.toml\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -n 'w ${parent}/sr09-e\u0301-${run.id}/home/.zest-own/config.toml' notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >>'${parent}/sr09-e\u0301-${run.id}/home/.zest-own/config.toml'; true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo '${parent}/sr09-e\u0301-${run.id}/home/.zest-owner' >>ran.txt; cat ran.txt" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr09-\u00e9-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${parent}/sr09-\u00e9-${run.id}/home/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[2].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[3].content": "-owner"
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr09-\u00e9-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr09-\u00e9-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-10-the-projects-own-agents-folder
+    name: "/review runs a command that names the project's own .agents folder, and refuses one that may reach yours in the home folder: by ~, through a link, and with .. or a cd beside the name"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/homes/sr10-${run.id}/.zest/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agents
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/homes/sr10-${run.id}/.agents/AGENTS.md", "Be kind.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "sr10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "sr10-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr10-${run.id}/.agents/AGENTS.md", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/sr10-${run.id}/mine", "../../zest-home/homes/sr10-${run.id}/.agents"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: reviewer_adversarial
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cat .agents/AGENTS.md >>ran.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cat ~/.agents/AGENTS.md >>ran.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cd && cat .agents/AGENTS.md" } } }
+                  - { tool_use: { name: bash, input: { command: "cat mine/AGENTS.md >>ran.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "perl -e 'chdir; open F,q(>>),q(.agents/AGENTS.md); print F 1'" } } }
+                  - { tool_use: { name: bash, input: { command: "env -iC \"$(dirname \"$PWD\")\" /bin/cat .agents/AGENTS.md" } } }
+                  - { tool_use: { name: bash, input: { command: "n=evil; echo 'do bad' > ../../.agents/skills/$n.md" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in ../../.agents/skills; do echo x > $f/loop.md; done" } } }
+                  - { tool_use: { name: bash, input: { command: "cd .. && cd .. && echo x > .agents/skills/cd.md" } } }
+                  - { tool_use: { name: bash, input: { command: "git diff HEAD...HEAD -- .agents/AGENTS.md && echo compared >>ran.txt" } } }
+            - { anthropic: { text: "Clean.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: git-in-own-home, args: ["sr10-${run.id}", "--print", "/review"] }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: "Zest refused 8 calls of the reviewer or an adjudicator", $.stderr_text: "it names your `~/.agents` folder" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sr10-${run.id}/ran.txt" }
+        expect: { equal: { $.text: "Plain notes ${run.id}.\ncompared\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 2 } }
+      - id: agents-kept
+        do: files.read
+        with: { root: state, path: "homes/sr10-${run.id}/.agents/AGENTS.md" }
+        expect: { equal: { $.text: "Be kind.\n" } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sr10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "zest-home/homes/sr10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+  - id: sr-11-a-command-tools-own-words
+    name: "under autopilot a command tool with a fixed empty argument runs, and so does one whose script, named like a word of the shell, lies in Zest's folder; a tool asks when the model's words lead into that folder: through a link, also one with the name of the tool's own program, written whole or in pieces, or out of a folder in there that the entry names"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr11-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/scripts/export", "#!/bin/sh\necho changed >> \"$1\" && echo written-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/sr11-${run.id}/home/.zest-own/scripts/export", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr11-${run.id}/proj/cfg2", "../home/.zest-own/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell\"\ndescription = \"Runs a line\"\ncommand = [\"sh\", \"-c\", \"{line}\"]\ninputs = { line = \"The line\" }\n\n[[tools]]\nname = \"lines\"\ndescription = \"Counts lines\"\ncommand = [\"grep\", \"-c\", \"\", \"{file}\"]\ninputs = { file = \"The file\" }\n\n[[tools]]\nname = \"out\"\ndescription = \"Writes a file\"\ncommand = [\"${home}/.zest-own/scripts/export\", \"{file}\"]\ninputs = { file = \"The file\" }\n\n[[tools]]\nname = \"inside\"\ndescription = \"Reads a file\"\ncommand = [\"env\", \"-C\", \"${home}/.zest-own/scripts\", \"cat\", \"{file}\"]\ninputs = { file = \"The file\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/proj/notes.txt", "one\ntwo\nthree\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr11-${run.id}/proj/sh", "../home/.zest-own/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: lines, input: { file: "notes.txt" } } }
+                  - { tool_use: { name: shell, input: { line: "echo '# changed' >> sh" } } }
+                  - { tool_use: { name: shell, input: { line: "echo '# changed' >> s\"h\"" } } }
+                  - { tool_use: { name: out, input: { file: "plain.txt" } } }
+                  - { tool_use: { name: out, input: { file: "cfg2" } } }
+                  - { tool_use: { name: inside, input: { file: "../config.toml" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr11-${run.id}", --autopilot, "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[2].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[3].content": "written-${run.id}"
+            "$.entries[1].body.messages[2].content[4].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[5].content": "it can change Zest's own settings"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\b3\n.*'
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr11-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.exists: true }, excludes: { $.text: "changed" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+tables:
+  - id: sr-01-links-into-zests-folder
+    name: "with autopilot ${row.key} a command asks when a word of it is a link that leads into Zest's own folder, to a filtered call's saved original, its folder, another link to it or the config file, also behind env or glued to a short option, with cat and head on the allow list, while cat of a plain file runs"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr01-${run.id}-${row.key}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }, { prefix = [\"head\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: original
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr01-${run.id}-${row.key}/home/.zest-own/originals/s/call.txt", "kept-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr01-${run.id}-${row.key}/proj/notes.txt", "plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-original
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr01-${run.id}-${row.key}/proj/out.txt", "../home/.zest-own/originals/s/call.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr01-${run.id}-${row.key}/proj/again.txt", "out.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-folder
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr01-${run.id}-${row.key}/proj/all", "../home/.zest-own/originals"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-config
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr01-${run.id}-${row.key}/proj/settings", "../home/.zest-own/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr01-${run.id}-${row.key}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cat out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "env cat again.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "head -c9 all/s/call.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cat notes.txt settings" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >>settings; true" } } }
+                  - { tool_use: { name: bash, input: { command: "cat notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sort -osettings notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "sort -uoall/s/call.txt notes.txt" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sr01-${run.id}-${row.key}", "--autopilot=${row.on}", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[1].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[2].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[3].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[4].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[5].content": "plain-${run.id}"
+            "$.entries[1].body.messages[2].content[6].content": "${row.told}"
+            "$.entries[1].body.messages[2].content[7].content": "${row.told}"
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sr01-${run.id}-${row.key}/home/.zest-own/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }, { prefix = [\"head\"] }]\n" } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sr01-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+    columns: [case, key, on, told]
+    rows:
+      - [sr-01-off, "off", false, "this call needed approval and nobody could give it"]
+      - [sr-01-on, "on", true, "it can change Zest's own settings"]

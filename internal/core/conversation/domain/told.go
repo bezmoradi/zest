@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 type Mode string
 
@@ -19,11 +22,18 @@ func (m Mode) Valid() bool {
 	return false
 }
 
+type GuideSent struct {
+	Skills       string
+	Instructions string
+}
+
 type Told struct {
 	ReadOnly bool
 	Builder  bool
 	Web      WebSwitch
 	Date     string
+	Tools    ToolChanges
+	Guide    GuideSent
 }
 
 func (t Told) After(messages []Message) Told {
@@ -40,6 +50,9 @@ func (t Told) After(messages []Message) Told {
 		if m.Web != WebUnchanged {
 			t.Web = m.Web
 		}
+		t.Tools = t.Tools.Then(m.Tools)
+		t.Guide.Skills = cmp.Or(m.Guide.Skills, t.Guide.Skills)
+		t.Guide.Instructions = cmp.Or(m.Guide.Instructions, t.Guide.Instructions)
 		if m.Date != "" {
 			t.Date = m.Date
 		}

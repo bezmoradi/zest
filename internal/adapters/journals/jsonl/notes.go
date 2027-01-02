@@ -30,14 +30,6 @@ func (b BuilderNotes) SetNotes(sessionID, text string) error {
 	return b.store.writeSideFile(builderNotes, sessionID, text)
 }
 
-func (b BuilderNotes) Copy(from, to string) error {
-	text, err := b.Notes(from)
-	if err != nil || text == "" {
-		return err
-	}
-	return b.SetNotes(to, text)
-}
-
 func (s *Store) Notes(sessionID string) (string, error) {
 	text, _, err := s.readSideFile(mainNotes, sessionID)
 	return text, err

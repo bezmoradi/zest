@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"slices"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -54,7 +52,7 @@ func (s *sess) configOptions() []configOption {
 	if s.host.Autopilot.Autopilot() {
 		mode = modeAuto
 	}
-	return []configOption{s.modelOption(model), s.effortOption(model, effort), modeOption(mode), readOnlyOption(s.host.Info.ReadOnly)}
+	return []configOption{s.modelOption(model), s.effortOption(model, effort), modeOption(mode, s.a.cfg.NoLimits()), readOnlyOption(s.host.Info.ReadOnly)}
 }
 
 func (s *sess) modelOption(current string) configOption {
@@ -87,7 +85,11 @@ func (s *sess) effortOption(model, current string) configOption {
 	return o
 }
 
-func modeOption(current string) configOption {
+func modeOption(current string, noLimits bool) configOption {
+	limits := "except what autopilot still asks for"
+	if noLimits {
+		limits = "with no limits"
+	}
 	return configOption{
 		ConfigID:     configMode,
 		Name:         "Autopilot",
@@ -97,7 +99,7 @@ func modeOption(current string) configOption {
 		Description:  "Whether commands and edits ask first.",
 		Options: []configChoice{
 			{Value: modeAsk, Name: "Ask", Description: "Every command and edit asks for permission."},
-			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, except the few autopilot still asks for; only their file changes in the project can be undone, with /undo in a terminal session, so commit first."},
+			{Value: modeAuto, Name: "Autopilot", Description: "Commands and edits run without asking, " + limits + "; only their file changes in the project can be undone, with `/undo` in a terminal session, so commit first."},
 		},
 	}
 }
@@ -113,7 +115,7 @@ func readOnlyOption(on bool) configOption {
 		Category:     "_read_only",
 		Type:         "select",
 		CurrentValue: current,
-		Description:  "Chosen when zest acp starts, with --read-only; the editor can't switch it.",
+		Description:  "Set when the session opens: by `--read-only`, by agent.read_only in the config file, or because the session was read-only before; the editor can't switch it.",
 		Options:      []configChoice{{Value: current, Name: current, Description: about}},
 	}
 }
@@ -167,11 +169,7 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 	case configEffort:
 		return s.switchEffort(value)
 	}
-	err := s.host.Autopilot.SetAutopilot(ctx, value == modeAuto)
-	switch {
-	case errors.Is(err, permission.ErrAutopilotAtHome):
-		return invalidParams("Invalid params: %s", err.Error())
-	case err != nil:
+	if err := s.host.Autopilot.SetAutopilot(ctx, value == modeAuto); err != nil {
 		return newError(codeInternal, "Internal error: switching autopilot: %s", err.Error())
 	}
 	return nil

@@ -103,7 +103,7 @@ jobs:
       - name: Set up Proctor
         uses: bezmoradi/proctor/actions/setup-proctor@4189002592eddbcec6021d27a811d72959239c4e
         with:
-          version: "0.28"
+          version: "0.32"
       - name: Install the sandbox's programs and tmux, and see the sandbox work
         run: |
           set -u

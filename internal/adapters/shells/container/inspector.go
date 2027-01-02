@@ -23,7 +23,7 @@ const (
 type InspectorConfig struct {
 	Inner       ports.ProcessInspector
 	SessionRoot string
-	Env         []string
+	Env         func() []string
 }
 
 type Inspector struct {
@@ -103,7 +103,7 @@ func (i *Inspector) containers(ctx context.Context, l domain.Launch) (Runtime, [
 	for _, name := range found {
 		created, err := rt.output(ctx, infoTimeout, "inspect", "--format", "{{.Created}}", name)
 		if err != nil {
-			exists, lerr := rt.listed(name, true)
+			exists, lerr := rt.exists(name)
 			if lerr != nil || exists {
 				return Runtime{}, nil, errors.Join(fmt.Errorf("can't read when container %s was created: %w", name, err), lerr)
 			}

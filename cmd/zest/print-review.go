@@ -14,15 +14,26 @@ import (
 
 const reviewCommand = "review"
 
-func reviewAsked(prompt string, images int) (asked bool, focus string, err error) {
-	if slashWord(prompt) != reviewCommand {
-		return false, "", nil
+func reviewAsked(prompt printPrompt, images int) (asked bool, req agentdomain.ReviewRequest, err error) {
+	if slashWord(prompt.text) != reviewCommand {
+		return false, req, nil
 	}
 	if images > 0 {
-		return true, "", usageError{"/review takes no images"}
+		return true, req, usageError{"`/review` takes no images"}
 	}
-	focus, err = agentdomain.ReviewFocus(strings.TrimPrefix(strings.TrimSpace(prompt), "/"+reviewCommand))
-	return true, focus, err
+	after := func(text string) string { return strings.TrimPrefix(strings.TrimSpace(text), "/"+reviewCommand) }
+	if _, err = agentdomain.ReviewFocus(after(prompt.text)); err != nil {
+		return true, req, err
+	}
+	if req.Typed, err = agentdomain.ReviewFocus(after(prompt.typed)); err != nil {
+		return true, req, err
+	}
+	piped := strings.TrimPrefix(prompt.text, prompt.typed)
+	if prompt.typed == "" {
+		piped = after(piped)
+	}
+	req.Piped, err = agentdomain.ReviewFocus(piped)
+	return true, req, err
 }
 
 type printPanel struct {

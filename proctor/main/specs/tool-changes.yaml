@@ -1,0 +1,1304 @@
+scenarios:
+  - id: tl-01-tools-changed-on-resume
+    name: "a continued session gets a reworded, an added and a removed command tool: its system prompt, tools and earlier messages stay as they were, one message after the new prompt holds the change, a later run with the same config repeats it in place and adds none, and a run with the first config changes them back"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl01-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-written
+        do: files.read
+        with: {"root": "state", "path": "tl01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl01-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/tl01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl01-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-written
+        do: files.read
+        with: {"root": "state", "path": "tl01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl01-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/tl01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl01-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/tl01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: config-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl01-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-3-written
+        do: files.read
+        with: {"root": "state", "path": "tl01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl01-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/tl01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "change": "$.entries[1].body.messages[3]", "back": "$.entries[3].body.messages[8]"}
+      - id: changes
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3].role": "system", "$.entries[1].body.messages[3].content[0].type": "tool_addition", "$.entries[1].body.messages[3].content[0].tool.type": "tool_definition", "$.entries[1].body.messages[3].content[0].tool.definition.name": "probe", "$.entries[1].body.messages[3].content[1].tool.definition.name": "other", "$.entries[1].body.messages[3].content[2]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "leaves"}}, "$.entries[2].body.messages[3]": "${change}", "$.entries[3].body.messages[3]": "${change}", "$.entries[3].body.messages[8].role": "system", "$.entries[3].body.messages[8].content[0].tool.definition.name": "probe", "$.entries[3].body.messages[8].content[1].tool.definition.name": "leaves", "$.entries[3].body.messages[8].content[2]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "other"}}}, "length": {"$.entries[0].body.messages": 1, "$.entries[1].body.messages": 4, "$.entries[2].body.messages": 6, "$.entries[3].body.messages": 9, "$.entries[1].body.messages[3].content": 3, "$.entries[3].body.messages[8].content": 3}, "contains": {"$.entries[1].body.messages[3].content[0].tool.definition.description": "After.", "$.entries[3].body.messages[8].content[0].tool.definition.description": "Before.", "$.entries[1].body.messages[2].content[0].text": "new: other; changed: probe; gone: leaves", "$.entries[3].body.messages[7].content[0].text": "new: leaves; changed: probe; gone: other", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "excludes": {"$.entries[2].body.messages[5].content[0].text": "tool-changes"}, "any": {"$.entries[0].body.tools": {"name": "leaves"}}}
+
+  - id: tl-02-other-provider-gets-the-tools-of-now
+    name: "with OpenAI, a continued session sends the tools there are now in its tool list, and the new message names what came, changed and went"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-written
+        do: files.read
+        with: {"root": "state", "path": "tl02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"openai_responses": {"text": "One."}}, {"openai_responses": {"text": "Two."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "First"], "env": {"ZEST_HOME": "${state}/tl02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One.\n"}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-written
+        do: files.read
+        with: {"root": "state", "path": "tl02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/tl02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "any": {"$.entries[0].body.tools": {"name": "leaves"}, "$.entries[1].body.tools": {"name": "other"}}, "contains": {"$.entries[1].body.input[-1].content": "new: other; changed: probe; gone: leaves"}, "none": {"$.entries[1].body.tools": {"name": "leaves"}}}
+
+  - id: tl-03-model-without-tool-changes
+    name: "Claude Opus 4.7, which takes no tool-change message, gets the tools there are now in the tool list of a continued session"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl03-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-written
+        do: files.read
+        with: {"root": "state", "path": "tl03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl03-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/tl03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl03-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-written
+        do: files.read
+        with: {"root": "state", "path": "tl03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl03-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/tl03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "length": {"$.entries[1].body.messages": 3}, "any": {"$.entries[1].body.tools": {"name": "other"}}, "none": {"$.entries[1].body.tools": {"name": "leaves"}}, "contains": {"$.entries[1].body.messages[2].content[0].text": "new: other; changed: probe; gone: leaves"}}
+
+  - id: tl-04-a-changed-command-asks-once
+    name: "a changed command tool you allowed and your allowlist covers runs without asking after you exit and open the session again, also when it was gone from the config in between, and asks again once its command is another one, the first one included"
+    steps:
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-written
+        do: files.read
+        with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Hello ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Allowed ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Again ${run.id}."}}, {"anthropic": {"text": "Without ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Back ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Held ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "Hello for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-written
+        do: files.read
+        with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-wx", "s-${run.id}", "100", "40", "tl04-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the command tool release changed", "›"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Release for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "asks: the command tool release changed since this session first had it\n"]}}
+      - id: yes
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: allowed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Allowed ${run.id}.", "busy=no\n"]}, "excludes": {"$.stdout_text": ["Run this command?"]}}
+      - id: quit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\nexit-code=0\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Again for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Again ${run.id}.\n"}, "excludes": {"$.stderr_text": "release changed since"}}
+      - id: config-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-3-written
+        do: files.read
+        with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: without
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Without for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Without ${run.id}.\n"}}
+      - id: config-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-4-written
+        do: files.read
+        with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"tl04-${run.id}\"]\n"}}
+      - id: back
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Back for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Back ${run.id}.\n"}, "excludes": {"$.stderr_text": "release changed since"}}
+      - id: config-5
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-5-written
+        do: files.read
+        with: {"root": "state", "path": "wx/tl04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"echo\", \"old\"]\n"}}
+      - id: other
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl04-${run.id}", "project", "--continue", "Other for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 3}, "contains": {"$.stderr_text": "asks: the command tool release changed since it last ran"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 10}, "contains": {"$.entries[2].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[4].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[7].body.messages[-1].content[0].content": "tl04-${run.id}", "$.entries[9].body.messages[-1].content[0].content": "Not run (no-approval-channel)"}}
+
+  - id: tl-05-change-refused-without-a-reason
+    name: "an endpoint of the user's own that answers a change of tools with a 400 that names nothing gives an error that names the change as a possible cause, and the same prompt later goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl05-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-written
+        do: files.read
+        with: {"root": "state", "path": "tl05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Bad request."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl05-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/tl05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tl05-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-written
+        do: files.read
+        with: {"root": "state", "path": "tl05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl05-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/tl05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "this endpoint may not support tools changed in the middle of a conversation; start a new session\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["tl05-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/tl05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.messages[4].role": "system"}, "length": {"$.entries[2].body.messages": 5}}
+
+  - id: tl-06-changed-skills-and-instruction-files-on-resume
+    name: "a continued session gets instruction files and a skill that came since, each once, a changed one in place of the old, and hears when both are gone; its earlier messages stay as they were"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 5.", "signature": "sig-5-${run.id}"}}, {"text": "Five ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl06-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl06-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl06-${run.id}/AGENTS.md", "Rule one.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule one.\n"}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl06-${run.id}/.agents/skills/pack/SKILL.md", "---\nname: pack\ndescription: Packs boxes.\n---\nBody.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/.agents/skills/pack/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: pack\ndescription: Packs boxes.\n---\nBody.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl06-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl06-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: write-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl06-${run.id}/AGENTS.md", "Rule two.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-4-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule two.\n"}}
+      - id: write-5
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl06-${run.id}/.agents/skills/pack/SKILL.md", "---\nname: pack\ndescription: Packs bags.\n---\nBody.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-5-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/.agents/skills/pack/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: pack\ndescription: Packs bags.\n---\nBody.\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl06-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: remove-6
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/tl06-${run.id}/AGENTS.md", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: remove-6-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.exists": false}}
+      - id: remove-7
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/tl06-${run.id}/.agents", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: remove-7-done
+        do: files.read
+        with: {"root": "project", "path": "tl06-${run.id}/.agents"}
+        expect: {"equal": {"$.exists": false}}
+      - id: fifth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl06-${run.id}", "--continue", "Fifth"], "env": {"ZEST_HOME": "${state}/keys/tl06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Five ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+        save: {"start": "$.entries[0].body.messages[0].content[0].text", "second": "$.entries[1].body.messages[2].content[0].text"}
+      - id: told
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.messages[0].content[0].text": "${start}", "$.entries[2].body.messages[2].content[0].text": "${second}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["Rule one.", "Packs boxes.", "There are instruction files now.", "There are skills now.", "Second"], "$.entries[3].body.messages[7].content[0].text": ["Rule two.", "Packs bags.", "instruction files changed", "The skills changed.", "Fourth"], "$.entries[4].body.messages[9].content[0].text": ["instruction files you were sent earlier are gone", "The skills you were sent earlier are gone", "Fifth"]}, "excludes": {"$.entries[0].body.messages[0].content[0].text": ["Rule one.", "Packs"], "$.entries[2].body.messages[5].content[0].text": ["Rule", "Packs", "<notice>"], "$.entries[3].body.messages[7].content[0].text": ["Rule one.", "Packs boxes."], "$.entries[4].body.messages[9].content[0].text": ["Rule", "Packs"]}}
+
+  - id: tl-07-nothing-changed
+    name: "a session continued with the same config, skills, instruction files and MCP server sends the same system prompt, tools and earlier messages, then the prompt alone"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl07-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl07-${run.id}/AGENTS.md", "Rule one.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "tl07-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule one.\n"}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/tl07-${run.id}/.agents/skills/pack/SKILL.md", "---\nname: pack\ndescription: Packs boxes.\n---\nBody.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "project", "path": "tl07-${run.id}/.agents/skills/pack/SKILL.md"}
+        expect: {"equal": {"$.text": "---\nname: pack\ndescription: Packs boxes.\n---\nBody.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl07-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl07-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/tl07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}, "excludes": {"$.stderr_text": "changed"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "start": "$.entries[0].body.messages[0].content[0].text", "headers": "$.entries[0].headers.anthropic-beta[0]"}
+      - id: same
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0].content[0].text": "${start}", "$.entries[1].body.messages[2].content[0].text": "Second"}, "length": {"$.entries[1].body.messages": 3}, "contains": {"$.entries[1].headers.anthropic-beta[0]": "${headers}"}, "any": {"$.entries[1].body.tools": [{"name": "probe"}, {"name": "toolbox"}]}}
+
+  - id: tl-08-changed-mcp-servers-on-resume
+    name: "a continued session names the MCP servers that came, changed and went in the next message, once, while the toolbox stays as it was; with no server left, the toolbox goes"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n\n[mcp.servers.two]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n\n[mcp.servers.two]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl08-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ntools = [\"echo\"]\n\n[mcp.servers.three]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.one]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ntools = [\"echo\"]\n\n[mcp.servers.three]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl08-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/tl08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl08-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/keys/tl08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl08-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl08-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/tl08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[2].body.messages[4].content[0].text": "Third", "$.entries[3].body.messages[7].role": "system", "$.entries[3].body.messages[7].content[0]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "toolbox"}}}, "length": {"$.entries[1].body.messages": 3, "$.entries[2].body.messages": 5, "$.entries[3].body.messages": 8, "$.entries[3].body.messages[7].content": 1}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["The MCP servers behind the toolbox changed before this message: new: three; changed: one; gone: two.", "Second"], "$.entries[3].body.messages[6].content[0].text": ["gone: toolbox", "Fourth"]}, "excludes": {"$.entries[1].body.messages[2].content[0].text": "Your tools changed", "$.entries[3].body.messages[6].content[0].text": "MCP servers"}}
+
+  - id: tl-09-other-shell-on-resume
+    name: "a continued session with another shell gets the bash tool that names it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl09-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/shells/tl09-${run.id}/bash", "#!/bin/bash\nexec /bin/bash \"$@\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "shells/tl09-${run.id}/bash"}
+        expect: {"equal": {"$.text": "#!/bin/bash\nexec /bin/bash \"$@\"\n"}}
+      - id: runnable
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/shells/tl09-${run.id}/bash", "755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl09-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"${state}/shells/tl09-${run.id}/bash\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl09-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[shell]\nexecutable = \"${state}/shells/tl09-${run.id}/bash\"\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl09-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/tl09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.messages[3].content[0].tool.definition.name": "bash"}, "length": {"$.entries[1].body.messages[3].content": 1}, "contains": {"$.entries[1].body.messages[3].content[0].tool.definition.description": "/shells/tl09-${run.id}/bash) as", "$.entries[1].body.messages[2].content[0].text": ["changed: bash", "also where your instructions at the start say something else"]}}
+
+  - id: tl-10-tools-and-web-in-one-message-kept-by-sessions-and-fork
+    name: "a session opened again with /sessions gets a changed tool and web access off in one message after the prompt, and a fork from after it repeats that message and adds none"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl10-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl10-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl10-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl10-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl10-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "tl10-${run.id}", "160", "50", "tl10-${run.id}", "tl10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sessions
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl10-${run.id}", "/sessions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sessions-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sessions-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["↑↓ to move", "First", "busy=no\n"]}}
+      - id: pick
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl10-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl10-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl10-${run.id}", "/fork 3"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Third\n", "busy=no\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Four ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[1].body.messages[3].role": "system", "$.entries[1].body.messages[3].content[0]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, "$.entries[1].body.messages[3].content[1]": {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, "$.entries[1].body.messages[3].content[2].tool.definition.name": "probe", "$.entries[2].body.messages[5].content[0].text": "Third", "$.entries[3].body.messages[5].content[0].text": "Third"}, "length": {"$.entries[1].body.messages[3].content": 4, "$.entries[2].body.messages": 6, "$.entries[3].body.messages": 6}}
+        save: {"change": "$.entries[1].body.messages[3]"}
+      - id: repeated
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[2].body.messages[3]": "${change}", "$.entries[3].body.messages[3]": "${change}"}}
+
+  - id: tl-11-change-recorded-by-a-compaction
+    name: "a compaction that recorded a changed tool in the block needs no change stated again, and a change after it goes out alone"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl11-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl11-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_c1\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"compaction\", \"content\": \"Summary 1 ${run.id}.\", \"encrypted_content\": \"enc-1-${run.id}\", \"signature\": \"sig-c1-${run.id}\", \"tool_changes\": [{\"type\": \"tool_addition\", \"tool\": {\"type\": \"tool_definition\", \"definition\": {\"name\": \"probe\", \"description\": \"After.\\n\\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. Each of stdout and stderr over 32 KiB keeps only its head and tail. A command still running after 120 s is stopped.\", \"input_schema\": {\"type\": \"object\", \"properties\": {}, \"required\": [], \"additionalProperties\": false}}}}]}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"compaction\", \"stop_sequence\": null}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"iterations\": [{\"type\": \"compaction\", \"input_tokens\": 200, \"output_tokens\": 90}]}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl11-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl11-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl11-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "tl11-${run.id}", "160", "50", "tl11-${run.id}", "tl11-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl11-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl11-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl11-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl11-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl11-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl11-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl11-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl11-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl11-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl11-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: quit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl11-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl11-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl11-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\nexit-code=0\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl11-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl11-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl11-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/tl11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0, "$.entries[3].body.messages[0].content[0].type": "compaction", "$.entries[4].body.messages[5].content[0].tool.definition.name": "probe"}, "contains": {"$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[4].body.messages[5].content[0].tool.definition.description": "Third."}, "length": {"$.entries[3].body.messages": 3, "$.entries[4].body.messages": 6, "$.entries[4].body.messages[5].content": 2}}
+
+  - id: tl-12-other-definition-in-a-compaction
+    name: "a compaction block that holds an older definition of a changed tool gets today's stated again after the next prompt"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl12-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_c1\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"compaction\", \"content\": \"Summary 1 ${run.id}.\", \"encrypted_content\": \"enc-1-${run.id}\", \"signature\": \"sig-c1-${run.id}\", \"tool_changes\": [{\"type\": \"tool_addition\", \"tool\": {\"type\": \"tool_definition\", \"definition\": {\"name\": \"probe\", \"description\": \"Before.\\n\\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. Each of stdout and stderr over 32 KiB keeps only its head and tail. A command still running after 120 s is stopped.\", \"input_schema\": {\"type\": \"object\", \"properties\": {}, \"required\": [], \"additionalProperties\": false}}}}]}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"compaction\", \"stop_sequence\": null}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"iterations\": [{\"type\": \"compaction\", \"input_tokens\": 200, \"output_tokens\": 90}]}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl12-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl12-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl12-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "tl12-${run.id}", "160", "50", "tl12-${run.id}", "tl12-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl12-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl12-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl12-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: quit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl12-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\nexit-code=0\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl12-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl12-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/tl12-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0, "$.entries[3].body.messages[0].content[0].type": "compaction", "$.entries[3].body.messages[2].role": "system"}, "contains": {"$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "any": {"$.entries[3].body.messages[2].content": {"tool.definition.name": "probe"}, "$.entries[4].body.messages[5].content": {"tool.definition.name": "probe"}}, "length": {"$.entries[3].body.messages": 3, "$.entries[4].body.messages": 6, "$.entries[4].body.messages[5].content": 2}}
+
+  - id: tl-13-unreadable-change-in-a-compaction
+    name: "a compaction block with a tool change Zest can't read gets the tools of today stated again after the next prompt"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl13-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl13-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_c1\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"compaction\", \"content\": \"Summary 1 ${run.id}.\", \"encrypted_content\": \"enc-1-${run.id}\", \"signature\": \"sig-c1-${run.id}\", \"tool_changes\": [{\"type\": \"tool_later\", \"tool\": {\"type\": \"tool_later\"}}]}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"compaction\", \"stop_sequence\": null}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"iterations\": [{\"type\": \"compaction\", \"input_tokens\": 200, \"output_tokens\": 90}]}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl13-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl13-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl13-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl13-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "tl13-${run.id}", "160", "50", "tl13-${run.id}", "tl13-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl13-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl13-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl13-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: quit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl13-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\nexit-code=0\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl13-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl13-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Third.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl13-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/tl13-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0, "$.entries[3].body.messages[0].content[0].type": "compaction", "$.entries[3].body.messages[2].role": "system"}, "contains": {"$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "any": {"$.entries[3].body.messages[2].content": {"tool.definition.name": "probe"}, "$.entries[4].body.messages[5].content": {"tool.definition.name": "probe"}}, "length": {"$.entries[3].body.messages": 3, "$.entries[4].body.messages": 6, "$.entries[4].body.messages[5].content": 2}}
+
+  - id: tl-14-tools-changed-on-resume-in-an-editor
+    name: "a session an editor resumes gets the changed tool of today in a message after its next prompt, and its tool list stays as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/tl14-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl14-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl14-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first-script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl14-${run.id}/first.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First\"}]}}},\n{\"wait\": {\"id\": 3}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-written
+        do: files.read
+        with: {"root": "state", "path": "keys/tl14-${run.id}/first.json"}
+        expect: {"equal": {"$.exists": true}}
+      - id: first
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/keys/tl14-${run.id}/first.json", "acp"], "env": {"ZEST_HOME": "${state}/keys/tl14-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"]}
+        save: {"sid": "$.stdout_json.vars.sid"}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl14-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl14-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second-script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl14-${run.id}/second.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"resumed\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"${sid}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Second\"}]}}},\n{\"wait\": {\"id\": 3}, \"after\": \"resumed\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"after\": \"resumed\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-written
+        do: files.read
+        with: {"root": "state", "path": "keys/tl14-${run.id}/second.json"}
+        expect: {"equal": {"$.exists": true}}
+      - id: second
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/keys/tl14-${run.id}/second.json", "acp"], "env": {"ZEST_HOME": "${state}/keys/tl14-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"]}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"tools": "$.entries[0].body.tools"}
+      - id: changed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[3].role": "system", "$.entries[1].body.messages[3].content[0].tool.definition.name": "probe"}, "length": {"$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1}, "contains": {"$.entries[1].body.messages[3].content[0].tool.definition.description": "After.", "$.entries[1].body.messages[2].content[0].text": ["changed: probe", "Second"]}}
+
+  - id: tl-15-a-refused-changed-command-asks-again
+    name: "a changed command tool that was refused asks again in the next run, also after a --clean run without it in between, although your allowlist covers it"
+    steps:
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-old-${run.id}\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "wx/tl15-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-old-${run.id}\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "One ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Two ${run.id}."}}, {"anthropic": {"text": "Three ${run.id}."}}, {"anthropic": {"tool_use": {"name": "release", "input": {}}}}, {"anthropic": {"text": "Four ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "First"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/wx/tl15-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-new-${run.id}\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "wx/tl15-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"echo\"] }, { prefix = [\"touch\"] }]\n\n[[tools]]\nname = \"release\"\ndescription = \"Releases.\"\ncommand = [\"touch\", \"tl15-new-${run.id}\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--continue", "Second"]}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Two ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning"}}
+      - id: third
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--clean", "--continue", "Third"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "wx-print", "args": ["tl15-${run.id}", "project", "--continue", "Fourth"]}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Four ${run.id}.\n"}, "contains": {"$.stderr_text": "the command tool release changed since it last ran; its next call asks you; under autopilot it runs with a warning"}}
+      - id: ran
+        do: files.read
+        with: {"root": "project", "path": "tl15-old-${run.id}"}
+        expect: {"equal": {"$.exists": true}}
+      - id: not-ran
+        do: files.read
+        with: {"root": "project", "path": "tl15-new-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 7, "$.unmatched": 0}, "contains": {"$.entries[4].body.messages[8].content[0].text": ["release", "gone: ", "Third"], "$.entries[5].body.messages[11].content[0].text": ["new: ", "release", "Fourth"]}}
+
+  - id: tl-16-gone-tool-told-once-over-compactions
+    name: "a tool that is gone is told once: the messages after two later compactions don't say it again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl16-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl16-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"leaves\"\ndescription = \"Goes away.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_c1\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"compaction\", \"content\": \"Summary 1 ${run.id}.\", \"encrypted_content\": \"enc-1-${run.id}\", \"signature\": \"sig-c1-${run.id}\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"compaction\", \"stop_sequence\": null}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"iterations\": [{\"type\": \"compaction\", \"input_tokens\": 200, \"output_tokens\": 90}]}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_c2\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"compaction\", \"content\": \"Summary 2 ${run.id}.\", \"encrypted_content\": \"enc-2-${run.id}\", \"signature\": \"sig-c2-${run.id}\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"compaction\", \"stop_sequence\": null}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"iterations\": [{\"type\": \"compaction\", \"input_tokens\": 200, \"output_tokens\": 90}]}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["tl16-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/tl16-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/tl16-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/tl16-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "tl16-${run.id}", "160", "50", "tl16-${run.id}", "tl16-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl16-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl16-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl16-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: compact-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl16-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-2-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "Three ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "tl16-${run.id}", "Fourth"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fourth-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "tl16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fourth-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["tl16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Four ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0, "$.entries[3].body.messages[0].content[0].type": "compaction", "$.entries[5].body.messages[0].content[0].type": "compaction"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["gone: leaves", "Second"], "$.entries[3].body.messages[1].content[0].text": "Third", "$.entries[5].body.messages[1].content[0].text": "Fourth"}, "excludes": {"$.entries[3].body.messages[1].content[0].text": "Your tools changed", "$.entries[5].body.messages[1].content[0].text": "Your tools changed"}}

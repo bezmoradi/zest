@@ -6,22 +6,24 @@ import (
 	"strings"
 	"time"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
 	ExtensionABI           = 1
 	ExtensionRevision      = 0
-	MinExtensionMemoryMiB  = 16
+	minExtensionMemoryMiB  = 16
 	MaxExtensionMemoryMiB  = 512
-	MinExtensionTimeout    = 1
-	MaxExtensionTimeout    = 600
+	minExtensionTimeout    = 1
+	maxExtensionTimeout    = 600
 	MinExtensionInputBytes = 65_536
-	MaxExtensionInputBytes = 4_194_304
-	MaxExtensionTools      = 32
-	MaxExtensionToolName   = 24
-	MaxExtensionToolText   = 8 << 10
-	MaxExtensionToolSchema = 64 << 10
+	maxExtensionInputBytes = 4_194_304
+	maxExtensionTools      = 32
+	maxExtensionToolName   = 24
+	maxExtensionToolText   = 8 << 10
+	maxExtensionToolSchema = 64 << 10
+	MaxDrawnOutputBytes    = 64 << 10
 )
 
 const (
@@ -29,9 +31,14 @@ const (
 	KindCommandCheck = "command_check"
 	KindEditCheck    = "edit_check"
 	KindTool         = "tool"
+	KindPanel        = "panel"
+	KindView         = "view"
+	KindAnswer       = "answer"
+	KindCommand      = "command"
+	KindCompletion   = "completion"
 )
 
-var ExtensionKindNames = []string{KindOutputFilter, KindCommandCheck, KindEditCheck, KindTool}
+var ExtensionKindNames = []string{KindOutputFilter, KindCommandCheck, KindEditCheck, KindTool, KindPanel, KindView, KindAnswer, KindCommand, KindCompletion}
 
 const (
 	SourceCommand    = "command"
@@ -45,8 +52,8 @@ const (
 
 var FilterSources = []string{SourceCommand, SourceBackground, SourceRead, SourceSearch, SourceSkill, SourceMCP, SourceExplore}
 
-func ValidExtensionToolName(name string) bool {
-	if name == "" || len(name) > MaxExtensionToolName || name[0] < 'a' || name[0] > 'z' || strings.Contains(name, "__") {
+func validExtensionToolName(name string) bool {
+	if name == "" || len(name) > maxExtensionToolName || name[0] < 'a' || name[0] > 'z' || strings.Contains(name, "__") {
 		return false
 	}
 	for _, r := range name {
@@ -69,12 +76,24 @@ type ExtensionTool struct {
 	InputSchema []byte
 }
 
+type ExtensionCommand struct {
+	Name  string
+	About string
+}
+
 type ExtensionDescription struct {
 	Resources ExtensionResources
 	Sources   []string
 	Kinds     []string
 	Tools     []ExtensionTool
+	Items     []string
+	Commands  []ExtensionCommand
+	Sign      string
 	Doors     []permission.Door
+}
+
+func DrawsOnScreen(kind string) bool {
+	return slices.Contains([]string{KindPanel, KindView, KindAnswer, KindCommand, KindCompletion}, kind)
 }
 
 func (d ExtensionDescription) Declares(kind string) bool { return slices.Contains(d.Kinds, kind) }
@@ -97,14 +116,18 @@ type ExtensionError struct {
 	Entry   string
 	Failure ExtensionFailure
 	Problem string
+	Own     []string
 }
+
+func (e *ExtensionError) OwnWords() []string { return e.Own }
 
 func (e *ExtensionError) Error() string {
 	return "extension " + e.Entry + ": " + e.Problem
 }
 
 func RefuseExtension(entry, format string, args ...any) *ExtensionError {
-	return &ExtensionError{Entry: entry, Failure: ExtensionRefused, Problem: fmt.Sprintf(format, args...)}
+	problem := conversation.OwnErrorf(format, args...)
+	return &ExtensionError{Entry: entry, Failure: ExtensionRefused, Problem: problem.Error(), Own: problem.OwnWords()}
 }
 
 func ExtensionDidNotStart(entry, format string, args ...any) *ExtensionError {

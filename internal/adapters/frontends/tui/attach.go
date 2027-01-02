@@ -6,11 +6,19 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	hiddenMeans   = " holds hidden characters, so the model can read something other than what you see: check where it comes from before you send it"
+	hiddenPasted  = "the text you pasted" + hiddenMeans
+	hiddenUnsent  = "the text you hadn't sent" + hiddenMeans
+	hiddenEarlier = "this earlier prompt" + hiddenMeans
 )
 
 type Attacher interface {
@@ -40,7 +48,7 @@ func (m *model) imageLabel(n int, img conversation.Image) string {
 			return ' '
 		}
 		return r
-	}, m.sanitize(img.Name))
+	}, m.typableWords(img.Name))
 	return conversation.ImageLabel(n, name, len(img.Data))
 }
 
@@ -62,7 +70,7 @@ func (m *model) onClipboard(msg clipboardMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		m.commitWarning(m.sanitize(msg.err.Error()))
+		m.commitWarning(m.errorText(msg.err))
 		return nil
 	}
 	texted := m.textAtPrompt()
@@ -73,7 +81,8 @@ func (m *model) onClipboard(msg clipboardMsg) tea.Cmd {
 
 func (m *model) dropOrPaste(content string) tea.Cmd {
 	_, one := agentdomain.DroppedPath(content)
-	if _, several := agentdomain.DroppedPaths(content); !one && !several {
+	if _, several := agentdomain.DroppedPaths(content); !one && !several || m.typesOwnCommand() {
+		m.warnHidden(content)
 		m.pasteText(content)
 		return nil
 	}
@@ -83,15 +92,72 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 		return func() tea.Cmd {
 			switch {
 			case err != nil:
-				m.commitWarning(m.sanitize(err.Error()) + "; it was pasted as text")
+				m.commitWarning(m.errorText(err) + "; it was pasted as text")
 			case len(found) > 0:
 				m.insertImages(found)
 				return nil
 			}
+			m.warnHidden(content)
 			m.pasteText(content)
 			return nil
 		}
 	}})
+}
+
+func (m *model) warnHidden(pasted string) {
+	if m.holdsHidden(pasted) {
+		m.commitWarning(hiddenPasted)
+	}
+}
+
+func (m *model) warnHiddenBurst(piece string) {
+	if !m.holdsHidden(piece) {
+		return
+	}
+	if !m.burst.on && !m.typedJoins && utf8.RuneCountInString(piece) == 1 {
+		m.hiddenAlone = true
+		return
+	}
+	m.warnHiddenOnce()
+}
+
+func (m *model) noteJoins() {
+	joins := m.arrived.Sub(m.burst.at) < burstGap
+	if joins && m.hiddenAlone {
+		m.warnHiddenOnce()
+	}
+	m.hiddenAlone = false
+	if len(m.typed) == 0 {
+		m.typedJoins = joins
+	}
+}
+
+func (m *model) warnHiddenOnce() {
+	if m.arrived.Sub(m.hiddenAt) >= keyGuard {
+		m.commitWarning(hiddenPasted)
+	}
+	m.hiddenAt = m.arrived
+}
+
+func (m *model) warnHiddenDrafts(drafts []draft) {
+	if slices.ContainsFunc(drafts, func(d draft) bool { return m.holdsHidden(d.text) || m.chipsHoldHidden(d.chips) }) {
+		m.commitWarning(hiddenUnsent)
+	}
+}
+
+func (m *model) warnHiddenEarlier(text string) {
+	if m.holdsHidden(text) {
+		m.commitWarning(hiddenEarlier)
+	}
+}
+
+func (m *model) chipsHoldHidden(chips []pastedText) bool {
+	return slices.ContainsFunc(chips, func(c pastedText) bool { return m.holdsHidden(c.text) })
+}
+
+func (m *model) holdsHidden(text string) bool {
+	_, hidden := m.cfg.Sanitizer.ProseCounted(text)
+	return hidden > 0
 }
 
 func (m *model) pasteText(content string) {
@@ -123,7 +189,7 @@ func (m *model) insertImages(found []conversation.Prepared) {
 		m.pastes = append(m.pastes, chip)
 		labels = append(labels, chip.label)
 		if note, ok := m.scaledNote(p); ok {
-			m.commitInfo([]span{{note, m.th.muted}})
+			m.commitNote(note, asDetail)
 		}
 	}
 	m.input.InsertString(strings.Join(labels, " "))
@@ -184,7 +250,7 @@ func (m *model) collect(text string, named pictures) (attached, bool) {
 		a.images = append(a.images, labelled)
 	}
 	if named.err != nil {
-		m.commitError(m.sanitize(named.err.Error()))
+		m.commitError(m.errorText(named.err))
 		return attached{}, false
 	}
 	for i, p := range named.found {
@@ -202,7 +268,7 @@ func (m *model) collect(text string, named pictures) (attached, bool) {
 		a.last = next + len(named.found) - 1
 	}
 	if err := m.cfg.Attach.Check(a.images); err != nil {
-		m.commitError(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		return attached{}, false
 	}
 	return a, true
@@ -212,9 +278,9 @@ func (m *model) commitAttached(listed []string) {
 	if len(listed) == 0 {
 		return
 	}
-	lines := make([][]span, 0, len(listed))
+	lines := make([][]cell, 0, len(listed))
 	for _, label := range listed {
-		lines = append(lines, []span{{label, m.th.muted}})
+		lines = append(lines, []cell{{label, asDetail}})
 	}
 	m.commitInfo(lines...)
 }

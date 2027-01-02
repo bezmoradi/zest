@@ -52,6 +52,9 @@ func run(args []string) int {
 	if len(args) > 0 && args[0] == holdFlag {
 		return holdAnswers(args[1:])
 	}
+	if len(args) > 0 && args[0] == localFlag {
+		return answerLocally(args[1:])
+	}
 	summaryPath, zestArgs, err := parseArgs(args)
 	if err != nil {
 		return fail(err)
@@ -115,7 +118,7 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--summary" || args[1] == "" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, zest-split-proxy --archive cut|stall -- PROGRAM ARGS, zest-split-proxy --hold-until FILE -- PROGRAM ARGS, or zest-split-proxy --stand-in KIND -- PROGRAM ARGS")
+		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, zest-split-proxy --archive cut|stall -- PROGRAM ARGS, zest-split-proxy --hold-until FILE -- PROGRAM ARGS, zest-split-proxy --local CONFIG -- PROGRAM ARGS, or zest-split-proxy --stand-in KIND -- PROGRAM ARGS")
 	}
 	return args[1], args[3:], nil
 }

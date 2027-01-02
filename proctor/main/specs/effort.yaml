@@ -40,7 +40,7 @@ scenarios:
         with: { command: print, args: [--effort, LOUD, "Never sent ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: --effort must be one of low, medium, high, xhigh, max" }
+          contains: { $.stderr_text: "zest: `--effort` must be one of low, medium, high, xhigh, max" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -93,7 +93,6 @@ scenarios:
           excludes: { $.stdout_text: "▸ " }
       - id: show-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -102,7 +101,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Effort · ↑↓ to move · Enter to choose · Esc to close\n", "› the model's default\n", "  low\n", "  high\n"] }
+          contains: { $.stdout_text: ["\n› /effort\n\n  ↑↓ to move · Enter to choose · Esc to close\n", "▸ the model's default\n", "  low\n", "  high\n"] }
       - id: picker-close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -217,7 +216,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› the model's default\n", "  low\n", "  medium\n", "  high\n", "  xhigh\n", "  max\n"] }
+          contains: { $.stdout_text: ["▸ the model's default\n", "  low\n", "  medium\n", "  high\n", "  xhigh\n", "  max\n"] }
       - id: picker-close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -276,7 +275,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"max\"\n" }
 
   - id: eff-065-chosen-effort-beside-the-model
-    name: the status line shows the effort in parentheses after the model, one you chose also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
+    name: the line below the input shows the effort in parentheses after the model, one you chose also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
     steps:
       - id: server
         do: zest.start
@@ -285,7 +284,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-home", "s-${run.id}", "160", "40", "eff65-${run.id}"] }
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "160", "40", "eff65-${run.id}", --model, claude-sonnet-5-6] }
         expect: { equal: { $.exit_code: 0 } }
       - id: normal
         do: zest.run
@@ -294,10 +293,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(default\) · \S*project .*' }
+          matches: { $.stdout_text: '(?s).*\n─ \S*project ─+\n +Sonnet 5\.6 \(default\) · [^\n]*\n.*' }
       - id: set
         do: zest.run
-        with: { command: tmux, args: ["type", "s-${run.id}", "/effort max"] }
+        with: { command: tmux, args: ["type", "s-${run.id}", "/effort xhigh"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-enter
         do: zest.run
@@ -309,11 +308,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ effort max from the next request"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
+          contains: { $.stdout_text: ["✓ effort xhigh from the next request"] }
+          matches: { $.stdout_text: '(?s).*\n─ \S*project ─+\n +Sonnet 5\.6 \(xhigh\) · [^\n]*\n.*' }
       - id: again
         do: zest.run
-        with: { command: tmux, args: ["start-home", "s-${run.id}", "160", "40", "eff65-${run.id}"] }
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "160", "40", "eff65-${run.id}", --model, claude-sonnet-5-6] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept
         do: zest.run
@@ -322,7 +321,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
+          matches: { $.stdout_text: '(?s).*\n─ \S*project ─+\n +Sonnet 5\.6 \(xhigh\) · [^\n]*\n.*' }
       - id: autopilot
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "BTab"] }
@@ -336,7 +335,7 @@ scenarios:
           contains: { $.stdout_text: ["autopilot on"] }
       - id: narrow
         do: zest.run
-        with: { command: tmux, args: ["resize", "s-${run.id}", "26", "40"] }
+        with: { command: tmux, args: ["resize", "s-${run.id}", "21", "40"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: dropped
         do: zest.run
@@ -344,8 +343,8 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          excludes: { $.stdout_text: ["(max"] }
-          matches: { $.stdout_text: '(?s).*\n  autopilot on +Opus 5\.6.*' }
+          excludes: { $.stdout_text: ["(xhigh"] }
+          matches: { $.stdout_text: '(?s).*\n─+ autopilot on ─+\n.*─\n +Sonnet 5\.6\n.*' }
       - id: wide
         do: zest.run
         with: { command: tmux, args: ["resize", "s-${run.id}", "160", "40"] }
@@ -356,7 +355,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
+          matches: { $.stdout_text: '(?s).*\n─ \S*project ─+\n +Sonnet 5\.6 \(xhigh\) · [^\n]*\n.*' }
       - id: pick
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/effort"] }
@@ -371,10 +370,10 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› max\n"] }
+          contains: { $.stdout_text: ["▸ xhigh\n"] }
       - id: up
         do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Up", "Up", "Up", "Up"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Up", "Up", "Up"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: default-picked
         do: zest.run
@@ -382,7 +381,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› the model's default\n"] }
+          contains: { $.stdout_text: ["▸ the model's default\n"] }
       - id: choose
         do: zest.run
         with: { command: tmux, args: ["press", "s-${run.id}", "150", "Enter", "Enter"] }
@@ -394,10 +393,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ effort: the model's default from the next request"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(default\) · \S*project .*' }
+          matches: { $.stdout_text: '(?s).*\n─ \S*project ─+\n +Sonnet 5\.6 \(default\) · [^\n]*\n.*' }
 
   - id: r14-01-default-effort-is-the-first-to-go
-    name: "the status line says (default) after the model while its own effort level is in use, and a window one column too narrow for the whole line drops that alone"
+    name: "the line below the input says (default) after the model while its own effort level is in use, and a window one column too narrow for the model, that word and the cost drops that alone"
     steps:
       - id: server
         do: zest.start
@@ -406,7 +405,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-under-home, "s-${run.id}", "78", "30", "r1401"] }
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "30", "30", "r1401"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: fits
         do: zest.run
@@ -414,10 +413,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{78}\n  autopilot off \(Shift\+Tab to turn on\)  Opus 5\.6 \(default\) · ~/r1401 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{30}\n› [^\n]*\n─ ~/r1401 ─+\n +Opus 5\.6 \(default\) · \$0\.00\n.*' }
       - id: narrower
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "77", "30"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "29", "30"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: gone-alone
         do: zest.run
@@ -425,7 +424,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{77}\n  autopilot off \(Shift\+Tab to turn on\) {11}Opus 5\.6 · ~/r1401 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{29}\n› [^\n]*\n─ ~/r1401 ─+\n +Opus 5\.6 · \$0\.00\n.*' }
       - id: wider
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "90", "30"] }
@@ -436,4 +435,4 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{90}\n  autopilot off \(Shift\+Tab to turn on\) {14}Opus 5\.6 \(default\) · ~/r1401 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{90}\n› [^\n]*\n─ ~/r1401 ─+\n +Opus 5\.6 \(default\) · \$0\.00\n.*' }

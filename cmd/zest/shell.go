@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -20,6 +19,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	executionports "github.com/bezmoradi/zest/internal/core/execution/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -34,7 +34,9 @@ type shell struct {
 	container     *container.Runner
 	containerHost *local.Runner
 	background    backgroundManager
+	watcher       *bash.Watcher
 	forget        []func()
+	forgetShells  func()
 }
 
 type backgroundManager interface {
@@ -47,7 +49,7 @@ type backgroundManager interface {
 
 func (s shell) withBackground(kills *killSwitch) shell {
 	s = s.freshBackground()
-	s.forget = append(slices.Clone(s.forget), s.registerBackground(kills))
+	s.forgetShells = s.registerBackground(kills)
 	return s
 }
 
@@ -109,8 +111,26 @@ func (s shell) checkLeftovers(ctx context.Context, entries []session.Entry) erro
 }
 
 func (s shell) release() {
+	s.releaseRunner()
+	if s.forgetShells != nil {
+		s.forgetShells()
+	}
+}
+
+func (s shell) releaseRunner() {
 	for _, forget := range s.forget {
 		forget()
+	}
+}
+
+func (s shell) keepsShellsOf(old shell) shell {
+	s.background, s.watcher, s.forgetShells = old.background, old.watcher, old.forgetShells
+	return s
+}
+
+func (s shell) startsShells() {
+	if manager, ok := s.background.(*local.Background); ok {
+		manager.Use(s.host)
 	}
 }
 
@@ -145,7 +165,7 @@ func stoppedShells(n int) string {
 }
 
 func unusableShell(err error) error {
-	return fmt.Errorf("%s: %w; Zest runs commands with bash: install it, or name one with zest config set %s <path>", shellKey, err, shellKey)
+	return conversation.OwnErrorf("%s: %w; Zest runs commands with bash: install it, or name one with `zest config set %s <path>`", shellKey, err, shellKey)
 }
 
 func locateShell(executable, root string) error {
@@ -188,19 +208,14 @@ func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sa
 	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
 		return nil, err
 	}
-	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readers, err := newReaders(ctx, cfg, root, sh, sanitizer, saved, saved.ofMain)
 	if err != nil {
 		return nil, err
 	}
-	if err := registry.Register(readTool); err != nil {
-		return nil, err
-	}
-	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
-	if err != nil {
-		return nil, err
-	}
-	if err := registry.Register(searchTool); err != nil {
-		return nil, err
+	for _, tool := range readers {
+		if err := registry.Register(tool); err != nil {
+			return nil, err
+		}
 	}
 	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
 		return nil, err
@@ -212,7 +227,12 @@ func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sa
 }
 
 func commandEnv(cfg configs.Config) []string {
-	return execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
+	env := execution.ChildEnv(os.Environ(), keyVariables(cfg)...)
+	return execution.WithoutValues(env, keysRead.inProse())
+}
+
+func childEnv(config func() configs.Config) func() []string {
+	return func() []string { return commandEnv(config()) }
 }
 
 func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) bash.Config {
@@ -223,6 +243,7 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 		Env:            commandEnv(cfg),
 		Timeout:        cfg.ShellTimeout,
 		MaxOutputBytes: cfg.MaxOutputBytes,
+		ShellPath:      sh.info.Path,
 		ShellVersion:   sh.info.Version,
 		Background:     sh.backgroundShells(),
 	}

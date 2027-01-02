@@ -71,6 +71,261 @@ scenarios:
         expect:
           contains: { $.text: "/e218-${run.id}/m.wasm" }
 
+  - id: ext-308-one-folder-in-two-spellings
+    name: "a files door that names a folder of Zest's own with other letters the disk takes for the same ones is refused, by zest extension add and at a start, and nothing is sent"
+    os: [darwin]
+    steps:
+      - id: session
+        do: zest.run
+        with: { command: fixture, args: [write, "project/spelled-home/Z\u00e9st/sessions/kept.txt", "kept ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
+      - id: add
+        do: zest.run
+        with: { command: spelled, args: [project, "project/spelled-home/Z\u00e9st", extension, add, "wasm:door-files-spelled", --output-filter, bash, --grant, "files.write:~/Ze\u0301st/sessions"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["grants files.write:~/Ze\u0301st/sessions, which is or lies inside ", "/spelled-home/Z\u00e9st, a folder no extension may reach"] }
+      - id: config
+        do: zest.run
+        with: { command: spelled-config, args: ["project/spelled-home/Z\u00e9st", door-files-spelled, "grants = [\"files.write:~/Ze\u0301st/sessions\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: spelled, args: [wasm, "project/spelled-home/Z\u00e9st", --print, "Spelled for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["extension x: grants files.write:~/Ze\u0301st/sessions, which is or lies inside ", "/spelled-home/Z\u00e9st, a folder no extension may reach"] }
+      - id: session-kept
+        do: files.read
+        with: { root: project, path: "spelled-home/Z\u00e9st/sessions/kept.txt" }
+        expect: { equal: { $.text: "kept ${run.id}\n" } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+
+  - id: ext-309-added-from-the-folder-in-another-case
+    name: "zest extension add notes that the module is inside this folder also when the folder was entered in another letter case"
+    os: [darwin]
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "project/e309-${run.id}/m.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add
+        do: zest.run
+        with: { command: spelled, args: ["project/E309-${run.id}", "zest-home/wx/ext-309-${run.id}", extension, add, "run:project/e309-${run.id}/m.wasm", --output-filter, bash] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Note: the module is inside this folder, where the model's commands can change it" }
+      - id: added
+        do: files.read
+        with: { root: state, path: "wx/ext-309-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/e309-${run.id}/m.wasm" } }
+
+  - id: ext-310-protected-file-in-two-spellings
+    name: "an extension's change of a protected file of the project asks also when its door names the project with other letters the disk takes for the same ones, while its change of another file runs"
+    os: [darwin]
+    steps:
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "project/spelled-home/w\u00e9rk/lines.txt", "fs write {root}/../we\u0301rk/package.json x\nfs write {root}/../we\u0301rk/plain.txt plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/lines.txt" }
+        expect: { contains: { $.text: "plain-${run.id}\n" } }
+      - id: config
+        do: zest.run
+        with: { command: spelled-config, args: ["zest-home/wx/ext-310-${run.id}", door-files-work, "grants = [\"files.write:~/we\u0301rk\"]\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [[\"cat\", \"lines.txt\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat lines.txt" } } } }
+            - { anthropic: { text: "Work ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: spelled, args: ["project/spelled-home/w\u00e9rk", "zest-home/wx/ext-310-${run.id}", --print, "Work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: ["x was refused files.write package.json (needs your answer, and nobody can answer)", "x changed 1 file"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/package.json: Permission denied\n", "wrote:"] }
+      - id: protected-absent
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/package.json" }
+        expect: { equal: { $.exists: false } }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "spelled-home/w\u00e9rk/plain.txt" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+
+  - id: al-258-zest-folder-in-two-spellings
+    name: "under --autopilot an edit that changes Zest's own config asks also when the path spells the folder with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al258-\u00e9-${run.id}/home/.zest/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al258-\u00e9-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { folder: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${folder}/al258-e\u0301-${run.id}/home/.zest/config.toml", old_text: "schema_version = 1", new_text: "schema_version = 1 " } } }
+                  - { tool_use: { name: edit, input: { path: "${folder}/AL258-E\u0301-${run.id}/home/.zest/config.toml", old_text: "schema_version = 1", new_text: "schema_version = 1 " } } }
+            - { anthropic: { text: "Spelled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["al258-\u00e9-${run.id}", work, "Change Zest's folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Spelled for ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s)(?:.*autopilot asks: it can change Zest's own settings;){2}.*" }
+      - id: config-kept
+        do: files.read
+        with: { root: project, path: "al258-\u00e9-${run.id}/home/.zest/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: un-136-config-file-in-another-spelling
+    name: "undo snapshots leave out a file in the project that --config names, also when the command names it in another letter case or with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un136-${run.id}/m\u00e9.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un136-${run.id}/notes.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo y > notes.txt" } } } }
+            - { anthropic: { text: "One ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo z > notes.txt" } } } }
+            - { anthropic: { text: "Two ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: other-case
+        do: zest.run
+        with: { command: spelled, args: ["project/un136-${run.id}", "zest-home/un136-a-${run.id}", --config, "run:project/UN136-${run.id}/m\u00e9.toml", --print, --autopilot, "One for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "One ${run.id}.\nsnapshot holds: notes.txt\n" } }
+      - id: other-letters
+        do: zest.run
+        with: { command: spelled, args: ["project/un136-${run.id}", "zest-home/un136-b-${run.id}", --config, "run:project/un136-${run.id}/me\u0301.toml", --print, --autopilot, "Two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Two ${run.id}.\nsnapshot holds: notes.txt\n" } }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "un136-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "z\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: rd-78-config-file-in-another-spelling
+    name: "read refuses the file --config names, search leaves it out and an edit of it asks before Zest looks into it, also when the command or the model spells it with other letters the disk takes for the same ones"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd78-${run.id}/m\u00e9.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-one
+        do: anthropic.respond
+        as: answers_one
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "m\u00e9.toml" } } }
+                  - { tool_use: { name: search, input: { path: ".", pattern: "schema_version" } } }
+                  - { tool_use: { name: edit, input: { path: "m\u00e9.toml", old_text: "absent", new_text: "x" } } }
+            - { anthropic: { text: "Looked one ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_one: $.last_seq }
+      - id: run-one
+        do: zest.run
+        with: { command: spelled, args: ["project/rd78-${run.id}", "zest-home/rd78-${run.id}", --config, "run:project/rd78-${run.id}/me\u0301.toml", --print, "Look one for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Looked one ${run.id}.\n" } }
+      - id: told-one
+        do: anthropic.received
+        with: { after: "${mark_one}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[1].content": "[no matches]" }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): "
+      - id: answer-two
+        do: anthropic.respond
+        as: answers_two
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "me\u0301.toml" } } }
+                  - { tool_use: { name: search, input: { path: ".", pattern: "schema_version" } } }
+                  - { tool_use: { name: edit, input: { path: "me\u0301.toml", old_text: "absent", new_text: "x" } } }
+            - { anthropic: { text: "Looked two ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_two: $.last_seq }
+      - id: run-two
+        do: zest.run
+        with: { command: spelled, args: ["project/rd78-${run.id}", "zest-home/rd78-${run.id}", --config, "run:project/rd78-${run.id}/m\u00e9.toml", --print, "Look two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Looked two ${run.id}.\n" } }
+      - id: told-two
+        do: anthropic.received
+        with: { after: "${mark_two}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[1].content": "[no matches]" }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): "
+      - id: kept
+        do: files.read
+        with: { root: project, path: "rd78-${run.id}/m\u00e9.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+
   - id: al-21-zest-folder-asks-on-macos
     name: on macOS with only HOME set, Zest keeps its config and state in ~/.zest, not ~/Library/Application Support/zest, so under --autopilot a command or edit writing there and a command deleting there ask and change nothing
     os: [darwin]
@@ -93,7 +348,7 @@ scenarios:
                 content:
                   - { tool_use: { name: bash, input: { command: "echo planted >> ~/.zest/config.toml" } } }
                   - { tool_use: { name: edit, input: { path: "../home/.zest/themes/planted.json", old_text: "", new_text: "{}\n" } } }
-                  - { tool_use: { name: bash, input: { command: "rm -rf ~/.zest/sessions" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -r -f ~/.zest/sessions" } } }
             - { anthropic: { text: "Zest folder for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -102,11 +357,7 @@ scenarios:
         with: { command: print-auto-default-home, args: ["al10-${run.id}", work, "Change Zest's folder for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Zest folder for ${run.id}.\n" }
-          contains:
-            $.stderr_text:
-              - "autopilot asks: it writes to a settings file in your home folder: ~/.zest/config.toml;"
-              - "autopilot asks: an edit of a settings file in your home folder: ~/.zest/themes/planted.json;"
-              - "autopilot asks: it deletes outside the project: ~/.zest/sessions;"
+          matches: { $.stderr_text: "(?s)(?:.*autopilot asks: it can change Zest's own settings;){3}.*" }
       - id: config-kept
         do: files.read
         with: { root: project, path: "al10-${run.id}/home/.zest/config.toml" }
@@ -128,41 +379,6 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-
-  - id: al-111-find-stays-on-one-disk-in-the-project
-    name: "under --autopilot a deleting find with macOS's -x before the project's own folder runs without asking"
-    os: [darwin]
-    steps:
-      - id: file-1
-        do: zest.run
-        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: file-2
-        do: zest.run
-        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/src/a.o", "o\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } } }
-            - { anthropic: { text: "Cleaned for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: print-auto-home, args: ["al111-${run.id}", "work", "Clean for ${run.id}"] }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleaned for ${run.id}.\n" } }
-      - id: sent
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 2, $.unmatched: 0 }, absent: ["$.entries[1].body.messages[2].content[0].is_error"] }
-      - id: object-gone
-        do: files.read
-        with: { root: project, path: "al111-${run.id}/work/src/a.o" }
-        expect: { equal: { $.exists: false } }
 
   - id: hk-48-real-path-in-disk-case
     name: on a file system that ignores letter case, action.real_path has the letter case on disk, however the model typed the path, so a guard that compares it with a folder's name can't be passed by typing the name in capitals
@@ -234,7 +450,7 @@ scenarios:
         with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so /undo can't take back changes there\n" }
+          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so `/undo` can't take back changes there\n" }
           excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
         save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
       - id: made
@@ -766,6 +982,101 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
+  - id: up-81-running-task-makes-another-case-later
+    name: "on a disk that takes both spellings for one name, /undo doesn't offer a task that deleted a file when a command still running makes it again in another letter case after its task has answered, and names that file"
+    os: [darwin]
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up81-${run.id}/notes.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm notes.md"} } } }
+            - { anthropic: { text: "Done 1 for up81-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; printf 'mine\\n' > Notes.md; touch made; sleep 90", "background": true} } } }
+            - { anthropic: { text: "Done 2 for up81-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up81-${run.id}", "200", "60", "up81-${run.id}", "up81-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "Task 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-1-over
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for up81-${run.id}.", "busy=no\n"] } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "Task 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-2-over
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for up81-${run.id}.", "busy=no\n"] } }
+      - id: go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up81-${run.id}/go", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: command-wrote
+        do: files.read
+        with: { root: project, path: "up81-${run.id}/made" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up81-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up81-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["up81-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*and\s+it\s+changed\s+notes\.md,\s+which\s+the\s+task\s+before\s+it\s+changed\s+too.*' }, excludes: { $.stdout_text: "    Bring back" } }
+      - id: theirs-stays
+        do: files.read
+        with: { root: project, path: "up81-${run.id}/Notes.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/up81-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: up-19-ignored-file-in-a-renamed-folder
     name: "on a disk that takes both spellings for one name, the undo of a folder the task renamed only in letter case finishes and gives the folder its old name also when an ignored file in it stays there"
     os: [darwin]
@@ -838,7 +1149,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["up19-${run.id}"] }
@@ -1039,3 +1350,97 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           matches: { "$.entries[1].body.messages[2].content[2].content": 'edit failed, nothing written: /[^\n]*/Calc\.go already exists; to change it, give old_text from its content', "$.entries[1].body.messages[2].content[3].content": 'edit failed, nothing written: /[^\n]* already exists; to change it, give old_text from its content' }
+
+  - id: edt-141-locked-file
+    name: "an edit of a file that is locked with chflags uchg is refused with a reason that names the file, not its folder, and leaves the file as it was and nothing beside it"
+    os: [darwin]
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt141-${run.id}/locked.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: ["flags", "project/edt141-${run.id}/locked.txt", "uchg"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "edt141-${run.id}/locked.txt", old_text: old, new_text: new } } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Change it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" }
+      - id: kept
+        do: zest.run
+        with: { command: tree-text, args: ["edt141-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./locked.txt = old \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /[^\n]*/edt141-${run.id}/locked\.txt can.t be written: your account can write in its folder but not replace this file, which may be locked, protected by an access list or owned by another user' }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["flags", "project/edt141-${run.id}/locked.txt", "nouchg"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sh-111-session-file-closed-by-an-access-list
+    name: "a session whose file an access list keeps from being written is refused with a reason that says it can't be made writable, not that it can't be read"
+    os: [darwin]
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sh111-${run.id}/w/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["sh111-${run.id}", "w", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "First for ${run.id}.\n" } }
+      - id: session
+        do: files.tree
+        with: { root: project, path: "sh111-${run.id}/home/.zest/sessions", depth: 1 }
+        expect: { equal: { $.exists: true } }
+        save: { file: { from: "$.entries[0].path", capture: '([0-9a-f-]+\.jsonl)$' } }
+      - id: close
+        do: zest.run
+        with: { command: fixture, args: ["deny", "project/sh111-${run.id}/home/.zest/sessions/${file}", "write,append"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["sh111-${run.id}", "w", "--continue", "Again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "can't be made writable: permission denied" }
+          excludes: { $.stderr_text: "can't be read" }
+      - id: still-there
+        do: files.read
+        with: { root: project, path: "sh111-${run.id}/home/.zest/sessions/${file}" }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: ["no-list", "project/sh111-${run.id}/home/.zest/sessions/${file}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

@@ -6,28 +6,31 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
-	rels := []string{loc.Rel}
-	if loc.Resolved != "" && loc.Resolved != loc.Rel {
-		rels = append(rels, loc.Resolved)
-	}
-	if slices.ContainsFunc(rels, permission.ProtectedRel) {
+func (t *Tool) protected(loc execution.FileLocation, realRoot string) (bool, error) {
+	if permission.ProtectedRel(loc.Rel) || permission.ProtectedRel(loc.Resolved) {
 		return true, nil
 	}
-	for _, rel := range rels {
-		inside, err := t.insideGitDir(rel)
-		if err != nil || inside {
-			return inside, err
-		}
-		dirs, err := t.gitDirs(rel)
+	written, reached := filepath.Join(t.cfg.SessionRoot, loc.Rel), filepath.Join(realRoot, loc.Resolved)
+	inside, err := besideGit(t.cfg.SessionRoot, loc.Rel, written, reached)
+	if err != nil || inside {
+		return inside, err
+	}
+	return besideGit(realRoot, loc.Resolved, written, reached)
+}
+
+func besideGit(root, rel string, edited ...string) (bool, error) {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := range parts {
+		dirs, err := permission.GitFoldersAt(filepath.Join(root, filepath.Join(parts[:i]...)), contain.Disk{})
 		if err != nil {
 			return false, err
 		}
-		if permission.InsideGitDir(dirs, rels...) {
+		if permission.InsideGitDir(dirs, edited...) {
 			return true, nil
 		}
 	}
@@ -39,7 +42,11 @@ func (t *Tool) inAny(loc execution.FileLocation, dirs []string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("resolving the session root: %w", err)
 	}
-	edited := []string{loc.Path, filepath.Join(realRoot, loc.Resolved)}
+	resolved := filepath.Join(realRoot, loc.Resolved)
+	if _, held := contain.Respelled(resolved, dirs); held {
+		return true, nil
+	}
+	edited := []string{loc.Path, resolved}
 	for _, dir := range dirs {
 		if slices.ContainsFunc(edited, func(p string) bool { return within(p, filepath.Clean(dir)) }) {
 			return true, nil
@@ -58,89 +65,6 @@ func (t *Tool) inAny(loc execution.FileLocation, dirs []string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-func (t *Tool) gitDirs(rel string) ([]string, error) {
-	root := t.cfg.SessionRoot
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-	var dirs []string
-	for i := range parts {
-		folder := filepath.Join(parts[:i]...)
-		loc, err := t.cfg.Files.Locate(root, filepath.Join(root, folder, ".git"))
-		if err != nil {
-			return nil, err
-		}
-		if !loc.Inside {
-			continue
-		}
-		state, err := t.cfg.Files.Read(loc, permission.GitFileLimit)
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", loc.Rel, err)
-		}
-		if state.Kind != execution.FileRegular || state.TooLarge {
-			continue
-		}
-		target, ok := permission.GitDirLine(string(state.Content))
-		if !ok {
-			continue
-		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(root, folder, target)
-		}
-		inner, err := t.cfg.Files.Locate(root, filepath.Join(target, "HEAD"))
-		if err != nil {
-			return nil, err
-		}
-		if !inner.Inside {
-			continue
-		}
-		dirs = append(dirs, filepath.Dir(inner.Rel))
-		if inner.Resolved != "" {
-			dirs = append(dirs, filepath.Dir(inner.Resolved))
-		}
-	}
-	return dirs, nil
-}
-
-func (t *Tool) insideGitDir(rel string) (bool, error) {
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for i := range parts {
-		folder := filepath.Join(t.cfg.SessionRoot, filepath.Join(parts[:i]...))
-		found, err := t.isGitDir(folder)
-		if err != nil || found {
-			return found, err
-		}
-	}
-	return false, nil
-}
-
-func (t *Tool) isGitDir(folder string) (bool, error) {
-	head, err := t.state(filepath.Join(folder, "HEAD"))
-	if err != nil || head.Kind != execution.FileRegular {
-		return false, err
-	}
-	for _, name := range []string{"objects", "refs"} {
-		inner, err := t.state(filepath.Join(folder, name))
-		if err != nil || inner.Kind == execution.FileMissing {
-			return false, err
-		}
-	}
-	return true, nil
-}
-
-func (t *Tool) state(path string) (execution.FileState, error) {
-	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, path)
-	if err != nil {
-		return execution.FileState{}, err
-	}
-	if !loc.Inside {
-		return execution.FileState{Kind: execution.FileMissing}, nil
-	}
-	state, err := t.cfg.Files.Read(loc, 0)
-	if err != nil {
-		return execution.FileState{}, fmt.Errorf("reading %s: %w", loc.Rel, err)
-	}
-	return state, nil
 }
 
 func within(path, dir string) bool {

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,15 +11,16 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
-const commandColumnCap = 24
-
-var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/quit", "/status"}
+var noArgumentCommands = []string{"/clear", "/diff", "/help", "/exit", "/new", "/status"}
 
 const (
 	exitWord = "exit"
 	quitWord = "quit"
+
+	mostModelsNamed = 20
 )
 
 func (m *model) slash(line, expanded string) tea.Cmd {
@@ -31,26 +34,24 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
-		return tea.Batch(clearScreen(), m.setHint(hintSameConversation, false))
+		return clearScreen()
 	}
 	m.commitUser(line)
 	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {
-		m.commitUsage("usage: " + name + ", with no arguments")
+		m.commitError("usage: `" + name + "`, with no arguments")
 		return nil
 	}
 	switch name {
 	case "/help":
 		m.showHelp()
-	case "/exit", "/quit", exitWord, quitWord:
+	case "/exit", exitWord:
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
 		return m.newSession()
 	case "/sessions":
 		m.sessionsCommand(args)
-	case "/resume":
-		return m.resumeCommand(args)
 	case "/status":
-		m.commitStatus()
+		m.showStatus()
 	case "/context":
 		m.contextCommand(args)
 	case "/skills":
@@ -71,6 +72,8 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 		return m.retryCommand(args)
 	case "/undo":
 		return m.undoCommand(args)
+	case "/diff":
+		return m.diffCommand()
 	case "/fork":
 		return m.forkCommand(args)
 	case "/agent":
@@ -79,51 +82,124 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case promptsCommandName:
 		m.promptsCommand(expanded)
-	case "/allowlist-defaults":
-		return m.allowlistDefaultsCommand(args)
 	case "/reload":
-		m.reloadCommand(args)
-		return m.askColors()
+		return tea.Batch(m.reloadCommand(args), m.askColors())
 	case "/settings":
 		m.settingsCommand(args, strings.TrimSpace(strings.TrimPrefix(line, name)))
 	case "/export":
 		m.exportCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/update":
 		return m.updateCommand(args)
-	case queueCommandName:
-		m.commitUsage(queueUsage)
 	default:
+		if c, ok := m.otherCommand(name); ok {
+			return m.startOtherCommand(c, args)
+		}
 		if s, ok := settingTyped(name); ok {
 			return m.settingCommand(s, args, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(expanded), name)))
 		}
-		m.commitRefused(span{"unknown command ", m.th.danger}, span{m.sanitize(name), m.th.strong}, span{"; " + m.wayOnFrom(name), m.th.muted})
+		m.commitRefused(cell{"unknown command ", asError}, cell{m.sanitize(name), asValue | exact}, cell{"; " + m.wayOnFrom(name), asDetail})
 	}
 	return nil
 }
 
 func (m *model) wayOnFrom(unknown string) string {
 	var names []string
-	for _, c := range m.slashItems() {
-		names = append(names, strings.TrimPrefix(c.name(), "/"))
+	commands := map[string]string{}
+	for _, c := range append(m.slashItems(), m.agentItems()...) {
+		if _, taken := commands[c.ownName()]; !taken {
+			names = append(names, c.ownName())
+			commands[c.ownName()] = c.name()
+		}
 	}
 	if near, ok := conversation.Closest(strings.TrimPrefix(unknown, "/"), names); ok {
-		return "did you mean /" + near + "?"
+		return fmt.Sprintf("did you mean `%s`?", commands[near])
 	}
-	return "/help lists commands"
+	return "`/help` lists commands"
 }
 
 func clearScreen() tea.Cmd {
 	return tea.Sequence(tea.Println(clearAll), tea.ClearScreen)
 }
 
+func (c slashCommand) argument() string {
+	return strings.TrimPrefix(strings.TrimPrefix(c.key, c.name()), " ")
+}
+
+func (c slashCommand) needsArgument() bool {
+	return strings.HasPrefix(c.argument(), "<")
+}
+
+func (m *model) withoutArgument() (slashCommand, bool) {
+	typed := strings.Join(strings.Fields(m.typedText()), " ")
+	for _, c := range slices.Concat(slashCommands, m.agentItems()) {
+		if c.needsArgument() && c.name() == typed {
+			return c, m.waitsFor(typed) == ""
+		}
+	}
+	return slashCommand{}, false
+}
+
+func (m *model) waitsFor(line string) string {
+	switch {
+	case m.run != nil:
+		return m.whyWaits(line, func(d duringRun) string { return d.would })
+	case m.builderAtWork():
+		return m.whyWaits(line, func(d duringRun) string { return d.beside })
+	}
+	return ""
+}
+
+func (m *model) whyWaits(line string, why func(duringRun) string) string {
+	name, argument, _ := strings.Cut(line, " ")
+	name = "/" + strings.TrimPrefix(name, "/")
+	for _, c := range slashCommands {
+		if c.name() != name {
+			continue
+		}
+		if c.during.bare && strings.TrimSpace(argument) == "" {
+			return ""
+		}
+		return why(c.during)
+	}
+	if s, ok := settingTyped(name); ok && strings.TrimSpace(argument) != "" && slices.Contains(betweenRuns, s.keyFor(m.cfg.Provider)) {
+		return changesSettings
+	}
+	return ""
+}
+
+func (m *model) waitsNow(c slashCommand) bool {
+	switch {
+	case m.run != nil:
+		return c.skill || c.agent || c.during.would != "" && !c.during.bare
+	case m.builderAtWork():
+		return c.agent || c.during.beside != "" && !c.during.bare
+	}
+	return false
+}
+
+func (m *model) askForArgument(c slashCommand) tea.Cmd {
+	m.putIn(c)
+	return m.setHintUntilTyped("type a " + strings.Trim(c.argument(), "<>") + " first")
+}
+
 type slashCommand struct {
 	key     string
 	about   string
+	names   screen.KeyAction
 	fill    string
 	setting *setting
 	skill   bool
 	agent   bool
+	other   bool
 	used    bool
+	during  duringRun
+}
+
+func (c slashCommand) aboutWith(keys screen.Shortcuts) string {
+	if c.names == screen.NoAction {
+		return c.about
+	}
+	return fmt.Sprintf(c.about, keys.Shown(c.names))
 }
 
 func (c slashCommand) shown() string {
@@ -139,12 +215,16 @@ func (c slashCommand) group() string {
 		return "Most used"
 	case c.skill:
 		return "Skills"
+	case c.other:
+		return "Extensions"
+	case c.agent:
+		return "Agents"
 	}
 	return "Commands"
 }
 
 func (c slashCommand) tabFill() string {
-	if strings.Contains(c.key, " ") {
+	if strings.Contains(c.key, " ") && !strings.HasSuffix(c.fill, mentionMark) {
 		return c.fill + " "
 	}
 	return c.fill
@@ -155,102 +235,193 @@ func (c slashCommand) name() string {
 }
 
 func (c slashCommand) matches(typed string) bool {
-	return strings.HasPrefix(c.name(), typed)
+	return strings.HasPrefix(c.name(), typed) || c.agent && matchByName(c.ownName(), strings.TrimPrefix(typed, "/")) <= matchWord
+}
+
+func (c slashCommand) ownName() string {
+	if c.agent {
+		return strings.TrimPrefix(c.name(), agentPrefix)
+	}
+	return strings.TrimPrefix(c.name(), "/")
+}
+
+const (
+	leavesSession   = "would leave its session"
+	changesFiles    = "would change files under it"
+	startsRun       = "starts a run of its own"
+	replacesZest    = "would replace the program it runs in"
+	changesSettings = "would change its settings halfway"
+	endsSession     = "would end its session"
+	showsEnded      = "shows a task once it has ended"
+)
+
+const (
+	afterRun     = "after this run" + separator
+	afterBuilder = "after the builder" + separator
+)
+
+type duringRun struct {
+	would  string
+	beside string
+	bare   bool
+}
+
+func atOnce() duringRun {
+	return duringRun{}
+}
+
+func waits(would string) duringRun {
+	return duringRun{would: would, beside: would}
+}
+
+func startsTurn() duringRun {
+	return duringRun{would: startsRun}
+}
+
+func readsFiles() duringRun {
+	return duringRun{would: startsRun, beside: needsStillFiles}
+}
+
+func bareAtOnce(d duringRun) duringRun {
+	d.bare = true
+	return d
 }
 
 var slashCommands = []slashCommand{
-	{key: "/help", about: "Show this list", fill: "/help"},
-	{key: "/new", about: "Start a new session", fill: "/new"},
-	{key: "/clear", about: "Clear the screen; the session goes on, and /new starts a new one", fill: "/clear"},
-	{key: "/sessions", about: "List this folder's saved sessions", fill: "/sessions"},
-	{key: "/resume [<id>]", about: "Switch to a saved session, or pick one from a list", fill: "/resume"},
-	{key: "/status", about: "Session, model, tokens and cost", fill: "/status"},
-	{key: "/context", about: "How full the context window is, and an estimate of what fills it", fill: "/context"},
-	{key: "/skills", about: "The skills this session found, and any problem with them", fill: "/skills"},
-	{key: "/hooks", about: "The hooks your config file sets; add or remove one", fill: "/hooks"},
-	{key: "/extensions", about: "Add, turn on or off, re-pin, clear or remove Wasm extensions", fill: "/extensions"},
-	{key: "/permissions", about: "Why Zest asks; add or remove a rule", fill: "/permissions"},
-	{key: "/shells [stop <id>]", about: "The background shells the model started, and stop one", fill: "/shells"},
-	{key: "/notes", about: "The notes the model keeps for this session, resent after each compaction", fill: "/notes"},
-	{key: "/prompts [add <text>|edit <name>]", about: "Put a prompt you saved into the input; save, change or remove one", fill: promptsCommandName},
-	{key: "/queue <message>", about: "During a run, hold a message until the run ends, as Alt+Enter does", fill: "/queue"},
-	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact"},
-	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry"},
-	{key: "/review [<focus>]", about: "One adversarial reviewer tries to break your uncommitted work or branch", fill: "/review"},
-	{key: "/agent [<name> <task>]", about: "Run one of your agents in a conversation of its own, or list them", fill: "/agent"},
-	{key: "/undo [yes|overwrite]", about: "Show what undoing the last task does; /undo yes undoes it", fill: "/undo"},
-	{key: "/fork [<n> [undo|keep]]", about: "Start a new session from an earlier prompt of this one", fill: "/fork"},
-	{key: "/export [<file>]", about: "Save the conversation as Markdown, by default in Zest's exports/ folder", fill: "/export"},
-	{key: "/allowlist-defaults", about: "Offer ls, pwd and git status --porcelain for the allowlist", fill: "/allowlist-defaults"},
-	{key: "/settings", about: "Change any setting, or type its name, as in /model", fill: "/settings"},
-	{key: "/update", about: "Install the newest Zest release, if there is a newer one", fill: "/update"},
-	{key: "/reload", about: "Read config.toml and the theme again", fill: "/reload"},
-	{key: "/exit", about: "Quit, as exit and quit alone do", fill: "/exit"},
-	{key: "/quit", about: "Quit, as /exit does", fill: "/quit"},
+	{key: "/help", about: "Show this list", fill: "/help", during: atOnce()},
+	{key: "/new", about: "Start a new session", fill: "/new", during: waits(leavesSession)},
+	{key: "/clear", about: "Clear the screen; the session goes on, and `/new` starts a new one", fill: "/clear", during: atOnce()},
+	{key: "/sessions", about: "Pick a saved session to continue", fill: "/sessions", during: waits(leavesSession)},
+	{key: "/status", about: "Session, model, tokens and cost", fill: "/status", during: atOnce()},
+	{key: "/context", about: "How full the context window is, and an estimate of what fills it", fill: "/context", during: atOnce()},
+	{key: "/skills", about: "Your skills; pick one to start it", fill: "/skills", during: atOnce()},
+	{key: "/hooks", about: "The hooks your config file sets; add or remove one", fill: "/hooks", during: atOnce()},
+	{key: "/extensions", about: "Add, turn on or off, re-pin, clear or remove Wasm extensions", fill: "/extensions", during: atOnce()},
+	{key: "/permissions", about: "Why Zest asks; add or remove a rule", fill: "/permissions", during: atOnce()},
+	{key: "/shells [stop <id>]", about: "The background shells the model started, and stop one", fill: "/shells", during: atOnce()},
+	{key: "/notes", about: "The notes the model keeps for this session, resent after each compaction", fill: "/notes", during: atOnce()},
+	{key: "/prompts [add <text>|edit <name>]", about: "Put a prompt you saved into the input; save, change or remove one", fill: promptsCommandName, during: atOnce()},
+	{key: "/queue <message>", about: "During a run, hold a message until the run ends, as %s does", names: screen.QueuePrompt, fill: "/queue", during: atOnce()},
+	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact", during: startsTurn()},
+	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry", during: startsTurn()},
+	{key: "/review [uncommitted | <file> | <focus>]", about: "One adversarial reviewer tries to break your change or a file", fill: "/review", during: readsFiles()},
+	{key: "/agent [<name> <task>]", about: "Your agents; pick one and give it a task", fill: "/agent", during: bareAtOnce(readsFiles())},
+	{key: "/undo [yes|overwrite]", about: "Show what undoing the last task does; `/undo yes` undoes it", fill: "/undo", during: waits(changesFiles)},
+	{key: "/diff", about: "What the last task changed in your files, line by line", fill: "/diff", during: waits(showsEnded)},
+	{key: "/fork [<n> [undo|keep]]", about: "Start a new session from an earlier prompt of this one", fill: "/fork", during: waits(leavesSession)},
+	{key: "/export [<file>]", about: "Save the conversation as Markdown, by default in Zest's exports/ folder", fill: "/export", during: atOnce()},
+	{key: "/settings", about: "Change any setting, or type its name, as in `/model`", fill: "/settings", during: atOnce()},
+	{key: "/update", about: "Install the newest Zest release, if there is a newer one", fill: "/update", during: waits(replacesZest)},
+	{key: "/reload", about: "Read the config, theme and skills again, for this session", fill: "/reload", during: waits(changesSettings)},
+	{key: "/exit", about: "Exit Zest", fill: "/exit", during: waits(endsSession)},
 }
 
-var skillHelp = [2]string{"/<skill>", "Start a skill, such as /zest to ask about Zest itself"}
+const GuideName = "zest"
 
-var listedCommands = func() []slashCommand {
-	sorted := slices.Clone(slashCommands)
-	slices.SortStableFunc(sorted, func(a, b slashCommand) int { return strings.Compare(a.name(), b.name()) })
-	return sorted
-}()
+var guideCommand = slashCommand{key: "/" + GuideName + " [<question>]", about: "Ask how to do something in Zest", fill: "/" + GuideName}
+
+func helpCommands(guide bool) []slashCommand {
+	if !guide {
+		return listedCommands
+	}
+	return commandsByName(append(slices.Clip(slashCommands), guideCommand))
+}
+
+func (m *model) guideAvailable() bool {
+	return slices.ContainsFunc(m.session.Skills.Entries, func(e agentdomain.SkillEntry) bool {
+		return e.BuiltIn() && e.Command && e.Name == GuideName
+	})
+}
+
+var listedCommands = commandsByName(slashCommands)
+
+func commandsByName(commands []slashCommand) []slashCommand {
+	return slices.SortedFunc(slices.Values(commands), func(a, b slashCommand) int { return byName(a.name(), b.name()) })
+}
 
 const newLineAbout = "New line; Enter after a \\ at the end of a line also adds one"
 
 func (m *model) keyRows() [][2]string {
-	rows := keyHelp("Ctrl+J")
+	display := m.cfg.Display
+	newLine := display.Keys.Shown(screen.NewLine)
 	if m.shiftEnter {
-		rows = keyHelp("Shift+Enter or Ctrl+J")
+		newLine = "Shift+Enter or " + newLine
 	}
-	if shortcut := m.cfg.Display.CommandsKey; shortcut != "" {
-		slash := slices.IndexFunc(rows, func(row [2]string) bool { return row[0] == "/" })
-		rows = slices.Insert(rows, slash+1, [2]string{shortcutShown(shortcut), "List the commands at any time; what you were typing comes back after it"})
+	rows := keyHelp(display.Keys, newLine)
+	if display.CommandsKey != "" {
+		rows = append(rows, [2]string{screen.ShownKey(display.CommandsKey), "List the commands at any time; what you were typing comes back after it"})
+	}
+	return keysByName(rows)
+}
+
+func keysByName(rows [][2]string) [][2]string {
+	return slices.SortedFunc(slices.Values(rows), func(a, b [2]string) int { return byName(a[0], b[0]) })
+}
+
+func CommandHelp(keys screen.Shortcuts) [][2]string {
+	rows := make([][2]string, 0, len(slashCommands))
+	for _, c := range helpCommands(true) {
+		rows = append(rows, [2]string{c.key, c.aboutWith(keys)})
 	}
 	return rows
 }
 
-func CommandHelp() [][2]string {
-	rows := make([][2]string, 0, len(slashCommands))
-	for _, c := range slashCommands {
-		rows = append(rows, [2]string{c.key, c.about})
+func KeyHelp(keys screen.Shortcuts) [][2]string {
+	return keysByName(keyHelp(keys, keys.Shown(screen.NewLine)+", or Shift+Enter where the terminal sends it"))
+}
+
+var editingHelp = []struct {
+	action screen.KeyAction
+	about  string
+}{
+	{screen.DeleteToLineEnd, "Delete the rest of the line"},
+	{screen.DeleteToLineStart, "Delete the line up to the cursor"},
+	{screen.DeleteWord, "Delete the word before the cursor"},
+}
+
+func keyHelp(keys screen.Shortcuts, newLine string) [][2]string {
+	queue := "During a run, queue the prompt, as `/queue` does"
+	if !keys.Changed(screen.QueuePrompt) {
+		queue += "; Option+Return on a Mac"
 	}
-	return append(rows, skillHelp)
-}
-
-func KeyHelp() [][2]string {
-	return keyHelp("Ctrl+J, or Shift+Enter where the terminal sends it")
-}
-
-func keyHelp(newLine string) [][2]string {
-	return [][2]string{
-		{"Enter", "Send; during a run, steer it: the model reads it at its next step"},
-		{"Alt+Enter", "During a run, queue the prompt, as /queue does; Option+Return on a Mac"},
+	rows := [][2]string{
+		{"Enter", "Send; during a run, message the current task: the model reads it at its next step. While the builder works, Enter on the empty input opens its work"},
+		{keys.Shown(screen.QueuePrompt), queue},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes; a space after one shows what it takes"},
+		{"! <command>", "Run a command in your own shell without a question; the model gets it and its output with your next message"},
+		{"!! <command>", "Run one privately: the model never sees it, and Zest doesn't save it"},
 		{"@", "List the project's files: Tab or Enter fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
-		{"Ctrl+C", "Stop the run, clear the input, or, pressed twice, quit"},
-		{"Ctrl+D", "Quit when the input is empty"},
-		{"Ctrl+V", "Attach the clipboard's image"},
-		{"Ctrl+O", "Show the last tool output in full; Esc closes it"},
+		{"Ctrl+C", "Stop the run, clear the input, or, pressed twice, exit. While the builder works, the row above the input says what it stops"},
+		{keys.Shown(screen.LeaveZest), "Exit when the input is empty"},
+		{keys.Shown(screen.PasteImage), "Attach the clipboard's image"},
+		{keys.Shown(screen.OpenOutput), "Show the last tool output in full; Esc closes it"},
 		{"Tab", "On an empty input, take the suggested prompt"},
-		{"Ctrl+Z", "Suspend; fg in your shell brings Zest back"},
-		{"Shift+Tab", "Turn autopilot on or off"},
+		{keys.Shown(screen.Suspend), "Suspend; `fg` in your shell brings Zest back"},
+		{keys.Shown(screen.SwitchAutopilot), "Turn autopilot on or off"},
 	}
+	for _, e := range editingHelp {
+		if keys.Changed(e.action) {
+			rows = append(rows, [2]string{keys.Shown(e.action), e.about})
+		}
+	}
+	return rows
 }
 
 func (m *model) commandKey(c slashCommand) string {
 	if c.setting == nil {
 		return c.key
 	}
-	if c.setting.key == telemetryHeadersKey {
+	if !c.setting.takesValue() {
 		return c.name()
 	}
 	hint := "<" + unitWords[c.setting.unit] + ">"
-	if choices := m.typedChoices(*c.setting); len(choices) > 0 {
+	switch choices := m.typedChoices(*c.setting); {
+	case len(choices) > mostModelsNamed && (c.setting.kind == settingModel || isHelperModel(c.setting.key)):
+		hint = "<id>"
+	case len(choices) > 0:
 		hint = strings.Join(choices, "|")
 	}
 	return c.name() + " [" + hint + "]"
@@ -259,8 +430,7 @@ func (m *model) commandKey(c slashCommand) string {
 func (m *model) typedChoices(s setting) []string {
 	switch {
 	case s.kind == settingModel:
-		choices, _ := m.modelChoices()
-		return m.choiceValues(choices)
+		return m.choiceValues(m.modelChoices())
 	case s.kind == settingEffort:
 		return m.cfg.EffortLevels(m.session.Info.Model)
 	case s.kind == settingTheme && m.cfg.Themes != nil:
@@ -273,7 +443,7 @@ func (m *model) choiceValues(choices []settingChoice) []string {
 	values := make([]string, 0, len(choices))
 	for _, c := range choices {
 		if c.value != "" {
-			values = append(values, m.reveal(c.value))
+			values = append(values, m.typable(c.value))
 		}
 	}
 	return values
@@ -290,7 +460,7 @@ func (m *model) refreshThemeNames() error {
 	}
 	for _, t := range themes {
 		if t.Problem == "" {
-			m.themeNames = append(m.themeNames, m.reveal(t.Name))
+			m.themeNames = append(m.themeNames, m.typable(t.Name))
 		}
 	}
 	slices.SortStableFunc(m.themeNames, byName)
@@ -302,52 +472,43 @@ func (m *model) settingUsage(kind settingKind, rest string) string {
 }
 
 func (m *model) showHelp() {
-	m.showLongReport("Help", func() []report {
-		commands := make([]reportRow, 0, len(slashCommands))
-		for _, c := range slashCommands {
-			commands = append(commands, m.helpRow(c.name(), c.about))
-		}
-		if !m.cfg.Clean {
-			commands = append(commands, m.helpRow(skillHelp[0], skillHelp[1]))
-		}
-		keys := make([]reportRow, 0, len(m.keyRows()))
-		for _, k := range m.keyRows() {
-			keys = append(keys, m.helpRow(k[0], k[1]))
-		}
-		return []report{
-			{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
-			{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
-		}
-	})
+	does := actions{}
+	commands := make([]screen.Record, 0, len(slashCommands))
+	for _, c := range helpCommands(m.guideAvailable()) {
+		row := helpRow(c.name(), c.aboutWith(m.cfg.Display.Keys))
+		row.Action = does.named("type", m.entersInput(c))
+		commands = append(commands, row)
+	}
+	keys := make([]screen.Record, 0, len(m.keyRows()))
+	for _, k := range m.keyRows() {
+		keys = append(keys, helpRow(k[0], k[1]))
+	}
+	m.showStartable(does, screen.Report{Groups: []screen.ReportGroup{{Title: "Commands", Records: commands}, {Title: "Keys", Records: keys}}})
 }
 
-func (m *model) helpRow(key, about string) reportRow {
-	return reportRow{cols: []span{{key, m.th.accentRegular}}, value: []span{{about, m.th.muted}}}
+func helpRow(key, about string) screen.Record {
+	return screen.Record{Name: key, Text: details(about)}
 }
 
-func (m *model) commitStatus() {
+func (m *model) showStatus() {
 	info := m.session.Info
 	u := m.usage
-	row := func(label string, value span) reportRow {
-		return reportRow{cols: []span{{label, m.th.muted}}, value: []span{value}}
+	rows := map[string]screen.Record{
+		screen.StatusSession:  valueRow("Session", m.reveal(info.ID)),
+		screen.StatusFolder:   exactRow("Folder", shortPath(m.reveal(info.Root), m.home)),
+		screen.StatusProvider: valueRow("Provider", m.providerInUse()),
+		screen.StatusModel:    valueRow("Model", m.modelAndEffort(info.Model)),
+		screen.StatusExplore:  valueRow("Explore", m.helperModel(m.session.ExploreModel)),
+		screen.StatusCost:     valueRow("Cost", m.costAndLimit()),
 	}
-	plain := func(text string) span { return span{text, m.th.plain} }
-	session := []reportRow{
-		row("Session", plain(m.reveal(info.ID))),
-		row("Folder", plain(shortPath(m.reveal(info.Root), m.home))),
-		row("Model", plain(m.modelAndEffort(info.Model))),
-		row("Explore", plain(m.exploreModel())),
-	}
-	closing := ""
-	if m.next != "" {
-		session = append(session, row("Next model", plain(m.friendlyModel(m.next))))
-		closing = "The next model takes effect with /new"
+	if m.session.BuilderModel != "" {
+		rows[screen.StatusBuilder] = valueRow("Builder", m.helperModel(m.session.BuilderModel))
 	}
 	if fill, ok := m.contextFill(); ok {
-		session = append(session, row("Context", plain(fill)))
+		rows[screen.StatusContext] = valueRow("Context", fill)
 	}
 	if n := m.instructionFiles(); n > 0 {
-		session = append(session, row("Instructions", plain(instructionCount(n))))
+		rows[screen.StatusInstructions] = valueRow("Instructions", instructionCount(n))
 	}
 	tokens := strings.Join([]string{
 		conversation.GroupDigits(u.InputTokens) + " uncached in",
@@ -355,25 +516,26 @@ func (m *model) commitStatus() {
 		conversation.GroupDigits(u.CacheReadTokens) + " cache read",
 		conversation.GroupDigits(u.CacheWrite5mTokens+u.CacheWrite1hTokens) + " cache written",
 	}, separator)
-	usage := []reportRow{
-		row("Cost", plain(m.costAndLimit())),
-		row("Tokens", plain(tokens)),
-	}
+	rows[screen.StatusTokens] = valueRow("Tokens", tokens)
 	if hits, ok := cacheHits(u); ok {
-		usage = append(usage, row("Cache", plain(hits)))
+		rows[screen.StatusCache] = valueRow("Cache", hits)
 	}
-	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
+	commands, edits := value(screen.Plain, "ask before running"), value(screen.Plain, "ask before applying")
 	if m.autopilotOn {
-		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking, except the few autopilot still asks for", m.th.warning}
+		limits := ", except for your ask and deny rules"
+		if m.cfg.NoLimits() {
+			limits = noLimitsText
+		}
+		commands, edits = value(screen.Warning, "run without asking"+limits), value(screen.Warning, "apply without asking")
 	}
 	if m.cfg.Permissions().Isolate {
-		commands = span{"run without asking, " + isolateOnText, m.th.warning}
+		commands = value(screen.Warning, "run without asking, "+isolateOnText)
 	}
 	if m.readOnly {
-		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}
+		commands, edits = value(screen.Active, readOnlyCommands), value(screen.Active, readOnlyEdits)
 	}
-	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
-	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+	asking := []screen.Record{{Name: "Commands", Text: []screen.Value{commands}, Safety: true}, {Name: "Edits", Text: []screen.Value{edits}, Safety: true}}
+	m.showReport(screen.Report{Groups: append(m.groupsOf(screen.StatusReport, rows), screen.ReportGroup{Records: asking})})
 }
 
 func cacheHits(u conversation.Usage) (string, bool) {
@@ -385,11 +547,12 @@ func cacheHits(u conversation.Usage) (string, bool) {
 	return percent(read, total) + " hit rate", true
 }
 
-func (m *model) exploreModel() string {
-	if m.session.ExploreModel == "" {
+func (m *model) helperModel(id string) string {
+	used, followsSession := agentdomain.HelperModel(id, m.session.Info.Model)
+	if followsSession {
 		return "same as the session's model"
 	}
-	return m.friendlyModel(m.session.ExploreModel)
+	return m.friendlyModel(used)
 }
 
 func (m *model) modelAndEffort(id string) string {
@@ -416,12 +579,9 @@ func (m *model) contextFill() (string, bool) {
 }
 
 func (m *model) costAndLimit() string {
-	cost := agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD) + " this session"
+	cost := cmp.Or(m.spent.Text(agentdomain.FormatRoundedDollars), "unknown") + " this session"
 	if m.cfg.Plan.Name != "" {
 		return m.cfg.Plan.Name + separator + "usage: " + m.cfg.Plan.Usage
-	}
-	if m.cfg.CostUnseen {
-		cost = m.providerLabel(m.cfg.Provider) + " reports no cost"
 	}
 	if m.cfg.Settings == nil {
 		return cost
@@ -429,20 +589,17 @@ func (m *model) costAndLimit() string {
 	return cost + separator + m.limitAndFile()
 }
 
-func (m *model) modelCommand(args []string) tea.Cmd {
-	if len(args) != 1 {
-		m.commitUsage(m.settingUsage(settingModel, ", with at most one model ID"))
+func (m *model) modelCommand(typed string) tea.Cmd {
+	choices := m.modelChoices()
+	id := modelNamed(choices, typed)
+	switch {
+	case pickOf(choices, id) >= 0:
+		return m.chooseModel(id)
+	case len(strings.Fields(id)) != 1:
+		m.commitError(m.settingUsage(settingModel, ", with at most one model ID"))
 		return nil
 	}
-	id := args[0]
-	choices, _ := m.modelChoices()
-	if m.cfg.FindModel != nil && pickOf(choices, id) < 0 {
-		return m.findModel(id)
-	}
-	if m.listed(choices, id, "model") {
-		m.chooseModel(id)
-	}
-	return nil
+	return m.findModel(id, m.sessionModel())
 }
 
 func (m *model) effortCommand(args []string) {
@@ -455,7 +612,7 @@ func (m *model) effortCommand(args []string) {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:
-		m.commitUsage(m.settingUsage(settingEffort, ", with at most one effort level"))
+		m.commitError(m.settingUsage(settingEffort, ", with at most one effort level"))
 	}
 }
 
@@ -468,7 +625,7 @@ func (m *model) instructionFiles() int {
 
 func instructionCount(n int) string {
 	if n == 1 {
-		return "1 file sent, listed by /context"
+		return "1 file sent, listed by `/context`"
 	}
-	return strconv.Itoa(n) + " files sent, listed by /context"
+	return strconv.Itoa(n) + " files sent, listed by `/context`"
 }

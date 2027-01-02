@@ -14,6 +14,12 @@ const (
 	BuildTool     = "build"
 	BuildDiffTool = "build_diff"
 
+	BuildMessageTool = "build_message"
+
+	MaxHandoffRunes     = 16000
+	MaxBuildTasks       = 32
+	MaxBuildTaskIDRunes = 32
+
 	builderModeRules = "you plan, talk with the user, read the code and review, and one builder makes every change. " +
 		"Zest refuses every call of yours that runs a command, edits a file, or calls a command tool or MCP tool, also when your tool list shows the tool. " +
 		"Hand each change, and each check such as a build or the tests, to the builder with build: write the handoff so it stands on its own, with the goal, the files that matter and the rules to follow, and split the work into numbered tasks, each with what shows it is done. " +
@@ -24,9 +30,11 @@ const (
 		"Make the changes the tasks ask for and run the checks they name. When you are done, call build_report once: give every task ID its status, done, not_done or blocked, with its evidence, such as the check you ran and its result, and list your decisions, the problems you found and any changes outside the tasks. Then end your turn with one short line. " +
 		"Keep your own notes with the notes tool, as the notes tool says: gotchas you found, how the project's checks run, the files you changed and what comes next. Zest sends them to you again after each compaction."
 
-	builderFreshNote = "<" + conversation.TagBuilder + ">\nAn earlier builder in this session ran out of context and was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</" + conversation.TagBuilder + ">"
+	BuilderFreshNote = "<" + conversation.TagBuilder + ">\nAn earlier builder in this session ran out of context and was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</" + conversation.TagBuilder + ">"
 
-	builderRestartNote = "<" + conversation.TagBuilder + ">\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</" + conversation.TagBuilder + ">"
+	BuilderCrashNote = "<" + conversation.TagBuilder + ">\nAn earlier builder in this session stopped with an error of Zest's own and was closed, maybe in the middle of its work. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made, finished or not.\n</" + conversation.TagBuilder + ">"
+
+	BuilderRestartNote = "<" + conversation.TagBuilder + ">\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</" + conversation.TagBuilder + ">"
 )
 
 type ToolMode struct {
@@ -65,14 +73,6 @@ func BuilderSystemPrompt(system string) string {
 	return strings.Replace(system, modesParagraph, "", 1) + builderSystemNote
 }
 
-func BuilderFreshTask(task string) string {
-	return builderFreshNote + "\n\n" + task
-}
-
-func BuilderRestartTask(task string) string {
-	return builderRestartNote + "\n\n" + task
-}
-
 func BuilderHandoff(task string, tasks []permission.BuildTask) string {
 	var b strings.Builder
 	b.WriteString(task)
@@ -98,12 +98,18 @@ type BuildResult struct {
 	Answer  string
 	End     RunEnd
 	Calls   int
-	Steers  []string
 	Fresh   bool
 	Handoff HandoffReport
+	NoDiff  bool
+
+	Started     bool
+	Corrections []Correction
 }
 
 func (r BuildResult) Text() string {
+	if r.Started {
+		return startedText
+	}
 	var b strings.Builder
 	if r.Fresh {
 		b.WriteString("[the earlier builder ran out of context, so a new builder took this task; it has the earlier builder's notes, not its conversation]\n\n")
@@ -112,8 +118,8 @@ func (r BuildResult) Text() string {
 	if answer := strings.TrimSpace(r.Answer); r.Handoff.Report == nil && answer != "" {
 		b.WriteString("\n\nThe builder's last message:\n" + answer)
 	}
-	for _, s := range r.Steers {
-		fmt.Fprintf(&b, "\n\n[the user said this to the builder while it worked: %s]", s)
+	for _, c := range r.Corrections {
+		b.WriteString("\n\n" + c.line())
 	}
 	b.WriteString("\n\n" + r.footer())
 	for _, fact := range r.Handoff.Facts() {
@@ -124,29 +130,42 @@ func (r BuildResult) Text() string {
 
 func (r BuildResult) footer() string {
 	calls := fmt.Sprintf("%d tool %s", r.Calls, Plural(r.Calls, "call", "calls"))
+	diff := "; build_diff shows what it changed"
+	if r.NoDiff {
+		diff = ""
+	}
 	switch r.End.Reason {
 	case EndFinished:
-		return "[the builder finished after " + calls + "; build_diff shows what it changed in this prompt]"
+		if diff != "" {
+			diff += " in this prompt"
+		}
+		return "[the builder finished after " + calls + diff + "]"
 	case EndContextLimit:
-		return "[the builder stopped after " + calls + " because its context is full, so it was closed; the next build starts a new builder with its notes; build_diff shows what it changed]"
+		return "[the builder stopped after " + calls + " because its context is full, so it was closed; the next build starts a new builder with its notes" + diff + "]"
 	}
-	text := "[the builder stopped after " + calls + ": its run ended with " + r.End.Reason.String()
-	if r.End.Message != "" {
-		text += ": " + r.End.Message
-	}
-	return text + "; build_diff shows what it changed]"
+	return "[the builder stopped after " + calls + ": " + r.End.Cause() + diff + "]"
 }
 
 func (r BuildResult) Failed() bool {
-	return r.End.Reason != EndFinished
+	return !r.Started && r.End.Reason != EndFinished
 }
 
 func (r BuildResult) Summary() string {
+	if r.Started {
+		return "started"
+	}
 	if r.End.Reason == EndFinished {
 		return fmt.Sprintf("the builder finished after %d tool %s", r.Calls, Plural(r.Calls, "call", "calls"))
 	}
 	if why, ok := strings.CutPrefix(r.End.Message, "the run "); ok && r.End.Reason == EndLimit {
 		return "the builder " + why
 	}
-	return "the builder stopped: " + r.End.Reason.String()
+	stopped := "the builder stopped: "
+	switch r.End.Reason {
+	case EndContextLimit:
+		return stopped + "its context is full; the next build starts a new builder with its notes"
+	case EndResponseInterrupted, EndOutputLimit, EndRefused, EndUnexpectedStop:
+		return stopped + r.End.Cause() + "; the main model goes on from what it did"
+	}
+	return stopped + r.End.Cause()
 }

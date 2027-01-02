@@ -44,7 +44,7 @@ type loggedRunner struct {
 	runner  agentports.Runner
 	logger  contracts.Logger
 	session string
-	deleted *deletedWatch
+	checks  runChecks
 }
 
 func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentdomain.RunEnd {
@@ -86,12 +86,36 @@ func (r loggedRunner) CanCompact() error {
 	return r.runner.CanCompact()
 }
 
-func (r loggedRunner) Steer(text string) bool {
-	return r.runner.Steer(text)
+func (r loggedRunner) Steer(prompt agentdomain.Prompt) bool {
+	return r.runner.Steer(prompt)
+}
+
+type loggedAside struct {
+	runner agentports.BuilderAside
+	run    loggedRunner
+}
+
+func (a loggedAside) BuilderWork() agentdomain.BuilderWork {
+	return a.runner.BuilderWork()
+}
+
+func (a loggedAside) StopBuilder() bool {
+	stopped := a.runner.StopBuilder()
+	a.run.logger.Info(context.Background(), "builder stopped by the user", "session", a.run.session, "was_at_work", stopped)
+	return stopped
+}
+
+func (a loggedAside) ReportRefusal() string {
+	return a.runner.ReportRefusal()
+}
+
+func (a loggedAside) Report(ctx context.Context) agentdomain.RunEnd {
+	a.run.logger.Info(ctx, "woken by the builder's report", "session", a.run.session)
+	return a.run.ended(ctx, "the report's run ended", a.runner.Report(ctx), false)
 }
 
 func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd, recorded bool) agentdomain.RunEnd {
 	logRunEnd(ctx, r.logger, what, r.session, end)
-	r.deleted.check(ctx, recorded)
+	r.checks.after(ctx, recorded)
 	return end
 }

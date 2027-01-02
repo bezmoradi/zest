@@ -49,6 +49,9 @@ func (m *model) onWatchReady(msg watchReadyMsg) tea.Cmd {
 }
 
 func (m *model) wakeIfDue() tea.Cmd {
+	if m.reportWaits() {
+		return m.reportIfDue()
+	}
 	if !m.wakeDue() {
 		return nil
 	}
@@ -63,13 +66,27 @@ func (m *model) wakeIfDue() tea.Cmd {
 	return m.wake()
 }
 
+func (m *model) reportIfDue() tea.Cmd {
+	switch {
+	case m.run != nil || m.opening != nil || m.undoing != "" || m.quitting:
+		return nil
+	case !m.reportDue():
+		m.tellReportWaits()
+		return nil
+	case m.choosingSession():
+		m.wakeAfterList = true
+		return nil
+	}
+	return m.deliverReport()
+}
+
 func (m *model) wakeDue() bool {
 	return m.heldFor == "" && m.canWake()
 }
 
 func (m *model) canWake() bool {
 	watch := m.session.Watch
-	return watch != nil && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
+	return watch != nil && !m.works() && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
 }
 
 func (m *model) choosingSession() bool {
@@ -93,10 +110,22 @@ func (m *model) wake() tea.Cmd {
 }
 
 func (m *model) goOn(finished, wake bool) tea.Cmd {
+	if m.ownChanges().ComeBeforeNextMessage() && !m.quitting && !m.builderAtWork() {
+		m.own.goOn = func() tea.Cmd { return m.goOnNow(finished, wake) }
+		return nil
+	}
+	return m.goOnNow(finished, wake)
+}
+
+func (m *model) goOnNow(finished, wake bool) tea.Cmd {
+	if m.reportDue() {
+		return m.reportIfDue()
+	}
 	next := m.afterRun(finished)
 	if wake {
 		return tea.Batch(next, m.wakeIfDue())
 	}
+	m.tellReportWaits()
 	m.holdIfDue(agentdomain.WakeAfterStop)
 	return next
 }
@@ -115,13 +144,13 @@ func (m *model) holdUntold(why string) (untold string) {
 
 func (m *model) tellHeld(untold string) {
 	if untold != "" && m.heldFor == untold {
-		m.commitNotice(untold)
+		m.commitWarning(untold)
 	}
 }
 
 func (m *model) holdNews(why string) {
 	m.heldFor = why
-	m.commitNotice(why)
+	m.commitWarning(why)
 }
 
 func (m *model) releaseNews() {

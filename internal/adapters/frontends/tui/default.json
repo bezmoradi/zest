@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "name": "default",
+  "appearance": "dark",
+  "lines": {
+    "above": [
+      {
+        "left": ["builder"],
+        "gives_way": ["builder"]
+      },
+      {
+        "left": ["builder-keys"],
+        "gives_way": ["builder-keys"]
+      },
+      {
+        "center": ["draft"],
+        "right": ["shells"],
+        "rule": true,
+        "gives_way": ["shells", "draft"]
+      }
+    ],
+    "below": [
+      {
+        "left": ["folder"],
+        "rule": true,
+        "gives_way": ["folder"]
+      },
+      {
+        "right": ["model", "context", "cost"],
+        "gives_way": ["model:default", "context", "cost", "model:effort", "model"]
+      }
+    ],
+    "low_window": {
+      "above": ["shells", "draft", "builder:step", "builder-keys", "builder"],
+      "below": ["model:default", "folder", "context", "cost", "model:effort", "model"]
+    }
+  }
+}

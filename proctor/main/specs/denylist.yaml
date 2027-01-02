@@ -481,7 +481,7 @@ scenarios:
         with: { command: config-set, args: [permissions.deny, "dn08-${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn08-${run.id}-set" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.deny is a list: zest permissions add and remove, or zest config add and remove, change it" }
+          contains: { $.stderr_text: "permissions.deny is a list: `zest permissions add` and `zest permissions remove`, or `zest config add` and `zest config remove`, change it" }
       - id: no-file
         do: files.read
         with: { root: state, path: "cfg/dn08-${run.id}-set/config.toml" }
@@ -531,11 +531,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Refused in the UI for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Refused in the UI for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -591,11 +590,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch dn10-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch dn10-${run.id}-one.*B(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -608,7 +607,7 @@ scenarios:
       - id: allow
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -634,11 +633,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Batch without the denied one for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Batch without the denied one for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -717,11 +715,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*\x07.*' }
       - id: reload
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded
@@ -729,11 +726,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*config reloaded.*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.deny.*' }
+          matches: { $.stdout_text: '(?s).*config reloaded.*applies from your next message:(?:\x1b\[[0-9;:]*m|[ ])+Deny rules.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Make the second marker for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-answer
@@ -751,11 +747,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -771,7 +766,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: dn-12-wrappers-and-paths
-    name: without a terminal, a command behind leading wrappers (sudo, doas, pkexec, run0, env, command, exec, nohup, nice, time, timeout, xargs, with their options, repeated and nested), run by find -exec, or written as a path is refused by the deny entry its program matches, an unknown wrapper option counts both ways, and zest exits 0 because nothing needed approval
+    name: without a terminal, a command behind leading wrappers (sudo, doas, pkexec, run0, env, command, exec, nohup, nice, time, timeout, xargs, with their options, repeated and nested), run by find -exec or fd -x, or written as a path is refused by the deny entry its program matches, an unknown wrapper option counts both ways, and zest exits 0 because nothing needed approval
     steps:
       - id: state
         do: zest.run
@@ -802,6 +797,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "sudo -Z dn12-${run.id} rm dn12-${run.id}-file" } } }
                   - { tool_use: { name: bash, input: { command: "pkexec --user root git push" } } }
                   - { tool_use: { name: bash, input: { command: "run0 -u root --chdir=/tmp git push" } } }
+                  - { tool_use: { name: bash, input: { command: "fd -e none . -x git push" } } }
             - { anthropic: { text: "Wrapped commands checked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -849,6 +845,7 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"rm *"}'
               - '"call_id":"toolu_sim_${first}_10","allowed":false,"source":"deny-rule","detail":"git push *"}'
               - '"call_id":"toolu_sim_${first}_11","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_12","allowed":false,"source":"deny-rule","detail":"git push *"}'
 
   - id: dn-13-shell-strings
     name: without a terminal, a denied command inside a bash -c, sh -c, zsh -c or dash -c string, with other options before -c, behind a wrapper, nested in another shell string, run by find -exec, or given to eval or env -S as literal words, is refused by the entry it matches, and zest exits 0
@@ -1730,3 +1727,60 @@ scenarios:
         do: files.read
         with: { root: project, path: "dn25-${run.id}/work/added" }
         expect: { equal: { $.exists: true } }
+
+  - id: dn-26-a-command-inside-a-value
+    name: permissions.deny also refuses a denied command inside PS4 or a subscript that an assignment, a for loop, read, printf -v, an array, +=, set or a function's argument gives
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn26-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn26-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rm" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "PS4='$(rm dn26-${run.id})'; set -x; :" } } }
+                  - { tool_use: { name: bash, input: { command: "for PS4 in '$(rm dn26-${run.id})'; do set -x; :; done" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r PS4 <<< '$(rm dn26-${run.id})'; set -x; :" } } }
+                  - { tool_use: { name: bash, input: { command: "printf -v PS4 '%s' '$(rm dn26-${run.id})'; set -x; :" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { echo $(( $1 )); }; f 'a[$(rm dn26-${run.id})]'" } } }
+                  - { tool_use: { name: bash, input: { command: "set -- 'a[$(rm dn26-${run.id})]'; echo $(( $1 ))" } } }
+                  - { tool_use: { name: bash, input: { command: "x=('a[$(rm dn26-${run.id})]'); echo $((x))" } } }
+                  - { tool_use: { name: bash, input: { command: "x=a; x+='[$(rm dn26-${run.id})]'; echo $((x))" } } }
+            - { anthropic: { text: "Values checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the values for ${run.id}"], env: { ZEST_HOME: "${state}/dn26-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Values checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."

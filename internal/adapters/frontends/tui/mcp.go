@@ -9,8 +9,6 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const glyphMCP = "⚙"
-
 func (a *pendingApproval) isMCP() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionMCP
 }
@@ -24,9 +22,9 @@ func (a *pendingApproval) isTool() bool {
 }
 
 func (m *model) addExtensionCall(add func(span, string, lipgloss.Style), action permission.Action) {
-	add(span{glyphMCP + " ", m.th.command.Bold(true)}, m.reveal(action.Tool), m.th.command)
-	if doors := action.Extension.OpenDoors(); len(doors) > 0 {
-		add(span{"doors ", m.th.muted}, m.reveal(permission.DoorNames(doors)), m.th.plain)
+	m.addCall(add, mcpCall, m.reveal(action.Tool))
+	if doors := action.Extension.DoorsInQuestion(); doors != "" {
+		add(span{"doors ", m.th.muted}, m.reveal(doors), m.th.plain)
 	}
 	for line := range strings.SplitSeq(m.revealExact(action.Extension.Input), "\n") {
 		add(span{"  ", m.th.plain}, permission.MarkTabs(line), m.th.plain)
@@ -34,15 +32,12 @@ func (m *model) addExtensionCall(add func(span, string, lipgloss.Style), action 
 }
 
 func (m *model) commitMCPCall(callID string, call permission.MCPCall) {
-	if m.mcpCalls == nil {
-		m.mcpCalls = map[string]permission.MCPCall{}
-	}
 	m.mcpCalls[callID] = call
 	m.commitExact(func(add addLine) { m.addMCPCall(add, call) })
 }
 
 func (m *model) addMCPCall(add func(span, string, lipgloss.Style), call permission.MCPCall) {
-	add(span{glyphMCP + " ", m.th.command.Bold(true)}, m.reveal(call.Server)+separator+m.reveal(call.Tool), m.th.command)
+	m.addCall(add, mcpCall, m.reveal(call.Server)+separator+m.reveal(call.Tool))
 	for line := range strings.SplitSeq(m.revealExact(call.Arguments), "\n") {
 		add(span{"  ", m.th.plain}, permission.MarkTabs(line), m.th.plain)
 	}
@@ -57,10 +52,9 @@ func (m *model) takeMCPResult(callID string, o agentdomain.Outcome) bool {
 		m.commitResult(o)
 		return true
 	}
-	lead := span{"  " + glyphResult + " ", m.th.muted}
 	if o.IsError {
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
-		m.commitWrapped(lead, "the tool reported an error: "+reason, m.th.danger)
+		m.commitOutcome("the tool reported an error: "+reason, asError)
 		return true
 	}
 	own, lines := o.OwnContent(), 0
@@ -71,6 +65,6 @@ func (m *model) takeMCPResult(callID string, o agentdomain.Outcome) bool {
 	if o.Truncated {
 		text += ", output truncated"
 	}
-	m.commitWrapped(lead, text, m.th.success)
+	m.commitOutcome(text, asDone)
 	return true
 }

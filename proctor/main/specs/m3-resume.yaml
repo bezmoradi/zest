@@ -48,7 +48,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Remember this session for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answer-shown
@@ -62,11 +61,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Remembered for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Remembered for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -80,7 +78,7 @@ scenarios:
         with: { command: print-home, args: [--continue, "Edit after resuming for ${run.id}"], env: { ZEST_HOME: "${state}/r14-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Edited after resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: ["--autopilot is on", "autopilot is on", "autopilot still asks"] }
+          excludes: { $.stderr_text: ["`--autopilot` is on", "autopilot is on", "autopilot still asks"] }
       - id: edited
         do: files.read
         with: { root: project, path: "r14-${run.id}.txt" }
@@ -135,7 +133,7 @@ scenarios:
         with: { command: print-home, args: [--continue, "Edit without the flag for ${run.id}"], env: { ZEST_HOME: "${state}/r14f-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked after resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: ["--autopilot is on", "autopilot is on", "autopilot still asks"] }
+          excludes: { $.stderr_text: ["`--autopilot` is on", "autopilot is on", "autopilot still asks"] }
       - id: not-written
         do: files.read
         with: { root: project, path: "r14f-${run.id}.txt" }
@@ -190,7 +188,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "hello r14u\r" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -204,11 +201,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -233,7 +229,6 @@ scenarios:
       - id: status
         do: zest.stdin
         on: resumed
-        wait: 500ms
         with: { text: "/status\r" }
         expect: { equal: { $.closed: false } }
       - id: status-shown
@@ -245,7 +240,6 @@ scenarios:
       - id: resumed-exit
         do: zest.stdin
         on: resumed
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: resumed-exited

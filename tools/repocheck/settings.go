@@ -14,6 +14,7 @@ import (
 
 const (
 	settingsPackage  = "internal/adapters/frontends/tui"
+	screenDomain     = "internal/core/screen/domain"
 	settingsVariable = "settingsTable"
 	settingsDocs     = "docs/reference/commands.md"
 	settingsHeader   = "| Heading | Setting | Key |"
@@ -22,16 +23,18 @@ const (
 	configLists      = "listKinds"
 	configLimits     = "limitSetting"
 	listInTable      = "TelemetryHeadersKey"
+	oneModelsKeys    = "provider.*.models."
 	anyText          = "*"
 )
 
 type codedSetting struct {
-	key string
-	row string
+	key  string
+	name string
+	row  string
 }
 
 func checkSettings(root string) ([]string, error) {
-	settings, err := codedSettings(filepath.Join(root, filepath.FromSlash(settingsPackage)))
+	settings, err := codedSettings(root)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +42,7 @@ func checkSettings(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	configured, err := configKeys(root)
+	configured, lists, err := configKeys(root)
 	if err != nil {
 		return nil, err
 	}
@@ -48,13 +51,13 @@ func checkSettings(root string) ([]string, error) {
 		keys, coded = append(keys, setting.key), append(coded, setting.row)
 	}
 	for _, key := range configured {
-		if !slices.Contains(keys, key) {
+		if !slices.Contains(keys, key) && !strings.HasPrefix(key, oneModelsKeys) {
 			problems = append(problems, fmt.Sprintf("%s: %s has no row for %s, which the config file takes, so /settings would fail to open", settingsPackage, settingsVariable, key))
 		}
 	}
 	for _, key := range keys {
-		if !slices.Contains(configured, key) {
-			problems = append(problems, fmt.Sprintf("%s: %s has a row for %s, which isn't a setting of the config file", settingsPackage, settingsVariable, key))
+		if !slices.Contains(configured, key) && !slices.Contains(lists, key) {
+			problems = append(problems, fmt.Sprintf("%s: %s has a row for %s, which isn't a setting or a list of the config file", settingsPackage, settingsVariable, key))
 		}
 	}
 	for _, row := range coded {
@@ -154,17 +157,16 @@ func writtenText(e ast.Expr, texts map[string]string) string {
 	return anyText
 }
 
-func configKeys(root string) ([]string, error) {
+func configKeys(root string) (keys, lists []string, err error) {
 	files, err := parsePackage(filepath.Join(root, configPackage))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	imported, err := parsePackage(filepath.Join(root, filepath.FromSlash(keysPackage)))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	texts := namedTexts(slices.Concat(imported, files))
-	var lists []string
 	eachNamedValue(files, func(name string, value ast.Expr) {
 		if literal, ok := value.(*ast.CompositeLit); ok && name == configLists {
 			for _, e := range literal.Elts {
@@ -175,10 +177,9 @@ func configKeys(root string) ([]string, error) {
 		}
 	})
 	if len(lists) == 0 {
-		return nil, fmt.Errorf("%s declares no %s", configPackage, configLists)
+		return nil, nil, fmt.Errorf("%s declares no %s", configPackage, configLists)
 	}
 	lists = slices.DeleteFunc(lists, func(key string) bool { return key == texts[listInTable] })
-	var keys []string
 	add := func(e ast.Expr) {
 		key := writtenText(e, texts)
 		inList := slices.ContainsFunc(lists, func(list string) bool { return key == list || strings.HasPrefix(key, list+".") })
@@ -204,22 +205,26 @@ func configKeys(root string) ([]string, error) {
 		})
 	}
 	if len(keys) == 0 {
-		return nil, fmt.Errorf("%s names no setting's key", configPackage)
+		return nil, nil, fmt.Errorf("%s names no setting's key", configPackage)
 	}
 	for _, key := range slices.Concat(lists, keys) {
 		if strings.HasPrefix(key, anyText) {
-			return nil, fmt.Errorf("%s has a setting whose key can't be read from the code; write it as text or a constant", configPackage)
+			return nil, nil, fmt.Errorf("%s has a setting whose key can't be read from the code; write it as text or a constant", configPackage)
 		}
 	}
-	return keys, nil
+	return keys, lists, nil
 }
 
-func codedSettings(dir string) ([]codedSetting, error) {
-	files, err := parsePackage(dir)
+func codedSettings(root string) ([]codedSetting, error) {
+	files, err := parsePackage(filepath.Join(root, filepath.FromSlash(settingsPackage)))
 	if err != nil {
 		return nil, err
 	}
-	texts := namedTexts(files)
+	core, err := parsePackage(filepath.Join(root, filepath.FromSlash(screenDomain)))
+	if err != nil {
+		return nil, err
+	}
+	texts := namedTexts(slices.Concat(core, files))
 	var table *ast.CompositeLit
 	eachNamedValue(files, func(name string, value ast.Expr) {
 		if literal, ok := value.(*ast.CompositeLit); ok && name == settingsVariable {
@@ -265,7 +270,7 @@ func settingRow(element ast.Expr, texts map[string]string) (codedSetting, error)
 		}
 	}
 	shown := strings.Replace(fields["key"], "provider.*.", "provider.<name>.", 1)
-	return codedSetting{key: fields["key"], row: fmt.Sprintf("| %s | %s | `%s` |", fields["heading"], fields["name"], shown)}, nil
+	return codedSetting{key: fields["key"], name: fields["name"], row: fmt.Sprintf("| %s | %s | `%s` |", fields["heading"], fields["name"], shown)}, nil
 }
 
 func literalText(e ast.Expr) (string, bool) {

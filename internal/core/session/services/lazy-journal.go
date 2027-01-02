@@ -60,6 +60,22 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	return journal, nil
 }
 
+func (j *lazyJournal) unsaved() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.journal == nil && !j.closed
+}
+
+func (j *lazyJournal) renew(header domain.Header, first []domain.Entry) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed || j.journal != nil || header.SessionID != j.header.SessionID {
+		return fmt.Errorf("session %s can't start again as %s", j.header.SessionID, header.SessionID)
+	}
+	j.header, j.first = header, first
+	return nil
+}
+
 func (j *lazyJournal) Append(e domain.Entry) (int64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -80,7 +96,11 @@ func (j *lazyJournal) Append(e domain.Entry) (int64, error) {
 }
 
 func (j *lazyJournal) noteFirstAction(e domain.Entry) {
-	if (e.Type == domain.RecordUserMessage || e.Type == domain.RecordReview || e.Type == domain.RecordAgent) && e.ParentCallID == "" {
+	if e.ParentCallID != "" {
+		return
+	}
+	switch e.Type {
+	case domain.RecordUserMessage, domain.RecordReview, domain.RecordAgent, domain.RecordUserCommand:
 		j.acted = true
 	}
 }
@@ -120,7 +140,7 @@ func (j *lazyJournal) Close() error {
 		return nil
 	}
 	if err := j.store.Remove(j.header.SessionID); err != nil {
-		return fmt.Errorf("deleting session %s, which got no prompt, review or agent: %w", j.header.SessionID, err)
+		return fmt.Errorf("deleting session %s, which got no prompt, review, agent or `!` command: %w", j.header.SessionID, err)
 	}
 	j.dropped(j.header.SessionID)
 	return nil

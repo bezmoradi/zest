@@ -29,11 +29,10 @@ const (
 	noNewOutput       = "[no new output]"
 )
 
-var shellOutputAbout = fmt.Sprintf("Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. "+
-	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it waits until the shell ends, that many seconds pass or the user sends a message, and gives everything printed meanwhile; use it instead of sleep. "+
-	"To wait on a long command, use 60 and read again only when it returns; for a line you expect soon, such as a server saying it is ready, use a few seconds. "+
-	"A read gives at most the last %s of what is new and says how much older output it left out; the shell keeps at most its last %s. It runs without asking.",
-	maxWaitSeconds, byteSize(execution.BackgroundReadBytes), byteSize(execution.BackgroundBufferBytes))
+const shellOutputAbout = "Gives what a background shell, started with bash and background true, printed since the last read, stdout and stderr together, and whether it still runs or how it ended. " +
+	"It returns at once, unless `wait_seconds` (1 to %d) is set: then it waits until the shell ends, that many seconds pass or the user sends a message, and gives everything printed meanwhile; use it instead of sleep. " +
+	"To wait on a long command, use 60 and read again only when it returns; for a line you expect soon, such as a server saying it is ready, use a few seconds. " +
+	"A read gives at most the last %s of what is new and says how much older output it left out; the shell keeps at most its last %s. It runs without asking."
 
 var shellID = regexp.MustCompile(`^bg[0-9]{1,9}$`)
 
@@ -85,17 +84,22 @@ type ShellTool struct {
 	name      string
 	shells    executionports.BackgroundShells
 	sanitizer func(string) string
+	readBytes int
 	watcher   *Watcher
 }
 
 var _ ports.Tool = (*ShellTool)(nil)
 
-func NewShellOutput(shells executionports.BackgroundShells, sanitize func(string) string) *ShellTool {
-	return &ShellTool{name: ShellOutputName, shells: shells, sanitizer: sanitize}
+func NewShellOutput(shells executionports.BackgroundShells, sanitize func(string) string, maxOutputBytes int) *ShellTool {
+	return &ShellTool{name: ShellOutputName, shells: shells, sanitizer: sanitize, readBytes: eachStream(maxOutputBytes)}
 }
 
-func NewShellStop(shells executionports.BackgroundShells, sanitize func(string) string, watcher *Watcher) *ShellTool {
-	return &ShellTool{name: ShellStopName, shells: shells, sanitizer: sanitize, watcher: watcher}
+func NewShellStop(shells executionports.BackgroundShells, sanitize func(string) string, maxOutputBytes int, watcher *Watcher) *ShellTool {
+	return &ShellTool{name: ShellStopName, shells: shells, sanitizer: sanitize, readBytes: eachStream(maxOutputBytes), watcher: watcher}
+}
+
+func eachStream(maxOutputBytes int) int {
+	return maxOutputBytes / 4 * 2
 }
 
 func (t *ShellTool) Name() string {
@@ -106,7 +110,7 @@ func (t *ShellTool) Spec() conversation.ToolSpec {
 	if t.name == ShellStopName {
 		return conversation.ToolSpec{Name: t.name, Description: shellStopAbout, InputSchema: []byte(shellStopSchema)}
 	}
-	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema), ReadOnly: true}
+	return conversation.ToolSpec{Name: t.name, Description: fmt.Sprintf(shellOutputAbout, maxWaitSeconds, byteSize(t.readBytes), byteSize(execution.BackgroundBufferBytes)), InputSchema: []byte(shellOutputSchema), ReadOnly: true}
 }
 
 func (t *ShellTool) operation() string {
@@ -179,9 +183,13 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks
 	if err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), Summary: t.sanitizer(err.Error()), IsError: true}, nil
 	}
+	if extra := len(out.Text) - t.readBytes; extra > 0 {
+		out.Text = out.Text[extra:]
+		out.Dropped += int64(extra)
+	}
 	lead := head + "\n\n"
 	if out.Dropped > 0 {
-		lead += fmt.Sprintf("[%s of older output left out: a read gives at most the last %s of new output]\n", domain.CountOf(int(out.Dropped), "byte", "bytes"), byteSize(execution.BackgroundReadBytes))
+		lead += fmt.Sprintf("[%s of older output left out: a read gives at most the last %s of new output]\n", domain.CountOf(int(out.Dropped), "byte", "bytes"), byteSize(t.readBytes))
 	}
 	body := string(lastFrames([]byte(out.Text)))
 	if body == "" {
@@ -197,7 +205,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks
 		result.Raw = &domain.RawResult{
 			Source:         domain.SourceBackground,
 			Lead:           t.sanitizer(lead),
-			MaxOutputBytes: execution.BackgroundReadBytes,
+			MaxOutputBytes: t.readBytes,
 			Background: &domain.RawBackground{
 				ShellID: out.Shell.ID, Line: out.Shell.Command, Running: out.Shell.Running,
 				ExitCode: out.Shell.Exit.Code, HasExitCode: out.Shell.Exit.HasCode, Signal: out.Shell.Exit.Signal,

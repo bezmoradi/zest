@@ -17,7 +17,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const terminalModesOff = "\x1b[m\x1b[?25h\x1b[?2004l\x1b[?1004l\x1b[<u\x1b[>4;0m\x1b[0 q\r\n"
+const terminalModesOff = "\x1b[m\x1b[?25h\x1b[?2004l\x1b[?1004l\x1b[<u\x1b[>4;0m\x1b[0 q\x1b]7501;state=clear\x1b\\\r\n"
 
 type terminalState struct {
 	fd    int

@@ -28,7 +28,7 @@ type compactionBlock struct {
 	blank    bool
 	text     string
 	recorded bool
-	changes  []toolChange
+	changes  []recordedChange
 }
 
 func readCompaction(b domain.Block) (compactionBlock, bool) {
@@ -96,11 +96,14 @@ func (a *Adapter) trigger(model string) int {
 	if p.longOver > 0 && p.longOver < int64(a.tuning.Load().CompactAt) {
 		return int(p.longOver)
 	}
-	return a.tuning.Load().CompactAt
+	if _, known := forModel(contextWindows, model); known {
+		return a.tuning.Load().CompactAt
+	}
+	return max(int(domain.CompactWithin(a.tuning.Load().CompactAt, a.ContextWindow(model))), MinCompactAtTokens)
 }
 
-func (*Adapter) OutputLimit(_ string, asked int) int {
-	return asked
+func (a *Adapter) OutputLimit(model string, asked int) int {
+	return a.listed.Of(a.endpoint, model).AnswerLimit(asked)
 }
 
 func (a *Adapter) CompactionTrigger(model string) int64 {
@@ -116,7 +119,7 @@ func (a *Adapter) onDemandAt(req domain.Request, onDemand bool) int64 {
 	}
 	var fits int64
 	if window := a.ContextWindow(req.Model); window > 0 {
-		fits = window - int64(req.MaxOutputTokens)
+		fits = window - int64(a.OutputLimit(req.Model, req.MaxOutputTokens))
 	}
 	if !onDemand {
 		return max(fits, 0)
@@ -143,7 +146,7 @@ func blankCompaction(b domain.Block) bool {
 }
 
 func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
-	if pe == nil || pe.Status != 400 || pe.Kind != domain.ErrorInvalidRequest || strings.HasPrefix(errorCode, "compaction_") {
+	if pe == nil || !refusedRequest(pe) || pe.Kind != domain.ErrorInvalidRequest || strings.HasPrefix(errorCode, "compaction_") {
 		return false
 	}
 	msg := strings.ToLower(pe.Message)

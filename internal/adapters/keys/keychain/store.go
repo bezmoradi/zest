@@ -14,6 +14,7 @@ import (
 const (
 	service    = "zest"
 	SourceName = "keychain"
+	showsKey   = "`zest key status` shows whether it did"
 )
 
 type Store struct {
@@ -55,12 +56,16 @@ func (s *Store) Load(ctx context.Context) (domain.Key, error) {
 	return key, nil
 }
 
-func (s *Store) Save(ctx context.Context, key domain.Key) error {
-	_, err := call(ctx, func() (string, error) {
-		return "", keyring.Set(service, s.account, key.Reveal())
+func (s *Store) Save(ctx context.Context, key domain.StorableKey) error {
+	value, err := key.Reveal()
+	if err != nil {
+		return err
+	}
+	_, err = call(ctx, func() (string, error) {
+		return "", keyring.Set(service, s.account, value)
 	})
 	if stopped(err) {
-		return fmt.Errorf("stopped waiting for %s to store the key, which it may still do; zest key status shows whether it did: %w", s.Describe(), err)
+		return domain.Hinted(showsKey, fmt.Errorf("stopped waiting for %s to store the key, which it may still do; %s: %w", s.Describe(), showsKey, err))
 	}
 	if err != nil {
 		return s.unusable("storing the key in", err)
@@ -76,7 +81,7 @@ func (s *Store) Remove(ctx context.Context) error {
 		return domain.Missing(fmt.Sprintf("there is no key in %s", s.Describe()))
 	}
 	if stopped(err) {
-		return fmt.Errorf("stopped waiting for %s to remove the key, which it may still do; zest key status shows whether it did: %w", s.Describe(), err)
+		return domain.Hinted(showsKey, fmt.Errorf("stopped waiting for %s to remove the key, which it may still do; %s: %w", s.Describe(), showsKey, err))
 	}
 	if err != nil {
 		return s.unusable("removing the key from", err)
@@ -89,7 +94,11 @@ func stopped(err error) bool {
 }
 
 func (s *Store) unusable(doing string, cause error) error {
-	return fmt.Errorf("can't use the system keychain: %s %s failed: %w; %s, or set key_source to \"env\" to use $%s or to \"file\" to use the key file", doing, s.Describe(), cause, keychainNeeds, s.envVar)
+	otherSource := "set key_source to \"file\" to use the key file"
+	if s.envVar != "" {
+		otherSource = "set key_source to \"env\" to use $" + s.envVar + " or to \"file\" to use the key file"
+	}
+	return fmt.Errorf("can't use the system keychain: %s %s failed: %w; %s, or %s", doing, s.Describe(), cause, keychainNeeds, otherSource)
 }
 
 type result struct {

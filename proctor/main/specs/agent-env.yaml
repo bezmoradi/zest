@@ -13,7 +13,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'AGENT=[%s] ZEST=[%s] ZEST_HOME=[%s]\\n' \"$AGENT\" \"$ZEST\" \"$ZEST_HOME\" > bash-env.txt" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=HOME; n=ZEST_$n; printf 'AGENT=[%s] ZEST=[%s] home=[%s]\\n' \"$AGENT\" \"$ZEST\" \"$${!n}\" > bash-env.txt" } } } }
             - { anthropic: { text: "Printed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -30,7 +30,7 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "ae01-${run.id}/bash-env.txt" }
         expect:
-          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1] ZEST_HOME=[]\n" }
+          equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1] home=[]\n" }
 
   - id: ae-02-command-tool
     name: a command tool call gets AGENT=zest and ZEST=1 in its environment, overriding the user's own values, and never the API key
@@ -167,3 +167,96 @@ scenarios:
           matches: { $.text: '(?ms)(?:\A|.*\n)AGENT=zest\n.*' }
           contains: { $.text: ["\nPATH=", "ZEST=1\n"] }
           excludes: { $.text: [proctor-dummy-key-not-a-secret, ANTHROPIC_API_KEY, ZEST_HOME] }
+
+  - id: ae-30-shell-options-and-functions-of-the-user
+    name: "with SHELLOPTS exported, or a function named exec, read or builtin, a bash call and a command tool run and report their own output and exit code, and a command can still call a function you exported and still gets the TMOUT you exported"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ae30-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Says hello.\"\ncommand = [\"/bin/echo\", \"hello\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "ae30-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.text: "schema_version = 1\n\n[[tools]]\nname = \"greet\"\ndescription = \"Says hello.\"\ncommand = [\"/bin/echo\", \"hello\"]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran noexec" } } }, { tool_use: { name: greet, input: {} } }] } }
+            - { anthropic: { text: "Ran noexec for ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran xtrace" } } }, { tool_use: { name: greet, input: {} } }] } }
+            - { anthropic: { text: "Ran xtrace for ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran exec" } } }, { tool_use: { name: greet, input: {} } }] } }
+            - { anthropic: { text: "Ran exec for ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran read" } } }, { tool_use: { name: greet, input: {} } }] } }
+            - { anthropic: { text: "Ran read for ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran builtin" } } }, { tool_use: { name: greet, input: {} } }] } }
+            - { anthropic: { text: "Ran builtin for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "mine" } } } }
+            - { anthropic: { text: "Ran mine for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo TMOUT=$TMOUT" } } } }
+            - { anthropic: { text: "Ran tmout for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run-noexec
+        do: zest.run
+        with: { command: print-env, args: ["SHELLOPTS=noexec", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run noexec for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran noexec for ${run.id}.\n" }
+      - id: run-xtrace
+        do: zest.run
+        with: { command: print-env, args: ["SHELLOPTS=xtrace", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run xtrace for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran xtrace for ${run.id}.\n" }
+      - id: run-exec
+        do: zest.run
+        with: { command: print-env, args: ["BASH_FUNC_exec%%=() { echo mine; }", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run exec for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran exec for ${run.id}.\n" }
+      - id: run-read
+        do: zest.run
+        with: { command: print-env, args: ["BASH_FUNC_read%%=() { echo mine; }", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran read for ${run.id}.\n" }
+      - id: run-builtin
+        do: zest.run
+        with: { command: print-env, args: ["BASH_FUNC_builtin%%=() { echo mine; }", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run builtin for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran builtin for ${run.id}.\n" }
+      - id: run-mine
+        do: zest.run
+        with: { command: print-env, args: ["BASH_FUNC_mine%%=() { echo from my function; }", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run mine for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran mine for ${run.id}.\n" }
+      - id: run-tmout
+        do: zest.run
+        with: { command: print-env, args: ["TMOUT=70", "ZEST_HOME=${state}/ae30-${run.id}", "--autopilot", "Run tmout for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran tmout for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 14
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\nran noexec\nstderr: empty"
+            "$.entries[1].body.messages[2].content[1].content": "exit code: 0\nstdout:\nhello\nstderr: empty"
+            "$.entries[3].body.messages[2].content[0].content": "exit code: 0\nstdout:\nran xtrace\nstderr: empty"
+            "$.entries[3].body.messages[2].content[1].content": "exit code: 0\nstdout:\nhello\nstderr: empty"
+            "$.entries[5].body.messages[2].content[0].content": "exit code: 0\nstdout:\nran exec\nstderr: empty"
+            "$.entries[5].body.messages[2].content[1].content": "exit code: 0\nstdout:\nhello\nstderr: empty"
+            "$.entries[7].body.messages[2].content[0].content": "exit code: 0\nstdout:\nran read\nstderr: empty"
+            "$.entries[7].body.messages[2].content[1].content": "exit code: 0\nstdout:\nhello\nstderr: empty"
+            "$.entries[9].body.messages[2].content[0].content": "exit code: 0\nstdout:\nran builtin\nstderr: empty"
+            "$.entries[9].body.messages[2].content[1].content": "exit code: 0\nstdout:\nhello\nstderr: empty"
+            "$.entries[11].body.messages[2].content[0].content": "exit code: 0\nstdout:\nfrom my function\nstderr: empty"
+            "$.entries[13].body.messages[2].content[0].content": "exit code: 0\nstdout:\nTMOUT=70\nstderr: empty"

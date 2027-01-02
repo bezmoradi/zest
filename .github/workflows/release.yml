@@ -42,7 +42,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: The tag names VERSION on main
+      - name: The tag names the newest release on main
         id: version
         env:
           TAG: ${{ github.ref_name }}
@@ -56,19 +56,11 @@ jobs:
             echo "::error::$GITHUB_SHA isn't on main; tag a commit on main."
             exit 1
           fi
-          declared=$(sed -n 's/^const VERSION = "\(v[^"]*\)"$/\1/p' cmd/zest/version.go)
-          if [ "$declared" != "$TAG" ]; then
-            echo "::error::cmd/zest/version.go declares VERSION '$declared', not $TAG; bump VERSION on main and tag that commit."
+          newest=$(sh scripts/newest-release.sh) || exit 1
+          if [ "$newest" != "${TAG#v}" ]; then
+            echo "::error::the newest release in CHANGELOG.md is $newest, not ${TAG#v}; rename its Unreleased section to this release on main and tag that commit."
             exit 1
           fi
-          newest=$(grep -m 1 '^## ' CHANGELOG.md || true)
-          case "$newest" in
-            "## ${TAG#v} ("*")") ;;
-            *)
-              echo "::error::CHANGELOG.md's newest section is '$newest', not '## ${TAG#v} (YYYY-MM-DD)'; rename its Unreleased section to this release on main and tag that commit."
-              exit 1
-              ;;
-          esac
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   patch:

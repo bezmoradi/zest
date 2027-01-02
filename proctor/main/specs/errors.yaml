@@ -147,7 +147,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 1 }
 
   - id: s11-spend-limit
-    name: the spend-limit 429 is never retried, so one request is sent, zest names the error and its request ID and exits 1
+    name: the spend-limit 429 is never retried, so one request is sent, zest says that a spending limit is reached and what to do, without the request ID, and exits 1
     steps:
       - id: answer
         do: anthropic.respond
@@ -165,7 +165,8 @@ scenarios:
         with: { command: print, args: ["Hit the spend limit for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: [spend limit, "req-spend-${run.id}"] }
+          contains: { $.stderr_text: "zest: run ended: error: you reached a spending limit of your account; raise it at the provider, or wait until it starts over: enforced_spend_limit_reached: this organization has reached its spend limit.\n" }
+          excludes: { $.stderr_text: ["req-spend-", "HTTP 429"] }
       - id: sent-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -173,7 +174,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 429 }
 
   - id: s12-unauthorized
-    name: a 401 is not retried, zest says the key was refused with the request ID, exits 1, and the key appears in no output and no log
+    name: a 401 is not retried, zest says the key was refused without the request ID, exits 1, and the key appears in no output and no log
     steps:
       - id: answer
         do: anthropic.respond
@@ -191,8 +192,8 @@ scenarios:
         with: { command: print, args: ["Use a refused key for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: [authentication, "req-401-${run.id}"] }
-          excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, x-api-key:, X-Api-Key:] }
+          contains: { $.stderr_text: "zest: run ended: error: the API refused the API key: invalid x-api-key; `zest key status` shows which key Zest sent and where it came from\n" }
+          excludes: { $.stderr_text: ["req-401-", "HTTP 401", proctor-dummy-key-not-a-secret, x-api-key:, X-Api-Key:] }
       - id: sent-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -361,13 +362,13 @@ scenarios:
         with: { command: print, args: ["Meet a gateway without web for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "(the body isn't the API's error format): unsupported tool for ${run.id}\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+          contains: { $.stderr_text: "(the body isn't the API's error format): unsupported tool for ${run.id}\nthis endpoint may not support the provider's web tools; `zest config set web.enabled false` turns them off\n" }
       - id: api-format
         do: zest.run
         with: { command: print, args: ["Meet a gateway again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "invalid request (HTTP 400): tools.2: unknown type for ${run.id}\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): tools.2: unknown type for ${run.id}\nthis endpoint may not support the provider's web tools; `zest config set web.enabled false` turns them off\n" }
       - id: offered-web
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -513,7 +514,7 @@ scenarios:
         expect:
           equal: { $.type: file, $.mode: "0600" }
           at_most: { $.size: 65536 }
-          contains: { $.text: ['msg="session started" session=${sid} ', 'msg="session deleted by zest sessions rm" session=${sid}'] }
+          contains: { $.text: ['msg="session started" session=${sid} ', 'msg="session deleted by `zest sessions rm`" session=${sid}'] }
           matches: { $.text: '(?s).*msg="retrying the model request" session=${sid} [^\n]*error="[^"\n]*Overloaded for lg01[^"\n]*".*' }
       - id: requests
         do: anthropic.received
@@ -563,7 +564,7 @@ scenarios:
         with: { command: print, args: ["Use a model that is gone ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*model: claude-opus-5-5 s13[^\n]*; --model picks another\n.*' }
+          matches: { $.stderr_text: '(?s).*model: claude-opus-5-5 s13[^\n]*; `--model` picks another\n.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -594,7 +595,6 @@ scenarios:
           answers:
             - { status: 401, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: authentication_error, message: "invalid x-api-key proctor-dummy-key-not-a-secret for ${run.id}" } } }
             - { status: 500, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: api_error, message: "failed with proctor-dummy-key-not-a-secret for ${run.id}" } } }
-            - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
             - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
             - { status: 400, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
         expect: { equal: { $.active: true } }
@@ -649,7 +649,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
   - id: err-09-key-in-an-openai-error
     name: "with OpenAI, an error whose message repeats the API key, refused or sent in the middle of the stream, shows [Zest's API key, hidden] in the key's place, and so does a request ID that holds it"
@@ -675,7 +675,6 @@ scenarios:
           answers:
             - { status: 400, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
             - { status: 403, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: permission_error, message: "no access with proctor-dummy-key-not-a-secret for ${run.id}" } } }
-            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
             - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -703,7 +702,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
-        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
   - id: err-10-proxy-down
     name: "when the proxy the environment names doesn't answer, the error blames the proxy, not the API endpoint behind it"
@@ -1239,7 +1238,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa46\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa46\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1279,7 +1278,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "err46-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: compact-shown
@@ -1311,7 +1309,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: stored
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "{\"schema_version\": 7, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa47\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"gpt-6.2-sol\", \"provider\": \"openai\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "{\"schema_version\": 8, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa47\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"gpt-6.2-sol\", \"provider\": \"openai\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stored-there
         do: files.read
@@ -1363,7 +1361,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "err47-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: compact-shown
@@ -1722,7 +1719,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "err54-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: failed
@@ -1962,7 +1958,7 @@ scenarios:
         with: { command: print, args: ["Meet the retention rule for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "model not available (HTTP 400): Anthropic keeps what is sent to claude-opus-5-6 for 30 days, and your organization or workspace doesn't allow that; an admin can enable 30-day retention for a workspace, or use claude-opus-5-5, which works without it [request-id req-err60-${run.id}]; --model picks another\n" }
+          contains: { $.stderr_text: "model not available (HTTP 400): Anthropic keeps what is sent to claude-opus-5-6 for 30 days, and your organization or workspace doesn't allow that; an admin can enable 30-day retention for a workspace, or use claude-opus-5-5, which works without it [request-id req-err60-${run.id}]; `--model` picks another\n" }
           excludes: { $.stderr_text: "In order to access this model" }
       - id: sent-once
         do: anthropic.received
@@ -1990,13 +1986,13 @@ scenarios:
         with: { command: print-own-address, args: [--model=claude-haiku-4-5, "Never sent to Haiku 4.5 ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "model not available: claude-haiku-4-5 has no adaptive thinking, which Zest always asks for, so nothing was sent; --model picks another\n" }
+          contains: { $.stderr_text: "model not available: claude-haiku-4-5 has no adaptive thinking, which Zest always asks for, so nothing was sent; `--model` picks another\n" }
       - id: opus-dated
         do: zest.run
         with: { command: print-own-address, args: [--model=claude-opus-4-5-20251101, "Never sent to Opus 4.5 ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "model not available: claude-opus-4-5-20251101 has no adaptive thinking, which Zest always asks for, so nothing was sent; --model picks another\n" }
+          contains: { $.stderr_text: "model not available: claude-opus-4-5-20251101 has no adaptive thinking, which Zest always asks for, so nothing was sent; `--model` picks another\n" }
       - id: opus-46
         do: zest.run
         with: { command: print, args: [--model=claude-opus-4-6, "Sent to Opus 4.6 ${run.id}"] }
@@ -2006,7 +2002,7 @@ scenarios:
         with: { command: print, args: [--model=claude-gateway-old, "Refused by the API ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "model not available (HTTP 400): claude-gateway-old has no adaptive thinking, which Zest always asks for [request-id req-err61-${run.id}]; --model picks another\n" }
+          contains: { $.stderr_text: "model not available (HTTP 400): claude-gateway-old has no adaptive thinking, which Zest always asks for [request-id req-err61-${run.id}]; `--model` picks another\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2163,7 +2159,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err71-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered
@@ -2186,7 +2181,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err71-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: counting
@@ -2252,8 +2246,8 @@ scenarios:
         with: { command: print, args: ["Ask without credit ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "billing (HTTP 400): the credit balance of the account behind this API key is too low, so nothing was answered; add credits in the Claude Console, under Plans & Billing [request-id req-err73-${run.id}]\n" }
-          excludes: { $.stderr_text: ["web tools", "web.enabled", "invalid request"] }
+          contains: { $.stderr_text: "zest: run ended: error: the credit balance of the account behind this API key is too low, so nothing was answered; add credits in the Claude Console, under Plans & Billing\n" }
+          excludes: { $.stderr_text: ["req-err73-", "web tools", "web.enabled", "invalid request"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2276,7 +2270,7 @@ scenarios:
         with: { command: print, args: ["Ask past the spend limit ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "spend limit (HTTP 400): " }
+          contains: { $.stderr_text: "zest: run ended: error: you reached a spending limit of your account; raise it at the provider, or wait until it starts over: You have reached your specified API usage limits: the workspace spend limit err74.\n" }
           excludes: { $.stderr_text: ["web tools", "web.enabled"] }
       - id: sent
         do: anthropic.received
@@ -2446,7 +2440,7 @@ scenarios:
         with: { command: print, args: ["anthropic unpaid ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "billing (HTTP 402): the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
+          contains: { $.stderr_text: "zest: run ended: error: the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
       - id: anthropic-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2475,20 +2469,20 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai unpaid ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "billing (HTTP 402): the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
+          contains: { $.stderr_text: "zest: run ended: error: the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
       - id: openai-quota
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "openai quota ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "billing: the account behind this API key can't pay for this request; check its plan and billing: the stream reported an error: insufficient_quota: You exceeded your quota err79.\n" }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: the account behind this API key can't pay for this request; check its plan and billing: the stream reported an error: insufficient_quota: You exceeded your quota err79.\n" }
           excludes: { $.stderr_text: ["server error", "once more"] }
       - id: openai-credit
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "openai credit ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "billing (HTTP 400): the credit balance of the account behind this API key is too low, so nothing was answered; add credits\n" }
+          contains: { $.stderr_text: "zest: run ended: error: the credit balance of the account behind this API key is too low, so nothing was answered; add credits\n" }
           excludes: { $.stderr_text: ["web tools", "Claude Console"] }
       - id: openai-sent
         do: anthropic.received
@@ -2505,7 +2499,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err80-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/err80-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -2529,13 +2523,13 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "key ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "authentication: the stream reported an error: invalid_api_key: No such key err80." }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: the API refused the API key: the stream reported an error: invalid_api_key: No such key err80." }
       - id: model
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "model ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err80.; --model picks another\n" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err80.; `--model` picks another\n" }
       - id: prompt
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "prompt ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
@@ -2547,11 +2541,94 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "rate ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "rate limit: the stream reported an error: rate_limit_exceeded: Slow down err80." }
+          contains: { $.stderr_text: "you reached the provider's rate limit; wait a while before you try again: the stream reported an error: rate_limit_exceeded: Slow down err80." }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: err-99-spent-account-in-a-stream
+    name: "with both providers, a spending limit or a used-up quota reported inside a stream gets the kind an HTTP answer with that cause gets, and is sent once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err99-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err99-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: claude
+        do: anthropic.respond
+        as: claude
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"You have reached your spend limit err99.\"}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"You have reached your usage limits err99.\",\"details\":{\"error_code\":\"enforced_spend_limit_reached\"}}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"You have reached your usage limits err99.\",\"details\":{\"error_code\":\"enforced_spend_limit_reached\"}}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: spend-limit
+        do: zest.run
+        with: { command: print, args: ["Ask past the spend limit ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: you reached a spending limit of your account; raise it at the provider, or wait until it starts over: the stream reported an error: rate_limit_error: You have reached your spend limit err99." }
+          excludes: { $.stderr_text: "once more" }
+      - id: spend-limit-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: spend-limit-by-code
+        do: zest.run
+        with: { command: print, args: ["Ask past the limit of the code ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: you reached a spending limit of your account; raise it at the provider, or wait until it starts over: the stream reported an error: rate_limit_error: You have reached your usage limits err99.\n" }
+          excludes: { $.stderr_text: "once more" }
+      - id: spend-limit-by-code-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: openai
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\",\"error\":{\"type\":\"insufficient_quota\",\"message\":\"You exceeded your quota err99.\"}}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\",\"message\":\"All used up err99.\"}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\",\"message\":\"All used up err99.\"}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: quota
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Ask past the quota ${run.id}"], env: { ZEST_HOME: "${state}/keys/err99-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: the account behind this API key can't pay for this request; check its plan and billing: the stream reported an error: You exceeded your quota err99.\n" }
+          excludes: { $.stderr_text: "once more" }
+      - id: quota-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: nested-quota
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Ask past the nested quota ${run.id}"], env: { ZEST_HOME: "${state}/keys/err99-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: response_interrupted: the account behind this API key can't pay for this request; check its plan and billing: the stream reported an error: " }
+          excludes: { $.stderr_text: ["once more", "no reason given"] }
+      - id: nested-quota-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: err-81-long-texts-of-an-error-cut
     name: "with both providers an error message and a field name that a server makes very long are cut with …, after the API key in them is hidden, also where the key lies across the cut, which then ends before the mark for the key, and a field name with / and ~ is shown as it was sent"
@@ -2786,7 +2863,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err85a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-refused
@@ -2808,7 +2884,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-retry-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err85a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-answered
@@ -2849,7 +2924,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err85o-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-refused
@@ -2871,7 +2945,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-retry-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "err85o-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-answered
@@ -3081,7 +3154,7 @@ scenarios:
         with: { command: print-home, args: ["anthropic reply ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't in Zest's price table" }
+          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the price of the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't available" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: openai-answers
         do: anthropic.respond
@@ -3105,7 +3178,7 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai reply ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't in Zest's price table" }
+          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the price of the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't available" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: sent
         do: anthropic.received
@@ -3332,6 +3405,108 @@ scenarios:
         do: anthropic.received
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: err-97-request-id-of-a-helper
+    name: "the session file holds the request ID of a helper's refused request too, which neither the output nor the model gets, and the session goes on from that file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err97-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err97-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_retries = 0" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is err97 ${run.id}?" } } } }
+            - { status: 429, headers: { x-should-retry: "false", request-id: "req-err97-${run.id}" }, json: { type: error, error: { type: rate_limit_error, message: "Slow down err97." } } }
+            - { anthropic: { text: "Went on ${run.id}." } }
+            - { anthropic: { text: "Came back ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Explore err97 ${run.id}"], env: { ZEST_HOME: "${state}/err97-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: "you reached the provider's rate limit; wait a while before you try again: Slow down err97." }
+          excludes: { $.stdout_text: "req-err97-", $.stderr_text: "req-err97-" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: session-file
+        do: files.read
+        with: { root: state, path: "err97-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"request_failed"[^\n]*"request_id":"req-err97-${run.id}","error_kind":"rate limit","status":429\}\n.*' }
+      - id: resumed
+        do: zest.run
+        with: { command: jsonl-home, args: ["--continue", "Again err97 ${run.id}"], env: { ZEST_HOME: "${state}/err97-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] }, contains: { $.stdout_text: "Came back ${run.id}." } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 }, excludes: { "$.entries[2].body.messages[2].content[0].content": "req-err97-", "$.entries[3].body.messages[2].content[0].content": "req-err97-" } }
+
+  - id: err-98-failed-request-without-an-id
+    name: "the session file holds the kind and the status of a failed request whose answer had no request ID, one record for a request that Zest sent twice, with the ID of the last answer, and the session goes on from that file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err98-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err98-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_retries = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 403, headers: { x-should-retry: "false" }, json: { type: error, error: { type: permission_error, message: "No access err98." } } }
+            - { status: 500, headers: { request-id: "req-err98-first-${run.id}" }, json: { type: error, error: { type: api_error, message: "Down err98." } } }
+            - { status: 500, headers: { request-id: "req-err98-last-${run.id}" }, json: { type: error, error: { type: api_error, message: "Down err98." } } }
+            - { anthropic: { text: "Came back ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: jsonl-home, args: ["Refuse err98 ${run.id}"], env: { ZEST_HOME: "${state}/err98-${run.id}" } }
+        expect: { equal: { $.exit_code: 1, $.stdout_json.invalid: [] }, contains: { $.stdout_text: "No access err98." } }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: down
+        do: zest.run
+        with: { command: jsonl-home, args: ["--continue", "Fail err98 ${run.id}"], env: { ZEST_HOME: "${state}/err98-${run.id}" } }
+        expect: { equal: { $.exit_code: 1, $.stdout_json.invalid: [] }, contains: { $.stdout_text: "req-err98-last-${run.id}" } }
+      - id: session-file
+        do: files.read
+        with: { root: state, path: "err98-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"request_failed"[^\n]*"error_kind":"permission","status":403\}\n.*"type":"request_failed"[^\n]*"request_id":"req-err98-last-${run.id}","error_kind":"server error","status":500\}\n.*' }
+          excludes: { $.text: "req-err98-first-" }
+      - id: resumed
+        do: zest.run
+        with: { command: jsonl-home, args: ["--continue", "Again err98 ${run.id}"], env: { ZEST_HOME: "${state}/err98-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] }, contains: { $.stdout_text: "Came back ${run.id}." } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
 tables:
   - id: err-13-malformed-proxy
@@ -3709,6 +3884,62 @@ tables:
       - ["err-95-anthropic-file", "anthropic-file", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"File file_1 not found for this model.\"}}", "not found (HTTP 404): File file_1 not found for this model.", "model not available"]
       - ["err-95-openai-item", "openai-item", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"Item 'rs_1' not found; items are not persisted for this model.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for this model.", "model not available"]
       - ["err-95-openai-input", "openai-input", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"input\", \"message\": \"Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.", "model not available"]
-      - ["err-95-openai-param", "openai-param", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"model\", \"message\": \"Nothing of that name.\"}}", "model not available (HTTP 404): Nothing of that name.; --model picks another", "not found (HTTP 404): "]
-      - ["err-95-openai-name", "openai-name", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"The model GPT-6.2-sol does not exist.\"}}", "model not available (HTTP 404): The model GPT-6.2-sol does not exist.; --model picks another", "not found (HTTP 404): "]
-      - ["err-95-anthropic-name", "anthropic-name", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"claude-opus-5-5 is gone.\"}}", "model not available (HTTP 404): claude-opus-5-5 is gone.; --model picks another", "not found (HTTP 404): "]
+      - ["err-95-openai-param", "openai-param", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"model\", \"message\": \"Nothing of that name.\"}}", "model not available (HTTP 404): Nothing of that name.; `--model` picks another", "not found (HTTP 404): "]
+      - ["err-95-openai-name", "openai-name", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"The model GPT-6.2-sol does not exist.\"}}", "model not available (HTTP 404): The model GPT-6.2-sol does not exist.; `--model` picks another", "not found (HTTP 404): "]
+      - ["err-95-anthropic-name", "anthropic-name", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"claude-opus-5-5 is gone.\"}}", "model not available (HTTP 404): claude-opus-5-5 is gone.; `--model` picks another", "not found (HTTP 404): "]
+
+  - id: err-96-request-id-only-where-it-helps
+    name: "an error that says what is wrong and what to do leaves out its kind, its HTTP status and the request ID, one that only the provider's support can explain keeps them, and the session file holds the request ID, the kind and the status either way"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err96-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err96-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_retries = 0" } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: messages
+          answers:
+            - { status: "${row.status}", headers: { x-should-retry: "false", request-id: "req-err96-${run.id}", content-type: "${row.type}" }, text: "${row.body}" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Fail ${row.key} ${run.id}"], env: { ZEST_HOME: "${state}/err96-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: "${row.exit}", $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end, "$.stdout_json.records[-1].message": "${row.said}" }
+          excludes: { $.stdout_text: "${row.unsaid}", $.stderr_text: "${row.unsaid}" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: session-file
+        do: files.read
+        with: { root: state, path: "err96-${row.key}-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"request_failed"[^\n]*"request_id":"req-err96-${run.id}","error_kind":"${row.kind}","status":${row.status}\}\n.*"type":"run_failed".*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    columns: [case, key, status, type, body, exit, kind, said, unsaid]
+    rows:
+      - ["err-96-credit", "credit", 400, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"Your credit balance is too low.\"}}", 1, "billing", "the credit balance of the account behind this API key is too low, so nothing was answered; add credits in the Claude Console, under Plans & Billing", ["req-err96-", "HTTP "]]
+      - ["err-96-key", "key", 401, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"authentication_error\", \"message\": \"invalid x-api-key\"}}", 1, "authentication", "the API refused the API key: invalid x-api-key; `zest key status` shows which key Zest sent and where it came from", ["req-err96-", "HTTP "]]
+      - ["err-96-access", "access", 403, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"permission_error\", \"message\": \"No access to this.\"}}", 1, "permission", "the account behind this API key isn't allowed to do this; check its access at the provider: No access to this.", ["req-err96-", "HTTP "]]
+      - ["err-96-rate", "rate", 429, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"rate_limit_error\", \"message\": \"Slow down.\"}}", 1, "rate limit", "you reached the provider's rate limit; wait a while before you try again: Slow down.", ["req-err96-", "HTTP "]]
+      - ["err-96-spending", "spending", 429, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"rate_limit_error\", \"message\": \"The spend limit is reached.\"}}", 1, "spend limit", "you reached a spending limit of your account; raise it at the provider, or wait until it starts over: The spend limit is reached.", ["req-err96-", "HTTP "]]
+      - ["err-96-overloaded", "overloaded", 529, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"overloaded_error\", \"message\": \"Overloaded\"}}", 1, "overloaded", "the provider is overloaded; try again later: Overloaded", ["req-err96-", "HTTP "]]
+      - ["err-96-prompt", "prompt", 400, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"prompt is too long: 9 tokens > 8 maximum\"}}", 5, "prompt too long", "the conversation no longer fits the model's context window; prompt is too long: 9 tokens > 8 maximum. Open the session in a terminal, where `/compact` summarizes it and `/new` starts a new one", ["req-err96-", "HTTP "]]
+      - ["err-96-size", "size", 413, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"request_too_large\", \"message\": \"Request exceeds the maximum size\"}}", 5, "request too large", "the conversation no longer fits the model's context window; Request exceeds the maximum size. Open the session in a terminal, where `/compact` summarizes it and `/new` starts a new one", ["req-err96-", "HTTP "]]
+      - ["err-96-server", "server", 500, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"api_error\", \"message\": \"Internal server error\"}}", 1, "server error", "server error (HTTP 500): Internal server error [request-id req-err96-${run.id}]", ["the web tools"]]
+      - ["err-96-invalid", "invalid", 400, "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"No such field.\"}}", 1, "invalid request", "invalid request (HTTP 400): No such field. [request-id req-err96-${run.id}]\nthis endpoint may not support the provider's web tools; `zest config set web.enabled false` turns them off", ["you reached"]]
+      - ["err-96-page", "page", 429, "text/html", "<p>Too busy</p>", 1, "rate limit", "rate limit (HTTP 429): Too Many Requests (the body isn't the API's error format): <p>Too busy</p> [request-id req-err96-${run.id}]", ["you reached"]]

@@ -4,12 +4,12 @@ import "fmt"
 
 const SavedOutputCap = 32 << 20
 
-const SavedOutputCutLine = "[the saved copy was cut at 32 MiB; the rest of the output wasn't saved]\n"
+var SavedOutputCutLine = fmt.Sprintf("[the saved copy was cut at %d MiB; the rest of the output wasn't saved]\n", SavedOutputCap>>20)
 
 func SavedOutputNote(path string, cut bool) string {
 	what := "The full output"
 	if cut {
-		what = "The first 32 MiB of the output"
+		what = fmt.Sprintf("The first %d MiB of the output", SavedOutputCap>>20)
 	}
 	return fmt.Sprintf("%s is saved in %s; read it with the read tool.", what, path)
 }

@@ -2,6 +2,7 @@ package bash
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,7 +23,7 @@ import (
 const (
 	Name                  = "bash"
 	maxInputBytes         = 1 << 20
-	timeoutSetting        = "shell.timeout_seconds"
+	shellTimeoutSetting   = "shell.timeout_seconds"
 	setupIsLost           = "this doesn't carry over to the next command: each starts a new shell in the session root\n"
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
@@ -50,7 +51,9 @@ type Config struct {
 	SessionRoot    string
 	Env            []string
 	Timeout        time.Duration
+	TimeoutSetting string
 	MaxOutputBytes int
+	ShellPath      string
 	ShellVersion   string
 	EditTool       bool
 	Background     executionports.BackgroundShells
@@ -97,7 +100,10 @@ func (t *Tool) Spec() conversation.ToolSpec {
 func (t *Tool) description() string {
 	shell := "bash"
 	if t.cfg.ShellVersion != "" {
-		shell = "bash " + t.cfg.ShellVersion
+		shell += " " + t.cfg.ShellVersion
+	}
+	if t.cfg.ShellPath != "" {
+		shell += " (" + t.cfg.ShellPath + ")"
 	}
 	text := fmt.Sprintf("Runs a command with %s as `bash -c <command>`. "+
 		"Each call starts a new shell in the session root, so a `cd` or a variable set in one call doesn't carry over to the next. "+
@@ -106,7 +112,7 @@ func (t *Tool) description() string {
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped. "+
 		"A process the command leaves running, such as with & or nohup, is stopped when the command ends.",
-		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
+		shell, byteSize(eachStream(t.cfg.MaxOutputBytes)), domain.FormatDuration(t.cfg.Timeout))
 	text += readAdvice
 	if t.cfg.EditTool {
 		text += editAdvice
@@ -305,7 +311,7 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		b.WriteString("cancelled: the run was cancelled and the command was stopped\n")
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
-		out.TimedOutAfter, out.TimeoutSetting = timeout, timeoutSetting
+		out.TimedOutAfter, out.TimeoutSetting = timeout, cmp.Or(c.TimeoutSetting, shellTimeoutSetting)
 		out.IsError = true
 		if res.StillRuns {
 			fmt.Fprintf(&b, "timed out after %s, but Zest couldn't stop the command\n", domain.FormatDuration(timeout))

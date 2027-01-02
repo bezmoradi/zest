@@ -28,6 +28,9 @@ type telemetryNotices struct {
 }
 
 func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, sanitizer contracts.Sanitizer, logger contracts.Logger) (*telemetry, error) {
+	if cfg.Telemetry.Off {
+		return nil, nil
+	}
 	notices := &telemetryNotices{stderr: stderr, sanitizer: sanitizer, logger: logger}
 	settings := otel.Settings{
 		Endpoint:       cfg.Telemetry.Endpoint,

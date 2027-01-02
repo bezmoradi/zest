@@ -76,7 +76,7 @@ scenarios:
           contains: { $.stdout_text: "\n┃ Call this extension tool?\n" }
       - id: tool-yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exec-prompt
@@ -85,7 +85,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ▶ touch e180-${run.id}\n"] }
+          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ► touch e180-${run.id}\n"] }
       - id: exec-yes
         do: zest.run
         wait: 3s
@@ -141,7 +141,7 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "timed out after 1 s" }
   - id: ext-193-reload-sees-module-change
-    name: "an extension whose module file is replaced by another build while the terminal UI runs is noticed by /reload, which says extensions wait for /new, and /new refuses the changed module as a fresh start would, instead of running the old build"
+    name: "an extension whose module file is replaced by another build while the terminal UI runs is noticed by /reload, which changes nothing and names the extension, and /new after it opens with the build Zest has loaded and pinned and says so, instead of running the new build"
     steps:
       - id: answer
         do: anthropic.respond
@@ -205,7 +205,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  waits for /new: extensions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✗ the extensions in the reloaded config can't start: extension x:", "\n  nothing changed\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -221,20 +221,111 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: refused
+      - id: warned
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ couldn't start a new session: the extensions in the reloaded config can't start: extension x:", "run zest extension pin x."] }
+          contains: { $.stdout_text: ["! the new session uses the settings Zest read before: the extensions in the reloaded config can't\n  start: extension x:", "run zest extension pin x.", "✓ new session "] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
 
+  - id: ext-194-new-with-a-changed-module
+    name: "an extension whose module file is replaced by another build while the terminal UI runs, and then /new without a /reload: the new session opens with the build Zest has loaded and pinned, a warning names the extension and how to pin the new build, and its tool still runs"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First e194 ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"echo\",\"ran-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Second e194 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [door-tool-exec, "zest-home/wx-mod-194-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-194-${run.id}", x, "run:zest-home/wx-mod-194-${run.id}/mod.wasm", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "300", "40", "e194-${run.id}", "--config=../zest-home/wx/ext-194-${run.id}/config.toml", --autopilot, "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First e194 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: replace
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-194-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: replaced
+        do: files.read
+        with: { root: state, path: "wx-mod-194-${run.id}/mod.wasm" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! the new session uses the settings Zest read before: the extensions in the reloaded config can't start: extension x:", "run zest extension pin x.", "✓ new session ", "busy=no\n"] }
+          excludes: { $.stdout_text: ["couldn't start a new session"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Second e194 ${run.id}." }
+      - id: tool-ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "ran-${run.id}" }
+
   - id: ext-182-reload-turns-on
-    name: "an extension turned on in the config file while the terminal UI runs is offered to the model after /reload and /new, without restarting Zest, and /reload says extensions wait for /new"
+    name: "an extension turned on in the config file while the terminal UI runs is offered to the model in the open session after /reload, without /new and without restarting Zest"
     steps:
       - id: answer
         do: anthropic.respond
@@ -295,27 +386,14 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  waits for /new: extensions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
-      - id: new-idle
+          contains: { $.stdout_text: ["\n  applies from your next message: Extensions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: prompt-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "busy=no\n" }
-      - id: new
-        do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: new-enter
-        do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: prompt-may-follow
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session", "cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
@@ -335,8 +413,10 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, "$.entries[1].body.tools[?@.name=='x_x__run'].name": x_x__run }
-          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 15 }
+          equal: { $.count: 2, "$.entries[1].body.messages[3].role": system }
+          contains: { "$.entries[1].body.messages[2].content[0].text": "new: x_x__run" }
+          any: { "$.entries[1].body.messages[3].content": [{ tool.definition.name: x_x__run }] }
+          length: { "$.entries[0].body.tools": 16, "$.entries[1].body.tools": 16 }
   - id: ext-184-menu-refusal-words
     name: "in /extensions, adding a module under the name of an extension already in the config file is refused in the menu's own words, naming the Name field and no command-line flag"
     steps:
@@ -366,12 +446,10 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: key-2
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-3
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-4
@@ -380,10 +458,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ▸ Add an extension\n"] }
       - id: key-5
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-6
@@ -392,15 +469,13 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension\n  The path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension · The path of the .wasm module · Enter to go on · Esc to go back\n›"] }
       - id: key-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "../wasm/door-tool-exec.wasm"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-8
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-9
@@ -409,10 +484,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n    Go on\n"] }
       - id: key-10
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-11
@@ -421,10 +495,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Name\n", "\n› door-tool-exec\n"] }
+          contains: { $.stdout_text: ["\n  Name · Lowercase letters, digits and hyphens · Enter to go on · Esc to go back\n", "\n› door-tool-exec\n"] }
       - id: key-12
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["repeat", "s-${run.id}", "14", "BSpace"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-13
@@ -434,7 +507,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: key-14
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-15
@@ -443,10 +515,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["What x is used for · ", "\n› [ ] tool: offers its tools to the model\n  Go on\n"] }
+          contains: { $.stdout_text: ["What x is used for · ", "\n  ▸ [ ] tool: offers its tools to the model\n    Go on\n"] }
       - id: key-16
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-17
@@ -483,7 +554,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-185-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>. To start without it, run zest extension off t, or start once with --clean\n" }
+          contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>. To start without it, run `zest extension off t`, or start once with `--clean`\n" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
@@ -532,7 +603,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: menu-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
@@ -541,10 +611,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n"] }
       - id: pick-x
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: actions
@@ -553,10 +622,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n› Turn on\n"] }
+          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ Turn on\n"] }
       - id: turn-on
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: on-in-config
@@ -570,10 +638,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n  x +on .*' }
+          matches: { $.stdout_text: '(?s).*\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n    x +on .*' }
       - id: close
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
         expect: { equal: { $.exit_code: 0 } }
       - id: closed
@@ -596,7 +663,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: new-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-may-follow
@@ -624,10 +690,10 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.tools[?@.name=='x_x__run'].name": x_x__run }
-          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 15 }
+          length: { "$.entries[0].body.tools": 16, "$.entries[1].body.tools": 17 }
 
-  - id: ext-227-timed-out-tool-asks-again
-    name: "an extension tool stopped at its time limit, whose command had already run, has an unknown outcome, so the same call asks even under --autopilot, in the same run and in the resumed session"
+  - id: ext-227-timed-out-tool-runs-with-a-line
+    name: "an extension tool stopped at its time limit, whose command had already run, has an unknown outcome, so the same call in the resumed session runs under autopilot with a line that says that it may happen twice"
     steps:
       - id: answer
         do: anthropic.respond
@@ -635,7 +701,6 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
             - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
             - { anthropic: { text: "Timed out ${run.id}." } }
             - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
@@ -650,25 +715,23 @@ scenarios:
         do: zest.run
         with: { command: wx-print, args: ["ext-227-${run.id}", project, "Run it for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 3, $.stdout_text: "Timed out ${run.id}.\n" }
-          contains: { $.stderr_text: "whose outcome is unknown" }
+          equal: { $.exit_code: 0, $.stdout_text: "Timed out ${run.id}.\n" }
       - id: resume
         do: zest.run
         with: { command: wx-print, args: ["ext-227-${run.id}", project, --continue, "Run it again for ${run.id}"] }
-        expect: { equal: { $.exit_code: 3, $.stdout_text: "Resumed ${run.id}.\n" } }
-      - id: ran-once
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Resumed ${run.id}.\n" }, contains: { $.stderr_text: "the last run of this was cut off, so it may happen twice; autopilot runs it all the same" } }
+      - id: ran-twice
         do: files.read
         with: { root: project, path: "e227-${run.id}.txt" }
-        expect: { equal: { $.text: "ran\n" } }
+        expect: { equal: { $.text: "ran\nran\n" } }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 5, $.unmatched: 0 }
+          equal: { $.count: 4, $.unmatched: 0 }
           contains:
             "$.entries[1].body.messages[-1].content[0].content": "the tool run of the extension x failed (timed_out: timed out after 5 s), so it has no result"
-            "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
-            "$.entries[4].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[3].body.messages[-1].content[0].content": "the tool run of the extension x failed (timed_out: timed out after 5 s), so it has no result"
 
   - id: ext-228-key-across-the-cuts-of-a-tool-s-error
     name: "an extension tool that prints an API key and fails shows no part of the key where Zest cuts its error at 200 characters, or its standard error at 4 KiB, neither to the user, nor to the model, nor in the session file"
@@ -722,7 +785,7 @@ scenarios:
           excludes: { $.text: ["proctor-d", "aproctor", " proctor"] }
 
   - id: ext-229-timed-out-tool-in-the-prompt
-    name: "in the terminal session, the approval of a call that repeats an extension tool stopped at its time limit says so, naming it as an extension's tool call, under --autopilot too"
+    name: "in the terminal session, the approval of a call that repeats an extension tool stopped at its time limit says so, naming it as an extension's tool call"
     steps:
       - id: answer
         do: anthropic.respond
@@ -737,7 +800,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-229-${run.id}", x, "wasm:door-tool-exec-5s", pin, "grants = [\"exec\"]\ntool = {}\n\n[agent]\nautopilot = true"] }
+        with: { command: wx-cfg, args: ["ext-229-${run.id}", x, "wasm:door-tool-exec-5s", pin, "grants = [\"exec\"]\ntool = {}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
@@ -748,16 +811,40 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [start-home, "s-${run.id}", "160", "40", "e229-${run.id}", "--config=../zest-home/wx/ext-229-${run.id}/config.toml", "Run for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n┃ Call this extension tool?\n" }
+      - id: "yes"
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: command-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n┃ Run this command?\n" }
+      - id: yes-to-the-command
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n┃ Call this extension tool?\n", "it repeats an extension's tool call whose outcome is unknown, so it asks even under autopilot; check its effects first"] }
+          contains: { $.stdout_text: ["\n┃ Call this extension tool?\n", "it repeats an extension's tool call whose outcome is unknown, so it asks; check its effects first"] }
       - id: "no"
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -780,8 +867,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
-  - id: ext-241-tool-that-ran-a-command-and-failed-asks-again
-    name: "an extension tool that ran a command and then failed for another reason than its time limit has an unknown outcome in JSON Lines too, so the same call asks even under --autopilot and the command runs once"
+  - id: ext-241-tool-that-ran-a-command-and-failed
+    name: "an extension tool that ran a command and then failed for another reason than its time limit has an unknown outcome in JSON Lines too, so the same call runs under autopilot with a line that says that it may happen twice"
     steps:
       - id: answer
         do: anthropic.respond
@@ -802,12 +889,12 @@ scenarios:
         do: zest.run
         with: { command: wx-jsonl, args: ["ext-241-${run.id}", project, "Run it for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 3, $.stdout_json.invalid: [] }
-          contains: { $.stdout_text: ['"status":"outcome_unknown"', '"status":"not_run"'] }
-      - id: ran-once
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: '"status":"outcome_unknown"', $.stderr_text: "the last run of this was cut off, so it may happen twice; autopilot runs it all the same" }
+      - id: ran-twice
         do: files.read
         with: { root: project, path: "e241-${run.id}.txt" }
-        expect: { equal: { $.text: "ran\n" } }
+        expect: { equal: { $.text: "ran\nran\n" } }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -815,7 +902,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
           contains:
             "$.entries[1].body.messages[-1].content[0].content": ["the tool run of the extension x failed (", "), so it has no result"]
-            "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[2].body.messages[-1].content[0].content": ["the tool run of the extension x failed (", "), so it has no result"]
 
   - id: ext-242-stopped-tool-that-cant-act-runs-again
     name: "a tool of an extension with no door through which it could act, stopped at its time limit, just failed: the same call runs again under --autopilot without asking"
@@ -877,3 +964,63 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.tools[?@.name=='x_json-tools__pretty'].name": x_json-tools__pretty } }
+
+  - id: ext-301-unavailable-extension-is-not-news
+    name: "an extension whose granted folder is missing is tried again with each /new, which warns but doesn't list the extensions as changed; once the folder is there, the next /new starts it and says that the extensions apply"
+    steps:
+      - id: clear
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "home/wx-repos", ""]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ext-301-${run.id}", "x", "wasm:door-files-home", "pin", "grants = [\"files.write:~/wx-repos\"]\noutput_filter = { tools = [\"read\"] }"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "e301-${run.id}", "160", "50", "e301-${run.id}", "--config=../zest-home/wx/ext-301-${run.id}/config.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["e301-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["extension x is unavailable for this session: it couldn't open a granted folder", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "e301-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "e301-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["e301-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session ", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}, "excludes": {"$.stdout_text": ["config reloaded"]}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "home/wx-repos/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "e301-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "e301-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-2-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["e301-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ config reloaded\n  applies to the new session: Extensions\n", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-301-${run.id}/config.toml" }
+        expect: { contains: { $.text: "files.write:~/wx-repos" } }

@@ -33,7 +33,6 @@ type grantTop struct {
 	path  string
 	real  string
 	fd    int
-	write bool
 	own   bool
 	state *stateCount
 }

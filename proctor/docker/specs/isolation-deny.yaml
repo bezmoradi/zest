@@ -45,3 +45,39 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch isod01-${run.id}-denied in permissions.deny refused this command, so it never ran."
+
+  - id: isod-02-a-hook-asks-despite-isolation
+    name: under --isolate, a command a hook asks about isn't let run by the isolated approver, so with nobody to ask it is blocked with the hook's reason and never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch isod02-${run.id}" } } } }
+            - { anthropic: { text: "Isolated with an asking hook for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate-hook, args: ["Run the isolated call for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='hook_run'].status": asked
+            "$.stdout_json.records[?@.allowed==false].source": no-approval-channel
+            "$.stdout_json.records[?@.allowed==false].reason": "the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway"
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "isod02-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): this call needed approval; the before_tool hook sh -c 'echo main anyway; exit 199' asks: main anyway, and nobody could give it in this non-interactive run, so it never ran."

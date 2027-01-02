@@ -13,10 +13,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-const (
-	tabWidth  = 4
-	glyphWrap = "↪"
-)
+const tabWidth = 4
 
 func elapsedSince(start time.Time) string {
 	return agentdomain.FormatElapsed(time.Since(start))
@@ -249,10 +246,6 @@ func spans(parts ...span) string {
 		b.WriteString(p.style.Render(p.text))
 	}
 	return b.String()
-}
-
-func problemRows(th theme, text string, width int) []string {
-	return gutter(span{glyphError + " ", th.danger.Bold(true)}, "  ", wrapLines(text, width-2), th.danger)
 }
 
 func gutter(lead span, indent string, lines []string, textStyle lipgloss.Style) []string {

@@ -3,19 +3,20 @@ package tui
 import (
 	"strconv"
 	"strings"
+
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
-	maxBlockIndent  = 3
-	codeIndentWidth = 4
-	maxMarkerSpaces = 4
-	maxListDigits   = 9
-	maxHeadingLevel = 6
-	minFenceLength  = 3
-	minBreakMarks   = 3
-	minNestedWidth  = 4
-	quoteBar        = "│ "
-	bulletGlyph     = "•"
+	maxBlockIndent   = 3
+	codeIndentWidth  = 4
+	maxMarkerSpaces  = 4
+	maxListDigits    = 9
+	maxHeadingLevel  = 6
+	minFenceLength   = 3
+	minBreakMarks    = 3
+	minNestedWidth   = 4
+	minIndentedWidth = 20
 )
 
 type fenceBlock struct {
@@ -59,8 +60,8 @@ func (b *fenceBlock) take(line string) bool {
 	return true
 }
 
-func (b *fenceBlock) render(th theme, width int) []string {
-	return codeRows(b.lang, b.lines, b.closed, th, width)
+func (b *fenceBlock) render(l *look, width int) []string {
+	return codeRows(b.lang, b.lines, b.closed, l, width)
 }
 
 type indentedCodeBlock struct {
@@ -86,12 +87,12 @@ func (b *indentedCodeBlock) take(line string) bool {
 	return true
 }
 
-func (b *indentedCodeBlock) render(th theme, width int) []string {
+func (b *indentedCodeBlock) render(l *look, width int) []string {
 	lines := b.lines
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	return codeRows("", lines, true, th, width)
+	return codeRows("", lines, true, l, width)
 }
 
 type headingBlock struct {
@@ -123,8 +124,8 @@ func (b *headingBlock) take(string) bool {
 	return false
 }
 
-func (b *headingBlock) render(th theme, width int) []string {
-	return wrapRuns(inlineRuns(b.text, th.heading, th), width)
+func (b *headingBlock) render(l *look, width int) []string {
+	return l.words(screen.Heading, b.text, width)
 }
 
 type thematicBreakBlock struct{}
@@ -145,8 +146,8 @@ func (thematicBreakBlock) take(string) bool {
 	return false
 }
 
-func (thematicBreakBlock) render(th theme, width int) []string {
-	return []string{th.rule.Render(strings.Repeat(ruleChar, width))}
+func (thematicBreakBlock) render(l *look, width int) []string {
+	return []string{l.line(screen.Break, width)}
 }
 
 type quoteBlock struct {
@@ -178,12 +179,8 @@ func (b *quoteBlock) take(line string) bool {
 	return ok
 }
 
-func (b *quoteBlock) render(th theme, width int) []string {
-	inner := width - len([]rune(quoteBar))
-	if inner < minNestedWidth {
-		return renderBlocks(parseBlocks(b.lines), th, width, true)
-	}
-	return prefixRows(renderBlocks(parseBlocks(b.lines), th, inner, true), quoteBar, quoteBar, th.muted)
+func (b *quoteBlock) render(l *look, width int) []string {
+	return l.nested(screen.Quote, width, func(width int) []string { return renderBlocks(parseBlocks(b.lines), l, width, true) })
 }
 
 type listMarker struct {
@@ -275,27 +272,16 @@ func (b *listBlock) take(line string) bool {
 	return true
 }
 
-func (b *listBlock) render(th theme, width int) []string {
+func (b *listBlock) render(l *look, width int) []string {
 	var out []string
 	first := b.items[0].marker
 	for i, item := range b.items {
-		label := bulletGlyph
+		blocks := func(width int) []string { return renderBlocks(parseBlocks(item.lines), l, width, false) }
 		if first.ordered {
-			label = strconv.Itoa(first.number+i) + string(first.kind)
-		}
-		lead := label + " "
-		pad := strings.Repeat(" ", len([]rune(lead)))
-		inner := width - len(pad)
-		if inner < minNestedWidth {
-			out = append(out, wrapSpans([]span{{label, th.muted}}, width)...)
-			out = append(out, renderBlocks(parseBlocks(item.lines), th, width, false)...)
+			out = append(out, l.numbered(strconv.Itoa(first.number+i)+string(first.kind), width, blocks)...)
 			continue
 		}
-		rows := renderBlocks(parseBlocks(item.lines), th, inner, false)
-		if len(rows) == 0 {
-			rows = []string{""}
-		}
-		out = append(out, prefixRows(rows, lead, pad, th.muted)...)
+		out = append(out, l.nested(screen.Bullet, width, blocks)...)
 	}
 	return out
 }
@@ -340,6 +326,6 @@ func (b *paragraphBlock) take(line string) bool {
 	return true
 }
 
-func (b *paragraphBlock) render(th theme, width int) []string {
-	return wrapRuns(inlineRuns(strings.Join(b.lines, "\n"), th.plain, th), width)
+func (b *paragraphBlock) render(l *look, width int) []string {
+	return l.words(screen.Paragraph, strings.Join(b.lines, "\n"), width)
 }

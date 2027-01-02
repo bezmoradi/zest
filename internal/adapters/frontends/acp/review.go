@@ -16,7 +16,7 @@ type sentRow struct {
 
 func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 	return s.runPanel(func() agentdomain.PanelEnd {
-		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Typed: focus})
 	})
 }
 
@@ -44,7 +44,7 @@ func (s *sess) runPanel(work func() agentdomain.PanelEnd) agentdomain.RunEnd {
 	switch p.Outcome {
 	case agentdomain.PanelFinished:
 		s.notice("info", p.Summary)
-		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(p.Agent != "", n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
+		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(p.Agent != "", n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Prose(p.Report)}}})
 	case agentdomain.PanelAtLimit:
 		end.Message = p.SavedSummary()
 	case agentdomain.PanelStopped:
@@ -80,7 +80,7 @@ func (s *sess) reviewProgress(p agentdomain.PanelProgress) {
 	now := time.Now()
 	for _, r := range p.Rows {
 		u := s.reviewRow(s.reviews, r)
-		text := s.a.cfg.Sanitizer.Sanitize(r.Result())
+		text := s.a.cfg.Sanitizer.Prose(r.Result())
 		last, sent := s.rows[r.ID]
 		if notice, waiting := r.Waiting.Notice(now); waiting && r.Waiting != last.waiting {
 			waits = append(waits, u.Title+": "+notice)

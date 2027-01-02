@@ -24,7 +24,7 @@ func (rn *run) summarize(end domain.RunEnd) domain.RunEnd {
 	if err := rn.record(session.Entry{Type: session.RecordLimitSummary, Text: domain.LimitSummaryText}); err != nil {
 		return journalEnd(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(domain.LimitSummaryText, nil))
+	rn.sayFrom(conversation.SpeakerZest, domain.LimitSummaryText)
 	resp, failed, ok := rn.request(summaryRequest)
 	if !ok {
 		if failed.Reason == domain.EndCancelled {

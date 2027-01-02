@@ -22,6 +22,7 @@ type pastPrompt struct {
 	unlabeled []pastedText
 	paths     []string
 	places    []session.PromptPlace
+	old       bool
 }
 
 func (p *pastPrompt) addPlaces(places []session.PromptPlace) {

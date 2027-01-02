@@ -15,10 +15,10 @@ var askingDoors = []DoorKind{DoorExec, DoorFilesWrite, DoorHTTP, DoorNetConnect,
 var readOnlyClosed = []DoorKind{DoorExec, DoorFilesWrite, DoorHTTP, DoorNetConnect, DoorNetListen}
 
 func (c ExtensionCall) open(kinds []DoorKind) []Door {
-	return slices.DeleteFunc(c.OpenDoors(), func(d Door) bool { return !slices.Contains(kinds, d.Kind) })
+	return slices.DeleteFunc(c.openDoors(), func(d Door) bool { return !slices.Contains(kinds, d.Kind) })
 }
 
-func (c ExtensionCall) OpenDoors() []Door {
+func (c ExtensionCall) openDoors() []Door {
 	if c.Holds == nil {
 		return nil
 	}
@@ -34,6 +34,8 @@ func (c ExtensionCall) OpenDoors() []Door {
 func (h *ExtensionHolds) BuilderOnly() bool {
 	return h != nil && slices.ContainsFunc(h.Doors, func(d Door) bool { return d.Kind != DoorEnv && slices.Contains(askingDoors, d.Kind) })
 }
+
+func (c ExtensionCall) DoorsInQuestion() string { return DoorNames(c.openDoors()) }
 
 func (c ExtensionCall) AskingDoors() []Door { return c.open(askingDoors) }
 

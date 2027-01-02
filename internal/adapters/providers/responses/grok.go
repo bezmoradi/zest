@@ -1,12 +1,13 @@
 package responses
 
 import (
+	"context"
 	"encoding/json/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -27,7 +28,7 @@ var Grok = &Service{
 	APIKeyEnv:      "XAI_API_KEY",
 	Efforts:        grokEfforts,
 	Images:         OpenAI.Images,
-	Models: []wire.ModelChoice{
+	Models: []domain.ModelChoice{
 		{ID: "grok-4.7", Name: "Grok 4.7", Strength: "The most capable"},
 		{ID: "grok-4.6", Name: "Grok 4.6", Strength: "Very capable"},
 		{ID: "grok-4.5", Name: "Grok 4.5", Strength: "Capable"},
@@ -42,6 +43,8 @@ var Grok = &Service{
 	reported:           grokCost,
 	failureKind:        grokFailure,
 	keyRefusal:         grokKeyRefusal,
+	offered:            grokOffered,
+	names:              func(model string) bool { return strings.HasPrefix(model, "grok-") },
 }
 
 func grokCache(_, conversation string) cacheFields {
@@ -49,10 +52,7 @@ func grokCache(_, conversation string) cacheFields {
 }
 
 func grokCost(u *apiUsage) (float64, bool) {
-	if u.CostTicks == nil {
-		return 0, false
-	}
-	return *u.CostTicks / ticksPerUSD, true
+	return u.CostTicks.usd / ticksPerUSD, u.CostTicks.told
 }
 
 func grokFailure(e apiError) (domain.ErrorKind, bool) {
@@ -107,14 +107,38 @@ func grokPrice(m grokModel) (price, bool) {
 		cached = m.CacheRead
 	}
 	for _, listed := range []*int64{m.Input, m.Output, cached} {
-		if *listed < 0 || *listed > dearestTokenUSD*microUSDPerUSD*tokensPerPrice/grokPriceUnit {
+		if !domain.BelievableTokenPrice(float64(*listed)*grokPriceUnit/microUSDPerUSD, tokensPerPrice) {
 			return price{}, false
 		}
 	}
 	return price{input: *m.Input * grokPriceUnit, written: *m.Input * grokPriceUnit, cached: *cached * grokPriceUnit, output: *m.Output * grokPriceUnit}, true
 }
 
-func grokModels(list []byte) ([]Model, error) {
+func grokOffered(ctx context.Context, a *Adapter) ([]domain.ModelChoice, error) {
+	list, err := a.modelList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.keepModels(list); err != nil {
+		return nil, err
+	}
+	listed, err := grokList(list.body)
+	if err != nil {
+		return nil, list.unreadable(err)
+	}
+	offered := make([]domain.ModelChoice, 0, len(listed))
+	for _, m := range listed {
+		plain := ""
+		if at := slices.IndexFunc(a.service.Models, func(c domain.ModelChoice) bool { return slices.Contains(m.Aliases, c.ID) }); at >= 0 {
+			plain = a.service.Models[at].ID
+		}
+		facts, _ := a.known(m.ID)
+		offered = append(offered, domain.ModelChoice{ID: m.ID, Plain: plain, Unpriced: facts.pricing.assumed || !facts.pricing.known, Free: facts.pricing.free()})
+	}
+	return offered, nil
+}
+
+func grokList(list []byte) ([]grokModel, error) {
 	var answer struct {
 		Data []grokModel `json:"data"`
 	}
@@ -124,11 +148,16 @@ func grokModels(list []byte) ([]Model, error) {
 	if answer.Data == nil {
 		return nil, errNoDataList
 	}
+	return slices.DeleteFunc(answer.Data, func(m grokModel) bool { return m.Input == nil || m.Output == nil }), nil
+}
+
+func grokModels(list []byte) ([]Model, error) {
+	listed, err := grokList(list)
+	if err != nil {
+		return nil, err
+	}
 	var models []Model
-	for _, m := range answer.Data {
-		if m.Input == nil || m.Output == nil {
-			continue
-		}
+	for _, m := range listed {
 		p, known := grokPrice(m)
 		window := m.Context
 		if m.LongFrom > 0 {
@@ -139,9 +168,8 @@ func grokModels(list []byte) ([]Model, error) {
 				ID:      id,
 				window:  window,
 				efforts: effortsAmong(grokEfforts, m.Can.Efforts),
-				tools:   true,
+				tools:   domain.ToolsListed,
 				vision:  true,
-				search:  true,
 				noGIF:   true,
 				pricing: pricing{known: known, price: p, searchMicroUSD: grokSearchMicroUSD},
 			})

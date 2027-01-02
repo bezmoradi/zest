@@ -126,8 +126,8 @@ scenarios:
             "$.entries[0].body.tools[7].name": shell_stop
             "$.entries[0].body.tools[8].name": shell_watch
             "$.entries[0].body.tools[9].name": notes
-            "$.entries[0].body.tools[12].name": web_search
-            "$.entries[0].body.tools[13].name": web_fetch
+            "$.entries[0].body.tools[13].name": web_search
+            "$.entries[0].body.tools[14].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -137,8 +137,8 @@ scenarios:
             "$.entries[1].body.tools[7].name": shell_stop
             "$.entries[1].body.tools[8].name": shell_watch
             "$.entries[1].body.tools[9].name": notes
-            "$.entries[1].body.tools[12].name": web_search
-            "$.entries[1].body.tools[13].name": web_fetch
+            "$.entries[1].body.tools[13].name": web_search
+            "$.entries[1].body.tools[14].name": web_fetch
             "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}", cache_control: { type: ephemeral } }] }
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].role": user
@@ -146,7 +146,7 @@ scenarios:
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].type": text
           absent: ["$.entries[0].body.tool_choice", "$.entries[1].body.tool_choice"]
-          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
+          length: { "$.entries[0].body.tools": 15, "$.entries[1].body.tools": 15, "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
           contains:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
 
@@ -505,11 +505,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*the run reached its max_run_cost_usd limit; asking the model for a short summary, with no tools.*◆(?:\x1b\[[0-9;:]*m|[ ])*Session summary lsum08 for ${run.id}.*stopped at a limit \(max_run_cost_usd\).*\x07.*' }
       - id: export
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/export lsum08-${run.id}.md\r" }
         expect: { equal: { $.closed: false } }
       - id: exported
@@ -744,7 +743,7 @@ scenarios:
             "$.entries[0].body.tools[7].name": shell_stop
             "$.entries[0].body.tools[8].name": shell_watch
             "$.entries[0].body.tools[9].name": notes
-            "$.entries[0].body.tools[12].type": web_search
+            "$.entries[0].body.tools[13].type": web_search
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -754,12 +753,12 @@ scenarios:
             "$.entries[1].body.tools[7].name": shell_stop
             "$.entries[1].body.tools[8].name": shell_watch
             "$.entries[1].body.tools[9].name": notes
-            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[1].body.tools[13].type": web_search
             "$.entries[1].body.input[1].content": "Stop after one reply lsum11 for ${run.id}"
             "$.entries[1].body.input[2].type": function_call
             "$.entries[1].body.input[3].type": function_call_output
             "$.entries[1].body.input[4].role": user
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.input": 5 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.input": 5 }
           contains:
             "$.entries[1].body.input[4].content": ["reached a limit", "no more tools can run", "short summary"]

@@ -56,6 +56,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.notice("info", ev.Text)
 	case agentdomain.EventWaiting:
 		s.notice("info", agentdomain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
+	case agentdomain.EventHelpersWaiting:
+		s.notice("info", agentdomain.HelpersWaitingNotice(ev.HelpersLeft))
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
 	case agentdomain.EventExtensionRun:
@@ -96,7 +98,7 @@ func (s *sess) delta(ev agentdomain.Event) {
 	}
 	if s.message == "" {
 		s.message = "agent-" + strconv.Itoa(s.responses+1)
-		s.stream = s.a.cfg.Sanitizer.NewStream()
+		s.stream = s.a.cfg.Sanitizer.NewProseStream()
 	}
 	clean := s.stream.Write([]byte(ev.Text))
 	id := s.message
@@ -131,7 +133,7 @@ func (s *sess) assistantText(text string) {
 	s.message, s.stream = "", nil
 	id := "agent-" + strconv.Itoa(s.responses)
 	s.mu.Unlock()
-	s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: id, Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(text)}}})
+	s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: id, Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Prose(text)}}})
 }
 
 func (s *sess) endMessage() {
@@ -159,16 +161,20 @@ func (s *sess) toolRequested(callID, parent string, action permission.Action) {
 }
 
 func (s *sess) describe(callID string, action permission.Action) toolCallUpdate {
-	reveal := s.a.cfg.Sanitizer.Reveal
+	reveal, line := s.a.cfg.Sanitizer.Reveal, s.a.cfg.Sanitizer.RevealLine
 	u := toolCallUpdate{ToolCallID: callID, Name: reveal(action.Tool)}
 	switch action.Kind {
 	case permission.ActionCommand:
 		u.Kind, u.Title = "execute", commandTitle(reveal(action.Command))
-		u.RawInput = map[string]any{"command": reveal(action.Command)}
+		raw := map[string]any{"command": reveal(action.Command)}
 		if action.Background {
 			u.Title = "In the background: " + u.Title
-			u.RawInput = map[string]any{"command": reveal(action.Command), "background": true}
+			raw["background"] = true
 		}
+		if action.Input.Given() {
+			raw["stdin"] = reveal(action.Input.Hidden)
+		}
+		u.RawInput = raw
 	case permission.ActionShell:
 		u.Kind, u.Title = "execute", action.Tool+" "+reveal(action.Shell.ID)
 		u.RawInput = map[string]string{"id": reveal(action.Shell.ID)}
@@ -182,7 +188,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.RawInput = map[string]any{"path": reveal(e.Path), "old_text": e.OldText, "new_text": e.NewText}
 		u.Content = []any{editDiff(e)}
 	case permission.ActionSkill:
-		u.Kind, u.Title = "read", "Read "+reveal(action.Skill.File)+" of skill "+reveal(action.Skill.Name)
+		u.Kind, u.Title = "read", "Read "+line(action.Skill.File)+" of skill "+line(action.Skill.Name)
 		u.RawInput = map[string]string{"name": reveal(action.Skill.Name), "file": reveal(action.Skill.File)}
 	case permission.ActionRead:
 		r := action.Read
@@ -193,6 +199,13 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		t := action.Toolbox
 		u.Kind, u.Title = "search", firstLine(reveal(t.Describe()))
 		u.RawInput = map[string]any{"operation": t.Operation, "query": reveal(t.Query), "server": reveal(t.Group), "tool": reveal(t.Tool), "page": t.Page}
+	case permission.ActionQuestion:
+		u.Kind, u.Title = "other", "Ask you: "+firstLine(reveal(action.Question))
+		choices := make([]string, 0, len(action.Choices.List()))
+		for _, c := range action.Choices.List() {
+			choices = append(choices, reveal(c.Line()))
+		}
+		u.RawInput = map[string]any{"question": reveal(action.Question), "choices": choices}
 	case permission.ActionNotes:
 		u.Kind, u.Title = "think", "Update the session notes"
 		u.RawInput = map[string]string{"text": reveal(action.Notes)}
@@ -225,6 +238,9 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	case permission.ActionBuildReport:
 		u.Kind, u.Title = "other", "Report on the build"
 		u.RawInput = map[string]any{}
+	case permission.ActionBuildMessage:
+		u.Kind, u.Title = "other", "Correct the builder: "+firstLine(reveal(action.Task))
+		u.RawInput = map[string]string{"text": reveal(action.Task)}
 	case permission.ActionBuildDiff:
 		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
 		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}
@@ -392,6 +408,10 @@ func (s *sess) usage(u conversation.Usage, aside bool) {
 
 func (s *sess) hookRun(h agentdomain.HookRun) {
 	if h.Status == agentdomain.HookPassed {
+		return
+	}
+	if h.Status == agentdomain.HookAsked {
+		s.notice("info", h.Question())
 		return
 	}
 	text := fmt.Sprintf("the %s hook %s did not pass", h.Hook.Event, strings.Join(h.Hook.Command, " "))

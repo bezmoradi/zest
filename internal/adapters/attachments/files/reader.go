@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,23 +20,33 @@ type Reader struct{}
 
 var _ ports.ImageFiles = Reader{}
 
-func (Reader) ReadImage(path string, limit int64) ([]byte, error) {
+func (Reader) ReadImage(path string) ([]byte, error) {
 	full, err := expand(path)
 	if err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(full, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, err
+		return nil, unopened(err)
 	}
-	data, readErr := read(f, limit)
+	data, readErr := read(f)
 	if closeErr := f.Close(); readErr == nil && closeErr != nil {
 		return nil, closeErr
 	}
 	return data, readErr
 }
 
-func read(f *os.File, limit int64) ([]byte, error) {
+func unopened(err error) error {
+	switch {
+	case errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG), errors.Is(err, syscall.EBADF):
+		return fs.ErrNotExist
+	case errors.Is(err, syscall.ELOOP), errors.Is(err, syscall.ENXIO), errors.Is(err, syscall.EOPNOTSUPP):
+		return conversation.ErrNotFile
+	}
+	return err
+}
+
+func read(f *os.File) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -51,16 +62,16 @@ func read(f *os.File, limit int64) ([]byte, error) {
 	if conversation.SniffImage(head[:n]) == "" {
 		return nil, conversation.ErrNotImage
 	}
-	if info.Size() > limit {
-		return nil, fmt.Errorf("%w (%s, more than %s)", conversation.ErrFileTooBig, conversation.FormatSize(int(info.Size())), conversation.FormatSize(int(limit)))
+	if err := conversation.CheckImageFile(info.Size()); err != nil {
+		return nil, err
 	}
-	rest, err := io.ReadAll(io.LimitReader(f, limit+1-int64(n)))
+	rest, err := io.ReadAll(io.LimitReader(f, conversation.MaxImageFileBytes+1-int64(n)))
 	if err != nil {
 		return nil, err
 	}
 	data := append(head[:n], rest...)
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%w (it grew past %s while Zest read it)", conversation.ErrFileTooBig, conversation.FormatSize(int(limit)))
+	if err := conversation.CheckImageRead(data); err != nil {
+		return nil, err
 	}
 	return data, nil
 }

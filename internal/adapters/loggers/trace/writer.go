@@ -74,10 +74,6 @@ func (w *Writer) Trace(kind string, fields ...any) {
 func (w *Writer) Start(sessionID string, fields ...any) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.closeFile(); err != nil {
-		return err
-	}
-	w.earlier, w.err = errors.Join(w.earlier, w.err), nil
 	path := FilePath(w.folder, sessionID)
 	f, err := os.OpenFile(path, openFlags, fileMode)
 	if err != nil {
@@ -92,7 +88,9 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 	if err := endLine(f); err != nil {
 		return errors.Join(fmt.Errorf("ending the last line of the trace file %s: %w", path, err), f.Close())
 	}
-	w.file, w.path, w.session, w.seen = f, path, sessionID, writtenMessages(f)
+	seen := writtenMessages(f)
+	w.earlier, w.err = errors.Join(w.earlier, w.err, w.closeFile()), nil
+	w.file, w.path, w.session, w.seen = f, path, sessionID, seen
 	w.write(record{at: time.Now().UTC(), kind: "session", fields: fields})
 	pending := w.pending
 	w.pending, w.pendingSz = nil, 0

@@ -388,6 +388,6 @@ func (rn *run) extensionShown(text string) string {
 	return domain.ExtensionShown(rn.hideAsShown(text))
 }
 
-func (rn *run) hideAsShown(text string) string {
-	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, rn.cfg.HiddenKeys()) }, rn.deps.Sanitizer.Sanitize)
+func (r *Runner) hideAsShown(text string) string {
+	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, r.cfg.HiddenKeys()) }, r.deps.Sanitizer.Sanitize)
 }

@@ -41,7 +41,3 @@ func WebNow(messages []Message, declared bool) bool {
 func Answered(messages []Message) bool {
 	return slices.ContainsFunc(messages, func(m Message) bool { return m.Role == RoleAssistant })
 }
-
-func WebCanChange(messages []Message, declared, on bool) bool {
-	return !on || WebAtStart(messages, declared) || !Answered(messages)
-}

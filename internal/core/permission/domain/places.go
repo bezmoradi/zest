@@ -24,8 +24,27 @@ var protectedPairs = [][2]string{
 type Places struct {
 	Home      string
 	Own       []string
-	Originals []string
+	Agents    []string
 	Config    ConfigFiles
+	Respelled func(path string, folders []string) (string, bool)
+	Real      func(path string) string
+}
+
+func (p Places) Spellings(paths ...string) []string {
+	known := append(slices.Clone(p.Own), p.Home)
+	for _, path := range paths {
+		if below, found := p.respelled(path, known); found && !slices.Contains(paths, below) {
+			paths = append(paths, below)
+		}
+	}
+	return paths
+}
+
+func (p Places) respelled(path string, folders []string) (string, bool) {
+	if p.Respelled == nil || !filepath.IsAbs(path) {
+		return "", false
+	}
+	return p.Respelled(path, folders)
 }
 
 func (p Places) OwnFolder(path string) bool {
@@ -56,6 +75,34 @@ func pairAt(parts []string, i int, pairs [][2]string) bool {
 	return slices.ContainsFunc(pairs, func(pair [2]string) bool {
 		return SameName(parts[i], pair[0]) && SameName(parts[i+1], pair[1])
 	})
+}
+
+func (p Places) EditAsks(edit EditChange) string {
+	if slices.ContainsFunc(p.Spellings(edit.Path, edit.Target), p.OwnFolder) {
+		return changesOwnSettings
+	}
+	return ""
+}
+
+func (p Places) ExtensionWriteAsks(edit EditChange) string {
+	paths := p.Spellings(edit.Path, edit.Target)
+	why := ""
+	switch {
+	case p.EditAsks(edit) != "":
+		return AsksBecause(changesOwnSettings)
+	case edit.Location == LocationProtected, slices.ContainsFunc(paths, inRepositoryFolder):
+		why = AsksProtected
+	case slices.ContainsFunc(paths, func(path string) bool { return homeSettings(path, p.Home) }):
+		why = AsksHomeSettings
+	case slices.ContainsFunc(paths, SecretName):
+		why = AsksSecret
+	case edit.ReadOnly:
+		return AsksReadOnly
+	}
+	if why != "" && edit.ReadOnly {
+		why += detailSeparator + readOnlyFile
+	}
+	return why
 }
 
 func ExtensionInside(roots []string, paths ...string) bool {

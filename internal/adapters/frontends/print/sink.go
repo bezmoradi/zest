@@ -19,6 +19,8 @@ type Config struct {
 	Stdout    io.Writer
 	Stderr    io.Writer
 	Sanitizer contracts.Sanitizer
+	Config    string
+	ForModel  bool
 }
 
 type Sink struct {
@@ -145,6 +147,8 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		return progress(line)
 	case domain.EventWaiting:
 		return progress("zest: " + domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
+	case domain.EventHelpersWaiting:
+		return progress("zest: " + domain.HelpersWaitingNotice(ev.HelpersLeft))
 	case domain.EventOutputLimitContinue:
 		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:
@@ -178,11 +182,11 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionEdit:
 		return "✎ " + s.editPath(a.Edit)
 	case permission.ActionSkill:
-		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
+		return "» skill " + strings.TrimSpace(s.line(a.Skill.Name)+" "+s.line(a.Skill.File))
 	case permission.ActionMCP:
-		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
+		return "❖ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
 	case permission.ActionExtension:
-		return "⚙ extension " + s.exact(a.Extension.Entry) + " · " + s.exact(a.Extension.Tool) + " " + strings.ReplaceAll(s.exact(a.Extension.Input), "\n", " ")
+		return "❖ extension " + s.exact(a.Extension.Entry) + " · " + s.exact(a.Extension.Tool) + " " + strings.ReplaceAll(s.exact(a.Extension.Input), "\n", " ")
 	case permission.ActionRead:
 		return "» read " + s.line(a.Read.Shown)
 	case permission.ActionShell:
@@ -192,7 +196,9 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionNotes:
 		return "» notes"
 	case permission.ActionBuild:
-		return "⚒ build " + s.firstLine(a.Task)
+		return "⊞ build " + s.firstLine(a.Task)
+	case permission.ActionBuildMessage:
+		return "» build_message " + s.firstLine(a.Task)
 	case permission.ActionBuildDiff:
 		return strings.TrimSpace("» build_diff " + s.line(a.DiffPath))
 	case permission.ActionBuildReport:
@@ -202,7 +208,7 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionSearch:
 		return "» search " + s.line(a.Search.Describe(a.Read.Shown))
 	case permission.ActionCommand:
-		line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+		line := "► " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 		if a.Background {
 			line += "\n  (in the background)"
 		}

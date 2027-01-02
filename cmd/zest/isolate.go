@@ -21,11 +21,14 @@ import (
 
 const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
-	isolateNoticeFormat = "--isolate is on: commands run without asking in a %s container, with no network and only this folder; they can change files here and read .env; /undo can't bring back files git ignores"
+	isolateNoticeFormat = "`--isolate` is on: commands run without asking in a %s container, with no network and only this folder; they can change files here and read .env; `/undo` can't bring back files git ignores"
 	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
-	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so git commands on that repository fail."
+	outsideRepoHint     = "which commands under `--isolate` can't see, so git commands on that repository fail."
+	outsideRepoFormat   = "this folder's git repository is outside it, at %s, " + outsideRepoHint
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
+
+var isolateHints = []string{"`--isolate` is on: ", "; `/undo` can't bring back files git ignores", outsideRepoHint}
 
 type isolateOptions struct {
 	isolate    bool
@@ -54,20 +57,21 @@ func (iso isolateOptions) resumeFlags(cfg configs.Config) string {
 
 func (iso isolateOptions) resumeCommandOf(cfg configs.Config) func(id string) string {
 	flags := iso.resumeFlags(cfg)
-	return func(id string) string { return resumeCommand(flags, id) }
+	return func(id string) string { return "`" + resumeCommand(flags, id) + "`" }
 }
 
 func resumeCommand(flags, id string) string {
 	return "zest " + flags + "--resume " + id
 }
 
-func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, tell func(string) error, logger contracts.Logger) (shell, error) {
+func selectShell(ctx context.Context, iso isolateOptions, config func() configs.Config, root string, kills *killSwitch, tell func(string) error, logger contracts.Logger) (shell, error) {
+	cfg := config()
 	if !iso.isolate {
 		return newShell(ctx, cfg, root, kills, logger)
 	}
 	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey, Escapes: ansi.NextInEscape})
 	sh := shell{isolated: true, forget: []func(){kills.add(host.KillActive)}}
-	runner, err := startContainer(ctx, iso, cfg, root, host, tell)
+	runner, err := startContainer(ctx, iso, config, root, host, tell)
 	if err != nil {
 		sh.release()
 		return shell{}, err
@@ -94,7 +98,8 @@ func isolateExit(err error) int {
 	return agentdomain.ExitError
 }
 
-func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner, tell func(string) error) (*container.Runner, error) {
+func startContainer(ctx context.Context, iso isolateOptions, config func() configs.Config, root string, host *local.Runner, tell func(string) error) (*container.Runner, error) {
+	cfg := config()
 	if _, err := host.Describe(ctx); err != nil {
 		return nil, fmt.Errorf(isolateRefusal, unusableShell(err))
 	}
@@ -105,7 +110,7 @@ func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config,
 	runner, err := container.Start(ctx, container.Config{
 		Image:       iso.image,
 		SessionRoot: root,
-		Env:         commandEnv(cfg),
+		Env:         childEnv(config),
 		Host:        host,
 		Guarded:     guarded,
 		Private:     zestFolders(cfg.Paths),
@@ -158,11 +163,11 @@ func (sh shell) outsideRepoNotices(sanitizer contracts.Sanitizer) []string {
 	return []string{fmt.Sprintf(outsideRepoFormat, sanitizer.Reveal(sh.outsideRepo))}
 }
 
-func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
+func isolateInspector(iso isolateOptions, config func() configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
 	if !iso.isolate {
 		return inner
 	}
-	return container.NewInspector(container.InspectorConfig{Inner: inner, SessionRoot: root, Env: commandEnv(cfg)})
+	return container.NewInspector(container.InspectorConfig{Inner: inner, SessionRoot: root, Env: childEnv(config)})
 }
 
 func isolateApprover(iso isolateOptions, inner permissionports.Approver) permissionports.Approver {
@@ -176,5 +181,5 @@ func promptOS(iso isolateOptions) string {
 	if !iso.isolate {
 		return runtime.GOOS
 	}
-	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; nothing outside a command's container reaches a server started in it, neither the user's browser nor another command, so run a server and what uses it in one command, and never tell the user to open its address; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user; never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
+	return "linux, inside a container (`zest --isolate`): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; nothing outside a command's container reaches a server started in it, neither the user's browser nor another command, so run a server and what uses it in one command, and never tell the user to open its address; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user; never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which `/undo` can't bring back when git ignores them, so tell the user which package is missing instead"
 }

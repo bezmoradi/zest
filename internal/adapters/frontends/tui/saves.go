@@ -12,7 +12,6 @@ import (
 const (
 	slowSave       = time.Second
 	slowSaveNotice = "still saving; when another process holds the config file, Zest waits for it, up to 10 seconds"
-	panelSaving    = "saving · Esc to stop"
 )
 
 type saveJob struct {
@@ -21,6 +20,8 @@ type saveJob struct {
 	work    func(ctx context.Context) error
 	done    func(err error)
 	slow    string
+	waited  bool
+	quiet   bool
 	started bool
 }
 
@@ -47,7 +48,9 @@ func (job *saveJob) then(next func()) {
 }
 
 func (m *model) startSave() tea.Cmd {
-	if len(m.saves) == 0 || m.saves[0].started {
+	m.explainQuietSave()
+	opens := m.opening != nil && m.opening.begun
+	if len(m.saves) == 0 || m.saves[0].started || opens && !m.quitting {
 		return nil
 	}
 	job := m.saves[0]
@@ -65,9 +68,25 @@ func (m *model) onSaved(msg savedMsg) {
 }
 
 func (m *model) onSlowSave(msg slowSaveMsg) {
-	if slices.Contains(m.saves, msg.job) && (m.panel == nil || m.panel.note != connectLeave) {
-		m.commitInfo([]span{{msg.job.slow, m.th.muted}})
+	switch {
+	case !slices.Contains(m.saves, msg.job):
+	case msg.job.quiet:
+		msg.job.waited = true
+	case m.panel == nil || m.panel.note != connectLeave:
+		m.commitNote(msg.job.slow, asDetail)
 	}
+}
+
+func (m *model) explainQuietSave() {
+	if len(m.saves) == 0 || !m.saves[0].quiet || !m.saves[0].waited {
+		return
+	}
+	userWaits := func(job *saveJob) bool { return !job.quiet }
+	if !m.quitting && !slices.ContainsFunc(m.saves[1:], userWaits) {
+		return
+	}
+	m.saves[0].quiet = false
+	m.commitNote(m.saves[0].slow, asDetail)
 }
 
 func (m *model) stopSaves() {
@@ -76,20 +95,20 @@ func (m *model) stopSaves() {
 	}
 }
 
-func (m *model) saveChoice(when string, shown []span, save func(ctx context.Context) error) *saveJob {
+func (m *model) saveChoice(when string, shown []cell, save func(ctx context.Context) error) *saveJob {
 	use := m.takeUse()
 	return m.save(save, func(err error) {
 		if err != nil {
-			m.commitWarning(shownText(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
+			m.commitWarning(shownText(shown) + when + ", but it couldn't be saved: " + m.errorText(m.inNames(err)))
 			return
 		}
 		m.countUse(use)
-		m.commitChoice(when, append(slices.Clone(shown), span{savedLine(when), m.th.muted})...)
+		m.commitChoice(when, append(slices.Clone(shown), cell{savedLine(when), asDetail})...)
 		m.noteSaved("")
 	})
 }
 
-func shownText(parts []span) string {
+func shownText(parts []cell) string {
 	var text strings.Builder
 	for _, s := range parts {
 		text.WriteString(s.text)
@@ -105,12 +124,12 @@ func (m *model) saveInPanel(note string, work func(ctx context.Context) error, d
 		switch {
 		case p.typed && stopped:
 			m.panelLeft(p)
-			m.commitInfo([]span{{panelTypedStop, m.th.muted}})
+			m.commitNote(panelTypedStop, asDetail)
 		case p.typed:
 			m.panelLeft(p)
-			m.commitFailure(err, "")
+			m.commitFailure(m.inNames(err), "")
 		case !stopped:
-			p.problem = m.sanitize(err.Error())
+			p.problem = m.errorText(m.inNames(err))
 		}
 	})
 }

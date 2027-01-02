@@ -31,16 +31,16 @@ const (
 var localCommands = []availableCommand{
 	{Type: "command", Name: commandCompact, Description: "Summarize the conversation so far to free context, keeping what the optional focus names.", Input: &commandInput{Hint: "what the summary should keep (optional)"}},
 	{Type: "command", Name: commandRetry, Description: "Send the request whose answer was discarded again."},
-	{Type: "command", Name: commandReview, Description: "One adversarial reviewer tries to break your uncommitted work or branch.", Input: &commandInput{Hint: "where the reviewer should start (optional)"}},
+	{Type: "command", Name: commandReview, Description: "One adversarial reviewer tries to break your change or a file.", Input: &commandInput{Hint: "uncommitted, a file, or where the reviewer should start (optional)"}},
 	{Type: "command", Name: commandAgent, Description: "Run one of your agents in a conversation of its own, or list them.", Input: &commandInput{Hint: "an agent's name and its task"}},
 }
 
 const (
 	waitsNotice    = "This message waits until the run that is active ends; if you cancel that run, send the message again."
-	terminalNotice = "/%s is a command of Zest's terminal session, so nothing was sent to the model. %s"
+	terminalNotice = "`/%s` is a command of Zest's terminal session, so nothing was sent to the model. %s"
 	resumeAdvice   = "To use it, close this session in the editor and run %s in a terminal."
-	startAdvice    = "To use it, run zest in this folder in a terminal; this session has no message yet, so there is nothing to resume."
-	configAdvice   = "To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
+	startAdvice    = "To use it, run `zest` in this folder in a terminal; this session has no message yet, so there is nothing to resume."
+	configAdvice   = "To use it, run `zest` in this folder in a terminal; this session can stay open. A change applies here once the editor starts `zest acp` again."
 	optionAdvice   = "Here it is one of the session's options in the editor."
 	listAdvice     = "Here the saved sessions are in the editor's session list, if it has one."
 	exitAdvice     = "To end this session, close it in the editor."
@@ -48,28 +48,25 @@ const (
 )
 
 var commandAdvice = map[string]string{
-	"allowlist-defaults": configAdvice,
-	"autopilot":          optionAdvice,
-	"clear":              screenAdvice,
-	"effort":             optionAdvice,
-	"exit":               exitAdvice,
-	"extensions":         configAdvice,
-	"help":               "The commands that work here are /agent, /compact, /retry, /review and the skills that start with a slash.",
-	"hooks":              configAdvice,
-	"model":              optionAdvice,
-	"new":                "To start a new session, start one in the editor.",
-	"permissions":        configAdvice,
-	"queue":              "Here a message sent during a run waits until the run ends, so send it without /queue.",
-	"quit":               exitAdvice,
-	"read-only":          "Here it is set when the editor starts zest acp, with --read-only.",
-	"reload":             "Here Zest reads config.toml when the editor starts zest acp, so start it again after a change.",
-	"resume":             listAdvice,
-	"sessions":           listAdvice,
-	"settings":           configAdvice,
-	"shells":             "The background shells of this session end with it, so ask the model about them.",
-	"theme":              screenAdvice,
-	"update":             "To use it, run zest update in a terminal.",
-	"verbosity":          screenAdvice,
+	"autopilot":   optionAdvice,
+	"clear":       screenAdvice,
+	"effort":      optionAdvice,
+	"exit":        exitAdvice,
+	"extensions":  configAdvice,
+	"help":        "The commands that work here are `/agent`, `/compact`, `/retry`, `/review` and the skills that start with a slash.",
+	"hooks":       configAdvice,
+	"model":       optionAdvice,
+	"new":         "To start a new session, start one in the editor.",
+	"permissions": configAdvice,
+	"queue":       "Here a message sent during a run waits until the run ends, so send it without `/queue`.",
+	"read-only":   "Here it is set when the editor starts `zest acp`, with `--read-only`.",
+	"reload":      "Here Zest reads config.toml when the editor starts `zest acp`, so start it again after a change.",
+	"sessions":    listAdvice,
+	"settings":    configAdvice,
+	"shells":      "The background shells of this session end with it, so ask the model about them.",
+	"theme":       screenAdvice,
+	"update":      "To use it, run `zest update` in a terminal.",
+	"verbosity":   screenAdvice,
 }
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
@@ -95,6 +92,9 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 		case <-ctx.Done():
 			s.withdraw(wait)
 			out = <-wait
+		}
+		if out.told != nil {
+			defer close(out.told)
 		}
 		a.conn.untrack(id)
 		if out.err != nil {
@@ -160,6 +160,7 @@ func (a *Agent) contentJob(blocks []jsontext.Value) (*job, error) {
 				lead = len(parts)
 			}
 			parts = append(parts, text.String())
+			j.byUser = append(j.byUser, text.String())
 			text.Reset()
 		}
 	}
@@ -202,7 +203,7 @@ func (a *Agent) contentJob(blocks []jsontext.Value) (*job, error) {
 			}
 			parts = append(parts, fmt.Sprintf("The editor linked this resource; read it with your tools if you need it: %s at %s", *b.Name, *b.URI))
 		default:
-			return nil, invalidParams("Invalid params: zest acp doesn't take %q content in a prompt; it takes text, image, resource and resource_link", b.Type)
+			return nil, invalidParams("Invalid params: `zest acp` doesn't take %q content in a prompt; it takes text, image, resource and resource_link", b.Type)
 		}
 	}
 	flush()
@@ -244,16 +245,16 @@ func (s *sess) command(j *job) error {
 	if !ok {
 		if skill, arguments, found := s.host.Skills.Command(j.line); found {
 			j.skill, j.arguments = skill, arguments
-		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) || s.a.cfg.SettingName(word) {
+		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) || s.a.cfg.SettingName(word) || agentdomain.CommandOwner(s.host.Extensions, word) != "" {
 			j.kind, j.command = jobTerminal, word
 		}
 		return nil
 	}
 	switch {
 	case !j.plain:
-		return invalidParams("Invalid params: /%s takes only text", name)
+		return invalidParams("Invalid params: `/%s` takes only text", name)
 	case name == commandRetry && strings.TrimSpace(input) != "":
-		return invalidParams("Invalid params: /%s takes no input", name)
+		return invalidParams("Invalid params: `/%s` takes no input", name)
 	case name == commandRetry:
 		j.kind = jobRetry
 		return nil
@@ -339,7 +340,7 @@ func (a *Agent) resource(i int, r *embeddedResource) (string, *conversation.Imag
 	}
 	if r.Text == nil {
 		if r.Blob == nil || r.MimeType == nil || !strings.HasPrefix(*r.MimeType, "image/") {
-			return "", nil, invalidParams("Invalid params: resource block %d holds binary data that isn't an image; zest acp takes text resources and images", i+1)
+			return "", nil, invalidParams("Invalid params: resource block %d holds binary data that isn't an image; `zest acp` takes text resources and images", i+1)
 		}
 		img, err := a.image(i, r.Blob, r.MimeType)
 		if err != nil {

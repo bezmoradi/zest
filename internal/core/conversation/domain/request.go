@@ -19,7 +19,12 @@ type ToolSpec struct {
 	Role        ToolRole
 	Runs        string
 	Opening     string
-	Build       string
+	Servers     []ToolServer
+}
+
+type ToolServer struct {
+	Name  string
+	Tools string
 }
 
 type ToolRole int
@@ -37,6 +42,7 @@ type Request struct {
 	Messages        []Message
 	MaxOutputTokens int
 	NoToolUse       bool
+	PauseCompacted  bool
 	Web             bool
 	Brief           bool
 	Effort          Effort
@@ -44,6 +50,7 @@ type Request struct {
 	Measured        Measured
 	Trace           TraceScope
 	OnWait          func(Wait)
+	OnQueue         func(waits bool)
 }
 
 type Measured struct {
@@ -62,6 +69,20 @@ func (r Request) Waits(cause ErrorKind, d time.Duration) {
 	if r.OnWait != nil {
 		r.OnWait(Wait{Cause: cause, For: d})
 	}
+}
+
+func (r Request) Queues(waits bool) {
+	if r.OnQueue != nil {
+		r.OnQueue(waits)
+	}
+}
+
+func (r Request) ToolsAtStart() []ToolSpec {
+	return ToolsAtStart(r.Messages, r.Tools)
+}
+
+func (r Request) ToolsNow() []ToolSpec {
+	return ToolsNow(r.Messages, r.Tools)
 }
 
 func (r Request) WebAtStart() bool {

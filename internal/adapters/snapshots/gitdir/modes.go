@@ -302,13 +302,26 @@ func fingerprint(info fs.FileInfo) stamp {
 }
 
 func (r *Repo) readNestedModes(reading modeReading) error {
-	for _, name := range r.leftOut {
+	repositories := slices.Clone(r.leftOut)
+	for _, rel := range r.LeftOut() {
+		holds, err := r.holdsGit(rel)
+		if err != nil {
+			return err
+		}
+		if holds {
+			repositories = append(repositories, rel+"/")
+		}
+	}
+	for _, name := range repositories {
 		info, err := lstatIn(r.root, name)
 		if errors.Is(err, fs.ErrPermission) || err == nil && info == nil {
 			continue
 		}
 		if err != nil {
 			return err
+		}
+		if !info.IsDir() {
+			continue
 		}
 		reading.modes[name] = pathMode{mode: info.Mode() & keptModeBits, unseen: true, nested: true}
 	}

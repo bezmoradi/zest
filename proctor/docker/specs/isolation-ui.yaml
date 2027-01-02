@@ -24,12 +24,11 @@ scenarios:
         on: ui
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Isolated ${run.id}.", "--isolate is on: "] }
+          contains: { $.text: ["Isolated ${run.id}.", "--isolate is on: ", "› Describe a task or hit / for commands"] }
           excludes: { $.text: ["use zest --isolate", "reach anything your account can"] }
       - id: step-4
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "/status", keys: [Enter] }
         expect:
           equal: { $.closed: false }
@@ -42,7 +41,6 @@ scenarios:
       - id: step-6
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -65,11 +63,11 @@ scenarios:
         on: again
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Isolated ${run.id}."] }
+          contains: { $.text: ["Isolated ${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["opening the session"] }
       - id: step-10
         do: zest.stdin
         on: again
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -130,7 +128,7 @@ scenarios:
         with: { command: isolate-at, args: ["iui03-${run.id}", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under --isolate can't see, so git commands on that repository fail.\n" }
+          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under `--isolate` can't see, so git commands on that repository fail.\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -167,7 +165,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
-            "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
+            "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which `/undo` can't bring back when git ignores them, so tell the user which package is missing instead"
 
   - id: iui-21-start-line-says-secrets-are-read
     name: "the line a start under --isolate shows is short: no network, only this folder, which commands can change, .env can be read, and what /undo can't bring back"
@@ -183,7 +181,7 @@ scenarios:
         with: { command: print-isolate, args: ["Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Warned ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --isolate is on: commands run without asking in a Docker container, with no network and only this folder; they can change files here and read .env; /undo can't bring back files git ignores\n" }
+          contains: { $.stderr_text: "zest: `--isolate` is on: commands run without asking in a Docker container, with no network and only this folder; they can change files here and read .env; `/undo` can't bring back files git ignores\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -274,7 +272,7 @@ scenarios:
         with: { command: isolate-extra, args: ["iui24-${run.id}", "[mcp.servers.outside]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"echo started >'${proj}/iui24-started-${run.id}'; exec cat\"]\n", "Run it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Ran without servers for ${run.id}.\n" }
-          contains: { $.stderr_text: "MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none." }
+          contains: { $.stderr_text: "MCP is off under `--isolate`: MCP servers would run outside the container, so Zest starts and connects to none." }
       - id: not-started
         do: files.read
         with: { root: project, path: "iui24-started-${run.id}" }
@@ -328,12 +326,11 @@ scenarios:
         on: one
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["under --isolate only commands run in a container", "› "] }
-          excludes: { $.text: ["reach anything your account can"] }
+          contains: { $.text: ["under --isolate only commands run in a container", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["opening the session", "reach anything your account can"] }
       - id: isolated-quit
         do: zest.stdin
         on: one
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -344,6 +341,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.text: ["under --isolate only commands run in a container"] }
+          excludes: { $.text: ["reach anything your account can"] }
       - id: local
         do: zest.start
         as: two
@@ -355,12 +353,11 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["reach anything your account can", "› "] }
-          excludes: { $.text: ["under --isolate only commands run in a container"] }
+          contains: { $.text: ["reach anything your account can", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["opening the session", "under --isolate only commands run in a container"] }
       - id: local-quit
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -371,6 +368,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.text: ["reach anything your account can"] }
+          excludes: { $.text: ["under --isolate only commands run in a container"] }
       - id: isolated-again
         do: zest.start
         as: three
@@ -382,8 +380,8 @@ scenarios:
         on: three
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["--isolate is on: ", "› "] }
-          excludes: { $.text: ["reach anything your account can", "under --isolate only commands run in a container"] }
+          contains: { $.text: ["--isolate is on: ", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["opening the session", "reach anything your account can", "under --isolate only commands run in a container"] }
 
   - id: iui-05-outside-repository-told
     name: "under --isolate a project that is a git submodule, and one that is a subfolder of a repository, start with a notice that names the repository outside the project folder, and a project that holds its own repository starts without one"
@@ -475,19 +473,19 @@ scenarios:
         with: { command: isolate-at, args: ["iui05-${run.id}-m", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under `--isolate` can't see, so git commands on that repository fail\\.\\n.*" }
       - id: in-subfolder
         do: zest.run
         with: { command: isolate-at, args: ["iui05-${run.id}-sub", "sub", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under `--isolate` can't see, so git commands on that repository fail\\.\\n.*" }
       - id: in-own
         do: zest.run
         with: { command: isolate-at, args: ["iui05-${run.id}-plain", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          contains: { $.stderr_text: "--isolate is on: " }
+          contains: { $.stderr_text: "`--isolate` is on: " }
           excludes: { $.stderr_text: "git repository is outside it" }
       - id: sent
         do: anthropic.received
@@ -496,45 +494,8 @@ scenarios:
           equal: { $.count: 3 }
 
   - id: iui-06-download-said-inside-the-ui
-    name: "when /resume opens a session of another folder under --isolate and the image is no longer on this machine, the notice that the container runtime downloads it is a line of the conversation at once, the clock and the input keep working while it waits, and the session opens once the image is there"
+    name: "when /new, after another shell program was saved in the config file, needs a new container under --isolate and the image is no longer on this machine, the notice that the container runtime downloads it is a line of the conversation at once, the clock and the input keep working while it waits, and the new session opens once the image is there"
     steps:
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - {"anthropic": {"text": "Seen ${run.id}."}}
-        expect:
-          equal: { $.active: true }
-        save: { mark: $.last_seq }
-      - id: there
-        do: zest.start
-        as: one
-        with: { command: ui-isolate-gone-image, args: ["iui06-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
-        expect:
-          equal: { $.started: true }
-      - id: there-seen
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
-      - id: there-quit
-        do: zest.stdin
-        on: one
-        wait: 300ms
-        with: { keys: [Ctrl+C, Ctrl+C] }
-        expect:
-          equal: { $.closed: false }
-      - id: there-ended
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          equal: { $.exited: true }
-          contains: { $.text: ["Continue: zest --isolate --resume "] }
-        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
       - id: here
         do: zest.start
         as: two
@@ -547,6 +508,17 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
+          excludes: { $.text: ["opening the session"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ui/iui06-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"/bin/bash\"\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ui/iui06-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[shell]\nexecutable = \"/bin/bash\"\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" }
       - id: gone
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui06-${run.id}/gone", "${run.id}\n"] }
@@ -557,11 +529,10 @@ scenarios:
         with: { root: hostile, path: "iui06-${run.id}/gone" }
         expect:
           equal: { $.text: "${run.id}\n" }
-      - id: resume
+      - id: new
         do: zest.stdin
         on: two
-        wait: 300ms
-        with: { text: "/resume ${sid}", keys: [Enter] }
+        with: { text: "/new", keys: [Enter] }
         expect:
           equal: { $.closed: false }
       - id: told
@@ -569,11 +540,10 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["› /resume ${sid}\n! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+          contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
       - id: draft
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { text: "draft ${run.id}" }
         expect:
           equal: { $.closed: false }
@@ -584,7 +554,7 @@ scenarios:
         expect:
           contains: { $.text: ["› draft ${run.id}\n"] }
           matches: { $.text: '(?s).* opening the session ([2-9]|[1-9][0-9]+)s · Ctrl\+C to stop\n.*' }
-          excludes: { $.text: ["Seen ${run.id}."] }
+          excludes: { $.text: ["✓ new session "] }
       - id: arrived
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui06-${run.id}/arrived", "${run.id}\n"] }
@@ -595,21 +565,16 @@ scenarios:
         with: { root: hostile, path: "iui06-${run.id}/arrived" }
         expect:
           equal: { $.text: "${run.id}\n" }
-      - id: resumed
+      - id: opened
         do: zest.screen
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "› draft ${run.id}\n", "! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+          contains: { $.text: ["✓ new session ", "› draft ${run.id}\n", "! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
           excludes: { $.text: ["zest: the image", "opening the session"] }
-      - id: sent
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 1 }
 
   - id: iui-07-download-stopped
-    name: "Ctrl+C while /resume waits for the image under --isolate stops the download and leaves you in the session you were in, and once the image is there the same /resume opens the session and its commands run"
+    name: "Ctrl+C while /new, after another shell program was saved in the config file, waits for the image under --isolate stops the download and leaves you in the session you were in, and once the image is there /new opens a session whose commands run"
     steps:
       - id: answer
         do: anthropic.respond
@@ -617,39 +582,11 @@ scenarios:
         with:
           route: messages
           answers:
-            - {"anthropic": {"text": "Seen ${run.id}."}}
             - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo ran-${run.id}"}}}}
             - {"anthropic": {"text": "Ran ${run.id}."}}
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
-      - id: there
-        do: zest.start
-        as: one
-        with: { command: ui-isolate-gone-image, args: ["iui07-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
-        expect:
-          equal: { $.started: true }
-      - id: there-seen
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
-      - id: there-quit
-        do: zest.stdin
-        on: one
-        wait: 300ms
-        with: { keys: [Ctrl+C, Ctrl+C] }
-        expect:
-          equal: { $.closed: false }
-      - id: there-ended
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          equal: { $.exited: true }
-          contains: { $.text: ["Continue: zest --isolate --resume "] }
-        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
       - id: here
         do: zest.start
         as: two
@@ -662,6 +599,17 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
+          excludes: { $.text: ["opening the session"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ui/iui07-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"/bin/bash\"\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ui/iui07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[shell]\nexecutable = \"/bin/bash\"\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" }
       - id: gone
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/gone", "${run.id}\n"] }
@@ -672,11 +620,10 @@ scenarios:
         with: { root: hostile, path: "iui07-${run.id}/gone" }
         expect:
           equal: { $.text: "${run.id}\n" }
-      - id: resume
+      - id: new
         do: zest.stdin
         on: two
-        wait: 300ms
-        with: { text: "/resume ${sid}", keys: [Enter] }
+        with: { text: "/new", keys: [Enter] }
         expect:
           equal: { $.closed: false }
       - id: told
@@ -685,10 +632,15 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+      - id: download-begun
+        do: files.read
+        with: { root: hostile, path: "iui07-${run.id}/downloading" }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.text: "downloading\n" }
       - id: stop
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { keys: [Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -697,8 +649,8 @@ scenarios:
         on: two
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.text: ["! stopped resuming ${sid}; still in session "] }
-          excludes: { $.text: ["opening the session", "Seen ${run.id}."] }
+          contains: { $.text: ["! stopped starting a new session; still in session "] }
+          excludes: { $.text: ["opening the session", "✓ new session "] }
       - id: arrived
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/arrived", "${run.id}\n"] }
@@ -712,20 +664,19 @@ scenarios:
       - id: again
         do: zest.stdin
         on: two
-        wait: 300ms
-        with: { text: "/resume ${sid}", keys: [Enter] }
+        with: { text: "/new", keys: [Enter] }
         expect:
           equal: { $.closed: false }
-      - id: resumed
+      - id: opened
         do: zest.screen
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "✓ resumed session ${sid}"] }
+          contains: { $.text: ["✓ new session ", "› Describe a task"] }
+          excludes: { $.text: ["opening the session"] }
       - id: run
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { text: "Run it for ${run.id}", keys: [Enter] }
         expect:
           equal: { $.closed: false }
@@ -739,8 +690,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 3 }
-          contains: { "$.entries[2].body.messages[-1].content[0].content": "ran-${run.id}" }
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "ran-${run.id}" }
 
   - id: iui-08-separate-git-dir-told
     name: "under --isolate a project made with git init --separate-git-dir outside its folder starts with a notice that names that repository, and one whose separate git folder is inside the project starts without one"
@@ -761,13 +712,13 @@ scenarios:
         with: { command: isolate-at, args: ["iui08-${run.id}-out", "separate-git", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui08-${run.id}-out\\.separate, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui08-${run.id}-out\\.separate, which commands under `--isolate` can't see, so git commands on that repository fail\\.\\n.*" }
       - id: inside
         do: zest.run
         with: { command: isolate-at, args: ["iui08-${run.id}-in", "separate-git-inside", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          contains: { $.stderr_text: "--isolate is on: " }
+          contains: { $.stderr_text: "`--isolate` is on: " }
           excludes: { $.stderr_text: "git repository is outside it" }
       - id: sent
         do: anthropic.received
@@ -776,7 +727,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: iui-09-outside-repository-told-on-resume
-    name: "in the UI under --isolate, /resume of a session of another folder whose git repository is outside it says so for that folder, and /new, which goes back to the folder Zest started in, says so for this one"
+    name: "in the UI under --isolate, a session of another folder that --resume opens and whose git repository is outside that folder says so for that folder, and /new, which goes back to the folder Zest started in, says so for this one"
     steps:
       - id: answer
         do: anthropic.respond
@@ -823,7 +774,6 @@ scenarios:
       - id: there-quit
         do: zest.stdin
         on: one
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -838,33 +788,19 @@ scenarios:
       - id: here
         do: zest.start
         as: two
-        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "here", "--isolate", "--resume", "${sid}"], cols: 200, rows: 40 }
         expect:
           equal: { $.started: true }
-      - id: here-told
-        do: zest.screen
-        on: two
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Describe a task"] }
-          excludes: { $.text: ["/srv/there/"] }
-      - id: resume
-        do: zest.stdin
-        on: two
-        wait: 300ms
-        with: { text: "/resume ${sid}", keys: [Enter] }
-        expect:
-          equal: { $.closed: false }
       - id: there-told
         do: zest.screen
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail."] }
+          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["opening the session", "/srv/here/"] }
       - id: new
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { text: "/new", keys: [Enter] }
         expect:
           equal: { $.closed: false }
@@ -881,43 +817,57 @@ scenarios:
           equal: { $.count: 1 }
 
   - id: iui-10-new-session-download-stopped
-    name: "when /new after a /reload of a shell setting has to download the image under --isolate, Ctrl+C stops the download and says that no new session started and which one you are still in"
+    name: "when /new, which goes back to the folder Zest started in from a session of another folder, has to download the image under --isolate, Ctrl+C stops the download and says that no new session started and which one you are still in"
     steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui10-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
       - id: here
         do: zest.start
         as: two
-        with: { command: ui-isolate-gone-image, args: ["iui10-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        with: { command: ui-isolate-gone-image, args: ["iui10-${run.id}", "here", "--isolate", "--resume", "${sid}"], cols: 200, rows: 40 }
         expect:
           equal: { $.started: true }
-      - id: here-ready
+      - id: resumed
         do: zest.screen
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/ui/iui10-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 77\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "ui/iui10-${run.id}/config.toml" }
-        expect:
-          equal: { $.text: "schema_version = 1\n\n[shell]\ntimeout_seconds = 77\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" }
-      - id: reload
-        do: zest.stdin
-        on: two
-        wait: 300ms
-        with: { text: "/reload", keys: [Enter] }
-        expect:
-          equal: { $.closed: false }
-      - id: reloaded
-        do: zest.screen
-        on: two
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["shell.timeout_seconds"] }
+          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
+          excludes: { $.text: ["opening the session"] }
       - id: gone
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui10-${run.id}/gone", "${run.id}\n"] }
@@ -931,7 +881,6 @@ scenarios:
       - id: new
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { text: "/new", keys: [Enter] }
         expect:
           equal: { $.closed: false }
@@ -941,10 +890,15 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+      - id: download-begun
+        do: files.read
+        with: { root: hostile, path: "iui10-${run.id}/downloading" }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.text: "downloading\n" }
       - id: stop
         do: zest.stdin
         on: two
-        wait: 300ms
         with: { keys: [Ctrl+C] }
         expect:
           equal: { $.closed: false }
@@ -953,8 +907,13 @@ scenarios:
         on: two
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.text: ["! stopped starting a new session; still in session "] }
-          excludes: { $.text: ["opening the session", "couldn't start"] }
+          contains: { $.text: ["! stopped starting a new session; still in session ${sid}"] }
+          excludes: { $.text: ["opening the session", "couldn't start", "✓ new session "] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
 
   - id: iui-11-editor-stops-the-download
     name: "in an editor, $/cancel_request for a session/new that waits for the image under --isolate stops the download that has begun, and the request ends as cancelled"
@@ -1234,14 +1193,14 @@ scenarios:
       - id: yes
         do: zest.stdin
         on: ui
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: done
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["Changed both for ${run.id}."] } }
+        expect: { contains: { $.text: ["Changed both for ${run.id}.", "› Describe a task or hit / for commands"] } }
       - id: both-changed
         do: files.read
         with: { root: hostile, path: "iui26-${run.id}/a.txt" }
@@ -1249,25 +1208,23 @@ scenarios:
       - id: undo
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "/undo", keys: [Enter] }
         expect: { equal: { $.closed: false } }
       - id: asked
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["Restore  a.txt\n", "so some may be your own:\n    Remove   made.txt\n"] } }
+        expect: { matches: { $.text: '(?s).*\n    Restore  +a\.txt\n.*so some may be your own:\n    Remove  +made\.txt\n.*' } }
       - id: undo-yes
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "/undo yes", keys: [Enter] }
         expect: { equal: { $.closed: false } }
       - id: undone
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["✓ undid the task ", "back as before: a.txt", "made.txt"] } }
+        expect: { contains: { $.text: ["✓ undid the task ", "back as before: a.txt, made.txt\n"] } }
       - id: back
         do: files.read
         with: { root: hostile, path: "iui26-${run.id}/a.txt" }
@@ -1307,7 +1264,7 @@ scenarios:
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["First for ${run.id}."] } }
+        expect: { contains: { $.text: ["First for ${run.id}.", "› Describe a task or hit / for commands"] } }
       - id: first-ran
         do: files.read
         with: { root: hostile, path: "iui27-${run.id}/p/one.txt" }
@@ -1323,14 +1280,13 @@ scenarios:
       - id: again
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "Second ${run.id}", keys: [Enter] }
         expect: { equal: { $.closed: false } }
       - id: second
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["Cannot connect to the Docker daemon", "Second for ${run.id}."] } }
+        expect: { contains: { $.text: ["Cannot connect to the Docker daemon", "Second for ${run.id}.", "› Describe a task or hit / for commands"] } }
       - id: not-run
         do: files.read
         with: { root: hostile, path: "iui27-${run.id}/p/two.txt" }
@@ -1346,7 +1302,6 @@ scenarios:
       - id: third-ask
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "Third ${run.id}", keys: [Enter] }
         expect: { equal: { $.closed: false } }
       - id: third
@@ -1388,7 +1343,7 @@ scenarios:
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { contains: { $.text: ["First for ${run.id}."] } }
+        expect: { contains: { $.text: ["First for ${run.id}.", "› Describe a task or hit / for commands"] } }
       - id: clone
         do: zest.run
         with: { command: fixture, args: [write, "hostile/iui28-${run.id}/lib/.git/HEAD", "ref: refs/heads/main\n"] }
@@ -1400,14 +1355,13 @@ scenarios:
       - id: second-ask
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { text: "Second ${run.id}", keys: [Enter] }
         expect: { equal: { $.closed: false } }
       - id: told
         do: zest.screen
         on: ui
         eventually: { within: 60s, every: 200ms }
-        expect: { matches: { $.text: '(?s).*/lib/\.git\s+appeared\s+after\s+this\s+command,\s+so\s+Zest\s+moved\s+it\s+to\s+\S+;\s+look\s+at\s+it\s+with\s+ls\s+and\s+cat,\s+never\s+with\s+git,\s+whose\s+settings\s+can\s+run\s+programs;\s+no\s+more\s+commands\s+run\s+in\s+this\s+session;\s+if\s+you\s+made\s+a\s+moved\s+\.git\s+yourself,\s+rename\s+it\s+back\s+to\s+\.git\s+and\s+start\s+a\s+new\s+session.*' } }
+        expect: { contains: { $.text: "› Describe a task or hit / for commands" }, matches: { $.text: '(?s).*/lib/\.git\s+appeared\s+after\s+this\s+command,\s+so\s+Zest\s+moved\s+it\s+to\s+\S+;\s+look\s+at\s+it\s+with\s+ls\s+and\s+cat,\s+never\s+with\s+git,\s+whose\s+settings\s+can\s+run\s+programs;\s+no\s+more\s+commands\s+run\s+in\s+this\s+session;\s+if\s+you\s+made\s+a\s+moved\s+\.git\s+yourself,\s+rename\s+it\s+back\s+to\s+\.git\s+and\s+start\s+a\s+new\s+session.*' } }
       - id: aside
         do: files.read
         with: { root: hostile, path: "iui28-${run.id}/lib/.git/HEAD" }
@@ -1415,7 +1369,6 @@ scenarios:
       - id: leave
         do: zest.stdin
         on: ui
-        wait: 300ms
         with: { keys: [Ctrl+C, Ctrl+C] }
         expect: { equal: { $.closed: false } }
       - id: left
@@ -1449,3 +1402,153 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: iui-29-servers-and-tools-under-isolate
+    name: under --isolate, the screen of the MCP servers lists what the config file holds and says that this Zest uses none of it, and the screen of the command tools, which run in the container, doesn't say so
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "hostile/iui29-${run.id}/more.toml"
+            - |
+
+              [mcp.servers.files]
+              command = "false"
+
+              [[tools]]
+              name = "lint"
+              description = "Lints."
+              command = ["make", "lint"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: hostile, path: "iui29-${run.id}/more.toml" }
+        expect: { contains: { $.text: "[mcp.servers.files]" } }
+      - id: start
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui29-${run.id}", "debian:bookworm-slim", "--isolate"], cols: 120, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: "› Describe a task or hit / for commands" }, excludes: { $.text: "opening the session" } }
+      - id: servers
+        do: zest.stdin
+        on: ui
+        with: { text: /mcp-servers, keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: servers-shown
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["\n  ▸ files   on\n", "\n  Zest runs with --isolate, so it uses none of these\n"] } }
+      - id: servers-close
+        do: zest.stdin
+        on: ui
+        with: { keys: [Esc] }
+        expect: { equal: { $.closed: false } }
+      - id: servers-closed
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: "› Describe a task or hit / for commands" } }
+      - id: tools
+        do: zest.stdin
+        on: ui
+        with: { text: /command-tools, keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: tools-shown
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["› /command-tools\n\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ lint "] }
+          excludes: { $.text: ["uses none of these"] }
+      - id: leave
+        do: zest.stdin
+        on: ui
+        with: { keys: [Esc] }
+        expect: { equal: { $.closed: false } }
+      - id: left-screen
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: "› Describe a task or hit / for commands" } }
+      - id: exit
+        do: zest.stdin
+        on: ui
+        with: { text: /exit, keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+
+  - id: iui-30-no-commands-of-extensions
+    name: "under --isolate an extension brings no command and no suggestions: typing the command says so and starts nothing, and its sign stays plain text"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui30-${run.id}/more.toml", "\n[[extensions]]\nname = \"p\"\ngrants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\ncommand = { names = [\"tickets\", \"board\"] }\ncompletion = { sign = \"#\" }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: module
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui30-${run.id}/extension", brings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui30-${run.id}/board.txt", "{\"abi\":1,\"command\":{\"list\":{\"title\":\"never-shown\",\"rows\":[{\"name\":\"a\"}]}}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: words
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui30-${run.id}/completion.txt", "{\"abi\":1,\"completion\":{\"suggestions\":[{\"text\":\"12\"}]}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "iui30-${run.id}/more.toml" }
+        expect: { contains: { $.text: "completion = { sign = \"#\" }" } }
+      - id: start
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui30-${run.id}", "debian:bookworm-slim", "--isolate"], cols: 140, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["--isolate is on: ", "› Describe a task or hit / for commands"] } }
+      - id: type
+        do: zest.stdin
+        on: ui
+        with: { text: "/board", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["✗ /board is a command of the extension p and can't run: extensions bring no commands under `--isolate`", "› Describe a task or hit / for commands"] }
+          excludes: { $.text: ["never-shown"] }
+      - id: sign
+        do: zest.stdin
+        on: ui
+        with: { text: "#1" }
+        expect: { equal: { $.closed: false } }
+      - id: typed
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: "› #1" } }
+      - id: no-words
+        do: zest.screen
+        on: ui
+        consistently: { for: 1500ms, every: 200ms }
+        expect:
+          contains: { $.text: "› #1" }
+          excludes: { $.text: "⚑" }

@@ -70,6 +70,12 @@ func (p *private) addToken(token *oauth2.Token) {
 	}
 }
 
+func (p *private) addKeys(headers []Header) {
+	for _, h := range headers {
+		p.add(h.Key)
+	}
+}
+
 func (p *private) hide(text string) string {
 	return string(p.signIn().Bytes([]byte(p.withoutKeys(text))))
 }
@@ -211,8 +217,4 @@ func (p *private) note(req *http.Request) error {
 		p.add(form[field]...)
 	}
 	return body.Close()
-}
-
-func originOf(address *url.URL) string {
-	return address.Scheme + "://" + address.Host
 }

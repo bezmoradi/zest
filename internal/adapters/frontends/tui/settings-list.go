@@ -2,35 +2,30 @@ package tui
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
-	panelRowsKeys    = "type to filter · ↑↓ to move · Enter to change · Esc to close"
-	panelFilterKeys  = "↑↓ to move · Enter to change · Esc to clear"
-	panelNoMatch     = "nothing matches"
-	filterMax        = 32
-	settingValueMost = 23
-	describedWindow  = 115
-	shortWindow      = 20
-	roomyRows        = 8
-	spacedRows       = 16
-	fewestRows       = 3
-	groupIndent      = "  "
+	panelRowsKeys   = keysFilter + separator + keysMove + separator + keysChange + separator + keysClose
+	panelFilterKeys = keysMove + separator + keysChange + separator + keysClear
+	shortWindow     = 20
+	roomyRows       = 8
 )
 
 var listsElsewhere = []struct {
-	command string
-	what    string
-	words   []string
+	what  string
+	where string
+	words []string
 }{
-	{command: "/hooks", what: "hooks", words: []string{"hooks"}},
-	{command: permissionsCommandName, what: "permission rules", words: []string{"permissions", "permission rules", "rules", "allowlist", "denylist", "asks"}},
-	{command: extensionsCommandName, what: "extensions", words: []string{"extensions", "wasm"}},
+	{what: "Hooks", where: "in `/hooks`", words: []string{"hooks"}},
+	{what: "Permission rules", where: "in `" + permissionsCommandName + "`", words: []string{"permissions", "permission rules", "rules", "allowlist", "denylist", "asks"}},
+	{what: "Extensions", where: "in `" + extensionsCommandName + "`", words: []string{"extensions", "wasm"}},
 }
 
 type settingRow struct {
@@ -44,7 +39,7 @@ func byName(a, b string) int {
 
 func (m *model) settingsCommand(args []string, rest string) {
 	if m.cfg.Settings == nil {
-		m.commitUsage("/settings isn't available in this session")
+		m.commitError("`/settings` isn't available in this session")
 		return
 	}
 	if len(args) == 0 {
@@ -54,7 +49,7 @@ func (m *model) settingsCommand(args []string, rest string) {
 	name, path := strings.CutPrefix(rest, settingPathMark)
 	s, ok := findSetting(func(s setting) bool { return strings.EqualFold(s.name, strings.TrimSpace(name)) })
 	if !path || !ok {
-		m.commitUsage("usage: /settings, with no arguments; to change one, type its name, such as /command-timeout 300")
+		m.commitError("usage: `/settings`, with no arguments; to change one, type its name, such as `/command-timeout 300`")
 		return
 	}
 	m.openDirect(s)
@@ -73,14 +68,17 @@ func (m *model) readSettings(p *settingsPanel) error {
 	p.values, p.unread = map[string]ConfigKey{}, ""
 	keys, err := m.cfg.Settings.ConfigKeys()
 	if err != nil {
-		p.unread = m.sanitize(err.Error())
+		p.unread = m.errorText(err)
 		return nil
 	}
 	for _, k := range keys {
 		if _, named := settingOfKey(k.Key, m.cfg.Provider); !named {
-			return fmt.Errorf("%s has no name in /settings; this is a bug in Zest", k.Key)
+			return conversation.OwnErrorf("%s has no name in `/settings`; this is a bug in Zest", k.Key)
 		}
 		p.values[k.Key] = k
+	}
+	if err := m.readLists(p); err != nil {
+		p.unread = m.errorText(err)
 	}
 	return nil
 }
@@ -104,7 +102,7 @@ func (m *model) hasScreen(kind settingKind) bool {
 }
 
 func (m *model) settingValue(s setting) (string, bool) {
-	if !m.hasScreen(s.kind) {
+	if !m.hasScreen(s.kind) || s.isList() {
 		p := m.panel
 		if p.unread != "" {
 			return cantBeRead, true
@@ -161,17 +159,12 @@ func (p *settingsPanel) filtered(rows []settingRow) []settingRow {
 	return slices.DeleteFunc(slices.Clone(rows), func(r settingRow) bool { return r.match(text) == matchNone })
 }
 
-type settingColumns struct {
-	name, value int
-}
-
-func columnsOf(rows []settingRow) settingColumns {
-	var c settingColumns
+func settingListRows(rows []settingRow) []screen.Record {
+	out := make([]screen.Record, 0, len(rows))
 	for _, r := range rows {
-		c.name = max(c.name, cellWidth(r.name))
-		c.value = max(c.value, min(cellWidth(r.value), settingValueMost))
+		out = append(out, screen.Record{Group: r.heading, Name: r.name, Values: []screen.Value{value(screen.Plain, r.value)}, Text: details(r.about), Safety: screen.SaysHowFreely(r.key)})
 	}
-	return settingColumns{name: c.name + choiceGap, value: c.value + choiceGap}
+	return out
 }
 
 func (p *settingsPanel) row(rows []settingRow) int {
@@ -181,22 +174,18 @@ func (p *settingsPanel) row(rows []settingRow) int {
 func (m *model) settingsKey(k tea.KeyPressMsg) {
 	p := m.panel
 	rows := m.settingRows()
-	switch stroke := k.Keystroke(); stroke {
+	stroke := strokeOf(k)
+	if pick, ok := moved(stroke, p.row(rows), len(rows)); ok {
+		p.at = rows[pick].key
+		return
+	}
+	switch stroke {
 	case "esc", "ctrl+c":
 		if p.filter.text() == "" {
 			m.panel = nil
 			return
 		}
 		p.filter.set("")
-	case "up", "down":
-		if len(rows) == 0 {
-			return
-		}
-		step := 1
-		if stroke == "up" {
-			step = len(rows) - 1
-		}
-		p.at = rows[(p.row(rows)+step)%len(rows)].key
 	case "enter":
 		if len(rows) > 0 {
 			chosen := rows[p.row(rows)].setting
@@ -204,7 +193,6 @@ func (m *model) settingsKey(k tea.KeyPressMsg) {
 			p.filter.set("")
 			m.openSetting(chosen)
 		}
-	case "left", "right", "home", "end", "delete":
 	default:
 		before := p.filter.text()
 		p.filter.key(k)
@@ -231,9 +219,9 @@ func (m *model) filterEdited() {
 func (m *model) settingsHead() []string {
 	th, p := m.th, m.panel
 	if p.filter.text() == "" {
-		return inMargin([]span{{"Settings", th.strong}, {separator + panelRowsKeys, th.muted}}, m.width)
+		return titleLines(th, m.width, "", panelRowsKeys)
 	}
-	return inMargin([]span{{"Settings", th.strong}, {separator + "filter: ", th.muted}, {p.filter.text(), th.plain}, {" ", th.plain.Reverse(true)}, {separator + panelFilterKeys, th.muted}}, m.width)
+	return filterTitle(th, m.width, "", &p.filter, panelFilterKeys)
 }
 
 func (m *model) settingsLines() []string {
@@ -246,13 +234,14 @@ func (m *model) settingsLines() []string {
 		}
 	}
 	all := m.allSettingRows()
-	rows, columns := p.filtered(all), columnsOf(all)
+	rows := p.filtered(all)
 	if len(rows) == 0 {
-		return append(append(head, fit(spans(span{groupIndent + noSettingFound(p.filter.text()), th.muted}), m.width)), problems...)
+		return append(m.noMatchLines("", &p.filter, "setting", foundElsewhere(p.filter.text()), len(problems)), problems...)
 	}
 	at := p.row(rows)
-	about := m.settingAbout(rows, at, columns)
-	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width-len(groupIndent))
+	l := &list{th: th.inList(), width: m.width, rows: besideAbout(th, m.width, settingListRows(rows)), measured: besideAbout(th, m.width, settingListRows(all)), pick: at, top: p.top, cut: true}
+	about := m.settingAbout(rows, at, l.table().textRoom())
+	closing := wrapSpans([]span{{m.savedIn(), th.muted}}, m.width-len(sideMargin))
 	room := m.settingsRoom() - len(head) - len(problems)
 	roomy := room-len(about)-len(closing)-2 >= min(roomyRows, len(rows)+1)
 	switch {
@@ -264,32 +253,35 @@ func (m *model) settingsLines() []string {
 	default:
 		about = nil
 	}
-	list := newRowList(len(rows), m.settingDraw(rows, at, room, columns))
-	shown, hidden, top := list.marked(at, p.top, room)
-	p.top = top
-	marks := hidden.lines(th, m.width)
-	lines := append(head, list.settled(shown, room-len(marks))...)
-	lines = append(lines, marks...)
+	apart := roomy && len(problems) > 0 && room > min(roomyRows, len(rows)+1)
+	if apart {
+		room--
+	}
+	lines := append(head, l.lines(room)...)
+	p.top = l.top
 	if roomy {
 		lines = append(lines, "")
 	}
 	lines = append(lines, about...)
 	if roomy {
 		for _, line := range closing {
-			lines = append(lines, groupIndent+line)
+			lines = append(lines, sideMargin+line)
 		}
+	}
+	if apart {
+		lines = append(lines, "")
 	}
 	return append(lines, problems...)
 }
 
-func noSettingFound(typed string) string {
+func foundElsewhere(typed string) string {
 	typed = strings.ToLower(strings.TrimSpace(typed))
 	for _, list := range listsElsewhere {
 		if slices.ContainsFunc(list.words, func(word string) bool { return strings.HasPrefix(word, typed) }) {
-			return panelNoMatch + separator + list.what + " are in " + list.command
+			return list.what + " are " + list.where
 		}
 	}
-	return panelNoMatch
+	return ""
 }
 
 func (m *model) settingsRoom() int {
@@ -301,67 +293,24 @@ func (m *model) settingsRoom() int {
 	return whole - lastNotice
 }
 
-func (m *model) settingDraw(rows []settingRow, at, room int, columns settingColumns) func(int) []string {
-	th := m.th
-	return func(i int) []string {
-		r := rows[i]
-		lead, style := span{groupIndent + "  ", th.plain}, th.plain
-		if i == at {
-			lead, style = span{groupIndent + glyphUser + " ", th.accentRegular}, th.accentRegular
-		}
-		cells := []span{lead, {r.name + strings.Repeat(" ", columns.name-cellWidth(r.name)), style}, {r.value, th.plain}}
-		if m.describesRows() {
-			value := cellTruncate(r.value, settingValueMost, ellipsis)
-			cells[2].text = value + strings.Repeat(" ", columns.value-cellWidth(value))
-			cells = append(cells, span{r.about, th.muted})
-		}
-		line := fit(spans(cells...), m.width)
-		if room < 2 || i > 0 && rows[i-1].heading == r.heading {
-			return []string{line}
-		}
-		return m.underHeading(r.heading, line, i > 0 && room >= spacedRows)
+func (m *model) settingAbout(rows []settingRow, at, room int) []string {
+	width := max(m.width-len(sideMargin), 1)
+	th := m.th.inList()
+	if screen.SaysHowFreely(rows[at].key) {
+		th = m.th.ownRows()
 	}
-}
-
-func (m *model) underHeading(heading, line string, spaced bool) []string {
-	if spaced {
-		return []string{"", m.groupHeading(heading), line}
+	beside := roomForAbout(m.width)
+	cut := func(r settingRow) bool { return m.th.proseWidth(r.about) > room }
+	if beside && !slices.ContainsFunc(rows, cut) {
+		return nil
 	}
-	return []string{m.groupHeading(heading), line}
-}
-
-func (m *model) groupHeading(text string) string {
-	return fit(spans(span{groupIndent, m.th.plain}, span{text, m.th.strong}), m.width)
-}
-
-func (m *model) describesRows() bool {
-	return m.width >= describedWindow
-}
-
-func (m *model) settingAbout(rows []settingRow, at int, columns settingColumns) []string {
-	r := rows[at]
-	width := max(m.width-len(groupIndent), 1)
-	text, room := r.about, m.width-len(groupIndent)*2-columns.name
-	if m.describesRows() {
-		text, room = "", settingValueMost
-		if !slices.ContainsFunc(rows, func(r settingRow) bool { return cellWidth(r.value) > room }) {
-			return nil
-		}
+	var lines []string
+	if !beside || cut(rows[at]) {
+		lines = barred(sideMargin, th.proseRows(rows[at].about, width, th.muted))
 	}
-	if cellWidth(r.value) > room {
-		now := "Now: " + r.value
-		if text != "" {
-			now = text + ". " + now
-		}
-		text = now
-	}
-	lines := wrapLines(text, width)
 	height := 0
 	for _, s := range settingsTable {
-		height = max(height, len(wrapLines(s.about, width)))
-	}
-	for i, line := range lines {
-		lines[i] = groupIndent + m.th.muted.Render(line)
+		height = max(height, len(m.th.proseRows(s.about, width, m.th.muted)))
 	}
 	for len(lines) < height {
 		lines = append(lines, "")

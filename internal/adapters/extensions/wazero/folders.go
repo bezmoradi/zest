@@ -44,11 +44,11 @@ func (s *Session) OpenFolders(e domain.ActiveExtension, root string, isolated bo
 		if err != nil {
 			return fmt.Errorf("opening the folder of %s at %s: %w", f.Door, real, err)
 		}
-		if _, errno := s.hidden.hidesOpen(fd); errno != 0 {
-			return errors.Join(fmt.Errorf("the folder of %s is one no extension may reach", f.Door), unix.Close(fd))
+		if err := s.hidden.refuse(fd, f.Door); err != nil {
+			return errors.Join(err, unix.Close(fd))
 		}
 		own := f.Door.Kind == permission.DoorState
-		top := &grantTop{path: f.Path, real: real, fd: fd, write: own || f.Door.Kind == permission.DoorFilesWrite, own: own}
+		top := &grantTop{path: f.Path, real: real, fd: fd, own: own}
 		if own {
 			top.state = &stateCount{folder: f.Path}
 		}
@@ -71,10 +71,41 @@ func (s *Session) reuse(top *grantTop, f domain.GrantFolder, real string) error 
 	if now.Dev != opened.Dev || now.Ino != opened.Ino {
 		return fmt.Errorf("the folder of %s at %s was replaced since this process opened it first; restart Zest to reach it", f.Door, real)
 	}
-	if _, errno := s.hidden.hidesOpen(top.fd); errno != 0 {
-		return fmt.Errorf("the folder of %s is one no extension may reach", f.Door)
+	return s.hidden.refuse(top.fd, f.Door)
+}
+
+func (h *hiddenFolders) refuse(fd int, door permission.Door) error {
+	_, errno := h.hidesOpen(fd)
+	hidden := errno != 0
+	if !hidden && door.Kind != permission.DoorState {
+		var err error
+		if hidden, err = h.holds(fd); err != nil {
+			return fmt.Errorf("checking which folders hold the folder of %s: %w", door, err)
+		}
+	}
+	if hidden {
+		return fmt.Errorf("the folder of %s is one no extension may reach", door)
 	}
 	return nil
+}
+
+func (h *hiddenFolders) holds(fd int) (bool, error) {
+	var here, above unix.Stat_t
+	if err := unix.Fstat(fd, &here); err != nil {
+		return false, err
+	}
+	for climb := parentFolder; ; climb += "/" + parentFolder {
+		if err := unix.Fstatat(fd, climb, &above, 0); err != nil {
+			return false, err
+		}
+		if h.hides(&above) {
+			return true, nil
+		}
+		if idOf(&above) == idOf(&here) {
+			return false, nil
+		}
+		here = above
+	}
 }
 
 func (s *Session) Isolate(root string, frozen []string) {
@@ -90,9 +121,8 @@ func (s *Session) grantFS(f domain.GrantFolder, door *doorCall) (*grantFS, error
 	if !ok {
 		return nil, fmt.Errorf("the folder of its grant %s isn't open in this process", f.Door)
 	}
-	g := &grantFS{top: top, hidden: &s.hidden, door: door, readOnly: !top.write || door.scope.Closes(permission.DoorFilesWrite)}
+	g := &grantFS{top: top, hidden: &s.hidden, door: door, readOnly: !door.scope.MayWrite(f.Door)}
 	if top.own {
-		g.readOnly = false
 		return g, nil
 	}
 	if iso := s.isolation[door.scope.Root]; iso.isolated {

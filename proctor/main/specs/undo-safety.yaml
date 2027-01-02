@@ -20,7 +20,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs real && ln -s real docs && rm -rf a && ln -s b a"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs real && ln -s real docs && rm -r -f a && ln -s b a"} } } }
             - { anthropic: { text: "Moved for us01-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -772,7 +772,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > one.txt"} } } }
             - { anthropic: { text: "Changed for us07-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'aa\\n' > lib/a.md && rm lib/b.md && git init -q lib && git -C lib add -A && git -c user.name=P -c user.email=p@example.invalid -C lib commit -q -m a && rm -rf web && git clone -q lib web"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'aa\\n' > lib/a.md && rm lib/b.md && git init -q lib && git -C lib add -A && git -c user.name=P -c user.email=p@example.invalid -C lib commit -q -m a && rm -r -f web && git clone -q lib web"} } } }
             - { anthropic: { text: "Turned for us07-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -838,7 +838,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Not covered  +lib/a\.md, lib/b\.md, web/w\.md\s+\(in\s+a\s+git\s+repository\s+now,\s+where\s+/undo\s+writes\s+nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+passes\s+over\s+this\s+task,\s+so\s+the\s+next\s+/undo\s+offers\s+the\s+task\s+before\s+it\..*' }
+          matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Not covered  +lib/a\.md, lib/b\.md, web/w\.md\s+\(in\s+a\s+git\s+repository\s+now,\s+where\s+/undo\s+writes\s+nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+passes\s+over\s+this\s+task,\s+so\s+the\s+next\s+/undo\s+offers\s+the\s+task\s+before\s+it\..*' }
       - id: type-pass-idle
         do: zest.run
         with: { command: tmux-screen, args: ["us07-${run.id}"] }
@@ -1539,7 +1539,7 @@ scenarios:
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: broken-journal
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/us12-${run.id}/sessions/20260101-000000-0000000a.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"session_id\":\"20260101-000000-0000000a\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"web_access\":false}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Other\"}\nbroken\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/us12-${run.id}/sessions/20260101-000000-0000000a.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"session_id\":\"20260101-000000-0000000a\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"web_access\":false}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Other\"}\nbroken\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: type-planned
         do: zest.run
@@ -1609,7 +1609,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "git init -q --bare old.git && rm -r old.git/hooks old.git/info old.git/description"} } } }
             - { anthropic: { text: "Made for us13-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -rf old.git && rm f g && mkdir f && printf 'x\\n' > f/x"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r -f old.git && rm f g && mkdir f && printf 'x\\n' > f/x"} } } }
             - { anthropic: { text: "Deleted for us13-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2263,7 +2263,7 @@ scenarios:
         save: { root: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: set-2
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/us19-${run.id}/sessions/20260101-000000-0000000a.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"session_id\":\"20260101-000000-0000000a\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"web_access\":false}\n{\"broken\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/us19-${run.id}/sessions/20260101-000000-0000000a.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"session_id\":\"20260101-000000-0000000a\",\"created\":\"2026-01-01T00:00:00Z\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"web_access\":false}\n{\"broken\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -3247,7 +3247,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["us26-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +one\.txt\n    Not covered  +lib/new\.txt\s+\(in\s+a\s+git\s+repository\s+now,\s+where\s+/undo\s+writes\s+nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\..*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Restore  +one\.txt\n    Not covered  +lib/new\.txt\s+\(in\s+a\s+git\s+repository\s+now,\s+where\s+/undo\s+writes\s+nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\..*' } }
       - id: type-yes-idle
         do: zest.run
         with: { command: tmux-screen, args: ["us26-${run.id}"] }
@@ -3674,7 +3674,7 @@ scenarios:
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
   - id: us-30-quit-stops-a-background-command
-    name: "quitting while a background command runs stops it and records its end with an undo snapshot in the session's journal"
+    name: "exiting while a background command runs stops it and records its end with an undo snapshot in the session's journal"
     steps:
       - id: state
         do: zest.run
@@ -3715,7 +3715,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "us30-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: started

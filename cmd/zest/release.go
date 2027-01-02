@@ -35,19 +35,17 @@ type releaseResult struct {
 	err     error
 }
 
+const releaseInstalls = ": type `/update` to install it, or run `zest update`. "
+
 type releaseNotices struct {
 	start  []string
 	result <-chan releaseResult
 	stop   context.CancelFunc
 }
 
-func releaseNotice(outcome releasedomain.Outcome) []agentdomain.NoticePart {
+func releaseNotice(outcome releasedomain.Outcome) string {
 	latest := outcome.Latest.String()
-	return []agentdomain.NoticePart{
-		{Text: fmt.Sprintf("Zest %s is available (you have %s): type ", latest, outcome.Current.String())},
-		{Text: "/update", Command: true},
-		{Text: " to install it, or run zest update. Release notes: " + releasesPageURL + latest},
-	}
+	return fmt.Sprintf("Zest %s is available (you have %s)%sRelease notes: %s", latest, outcome.Current.String(), releaseInstalls, releasesPageURL+latest)
 }
 
 func inCI(getenv func(string) string) bool {
@@ -172,8 +170,7 @@ func (s *releaseNoticeSessions) Open(ctx context.Context) (tui.Session, error) {
 			if r.err != nil || !r.outcome.Newer {
 				return
 			}
-			notice := releaseNotice(r.outcome)
-			if err := s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: agentdomain.NoticeText(notice), Notice: notice}); err != nil {
+			if err := s.sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: releaseNotice(r.outcome), Own: []string{releaseInstalls}}); err != nil {
 				s.logger.Warn(ctx, "newer-release notice not shown", "error", err.Error())
 			}
 		}()

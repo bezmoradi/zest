@@ -81,13 +81,15 @@ tables:
             $.unmatched: 0
             "$.entries[0].body.messages[1].content[0].id": "${row.call}"
             "$.entries[0].body.messages[2].content[0].tool_use_id": "${row.call}"
-            "$.entries[0].body.messages[3].content[0].text": "First resume ${run.id}"
+            "$.entries[0].body.messages[4].role": system
             "$.entries[1].body.messages[2].content[0].tool_use_id": "${row.call}"
-            "$.entries[1].body.messages[4].content[0].text": "First resume of ${row.session} for ${run.id}."
-            "$.entries[1].body.messages[5].content[0].text": "Second resume ${run.id}"
+            "$.entries[1].body.messages[5].content[0].text": "First resume of ${row.session} for ${run.id}."
+            "$.entries[1].body.messages[6].content[0].text": "Second resume ${run.id}"
+          matches:
+            "$.entries[0].body.messages[3].content[0].text": "^<tool-changes>\nYour tools changed before this message: [^<]+\n</tool-changes>\n\nFirst resume ${run.id}$"
           length:
-            "$.entries[0].body.messages": 4
-            "$.entries[1].body.messages": 6
+            "$.entries[0].body.messages": 5
+            "$.entries[1].body.messages": 7
             "$.entries[0].body.messages[2].content": "${row.calls}"
             "$.entries[1].body.messages[2].content": "${row.calls}"
           contains:
@@ -216,8 +218,10 @@ scenarios:
             "$.entries[0].body.messages[2].content[1].tool_use_id": toolu_f15a_2
             "$.entries[0].body.messages[2].content[0].is_error": true
             "$.entries[0].body.messages[2].content[1].is_error": true
-            "$.entries[0].body.messages[3].content[0].text": "Resume 15a ${run.id}"
-          length: { "$.entries[0].body.messages": 4, "$.entries[0].body.messages[2].content": 2 }
+            "$.entries[0].body.messages[4].role": system
+          matches:
+            "$.entries[0].body.messages[3].content[0].text": "^<tool-changes>\nYour tools changed before this message: [^<]+\n</tool-changes>\n\nResume 15a ${run.id}$"
+          length: { "$.entries[0].body.messages": 5, "$.entries[0].body.messages[2].content": 2 }
           contains:
             "$.entries[0].body.messages[2].content[0].content": "Not run (interrupted)"
             "$.entries[0].body.messages[2].content[1].content": "Not run (interrupted)"
@@ -265,7 +269,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["m15b-${run.id}", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["m15b-${run.id}", "Allow? [Y]es once / [S]ame command for this run / [A]lways / [N]o or Enter:"] }
       - id: kill
         do: zest.run
         with: { command: kill-zest, args: ["^zest --print Wait at the prompt ${run.id}"] }
@@ -307,8 +311,13 @@ scenarios:
           equal: { $.exists: false }
 
   - id: s15c-still-running
-    name: a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and a repeat asks even under --autopilot, so it never runs twice
+    name: "a command that kills Zest is left running by --print resume, which reports it and exits 1; once it ends, resume gives outcome unknown, and the question about a repeat says so, so with nobody to answer it never runs twice"
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -321,14 +330,18 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: crash
-        do: zest.run
-        with: { command: print-auto-sh, args: ["Crash while running ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "zest-exit=137" }
+        do: zest.start
+        as: shell
+        with: { command: mcp-print-start, args: ["Crash while running ${run.id}"], env: { ZEST_HOME: "${state}/s15c-${run.id}" }, close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: crashed
+        do: zest.output
+        on: shell
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "zest-exit=137" } }
       - id: resume-while-running
         do: zest.run
-        with: { command: print-auto-continue, args: ["Resume 15c early ${run.id}"] }
+        with: { command: mcp-print, args: [".", --autopilot, --continue, "Resume 15c early ${run.id}"], env: { ZEST_HOME: "${state}/s15c-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: ["may still be running", "process group", "m15c-${run.id}"] }
@@ -345,9 +358,10 @@ scenarios:
           equal: { $.lines: ["once-${run.id}"] }
       - id: resume-after
         do: zest.run
-        with: { command: print-auto-continue, args: ["Resume 15c late ${run.id}"] }
+        with: { command: mcp-print, args: [".", --continue, "Resume 15c late ${run.id}"], env: { ZEST_HOME: "${state}/s15c-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Recovered 15c for ${run.id}.\n" }
+          contains: { $.stderr_text: "whose outcome is unknown" }
       - id: ran-once
         do: files.read
         with: { root: project, path: "m15c-${run.id}", format: lines }
@@ -491,6 +505,8 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[0].body.messages[1].content[0].text": Earlier answer for f15e-torn.
-            "$.entries[0].body.messages[2].content[0].text": "Resume the torn session ${run.id}"
-            "$.entries[1].body.messages[4].content[0].text": "Resume the torn session again ${run.id}"
-          length: { "$.entries[0].body.messages": 3, "$.entries[1].body.messages": 5 }
+            "$.entries[0].body.messages[3].role": system
+            "$.entries[1].body.messages[5].content[0].text": "Resume the torn session again ${run.id}"
+          matches:
+            "$.entries[0].body.messages[2].content[0].text": "^<tool-changes>\nYour tools changed before this message: [^<]+\n</tool-changes>\n\nResume the torn session ${run.id}$"
+          length: { "$.entries[0].body.messages": 4, "$.entries[1].body.messages": 6 }

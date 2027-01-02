@@ -12,61 +12,42 @@ type gitSyntax struct {
 }
 
 type gitOption struct {
-	name    string
-	value   string
-	words   []string
-	missing bool
+	name  string
+	value string
 }
 
 type gitWords struct {
 	options  []gitOption
 	operands []string
-	paths    bool
 }
-
-const gitNegation = "--no-"
 
 var (
 	gitGroups    = []string{"lfs", "subtree"}
 	gitOwnValues = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
 	gitSyntaxes  = map[string]gitSyntax{
-		"apply":        {values: "Cp", long: []string{"--build-fake-ancestor", gitFolderOption, "--exclude", "--include", "--whitespace"}},
-		"archive":      {values: "o"},
-		"branch":       {values: "u", long: []string{"--format", "--points-at", "--set-upstream-to", "--sort"}},
-		"checkout":     {values: "bB", long: []string{"--conflict", "--orphan"}},
-		"clean":        {values: "e", long: []string{"--exclude"}},
-		"clone":        {values: "bcjou", long: []string{"--branch", "--bundle-uri", "--config", "--depth", "--filter", "--jobs", "--origin", "--ref-format", "--reference", "--reference-if-able", "--revision", "--separate-git-dir", "--server-option", "--shallow-exclude", "--shallow-since", "--template", "--upload-pack", "--upstream-remote-name"}},
-		"config":       {values: "ft", long: append([]string{"--file"}, gitConfigValueFlags...)},
-		"difftool":     {values: "tx", attached: "GOSU", long: []string{"--extcmd", "--tool"}},
-		"format-patch": {values: "ov", attached: "BCGMOSUl"},
-		"grep":         {values: "ABCefm", attached: "O"},
-		"rebase":       {values: "CXsx", attached: "Sr", long: []string{"--exec", "--onto", "--strategy", "--strategy-option", "--whitespace"}},
-		"restore":      {values: "s", long: []string{"--conflict", "--source"}},
-		"submodule":    {values: "b", long: []string{"--branch", "--depth", "--name", "--ref-format", "--reference"}},
-		"subtree":      {values: "Pbm", long: []string{"--annotate", "--branch", "--message", "--onto", "--prefix"}},
-		"switch":       {values: "cC", long: []string{"--conflict", "--create", "--force-create", "--orphan"}},
-		"worktree":     {values: "bB", long: []string{"--reason"}},
+		"config":  {values: "ft", long: []string{"--file", "--blob", "--type", "--default", "--comment", "--value", "--url"}},
+		"rebase":  {values: "CXsx", attached: "Sr", long: []string{"--exec", "--onto", "--strategy", "--strategy-option", "--whitespace"}},
+		"subtree": {values: "Pbm", long: []string{"--annotate", "--branch", "--message", "--onto", "--prefix"}},
 	}
+	gitConfigReads  = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list"}
+	gitConfigWrites = []string{"--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "-e", "--edit"}
+	gitConfigVerbs  = map[string]bool{"get": false, "list": false, "set": true, "unset": true, "edit": true, "rename-section": true, "remove-section": true}
+	gitConfigSafe   = []string{"advice", "branch", "color", "column", "commit", "fetch", "pull", "push", "rerere", "status", "user"}
 )
 
-func gitOwnOptions(args []string) ([]gitOption, int) {
-	var out []gitOption
+func afterGitOptions(args []string) int {
 	i := 0
 	for i < len(args) && args[i] != "--" {
 		word, ok := optionWord(args[i], gitSyntax{})
 		if !ok {
 			break
 		}
-		name, value, attached := cutValue(args[i], word)
-		width := 1
-		if !attached && slices.Contains(gitOwnValues, name) {
-			value, width = wordAt(args, i+1), 2
+		i++
+		if slices.Contains(gitOwnValues, word) {
+			i++
 		}
-		end := min(i+width, len(args))
-		out = append(out, gitOption{name: name, value: value, words: args[i:end], missing: i+width > len(args)})
-		i = end
 	}
-	return out, i
+	return min(i, len(args))
 }
 
 func readGit(sub string, args []string) gitWords {
@@ -75,7 +56,6 @@ func readGit(sub string, args []string) gitWords {
 	for i := 0; i < len(args); i++ {
 		word := args[i]
 		if word == "--" {
-			out.paths = true
 			out.operands = append(out.operands, args[i+1:]...)
 			break
 		}
@@ -91,7 +71,7 @@ func readGit(sub string, args []string) gitWords {
 		if awaits {
 			i++
 			last := &found[len(found)-1]
-			last.value, last.missing = wordAt(args, i), i >= len(args)
+			last.value = wordAt(args, i)
 		}
 		out.options = append(out.options, found...)
 	}
@@ -116,18 +96,10 @@ func optionWord(word string, syntax gitSyntax) (string, bool) {
 	return text, len(name) > 1 && strings.ContainsAny(name[1:], syntax.values+syntax.attached)
 }
 
-func cutValue(word, text string) (name, value string, attached bool) {
-	name, value, attached = strings.Cut(text, "=")
-	if Unread(word) {
-		value = UnreadWord(value)
-	}
-	return name, value, attached
-}
-
 func (s gitSyntax) read(word string) (found []gitOption, awaits bool) {
 	if strings.HasPrefix(word, "--") {
 		name, value, attached := strings.Cut(word, "=")
-		awaits = !attached && slices.ContainsFunc(append([]string{gitOutputOption}, s.long...), func(long string) bool { return shortened(name, long) })
+		awaits = !attached && slices.ContainsFunc(s.long, func(long string) bool { return shortened(name, long) })
 		return []gitOption{{name: name, value: value}}, awaits
 	}
 	for i := 1; i < len(word); i++ {
@@ -143,7 +115,7 @@ func (s gitSyntax) read(word string) (found []gitOption, awaits bool) {
 }
 
 func beforeVerb(words []string) []string {
-	if len(words) > 2 && words[0] == "git" && slices.Contains(gitGroups, words[1]) && strings.HasPrefix(words[2], loneDash) {
+	if len(words) > 2 && words[0] == "git" && slices.Contains(gitGroups, words[1]) && strings.HasPrefix(words[2], optionMark) {
 		return words[:2]
 	}
 	return words
@@ -171,21 +143,25 @@ func (g gitWords) has(names ...string) bool {
 	return slices.ContainsFunc(g.options, func(o gitOption) bool { return o.is(names...) })
 }
 
-func (g gitWords) keeps(names ...string) bool {
-	kept := false
-	for _, o := range g.options {
-		kept = o.is(names...) || kept && !o.takesBack(names)
-	}
-	return kept
-}
-
-func (o gitOption) takesBack(names []string) bool {
-	return slices.ContainsFunc(names, func(name string) bool {
-		long, ok := strings.CutPrefix(name, "--")
-		return ok && shortened(o.name, gitNegation+long)
-	})
-}
-
 func (g gitWords) given(names ...string) []gitOption {
 	return slices.DeleteFunc(slices.Clone(g.options), func(o gitOption) bool { return !o.is(names...) })
+}
+
+func shortened(arg, long string) bool {
+	name, _, _ := strings.Cut(opening(arg), "=")
+	return len(name) > len("--") && strings.HasPrefix(long, name)
+}
+
+func opensGitConfig(args []string) bool {
+	given := readGit("config", args)
+	keys := given.operands
+	writes, named := gitConfigVerbs[wordAt(keys, 0)]
+	switch {
+	case named && !writes, !named && given.has(gitConfigReads...) && !given.has(gitConfigWrites...):
+		return false
+	case named:
+		keys = keys[1:]
+	}
+	section, _, dotted := strings.Cut(strings.ToLower(wordAt(keys, 0)), ".")
+	return !dotted || !slices.Contains(gitConfigSafe, section)
 }

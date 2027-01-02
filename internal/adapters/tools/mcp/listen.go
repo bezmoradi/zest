@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -18,6 +20,8 @@ const (
 	streamlessVersion = "2026-07-28"
 	toolsChanged      = "notifications/tools/list_changed"
 )
+
+var errEventTooLarge = fmt.Errorf("the server sent an event of more than %d MiB, which Zest doesn't read", maxEventBytes>>20)
 
 type listener struct {
 	client  *http.Client
@@ -82,18 +86,35 @@ func (l listener) hear(ctx context.Context) (again bool) {
 		return true
 	}
 	streams := resp.StatusCode == http.StatusOK && isEventStream(resp.Header.Get("Content-Type"))
-	told := streams && l.read(bufio.NewScanner(resp.Body))
+	var told bool
+	var failed error
+	switch {
+	case streams:
+		told, failed = l.read(bufio.NewScanner(resp.Body))
+	case failsForNow(resp.StatusCode):
+		failed = fmt.Errorf("the server answered the request for its reports with HTTP %d", resp.StatusCode)
+	}
+	if failed != nil && ctx.Err() == nil {
+		l.note(nil, failed)
+	}
 	if err := resp.Body.Close(); err != nil {
 		l.note(nil, err)
 	}
-	return streams && !told
+	return !told && (streams || failed != nil)
 }
 
-func (l listener) read(lines *bufio.Scanner) (told bool) {
+func failsForNow(status int) bool {
+	return mayAnswerLater(status) || status >= http.StatusInternalServerError && status != http.StatusNotImplemented
+}
+
+func (l listener) read(lines *bufio.Scanner) (told bool, err error) {
 	lines.Buffer(nil, maxEventBytes)
 	var event []byte
 	for lines.Scan() {
 		if data, ok := bytes.CutPrefix(lines.Bytes(), []byte("data:")); ok {
+			if len(event)+len(data) >= maxEventBytes {
+				return false, errEventTooLarge
+			}
 			event = append(append(event, data...), '\n')
 			continue
 		}
@@ -105,8 +126,11 @@ func (l listener) read(lines *bufio.Scanner) (told bool) {
 		l.note(msg, err)
 		if notice, ok := msg.(*jsonrpc.Request); ok && notice.Method == toolsChanged {
 			l.changed()
-			return true
+			return true, nil
 		}
 	}
-	return false
+	if errors.Is(lines.Err(), bufio.ErrTooLong) {
+		return false, errEventTooLarge
+	}
+	return false, lines.Err()
 }

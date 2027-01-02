@@ -14,21 +14,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const (
-	literalOnlyChars = "\\*?[]{}~#"
-	maxListFile      = 256 << 10
-)
-
-type IgnoredFiles interface {
-	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
-	Walk(folder string, effort *domain.Effort, visit domain.FolderVisit) (whole bool)
-}
-
-type OpenIgnoredFiles func(home, configHome string, roots []string) IgnoredFiles
+const literalOnlyChars = "\\*?[]{}~#"
 
 type Classifier struct {
-	env         map[string]string
-	openIgnored OpenIgnoredFiles
+	env map[string]string
 }
 
 var _ ports.Classifier = Classifier{}
@@ -37,14 +26,14 @@ func New() Classifier {
 	return Classifier{}
 }
 
-func ForEnv(environ []string, openIgnored OpenIgnoredFiles) Classifier {
+func ForEnv(environ []string) Classifier {
 	env := make(map[string]string, len(environ))
 	for _, kv := range environ {
 		if name, value, ok := strings.Cut(kv, "="); ok {
 			env[name] = value
 		}
 	}
-	return Classifier{env: env, openIgnored: openIgnored}
+	return Classifier{env: env}
 }
 
 func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
@@ -53,48 +42,29 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		return domain.Classification{Unreadable: true}
 	}
 	file, err := parse(command)
-	if err != nil {
-		return domain.Classification{Unreadable: true}
+	broken := err != nil
+	if broken {
+		if script.Text, file = readPieces(effort, command); file == nil {
+			return domain.Classification{Unreadable: true}
+		}
 	}
-	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
 	home, homeSet := c.home()
-	w := newWalker(effort, script, filepath.Clean(sessionRoot), home, homeSet)
-	w.wholeTemps = domain.UnsplitTempPlace(c.env["TMPDIR"])
-	for _, args := range script.Given.Of(effort, domain.PositionalValues) {
-		w.names(domain.PositionalValues, args)
+	w := walker{effort: effort, script: script, home: home, homeSet: homeSet}
+	w.read(file)
+	out := domain.Classification{Unreadable: broken || w.garbled, TooDeep: w.tooDeep, Calls: w.calls, Redirected: w.redirects, Startups: w.startups}
+	if broken || script.Depth > 0 {
+		return out
 	}
-	w.walk(file)
-	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
-	out.Calls, out.Writes = w.calls, w.writes
-	out.Gives, out.GivenNames, out.Ways = w.valued || script.Given != nil, w.named, w.ways
-	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
-		out.RealRoot = real
-	}
-	if c.openIgnored != nil {
-		files := c.openIgnored(home, c.env["XDG_CONFIG_HOME"], []string{filepath.Clean(sessionRoot), out.RealRoot})
-		out.Ignored, out.WalkFolder = files.Ignored, files.Walk
-	}
-	out.Expand = expandPattern
+	out.Hints = hints(file, sessionRoot)
 	words, shape := simpleWords(command, file)
-	switch {
-	case shape == plainCommand && !script.AfterCd:
-		out.Simple = true
-		out.Words = words
+	switch shape {
+	case plainCommand:
+		out.Simple, out.Words = true, words
 		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot, c.userHome)
-	case shape == quotedCommand:
+	case quotedCommand:
 		out.QuotedWord = true
 	}
 	return out
-}
-
-func readText(path string) (string, bool) {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxListFile {
-		return "", false
-	}
-	text, err := os.ReadFile(path)
-	return string(text), err == nil
 }
 
 func (c Classifier) userHome(name string) (string, bool) {
@@ -243,18 +213,18 @@ func plainLiteral(w *syntax.Word) (string, bool) {
 	return lit.Value, true
 }
 
-func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hint {
+func hints(file *syntax.File, root string) []domain.Hint {
 	found := map[domain.Hint]bool{}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch n := node.(type) {
 		case *syntax.CallExpr:
 			words := wordTexts(n.Args)
-			for _, h := range callHints(links, words, root) {
+			for _, h := range callHints(words, root) {
 				found[h] = true
 			}
 		case *syntax.Redirect:
 			if writesFile(n) {
-				if target, ok := wordText(n.Word); ok && outside(links, target, root) {
+				if target, ok := wordText(n.Word); ok && outside(target, root) {
 					found[domain.HintWritesOutside] = true
 				}
 			}
@@ -343,7 +313,6 @@ var (
 	wrappers       = []string{"sudo", "doas", "pkexec", "run0", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch", "noglob", "nocorrect", "-"}
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
-	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}
 	writeFirst     = []string{"cp", "mv", "tee", "touch", "mkdir", "ln", "link", "install"}
 	projectFirst   = []string{"make", "gmake", "just", "pytest", "tox", "nox", "rake", "gradle", "mvn", "npx", "bun", "deno"}
 	projectSecond  = map[string][]string{"npm": {"test", "run", "start", "exec", "t"}, "pnpm": {"test", "run", "start", "exec", "t"}, "yarn": {"test", "run", "start", "exec"}, "go": {"test", "run", "generate"}, "cargo": {"run", "test", "build", "bench"}, "python": {"-m"}, "python3": {"-m"}}
@@ -360,7 +329,7 @@ func unwrapped(words []string) []string {
 	return words
 }
 
-func callHints(links *contain.Resolver, words []string, root string) []domain.Hint {
+func callHints(words []string, root string) []domain.Hint {
 	words = unwrapped(words)
 	if len(words) == 0 || words[0] == "" {
 		return nil
@@ -374,12 +343,12 @@ func callHints(links *contain.Resolver, words []string, root string) []domain.Hi
 	if slices.Contains(networkFirst, first) || slices.Contains(networkSecond[first], second) {
 		out = append(out, domain.HintNetwork)
 	}
-	if deletes(first, words) {
+	if domain.Deletes(words) {
 		out = append(out, domain.HintDeletes)
 	}
 	if slices.Contains(writeFirst, first) {
 		for _, w := range words[1:] {
-			if w != "" && !strings.HasPrefix(w, "-") && outside(links, w, root) {
+			if w != "" && !strings.HasPrefix(w, "-") && outside(w, root) {
 				out = append(out, domain.HintWritesOutside)
 				break
 			}
@@ -391,21 +360,7 @@ func callHints(links *contain.Resolver, words []string, root string) []domain.Hi
 	return out
 }
 
-func deletes(first string, words []string) bool {
-	switch {
-	case slices.Contains(deleteFirst, first):
-		return true
-	case first == "git" && len(words) > 1 && words[1] == "clean":
-		return true
-	case first == "git" && len(words) > 2 && words[1] == "reset" && slices.Contains(words[2:], "--hard"):
-		return true
-	case first == "find" && slices.Contains(words[1:], "-delete"):
-		return true
-	}
-	return false
-}
-
-func outside(links *contain.Resolver, target, root string) bool {
+func outside(target, root string) bool {
 	if target == "" {
 		return false
 	}
@@ -417,21 +372,21 @@ func outside(links *contain.Resolver, target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !inside(links, root, clean)
+		return root == "" || !inside(root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !inside(links, root, filepath.Join(root, target))
+	return !inside(root, filepath.Join(root, target))
 }
 
-func inside(links *contain.Resolver, root, path string) bool {
+func inside(root, path string) bool {
 	reached := path
-	if real, ok := links.RealPath(path); ok {
+	if real, ok := contain.RealPath(path); ok {
 		reached = real
 	}
 	roots := []string{root}
-	if real, ok := links.RealPath(root); ok {
+	if real, ok := contain.RealPath(root); ok {
 		roots = append(roots, real)
 	}
 	return slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, reached) })

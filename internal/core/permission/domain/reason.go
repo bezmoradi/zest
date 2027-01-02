@@ -1,51 +1,64 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+)
 
 const (
-	asks                  = "asks: "
-	AsksRepeat            = asks + "it repeats an action whose outcome is unknown"
-	AsksNotPlain          = asks + "not one plain command, which your allowlist can't cover"
-	AsksQuotedWord        = asks + "a quoted word, which your allowlist never matches"
-	AsksPathTrap          = asks + "PATH could run a program from the project in place of the allowlisted one"
-	AsksNotAllowlisted    = asks + "not on your allowlist"
-	AsksOutside           = asks + "outside the project"
-	AsksHardLink          = asks + readHardLinkWhere
-	AsksProtected         = asks + "a protected path"
-	AsksSecret            = asks + "a secret-looking file"
-	AsksReadOnly          = asks + readOnlyFile
+	asksFirst             = "asks: "
+	AsksRepeat            = asksFirst + "it repeats an action whose outcome is unknown"
+	AsksNotPlain          = asksFirst + "not one plain command, which your allowlist can't cover"
+	AsksQuotedWord        = asksFirst + "a quoted word, which your allowlist never matches"
+	AsksPathTrap          = asksFirst + "PATH could run a program from the project in place of the allowlisted one"
+	AsksNotAllowlisted    = asksFirst + "not on your allowlist"
+	AsksOutside           = asksFirst + "outside the project"
+	AsksHardLink          = asksFirst + readHardLinkWhere
+	AsksProtected         = asksFirst + "a protected path"
+	AsksHomeSettings      = asksFirst + "a settings file in your home folder"
+	AsksSecret            = asksFirst + "a secret-looking file"
+	AsksReadOnly          = asksFirst + readOnlyFile
 	AsksOutsideReadOnly   = AsksOutside + "; " + readOnlyFile
 	AsksProtectedReadOnly = AsksProtected + "; " + readOnlyFile
-	AsksHomeRoot          = asks + "the session root is your home folder or holds it"
-	AsksAutopilotOff      = asks + "autopilot is off"
-	AsksReviewer          = autopilotAsks + "a /review reviewer's call, which autopilot never covers"
+	AsksHomeRoot          = asksFirst + "the session root is your home folder or holds it"
+	AsksAutopilotOff      = asksFirst + "autopilot is off"
 )
 
 func AsksBecause(why string) string {
-	return asks + why
+	return asksFirst + why
 }
 
-func AsksWithoutAutopilot(hold string) string {
-	return AsksBecause(strings.TrimPrefix(hold, autopilotAsks))
-}
-
-func AsksAlso(reason, hold string) string {
-	if hold == "" {
+func AsksAlso(reason, also string) string {
+	switch {
+	case also == "":
 		return reason
+	case reason == "":
+		return also
 	}
-	return reason + detailSeparator + strings.TrimPrefix(hold, autopilotAsks)
+	return reason + detailSeparator + also
 }
 
 func AsksMCPNotAllowed(tool string) string {
-	return asks + "the MCP tool " + tool + " isn't always allowed"
+	return asksFirst + "the MCP tool " + tool + " isn't always allowed"
 }
 
-func AsksToolChanged(tool string) string {
-	return asks + ToolChanged(tool)
+type ToolChange int
+
+const (
+	ToolUnchanged ToolChange = iota
+	ToolChangedSinceFirst
+	ToolChangedSinceRun
+)
+
+func AsksToolChanged(tool string, change ToolChange) string {
+	return asksFirst + ToolChanged(tool, change)
 }
 
-func ToolChanged(tool string) string {
-	return "the command tool " + tool + " changed since this session started"
+func ToolChanged(tool string, change ToolChange) string {
+	since := "this session first had it"
+	if change == ToolChangedSinceRun {
+		since = "it last ran"
+	}
+	return "the command tool " + tool + " changed since " + since
 }
 
 func AsksExtension(c ExtensionCall, outside []string) string {
@@ -56,5 +69,5 @@ func AsksExtension(c ExtensionCall, outside []string) string {
 	if len(outside) > 0 {
 		why = append(why, c.Entry+" can read outside the project: "+strings.Join(outside, ", "))
 	}
-	return asks + strings.Join(why, "; ")
+	return asksFirst + strings.Join(why, "; ")
 }

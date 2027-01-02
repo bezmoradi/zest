@@ -12,6 +12,8 @@
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
 /.githooks/ @bezmoradi
+/docs/rules/ @bezmoradi
+AGENTS.md @bezmoradi
 .markdownlint* @bezmoradi
 .typos.toml @bezmoradi
 _typos.toml @bezmoradi

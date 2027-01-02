@@ -11,7 +11,7 @@ import (
 
 const MaxProjectFiles = 20_000
 
-func ProjectFiles(ctx context.Context, root string, guarded []string, found func(string)) (cut bool, err error) {
+func ProjectFiles(ctx context.Context, root, userExcludes string, tracked func(root string) ([]string, error), guarded []string, found func(string)) (cut bool, err error) {
 	t := &Tool{cfg: Config{Guarded: guarded}}
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -21,16 +21,19 @@ func ProjectFiles(ctx context.Context, root string, guarded []string, found func
 	if err != nil {
 		return false, fmt.Errorf("listing the project's files: %w", err)
 	}
-	folders := append(t.guardedFolders(), ownProcessFolders()...)
+	names := t.guardedNames()
+	folders := append(t.guardedPlaces(), ownProcessFolders()...)
 	run := &searchRun{
-		root:   opened,
-		base:   real,
-		start:  ".",
-		inside: true,
-		found:  found,
+		root:         opened,
+		base:         real,
+		userExcludes: userExcludes,
+		tracked:      tracked,
+		start:        ".",
+		inside:       true,
+		found:        found,
 		guarded: func(rel string) bool {
 			p := filepath.Join(real, filepath.FromSlash(rel))
-			return t.guardedByName(p) || ownProcess(p)
+			return heldByName(names, p) || ownProcess(p)
 		},
 		guardedFolder: func(info fs.FileInfo) bool { return sameAsAny(info, folders) },
 	}

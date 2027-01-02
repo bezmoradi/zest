@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -53,6 +54,12 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 	started := time.Now()
 	resp, err := call()
 	resp.Stop = domain.HideKeysInStop(resp.Stop, rn.cfg.HiddenKeys())
+	perr, refused := errors.AsType[*conversation.ProviderError](err)
+	if refused && (purpose == doorModelPurpose || !rn.canDropThinking(perr)) {
+		if unsaved := rn.recordFailedRequest(perr); unsaved != nil {
+			err = fmt.Errorf("%w; %w", err, unsaved)
+		}
+	}
 	if rn.deps.Tracer == nil {
 		return resp, err
 	}
@@ -64,7 +71,7 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 	fields = append(fields, "duration_ms", since(started), "input", contracts.Content(func() any { return domain.HideKeysInRequest(req, rn.cfg.HiddenKeys()) }))
 	if err != nil {
 		kind := "error"
-		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
+		if refused {
 			kind = perr.Kind.String()
 			if perr.Usage != (conversation.Usage{}) {
 				fields = append(fields, usageFields(perr.Usage)...)

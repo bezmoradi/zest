@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-func sharedGitFolder(top string) (string, error) {
+const gitEntry = ".git"
+
+func ownGitFolder(top string) (string, error) {
 	entry := filepath.Join(top, gitEntry)
 	info, err := os.Stat(entry)
 	if err != nil || info.IsDir() {
@@ -25,7 +27,14 @@ func sharedGitFolder(top string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%s names no git folder", entry)
 	}
-	folder = besideFile(top, folder)
+	return contain.Disk{}.Follow(permission.GitPath(top, folder))
+}
+
+func sharedGitFolder(top string) (string, error) {
+	folder, err := ownGitFolder(top)
+	if err != nil {
+		return folder, err
+	}
 	common, err := smallFile(filepath.Join(folder, "commondir"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -33,14 +42,11 @@ func sharedGitFolder(top string) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	return besideFile(folder, strings.TrimSpace(common)), nil
-}
-
-func besideFile(folder, path string) string {
-	if filepath.IsAbs(path) {
-		return path
+	shared, ok := permission.CommonDirLine(common)
+	if !ok {
+		return folder, nil
 	}
-	return filepath.Join(folder, path)
+	return contain.Disk{}.Follow(permission.GitPath(folder, shared))
 }
 
 func smallFile(name string) (string, error) {
@@ -48,8 +54,8 @@ func smallFile(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() || info.Size() > permission.GitFileLimit {
-		return "", fmt.Errorf("%s isn't a file git writes", name)
+	if err := permission.CheckGitFile(info.Mode().IsRegular(), info.Size()); err != nil {
+		return "", fmt.Errorf("%s %w", name, err)
 	}
 	data, err := os.ReadFile(name)
 	return string(data), err

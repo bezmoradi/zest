@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 func (r *Repo) Repository(ctx context.Context) (string, error) {
@@ -22,18 +24,18 @@ func (r *Repo) Repository(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	limited, cancel := withLimit(ctx, takeTimeout)
+	limited, cancel := withLimit(ctx, domain.SnapshotTimeLimit)
 	defer cancel()
 	state, err := r.repository(limited, path)
 	if err != nil && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
-		r.unanswered = fmt.Errorf("git didn't answer within %s in the project's own repository, so Zest doesn't ask it again in this session", takeTimeout)
+		r.unanswered = fmt.Errorf("git didn't answer within %s in the project's own repository, so Zest doesn't ask it again in this session", domain.SnapshotTimeLimit)
 		return "", r.unanswered
 	}
 	return state, err
 }
 
 func (r *Repo) repository(ctx context.Context, path string) (string, error) {
-	g := &git{path: path, root: r.root, environ: projectEnviron(r.env)}
+	g := &git{path: path, root: r.root, environ: projectEnviron(r.env())}
 	var head, index []byte
 	var headErr, indexErr error
 	var wg sync.WaitGroup

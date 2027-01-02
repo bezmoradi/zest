@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,8 +18,9 @@ const (
 
 	planCode     = "subscription_sharing_"
 	planListed   = "list"
-	planSignIn   = "ChatGPT didn't accept Zest's sign-in: zest key login signs in again"
-	planNoScope  = "ChatGPT didn't let Zest use your plan: zest key login --another-account asks for that permission again, or use an API key"
+	planSignIn   = "ChatGPT didn't accept Zest's sign-in: `zest key login` signs in again"
+	planUsedUp   = "you've reached your ChatGPT plan's usage limit; see it at " + PlanUsageURL + ". Zest doesn't switch to an API key by itself: `/settings` does, under Provider"
+	planNoScope  = "ChatGPT didn't let Zest use your plan: `zest key login --another-account` asks for that permission again, or use an API key"
 	planTool     = "tools"
 	planNoSearch = "your " + PlanName + " doesn't allow web search in Zest, so the model works without it"
 )
@@ -34,14 +34,15 @@ var ChatGPT = &Service{
 	BaseURLEnv:     OpenAI.BaseURLEnv,
 	Efforts:        OpenAI.Efforts,
 	Images:         OpenAI.Images,
-	silence:        wire.SilenceLimit,
+	silence:        wire.DefaultSilenceTimeout,
 	searchTool:     webSearchName,
 	signIn:         planSignIn,
 	origin:         "openai-chatgpt",
 	namespace:      "zest",
 	noOutputLimit:  true,
 	readModels:     planModels,
-	installed:      planInstalled,
+	offered:        planOffered,
+	names:          namesChatModel,
 	explain:        planRefusal,
 	searchRefusal:  planSearchRefusal,
 }
@@ -72,33 +73,33 @@ func planModels(list []byte) ([]Model, error) {
 	}
 	models := make([]Model, 0, len(listed))
 	for _, m := range listed {
-		models = append(models, Model{ID: m.Slug, window: openAIWindow, efforts: allEfforts, tools: true, vision: true, search: true, pricing: pricing{byPlan: true}})
+		models = append(models, Model{ID: m.Slug, window: openAIWindowOf(m.Slug), efforts: allEfforts, tools: domain.ToolsListed, vision: true, pricing: pricing{unsaid: true}})
 	}
 	return models, nil
 }
 
-func planInstalled(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error) {
-	data, err := a.modelList(ctx)
+func planOffered(ctx context.Context, a *Adapter) ([]domain.ModelChoice, error) {
+	list, err := a.modelList(ctx)
 	if err != nil {
 		return nil, err
 	}
-	listed, err := planList(data)
+	listed, err := planList(list.body)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", wire.ErrModelList, err)
+		return nil, list.unreadable(err)
 	}
-	if err := a.keepModels(data); err != nil {
+	if err := a.keepModels(list); err != nil {
 		return nil, err
 	}
-	var choices []wire.ModelChoice
+	var choices []domain.ModelChoice
 	for _, m := range listed {
 		if m.Visibility != planListed {
 			continue
 		}
-		choice := wire.ModelChoice{ID: m.Slug, Name: m.Name}
+		choice := domain.ModelChoice{ID: m.Slug, Name: m.Name}
 		if choice.Name == "" {
 			choice.Name = m.Slug
 		}
-		if at := slices.IndexFunc(OpenAI.Models, func(c wire.ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
+		if at := slices.IndexFunc(OpenAI.Models, func(c domain.ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
 			choice.Strength = OpenAI.Models[at].Strength
 		}
 		choices = append(choices, choice)
@@ -109,11 +110,13 @@ func planInstalled(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error) 
 	return choices, nil
 }
 
+var planWords = []string{planSignIn, planUsedUp, planNoScope}
+
 func planRefusal(e apiError) (domain.ErrorKind, string, bool) {
 	code := string(e.Code)
 	switch strings.TrimPrefix(code, planCode) {
 	case "usage_limit_exceeded":
-		return domain.ErrorSpendLimit, "you've reached your ChatGPT plan's usage limit; see it at " + PlanUsageURL + ". Zest doesn't switch to an API key by itself: /settings does, under Provider", true
+		return domain.ErrorSpendLimit, planUsedUp, true
 	case "user_not_eligible":
 		return domain.ErrorPermission, "this ChatGPT account can't use its plan in other apps; use another account or an API key", true
 	case "usage_unavailable", "user_unavailable":

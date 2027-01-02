@@ -13,6 +13,7 @@ import (
 	"golang.org/x/oauth2/clientcredentials"
 
 	"github.com/bezmoradi/zest/internal/adapters/privatefile"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -99,7 +100,7 @@ func (f *TokenFile) Load(server, address string) (Credentials, bool, error) {
 }
 
 func (f *TokenFile) unusable(server string, err error) error {
-	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.Path(), server, err, server)
+	return conversation.OwnErrorf("the MCP token file %s: server %s: %w; `zest mcp login %s` signs in again", f.Path(), server, err, server)
 }
 
 func (f *TokenFile) Check(ctx context.Context) error {
@@ -121,7 +122,7 @@ func (f *TokenFile) Renew(ctx context.Context, server, address string, renew fun
 	_, err := f.update(ctx, func(file *wireTokenFile) bool {
 		w, ok := file.Servers[server]
 		if !ok || w.URL != address {
-			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.Path(), server)
+			readErr = conversation.OwnErrorf("its sign-in is no longer in %s; `zest mcp login %s` signs in again", f.Path(), server)
 			return false
 		}
 		creds, err := w.credentials()
@@ -176,7 +177,7 @@ func (f *TokenFile) decode(data []byte, found bool) (wireTokenFile, error) {
 	}
 	var w wireTokenFile
 	if err := json.Unmarshal(data, &w, json.RejectUnknownMembers(true)); err != nil {
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is damaged: %w; delete it, then sign in again with zest mcp login <server> for each server you use", f.Path(), err)
+		return wireTokenFile{}, conversation.OwnErrorf("the MCP token file %s is damaged: %w; delete it, then sign in again with `zest mcp login <server>` for each server you use", f.Path(), err)
 	}
 	if w.SchemaVersion != tokenSchemaVersion {
 		return wireTokenFile{}, fmt.Errorf("the MCP token file %s has schema_version %d; this Zest reads only %d", f.Path(), w.SchemaVersion, tokenSchemaVersion)

@@ -3,7 +3,6 @@ package configs
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -34,6 +33,7 @@ type ListChange struct {
 	Path    string
 	Entry   string
 	Warning string
+	Wrote   bool
 }
 
 func ListKeys() []string {
@@ -53,6 +53,10 @@ func ListEntries(src Sources, key string) ([]string, error) {
 		return nil, err
 	}
 	return listLabels(key, user), nil
+}
+
+func HookEntries(user User) []string {
+	return listLabels(hooksKey, user)
 }
 
 func ParsePattern(text string) (permission.Entry, error) {
@@ -79,14 +83,25 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		return ListChange{}, err
 	}
 	change := ListChange{Entry: label}
-	var asked []permission.Entry
+	var asked permission.Asklist
 	path, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
+		if src.Writing != nil {
+			held, err := heldAgain(src, key, block, old)
+			if held || err != nil {
+				return nil, err
+			}
+		}
+		change.Wrote = true
 		if holdsEntry(key, old, block, label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
-		return addEntry(data, blank, key, block)
+		data, started, err := withStartingRules(data, old, blank, key)
+		if err != nil {
+			return nil, err
+		}
+		return addEntry(data, blank && !started, key, block)
 	}, func(old, updated User) bool {
-		asked = updated.Ask
+		asked = updated.Asklist()
 		before, after := renderList(key, old), renderList(key, updated)
 		if key == mcpServersKey {
 			return len(after) == len(before)+1 && slices.Contains(entryNames(key, updated), name) && containsAll(after, before)
@@ -99,31 +114,130 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		if parseErr != nil {
 			return change, parseErr
 		}
-		change.Warning = permission.AllowEntryWarning(entry, permission.Asklist{Entries: asked})
+		change.Warning = permission.AllowEntryWarning(entry, asked)
 	}
 	return change, err
 }
 
 func RemoveListEntry(ctx context.Context, src Sources, key, which string) (ListChange, error) {
+	return removeFound(ctx, src, key, func(old User, labels []string) ([]int, error) {
+		at, err := findEntry(key, which, old, labels)
+		return []int{at}, err
+	})
+}
+
+func RemoveListedEntry(ctx context.Context, src Sources, key, label string, nth int) (ListChange, error) {
+	return removeFound(ctx, src, key, func(_ User, labels []string) ([]int, error) {
+		at := placesOf(label, labels)
+		if nth > len(at) {
+			return nil, goneError(key, label)
+		}
+		return at[nth-1 : nth], nil
+	})
+}
+
+func placesOf(label string, labels []string) []int {
+	var at []int
+	for i, l := range labels {
+		if l == label {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+func goneError(key, label string) error {
+	return &ValueError{Problem: label + " is no longer in " + key + "; nothing was removed"}
+}
+
+func removeFound(ctx context.Context, src Sources, key string, find func(old User, labels []string) ([]int, error)) (ListChange, error) {
 	if err := checkListKey(src, key, removeCommand); err != nil {
 		return ListChange{}, err
 	}
 	var change ListChange
-	at := -1
-	path, err := editList(ctx, src, key, func(data []byte, old User, _ bool) ([]byte, error) {
+	var found []int
+	path, err := editList(ctx, src, key, func(data []byte, old User, blank bool) (_ []byte, err error) {
 		labels := listLabels(key, old)
-		i, err := findEntry(key, which, old, labels)
-		if err != nil {
+		if found, err = find(old, labels); err != nil {
+			if src.Writing == nil {
+				return nil, err
+			}
+			user := src.InUse()
+			used := listLabels(key, user)
+			places, notUsed := find(user, used)
+			if notUsed != nil {
+				return nil, err
+			}
+			change.Entry = used[places[0]]
+			src.Writing(user, withoutEntries(key, user, places))(true)
+			return nil, nil
+		}
+		change.Wrote = true
+		change.Entry = labels[found[0]]
+		if slices.Contains(without(labels, found), change.Entry) {
+			change.Warning = key + " held " + change.Entry + " more than once, so it still applies"
+		}
+		if data, _, err = withStartingRules(data, old, blank, key); err != nil {
 			return nil, err
 		}
-		at, change.Entry = i, labels[i]
-		return removeEntry(data, key, i, entryNames(key, old))
+		for _, i := range slices.Backward(found) {
+			if data, err = removeEntry(data, key, i, entryNames(key, old)); err != nil {
+				return nil, err
+			}
+		}
+		return data, nil
 	}, func(old, updated User) bool {
-		want := slices.Delete(renderList(key, old), at, at+1)
-		return slices.Equal(renderList(key, updated), want)
+		return slices.Equal(renderList(key, updated), without(renderList(key, old), found))
 	})
 	change.Path = path
 	return change, err
+}
+
+func heldAgain(src Sources, key, block string, old User) (bool, error) {
+	alone, err := addEntry(nil, true, key, block)
+	if err != nil {
+		return false, err
+	}
+	entry, invalid := DecodeUser(key, alone)
+	if invalid != nil {
+		return false, nil
+	}
+	at := slices.Index(renderList(key, old), renderList(key, entry)[0])
+	if at < 0 {
+		return false, nil
+	}
+	src.Writing(withoutEntries(key, old, []int{at}), old)(true)
+	return true, nil
+}
+
+func withoutEntries(key string, u User, places []int) User {
+	switch key {
+	case allowKey:
+		u.Allow = without(u.Allow, places)
+	case denyKey:
+		u.Deny = without(u.Deny, places)
+	case askKey:
+		u.Ask = without(u.Ask, places)
+	case hooksKey:
+		u.Hooks = without(u.Hooks, places)
+	case toolsKey:
+		u.Tools = without(u.Tools, places)
+	case allowMCPKey:
+		u.AllowMCPTools = without(u.AllowMCPTools, places)
+	case allowExtKey:
+		u.AllowExtensionTools = without(u.AllowExtensionTools, places)
+	case mcpServersKey:
+		u.MCPServers = without(u.MCPServers, places)
+	}
+	return u
+}
+
+func without[E any](list []E, places []int) []E {
+	list = slices.Clone(list)
+	for _, i := range slices.Backward(places) {
+		list = slices.Delete(list, i, i+1)
+	}
+	return list
 }
 
 func checkListKey(src Sources, key, command string) error {
@@ -131,13 +245,13 @@ func checkListKey(src Sources, key, command string) error {
 		return &KeyError{Problem: key + " holds secret header values: edit the file by hand, so no value lands in your shell history"}
 	}
 	if key == extensionsKey {
-		return &KeyError{Problem: key + " is a list of tables: " + extensionsHint}
+		return &KeyError{Problem: key + " is a list of tables: " + extensionsHint, own: []string{extensionsHint}}
 	}
 	if slices.Contains(ListKeys(), key) {
 		return nil
 	}
 	if slices.Contains(SettableKeys(src), key) {
-		return &KeyError{Problem: fmt.Sprintf("%s holds one value, not a list: zest config set changes it", key)}
+		return keyErrorf("%s holds one value, not a list: `zest config set` changes it", key)
 	}
 	return unknownKeyError(src, key, command)
 }
@@ -325,10 +439,18 @@ func addEntry(data []byte, blank bool, key, block string) ([]byte, error) {
 	return appendBlock(data, []byte("\n"+block)), nil
 }
 
+func withStartingRules(data []byte, old User, blank bool, key string) (out []byte, started bool, err error) {
+	if key != askKey || old.Names(askKey) {
+		return data, false, nil
+	}
+	out, err = addEntry(data, blank, key, strings.Join(renderList(key, old), ",\n"+entryIndent))
+	return out, true, err
+}
+
 func findEntry(key, which string, old User, labels []string) (int, error) {
 	if n, err := strconv.Atoi(which); err == nil {
 		if n < 1 || n > len(labels) {
-			return 0, &ValueError{Problem: fmt.Sprintf("%s has %s, so there is no entry %d; zest config show lists them", key, entryCount(len(labels)), n)}
+			return 0, valueErrorf("%s has %s, so there is no entry %d; `zest config show` lists them", key, entryCount(len(labels)), n)
 		}
 		return n - 1, nil
 	}
@@ -340,15 +462,15 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if i := slices.IndexFunc(rules(key, old), entry.Equal); i >= 0 {
 			return i, nil
 		}
-		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry.Typed())}
+		return 0, valueErrorf("%s holds no %s; `zest config show` lists its entries", key, entry.Typed())
 	}
 	if key == hooksKey {
-		return 0, &ValueError{Problem: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1"}
+		return 0, valueErrorf("a hook has no name: give its number as `zest config show` lists it, such as `zest config remove hooks 1`")
 	}
 	if i := slices.Index(entryNames(key, old), which); i >= 0 {
 		return i, nil
 	}
-	return 0, &ValueError{Problem: fmt.Sprintf("%s has no entry named %s; zest config show lists them", key, Quote(which))}
+	return 0, valueErrorf("%s has no entry named %s; `zest config show` lists them", key, Quote(which))
 }
 
 func holdsEntry(key string, u User, block, label string) bool {
@@ -460,64 +582,15 @@ func containsAll(list, items []string) bool {
 	return true
 }
 
-func editList(ctx context.Context, src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (_ string, err error) {
+func editList(ctx context.Context, src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (string, error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return "", err
 	}
 	path := paths.UserConfig()
-	target, err := resolveTarget(path)
-	if err != nil {
-		return path, err
-	}
-	unlock, err := lockFile(ctx, target)
-	if err != nil {
-		return path, err
-	}
-	defer func() {
-		if uerr := unlock(); uerr != nil {
-			err = errors.Join(err, uerr)
-		}
-	}()
-	mode, data, err := currentFile(target)
-	if err != nil {
-		return path, err
-	}
-	old := User{}
-	blank := data == nil
-	if data != nil {
-		doc, err := decodeDoc(path, data)
-		if err != nil {
-			return path, err
-		}
-		blank = len(doc) == 0
-		if !blank {
-			if old, err = validateUser(path, doc); err != nil {
-				return path, err
-			}
-		}
-	}
-	updated, err := change(data, old, blank)
-	if err != nil {
-		if ee, ok := errors.AsType[*EditError](err); ok {
-			ee.Path = path
-		}
-		return path, err
-	}
-	if err := listHolds(src, paths, path, updated, old, key, check); err != nil {
-		return path, &ValueError{Problem: err.Error() + "; nothing was written"}
-	}
-	if err := writeAtomic(target, updated, mode); err != nil {
-		return path, err
-	}
-	written, err := readUserFile(path)
-	if err != nil {
-		return path, fmt.Errorf("reading %s again: %w", path, err)
-	}
-	if err := listHolds(src, paths, path, written, old, key, check); err != nil {
-		return path, fmt.Errorf("%s changed after it was written: %w", path, err)
-	}
-	return path, nil
+	return path, changeUser(ctx, src, path, key, change, func(old User, data []byte) error {
+		return listHolds(src, paths, path, data, old, key, check)
+	})
 }
 
 func listHolds(src Sources, paths Paths, path string, data []byte, old User, key string, check func(old, updated User) bool) error {
@@ -530,7 +603,7 @@ func listHolds(src Sources, paths Paths, path string, data []byte, old User, key
 		return err
 	}
 	if !check(old, user) {
-		return fmt.Errorf("the file wouldn't hold exactly the changed %s", key)
+		return notExactly(key)
 	}
 	return nil
 }
@@ -539,71 +612,65 @@ func removeEntry(data []byte, key string, index int, names []string) ([]byte, er
 	if short, ok := strings.CutPrefix(key, "permissions."); ok {
 		return removeArrayItem(data, short, index)
 	}
-	var blocks [][2]int
-	var err error
+	form, match := "[["+key+"]]", nthOf(key, index)
 	if key == mcpServersKey {
-		blocks, err = tableBlocks(data, func(parts []string, _ bool) bool {
+		form, match = "[mcp.servers.<name>]", func(parts []string, _ bool) bool {
 			return len(parts) >= 3 && parts[0] == "mcp" && parts[1] == "servers" && parts[2] == names[index]
-		})
-	} else {
-		n := -1
-		blocks, err = tableBlocks(data, func(parts []string, array bool) bool {
-			if array && slices.Equal(parts, []string{key}) {
-				n++
-			}
-			return n == index && len(parts) >= 1 && parts[0] == key
-		})
+		}
 	}
-	if err != nil {
-		return nil, err
+	return withoutTables(data, match, func() error {
+		return &EditError{Problem: key + " isn't written as " + form + " tables"}
+	})
+}
+
+func nthOf(key string, index int) func(parts []string, array bool) bool {
+	n := -1
+	return func(parts []string, array bool) bool {
+		if array && slices.Equal(parts, []string{key}) {
+			n++
+		}
+		return n == index && len(parts) >= 1 && parts[0] == key
 	}
-	if len(blocks) == 0 {
-		return nil, &EditError{Problem: key + " isn't written as [[" + key + "]] tables"}
-	}
-	var b bytes.Buffer
-	last := 0
-	for _, blk := range blocks {
-		b.Write(data[last:blk[0]])
-		last = blk[1]
-	}
-	b.Write(data[last:])
-	if last == len(data) {
-		return append(bytes.TrimRight(b.Bytes(), "\n"), '\n'), nil
-	}
-	return b.Bytes(), nil
 }
 
 func tableBlocks(data []byte, match func(parts []string, array bool) bool) ([][2]int, error) {
-	type header struct {
-		start   int
-		matched bool
-	}
-	var headers []header
+	var blocks [][2]int
+	inside := false
 	p := unstable.Parser{}
 	p.Reset(data)
 	for p.NextExpression() {
 		expr := p.Expression()
-		if expr.Kind != unstable.Table && expr.Kind != unstable.ArrayTable {
-			continue
+		switch expr.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			inside = match(keyParts(expr.Key()), expr.Kind == unstable.ArrayTable)
+			if inside {
+				at := keyStart(expr.Key())
+				blocks = append(blocks, [2]int{bytes.LastIndexByte(data[:at], '\n') + 1, lineEnd(data, at)})
+			}
+		case unstable.KeyValue:
+			if inside {
+				blocks[len(blocks)-1][1] = lineEnd(data, int(expr.Raw.Offset+expr.Raw.Length))
+			}
 		}
-		start := bytes.LastIndexByte(data[:keyStart(expr.Key())], '\n') + 1
-		headers = append(headers, header{start: start, matched: match(keyParts(expr.Key()), expr.Kind == unstable.ArrayTable)})
 	}
 	if err := p.Error(); err != nil {
 		return nil, err
 	}
-	var blocks [][2]int
-	for i, h := range headers {
-		if !h.matched {
-			continue
-		}
-		end := len(data)
-		if i+1 < len(headers) {
-			end = leadingComments(data, headers[i+1].start)
-		}
-		blocks = append(blocks, [2]int{h.start, end})
+	for i, block := range blocks {
+		blocks[i][1] = skipEmptyLines(data, block[1])
 	}
 	return blocks, nil
+}
+
+func skipEmptyLines(data []byte, from int) int {
+	for from < len(data) {
+		next := lineEnd(data, from)
+		if len(bytes.TrimSpace(data[from:next])) > 0 {
+			break
+		}
+		from = next
+	}
+	return from
 }
 
 func keyStart(it unstable.Iterator) int {
@@ -613,106 +680,39 @@ func keyStart(it unstable.Iterator) int {
 	return 0
 }
 
-func leadingComments(data []byte, end int) int {
-	for end > 0 {
-		lineStart := bytes.LastIndexByte(data[:end-1], '\n') + 1
-		line := bytes.TrimSpace(data[lineStart:end])
-		if len(line) == 0 || line[0] != '#' {
-			return end
-		}
-		end = lineStart
-	}
-	return end
-}
-
 func removeArrayItem(data []byte, key string, index int) ([]byte, error) {
-	site, err := locateArray(data, key)
+	site, err := foundArray(data, key)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't update the %s array: %w", key, err)
+		return nil, err
 	}
-	if !site.found {
-		return nil, &EditError{Problem: "permissions." + key + " isn't written as an array"}
-	}
-	items, err := arrayItems(data, site.open, site.close)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't update the %s array: %w", key, err)
-	}
-	if index >= len(items) {
-		return nil, &EditError{Problem: "permissions." + key + " has fewer items than Zest read"}
-	}
-	start, end := items[index][0], items[index][1]
-	after := skipBlanks(data, end, site.close)
+	entries := arrayEntries(data, site)
+	entry := entries[index]
+	start, end := entry.start, entry.end
+	line := bytes.LastIndexByte(data[:start], '\n') + 1
+	commaBelow := noComma
 	switch {
-	case after < site.close && data[after] == ',':
-		end = after + 1
-	case index > 0:
-		start = items[index-1][1]
+	case entry.comma != noComma && !bytes.Contains(data[end:entry.comma], []byte("\n")):
+		end = skipBlanks(data, entry.comma+1)
+	case index > 0 && entries[index-1].comma >= line:
+		start = entries[index-1].comma
+	default:
+		commaBelow = entry.comma
 	}
-	lineStart := bytes.LastIndexByte(data[:start], '\n') + 1
-	lineEnd := bytes.IndexByte(data[end:], '\n')
-	if lineEnd >= 0 && len(bytes.TrimSpace(data[lineStart:start])) == 0 && len(bytes.TrimSpace(data[end:end+lineEnd])) == 0 && lineStart > site.open {
-		start, end = lineStart, end+lineEnd+1
-	}
-	var b bytes.Buffer
-	b.Write(data[:start])
-	b.Write(data[end:])
-	return b.Bytes(), nil
-}
-
-func skipBlanks(data []byte, i, end int) int {
-	for i < end && (data[i] == ' ' || data[i] == '\t') {
-		i++
-	}
-	return i
-}
-
-func arrayItems(data []byte, open, closeAt int) ([][2]int, error) {
-	var items [][2]int
-	depth, start := 0, -1
-	i := open + 1
-	for i < closeAt {
-		c := data[i]
-		switch {
-		case c == '"' || c == '\'':
-			if depth == 0 && start < 0 {
-				start = i
-			}
-			j, err := skipString(data, i, closeAt)
-			if err != nil {
-				return nil, err
-			}
-			i = j
-			if depth == 0 {
-				items = append(items, [2]int{start, i})
-				start = -1
-			}
-			continue
-		case c == '#':
-			for i < closeAt && data[i] != '\n' {
-				i++
-			}
-			continue
-		case c == '[' || c == '{':
-			if depth == 0 {
-				start = i
-			}
-			depth++
-		case c == ']' || c == '}':
-			depth--
-			if depth < 0 {
-				return nil, errors.New("unbalanced array")
-			}
-			if depth == 0 {
-				items = append(items, [2]int{start, i + 1})
-				start = -1
-			}
-		case depth == 0 && c != ',' && c != ' ' && c != '\t' && c != '\n' && c != '\r':
-			return nil, errors.New("it holds a value that isn't a string, array or table")
+	rest := bytes.TrimSpace(data[end:lineEnd(data, end)])
+	ownLine := index == 0 || entries[index-1].end <= line
+	if ownLine && (len(rest) == 0 || rest[0] == '#') {
+		if len(bytes.TrimSpace(data[line:start])) == 0 {
+			start, end = line, lineEnd(data, end)
+		} else {
+			end += len(bytes.TrimRight(data[end:lineEnd(data, end)], "\r\n"))
 		}
-		i++
 	}
-	if depth != 0 {
-		return nil, errors.New("unbalanced array")
+	if commaBelow == noComma {
+		return slices.Concat(data[:start], data[end:]), nil
 	}
-	return items, nil
+	return slices.Concat(data[:start], data[end:commaBelow], data[skipBlanks(data, commaBelow+1):]), nil
+}
+
+func skipBlanks(data []byte, i int) int {
+	return i + len(data[i:]) - len(bytes.TrimLeft(data[i:], " \t"))
 }

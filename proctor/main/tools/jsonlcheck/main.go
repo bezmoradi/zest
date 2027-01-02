@@ -153,6 +153,7 @@ func check(schema *jsonschema.Schema, stdout []byte) summary {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	out.Lines = len(lines)
 	var spent int64
+	var untold bool
 	for i, line := range lines {
 		n := i + 1
 		if !complete && n == len(lines) {
@@ -168,6 +169,9 @@ func check(schema *jsonschema.Schema, stdout []byte) summary {
 			out.Longest[typ] = max(out.Longest[typ], len(line))
 			if usage, ok := record.(map[string]any); ok && typ == "usage" {
 				if spent, err = addCost(usage, spent); err != nil {
+					out.Invalid = append(out.Invalid, problem{Line: n, Error: err.Error()})
+				}
+				if untold, err = markAtLeast(usage, untold); err != nil {
 					out.Invalid = append(out.Invalid, problem{Line: n, Error: err.Error()})
 				}
 			}
@@ -190,6 +194,14 @@ func addCost(usage map[string]any, spent int64) (int64, error) {
 		return spent, fmt.Errorf("run_cost_usd is %d millionths of a dollar, but the usage records so far add up to %d", run, spent)
 	}
 	return spent, nil
+}
+
+func markAtLeast(usage map[string]any, untold bool) (bool, error) {
+	untold = untold || usage["cost_unknown"] == true
+	if marked := usage["run_cost_at_least"] == true; marked != untold {
+		return untold, fmt.Errorf("run_cost_at_least is %t, but a usage record so far had cost_unknown: %t", marked, untold)
+	}
+	return untold, nil
 }
 
 func microUSD(usage map[string]any, field string) (int64, error) {

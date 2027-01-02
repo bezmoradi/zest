@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -124,7 +125,7 @@ var _ ports.ExploreModelSwitch = (*Runner)(nil)
 func (r *Runner) SetExploreModel(model string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun != "" {
+	if r.busy() {
 		return ErrBusy
 	}
 	r.cfg.ExploreModel = model
@@ -134,6 +135,11 @@ func (r *Runner) SetExploreModel(model string) error {
 func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permission.Action) domain.ExploreResult {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if rn.cfg.OneAtATime && rn.helpersLeft > 0 {
+		if err := rn.emit(domain.Event{Kind: domain.EventHelpersWaiting, HelpersLeft: rn.helpersLeft}); err != nil {
+			return domain.ExploreResult{Helper: h.id, Op: a.HelperOp, End: outputError(err)}
+		}
+	}
 	rn.usageMu.Lock()
 	limits := rn.budget.HelperLimits()
 	rn.usageMu.Unlock()
@@ -163,7 +169,7 @@ type exploreSink struct {
 	callID     string
 	answer     string
 	calls      []string
-	cost       int64
+	cost       conversation.Spent
 	events     []domain.Event
 	err        error
 	journalErr error
@@ -171,7 +177,7 @@ type exploreSink struct {
 
 func (s *exploreSink) start(callID string) {
 	s.callID = callID
-	s.answer, s.calls, s.cost, s.events, s.err, s.journalErr = "", nil, 0, nil, nil, nil
+	s.answer, s.calls, s.cost, s.events, s.err, s.journalErr = "", nil, conversation.Spent{}, nil, nil, nil
 }
 
 func (rn *run) keepHelperEvents(callID string, events []domain.Event) {
@@ -228,7 +234,7 @@ func (s *exploreSink) count(ev domain.Event) error {
 	rn := s.outer
 	rn.usageMu.Lock()
 	defer rn.usageMu.Unlock()
-	s.cost += max(ev.Usage.CostMicroUSD, 0)
+	s.cost = s.cost.Add(ev.Usage.Spent())
 	if err := rn.recordUsage(ev.Usage); err != nil {
 		s.journalErr = err
 		return err

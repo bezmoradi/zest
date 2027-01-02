@@ -64,7 +64,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": '^src/deep/notes\.md:3: beta three\nsrc/main\.txt:2: beta\nwide\.txt:1: betax{296}…\n\n\[3 matches in 3 files\. Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for\. Lines starting or ending in … were cut to 300 characters\]$'
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[0].body.tools[3].input_schema.required"]
           contains:
-            "$.entries[0].body.tools[3].description": [grep, rg, find, "regular expression", "no lookaround or backreferences", "no /, ** or {a,b}", "200", "64 KiB", "folder-name order", "absolute outside it", "Files and folders the project's .gitignore files list are skipped", .git, without asking]
+            "$.entries[0].body.tools[3].description": [grep, rg, find, "regular expression", "no lookaround or backreferences", "no /, ** or {a,b}", "200", "64 KiB", "folder-name order", "absolute outside it", "Files and folders git ignores are skipped", .git, without asking]
             "$.entries[0].body.tools[0].description": "use the search tool"
           excludes:
             "$.entries[1].body.messages[2].content[0].content": [beta in git, beta-secret, "bin.dat:", ".env:", ".git/"]
@@ -383,7 +383,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Search two places for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: asked
@@ -396,7 +395,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -411,11 +410,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -559,7 +557,7 @@ scenarios:
             "$.entries[5].body.messages[10].content[0].content": "bad.txt:1: x \uFFFDneedle here\n\n[1 match in 1 file]"
 
   - id: sr-14-secret-file-asks
-    name: a search whose path is a secret-looking file inside the project asks under the title Search inside the project?, and once approved it searches that file
+    name: a search whose path is a secret-looking file inside the project asks under the title Search inside the project?, says that its name looks secret without the claim that such a file always asks, and once approved it searches that file
     steps:
       - id: fixture
         do: zest.run
@@ -594,7 +592,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Search the env file for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: asked
@@ -602,12 +599,12 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Search inside the project\?.*\.env.*' }
-          excludes: { $.stdout_text: "Search outside the project?" }
+          matches: { $.stdout_text: '(?s).*Search inside the project\?.*\.env.*inside the project, secret-looking name.*' }
+          excludes: { $.stdout_text: ["Search outside the project?", "always asks"] }
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -621,11 +618,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -677,8 +673,8 @@ scenarios:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "span.go:30001: func g() int { return 1 }\n\n[1 match in 1 file]"
 
-  - id: sr-17-newline-pattern-refused
-    name: a pattern that can only match across a line break, a newline in the pattern or its \n escape, is refused with the reason, since search matches one line at a time, instead of a search that reports no matches; a pattern whose newline is optional still runs
+  - id: sr-17-newline-in-the-pattern
+    name: a pattern that needs a line break, a newline in the pattern or its \n escape, matches across lines and gives every line of the match, while one whose newline is optional still searches line by line, and one that needs \r\n, also in a group or in one of its alternatives, is refused with the reason, since search reads every line break as \n
     steps:
       - id: file
         do: zest.run
@@ -699,6 +695,10 @@ scenarios:
                   - { tool_use: { name: search, input: { pattern: "start block\nend block" } } }
                   - { tool_use: { name: search, input: { pattern: "start block\\nend" } } }
                   - { tool_use: { name: search, input: { pattern: "end block\\n?" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block\\r\\nend" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block(\\r)\\n" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block\\r\\n|other\\n" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block(\\r\\n|\\n)end" } } }
             - { anthropic: { text: "Searched for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -709,18 +709,24 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
           count:
             $.stdout_json.records:
-              - { where: { type: action_result, status: rejected }, is: 2 }
-              - { where: { type: action_result, status: completed }, is: 1 }
+              - { where: { type: action_requested, action.pattern: "start block\nend block" }, is: 1 }
+              - { where: { type: action_requested, action.pattern: "start block\\nend" }, is: 1 }
+              - { where: { type: action_result, status: rejected }, is: 3 }
+              - { where: { type: action_result, status: completed }, is: 4 }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
             $.count: 2
-            "$.entries[1].body.messages[2].content[0].is_error": true
-            "$.entries[1].body.messages[2].content[0].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
-            "$.entries[1].body.messages[2].content[1].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
+            "$.entries[1].body.messages[2].content[0].content": "block.txt:1: start block\n  2: end block\n\n[1 match in 1 file]"
+            "$.entries[1].body.messages[2].content[1].content": "block.txt:1: start block\n  2: end block\n\n[1 match in 1 file]"
             "$.entries[1].body.messages[2].content[2].content": "block.txt:2: end block\n\n[1 match in 1 file]"
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[3].content": "invalid input for search, so nothing ran: \"pattern\" needs \\r\\n, which never matches: search reads every line break as \\n, also in a file that writes it as \\r\\n, so write \\n"
+            "$.entries[1].body.messages[2].content[4].content": "invalid input for search, so nothing ran: \"pattern\" needs \\r\\n, which never matches: search reads every line break as \\n, also in a file that writes it as \\r\\n, so write \\n"
+            "$.entries[1].body.messages[2].content[5].content": "invalid input for search, so nothing ran: \"pattern\" needs \\r\\n, which never matches: search reads every line break as \\n, also in a file that writes it as \\r\\n, so write \\n"
+            "$.entries[1].body.messages[2].content[6].content": "block.txt:1: start block\n  2: end block\n\n[1 match in 1 file]"
 
   - id: sr-11-ctrl-c-inside-a-file
     name: Ctrl+C stops a search at once even while it is still matching inside one large file, and the run ends with exit code 130
@@ -775,6 +781,243 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: sr-27-ctrl-c-across-lines
+    name: Ctrl+C stops a search across lines at once even while one match is still being looked for in a large file, and the run ends with exit code 130
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-slow, "sr-${run.id}-slowx"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-slowx/proj/slow.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "[a-z]{1,1000}\\nX", path: "sr-${run.id}-slowx/proj" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Search a slow file across lines for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: searching
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stderr_text: "» search" }
+      - id: still-searching
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 2s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: sr-24-across-lines-limits
+    name: a search across lines skips the files any search for text skips and counts them, gives the first 200 matches and the total, and gives up on a file that its pattern reads over and over, saying so instead of running for minutes; a search that left something out counts as truncated
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-lim"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: many
+        do: zest.run
+        with: { command: read-fixture, args: [search-span, "sr-${run.id}-lim/proj/span"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow
+        do: zest.run
+        with: { command: read-fixture, args: [search-slow, "sr-${run.id}-lim/proj/slow"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-lim/proj/slow/proj/slow.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "beta\\n" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "return v\\n}", path: span } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "j\\n(?s:.*Z)?", path: slow } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?s)return v\\n.*", path: span } } } }
+            - { anthropic: { text: "Searched within limits for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-lim", "Search within limits for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          count:
+            $.stdout_json.records:
+              - { where: { type: action_result, truncated: false }, is: 1 }
+              - { where: { type: action_result, truncated: true }, is: 3 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[1].body.messages[2].content[0].content": "src/main.txt:2: beta\n\n[1 match in 1 file. Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for]"
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": '^span/proj/span\.go:2: \treturn v\n  3: \}\n(?s:.*)span/proj/span\.go:599: \treturn v\n  600: \}\n\n\[the first 200 of 10000 matches, in 1 file; narrow the pattern or the path to see the rest\]$'
+            "$.entries[3].body.messages[6].content[0].content": '(?s:.*)\n\n\[3[0-9] matches in 1 file\. Not searched: the rest of 1 file, since this pattern reads it over and over, so use a simpler one\. Lines starting or ending in … were cut to 300 characters\]$'
+            "$.entries[4].body.messages[8].content[0].content": '^span/proj/span\.go:2: \treturn v\n(?s:.*)\n  … [0-9]+ more lines, to line [0-9]+\n\n\[1 match in 1 file\. Matches of more than 10 lines were cut to their first 10\]$'
+
+  - id: sr-28-across-lines-unfinished
+    name: with zest --print, the line of a search that gave up on a file says so and never gives its count as the total
+    steps:
+      - id: slow
+        do: zest.run
+        with: { command: read-fixture, args: [search-slow, "sr-${run.id}-unf"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-unf/proj/slow.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "j\\n(?s:.*Z)?" } } } }
+            - { anthropic: { text: "Printed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: read-print, args: ["sr-${run.id}-unf", "Print an unfinished search for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*completed, output truncated: 3[0-9] matches in 1 file, without the rest of 1 file\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: sr-25-across-lines-on-one-line
+    name: "a pattern that holds a line break stands on one line, with the line break as \\n, in the terminal UI, in the approval of a search outside the project and on stderr with zest --print, and none of them shows the matches"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-one"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { base: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-one/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "beta\\\ngamma", path: src } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "beta\noutside", path: "${base}/out" } } } }
+            - { anthropic: { text: "UI searches done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "alpha\nbeta", path: src } } } }
+            - { anthropic: { text: "Printed search for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: read-ui, args: ["sr-${run.id}-one"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Search two places for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*search "beta\\ngamma" under src, 1 match in 1 file.*Search outside the project\?.*/sr-${run.id}-one/out.*outside the project.*"beta\\noutside".*' }
+          excludes: { $.stdout_text: ["  3: gamma", "Run this command?"] }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*' }
+          excludes: { $.stdout_text: "  3: gamma" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: read-print, args: ["sr-${run.id}-one", "Search in print mode for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed search for ${run.id}.\n" }
+          contains: { $.stderr_text: "» search \"alpha\\nbeta\" under src\n  completed: 1 match in 1 file\n" }
+          excludes: { $.stderr_text: ["main.txt", denied] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[1].body.messages[2].content[0].content": "src/main.txt:2: beta\n  3: gamma\n\n[1 match in 1 file]"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[4].body.messages[2].content[0].content": "src/main.txt:1: alpha\n  2: beta\n\n[1 match in 1 file]"
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": "Not run (denied)"
 
   - id: sr-15-gitignore
     name: search leaves out what the .gitignore files list, from the session root down and in each folder it walks, with anchored, folder-only, ** and ! patterns, counts what it left out in the footer, and still searches an ignored folder that path names
@@ -882,7 +1125,7 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "g-${run.id}/app.txt:1: needle-${run.id}\ng-${run.id}/keep.log:1: needle-${run.id}\ng-${run.id}/src/build/x.txt:1: needle-${run.id}\n\n[3 matches in 3 files. Not searched: 5 files or folders listed in .gitignore]"
+            "$.entries[1].body.messages[2].content[0].content": "g-${run.id}/app.txt:1: needle-${run.id}\ng-${run.id}/keep.log:1: needle-${run.id}\ng-${run.id}/src/build/x.txt:1: needle-${run.id}\n\n[3 matches in 3 files. Not searched: 5 files or folders git ignores]"
             "$.entries[2].body.messages[4].content[0].content": "g-${run.id}/node_modules/lib/a.txt:1: needle-${run.id}\n\n[1 match in 1 file]"
   - id: sr-16-hostile-gitignore
     name: a .gitignore whose pattern repeats ** many times doesn't slow the search down, which still skips what it lists and finds the rest within seconds
@@ -934,7 +1177,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt:1: needle-${run.id}\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"
+            "$.entries[1].body.messages[2].content[0].content": "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt:1: needle-${run.id}\n\n[1 match in 1 file. Not searched: 1 file or folder git ignores]"
 
   - id: sr-18-gitignore-with-a-byte-order-mark
     name: "search leaves out what the first rule of a .gitignore lists when the file starts with a byte order mark, which editors on Windows write and git skips"
@@ -984,4 +1227,506 @@ scenarios:
         expect:
           equal:
             $.count: 2
-            "$.entries[1].body.messages[2].content[0].content": "b.txt:1: needle\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"
+            "$.entries[1].body.messages[2].content[0].content": "b.txt:1: needle\n\n[1 match in 1 file. Not searched: 1 file or folder git ignores]"
+
+  - id: sr-19-gitignore-stars-beside-a-name
+    name: "search leaves out what git ignores for a .gitignore line with ** right after its literal start, such as logs**/*.log, and for three stars as a whole part, which reach any depth, and still searches what git doesn't ignore: a**b/c stays within one folder name, and a line that ends in two slashes matches nothing"
+    steps:
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/.gitignore", "logs**/*.log\nfoo**/bar\na**b/c\ntop/***/gen\nkept//\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/.gitignore" }
+        expect: { equal: { $.exists: true } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/logs/x/a.log", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/logs/x/a.log" }
+        expect: { equal: { $.exists: true } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/foo/z/bar", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/foo/z/bar" }
+        expect: { equal: { $.exists: true } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/top/p/q/gen", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/top/p/q/gen" }
+        expect: { equal: { $.exists: true } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/a/1/b/c", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/a/1/b/c" }
+        expect: { equal: { $.exists: true } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/kept/e", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/kept/e" }
+        expect: { equal: { $.exists: true } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr19-${run.id}/proj/b.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5-written
+        do: files.read
+        with: { root: project, path: "sr19-${run.id}/proj/b.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr19-${run.id}", "Search among stars for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "a/1/b/c:1: needle\nb.txt:1: needle\nkept/e:1: needle\n\n[3 matches in 3 files. Not searched: 3 files or folders git ignores]"
+
+  - id: sr-20-your-own-ignore-file-and-the-repository
+    name: "search leaves out what .git/info/exclude or your own ~/.config/git/ignore ignores, as git does, with the repository's file winning over yours, and counts it as ignored"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "sr20p-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: fixture, args: [move, "project/sr20p-${run.id}", "project/sr20-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yours
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/home/.config/git/ignore", "*.mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/.git/info/exclude", "private.txt\n!kept.mine\n/out/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-a-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/a.mine", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-b-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/b.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-kept-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/kept.mine", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-private-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/private.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-out-x-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/out/x.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-sub-out-y-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr20-${run.id}/proj/sub/out/y.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-there
+        do: files.read
+        with: { root: project, path: "sr20-${run.id}/proj/sub/out/y.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["sr20-${run.id}", proj, "Search it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "b.txt:1: needle\nkept.mine:1: needle\nsub/out/y.txt:1: needle\n\n[3 matches in 3 files. Not searched: 3 files or folders git ignores]"
+
+  - id: sr-22-tracked-ignored-file-in-the-list
+    name: "the @ list offers a file git tracks though .git/info/exclude names it, and not an untracked one of the same folder"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "sr22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr22-${run.id}/d/sr22-kept.md", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: [commit-all, "sr22-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr22-${run.id}/.git/info/exclude", "d/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: junk
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr22-${run.id}/d/sr22-junk.md", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ui-home
+        do: zest.run
+        with: { command: fixture, args: [move, "project/sr22-${run.id}", "project/sr22-${run.id}-home/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-there
+        do: zest.run
+        with: { command: tree-text, args: ["sr22-${run.id}-home/proj"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d/sr22-junk.md = a \n./d/sr22-kept.md = a \nlisted\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "sr22-${run.id}", "100", "40", "sr22-${run.id}-home", proj] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: at
+        do: zest.run
+        with: { command: tmux, args: [type, "sr22-${run.id}", "@sr22-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sr22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "d/sr22-kept.md" }, excludes: { $.stdout_text: "sr22-junk" } }
+
+  - id: sr-23-ignore-files-above-the-session-root
+    name: "search in a session started below the repository's top leaves out what the .gitignore files above it, .git/info/exclude and your own ~/.config/git/ignore ignore there, with the folder's own .gitignore winning, as git does; started in a folder that is itself ignored, it still finds everything in it"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: [empty, "sr23p-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: fixture, args: [move, "project/sr23p-${run.id}", "project/sr23-${run.id}/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yours
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/home/.config/git/ignore", "*.mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/.git/info/exclude", "private.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/.gitignore", "*.log\n/pkg/app/out/\n/gen/\n!pkg/app/keep.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: between
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/.gitignore", "app/*.tmp\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/.gitignore", "!c.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-a-log
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/a.log", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-b-tmp
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/b.tmp", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-c-log
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/c.log", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-k-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/k.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-keep-log
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/keep.log", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-out-x-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/out/x.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-private-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/private.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-sub-b-tmp
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/sub/b.tmp", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-sub-out-y-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/sub/out/y.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-z-mine
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/pkg/app/z.mine", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-gen
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr23-${run.id}/proj/gen/g.log", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-there
+        do: files.read
+        with: { root: project, path: "sr23-${run.id}/proj/pkg/app/sub/out/y.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["sr23-${run.id}", proj/pkg/app, "Search it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Searched for ${run.id}.\n" } }
+      - id: run-in-an-ignored-folder
+        do: zest.run
+        with: { command: print-auto-home, args: ["sr23-${run.id}", proj/gen, "Search it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Searched for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "c.log:1: needle\nk.txt:1: needle\nkeep.log:1: needle\nsub/b.tmp:1: needle\nsub/out/y.txt:1: needle\n\n[5 matches in 5 files. Not searched: 5 files or folders git ignores]"
+            "$.entries[3].body.messages[2].content[0].content": "g.log:1: needle\n\n[1 match in 1 file]"
+
+  - id: srch-git-name-after-a-link
+    name: "search leaves out what info/exclude ignores in the folder git reaches when the name in a .git file goes up after a link, and not what the exclude file of the folder beside it names"
+    steps:
+      - id: inner
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/o/in/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: used
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/o/gd/info/exclude", "priv.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/gd/info/exclude", "plain.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/srgit-${run.id}/l", "o/in"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/.git", "gitdir: l/../gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: priv
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/priv.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/srgit-${run.id}/plain.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: git-at, args: ["srgit-${run.id}", "--print", "Search for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Searched ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["plain.txt:1:"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["priv.txt"] }
+      - id: there
+        do: files.read
+        with: { root: project, path: "srgit-${run.id}/priv.txt" }
+        expect: { equal: { $.text: "needle\n" } }
+
+tables:
+  - id: sr-21-tracked-file-an-ignore-rule-names
+    name: "search finds text in a file git tracks though .git/info/exclude or .gitignore names it, whatever form git's index has, in a linked worktree and in a folder of the repository, and still leaves out an untracked file beside it"
+    steps:
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["${row.init}", "sr21-${row.key}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: form
+        do: zest.run
+        with: { command: git-repo, args: [config, "sr21-${row.key}-${run.id}", "${row.setting}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/AGENTS.md", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/d/x.md", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: below
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/sub/d/deep/z.md", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tracked
+        do: zest.run
+        with: { command: git-repo, args: [commit-all, "sr21-${row.key}-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gitignore
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/.gitignore", "d/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gitignore-below
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/sub/.gitignore", "deep/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-tracked
+        do: zest.run
+        with: { command: git-repo, args: [commit-all, "sr21-${row.key}-${run.id}", rule] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: excluded
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/.git/info/exclude", "AGENTS.md\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: junk
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr21-${row.key}-${run.id}/d/junk", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: zest.run
+        with: { command: git-repo, args: [worktree, "sr21-${row.key}-${run.id}", "sr21-${row.key}-${run.id}-w"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-there
+        do: zest.run
+        with: { command: tree-text, args: ["sr21-${row.key}-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = d/ \n./AGENTS.md = needle \n./d/junk = needle \n./d/x.md = needle \n./sub/.gitignore = deep/ \n./sub/d/deep/z.md = needle \nlisted\n" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["sr21-${row.key}-${run.id}${row.beside}", "../sr21-${row.key}-${run.id}${row.folder}", "Search it for ${row.key} ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Searched for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "${row.result}"
+    columns: [case, key, init, setting, beside, folder, result]
+    rows:
+      - [sr-21-plain, plain, empty, "index.version=2", "-w", "", "AGENTS.md:1: needle\nd/x.md:1: needle\nsub/d/deep/z.md:1: needle\n\n[3 matches in 3 files. Not searched: 1 file or folder git ignores]"]
+      - [sr-21-short-names, short-names, empty, "index.version=4", "-w", "", "AGENTS.md:1: needle\nd/x.md:1: needle\nsub/d/deep/z.md:1: needle\n\n[3 matches in 3 files. Not searched: 1 file or folder git ignores]"]
+      - [sr-21-split, split, empty, "core.splitIndex=true", "-w", "", "AGENTS.md:1: needle\nd/x.md:1: needle\nsub/d/deep/z.md:1: needle\n\n[3 matches in 3 files. Not searched: 1 file or folder git ignores]"]
+      - [sr-21-sha256, sha256, sha256, "index.version=2", "-w", "", "AGENTS.md:1: needle\nd/x.md:1: needle\nsub/d/deep/z.md:1: needle\n\n[3 matches in 3 files. Not searched: 1 file or folder git ignores]"]
+      - [sr-21-worktree, worktree, empty, "index.version=2", "", "-w", "AGENTS.md:1: needle\nd/x.md:1: needle\nsub/d/deep/z.md:1: needle\n\n[3 matches in 3 files]"]
+      - [sr-21-folder, folder, empty, "index.version=2", "-w", "/sub", "d/deep/z.md:1: needle\n\n[1 match in 1 file]"]
+
+  - id: sr-26-across-lines
+    name: "a search whose pattern needs a line break matches across lines: ${row.says}"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr26-${row.key}-${run.id}/proj/a.txt", "${row.text}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "sr26-${row.key}-${run.id}/proj/a.txt" }
+        expect: { equal: { $.text: "${row.text}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "${row.pattern}" } } } }
+            - { anthropic: { text: "Searched across lines for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr26-${row.key}-${run.id}", "Search for ${run.id}: ${row.says}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "${row.result}"
+    columns: [case, key, says, pattern, text, result]
+    rows:
+      - [sr-26-every-line, every-line, "each match shows its first line as path:line and each further line with its number", "@setup\\n\\s*def \\w+", "import a\n@setup\n    def one(self):\n        pass\n\n@setup\n\n    def two(self):\n        pass\n", "a.txt:2: @setup\n  3:     def one(self):\na.txt:6: @setup\n  7: \n  8:     def two(self):\n\n[2 matches in 1 file]"]
+      - [sr-26-crlf, crlf, "a file whose lines end in \\r\\n gives the same matches, and ignoring case still finds them", "(?i)@SETUP$\\n\\s*def \\w+", "import a\r\n@setup\r\n    def one(self):\r\n        pass\r\n", "a.txt:2: @setup\n  3:     def one(self):\n\n[1 match in 1 file]"]
+      - [sr-26-anchors, anchors, "^ and $ are the start and end of a line, also at the last line without a line break", "^b$\\n^c$", "ab\nc\nb\ncd\nb\nc", "a.txt:5: b\n  6: c\n\n[1 match in 1 file]"]
+      - [sr-26-shared-line, shared-line, "a match that starts on the line another ends on is a match of its own", "a\\nb", "a\nb a\nb a\nb\n", "a.txt:1: a\n  2: b a\na.txt:2: b a\n  3: b a\na.txt:3: b a\n  4: b\n\n[3 matches in 1 file]"]
+      - [sr-26-after-a-match, after-a-match, "the place where a match ended is not taken for the start of a line, a word or the file", "^x\\ny|^z\\nw|\\bz\\nw|\\Az\\nw", "x\nyz\nw\n", "a.txt:1: x\n  2: yz\n\n[1 match in 1 file]"]
+      - [sr-26-dot, dot, "a dot stays within its line without (?s)", "a.*c\\n", "a\nc\nabc\n", "a.txt:3: abc\n\n[1 match in 1 file]"]
+      - [sr-26-many-lines, many-lines, "a match of more than 10 lines shows its first 10 and says how many follow", "(?s)begin.*end\\n", "begin\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nend\nafter\n", "a.txt:1: begin\n  2: line 1\n  3: line 2\n  4: line 3\n  5: line 4\n  6: line 5\n  7: line 6\n  8: line 7\n  9: line 8\n  10: line 9\n  … 3 more lines, to line 13\n\n[1 match in 1 file. Matches of more than 10 lines were cut to their first 10]"]
+      - [sr-26-wide-lines, wide-lines, "a long line of a match is cut to 300 characters as in any search", "begin\\n.*end", "x begin\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxend\n", "a.txt:1: x begin\n  2: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\n\n[1 match in 1 file. Lines starting or ending in … were cut to 300 characters]"]
+      - [sr-26-no-match, no-match, "a pattern whose lines stand in the wrong order finds nothing", "beta\\nalpha", "alpha\nbeta\n", "[no matches]"]

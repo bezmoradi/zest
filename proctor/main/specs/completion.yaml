@@ -1,0 +1,245 @@
+scenarios:
+  - id: cpl-01-says-how-to-switch-it-on
+    name: zest completion alone, and its --help, say for each shell which line switches Tab completion on, within 80 columns, and another word, or a slip in the command's name, is refused with what was meant
+    steps:
+      - id: alone
+        do: zest.run
+        with: { command: shell-line, args: [completion] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains:
+            $.stdout_text:
+              - "`eval \"$(zest completion bash)\"`"
+              - "`source <(zest completion zsh)`"
+              - "`zest completion fish | source`"
+              - "`zest completion powershell | Out-String | Invoke-Expression`"
+              - "Usage:\n  zest completion <bash|zsh|fish|powershell>"
+      - id: help
+        do: zest.run
+        with: { command: help-for, args: [completion] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "`source <(zest completion zsh)`" }
+      - id: prompt
+        do: zest.run
+        with: { command: shell-line, args: [completion, is, slow] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `zest completion` takes bash, zsh, fish or powershell\n" } }
+      - id: other-shell
+        do: zest.run
+        with: { command: shell-line, args: [completion, zhs] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `zest completion` takes bash, zsh, fish or powershell; did you mean `zest completion zsh`?\n" } }
+      - id: mistyped
+        do: zest.run
+        with: { command: shell-line, args: [completions] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown command \"completions\"; did you mean `completion`?\n" } }
+
+  - id: cpl-02-commands-and-flags
+    name: Tab offers a command, its subcommand and its flag with what each does, and the topics of zest help
+    steps:
+      - id: command
+        do: zest.run
+        with: { command: shell-line, args: [__complete, com] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "completion\tPrint a script that lets Tab complete Zest's commands\n:4\n" } }
+      - id: subcommand
+        do: zest.run
+        with: { command: shell-line, args: [__complete, sessions, ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "list\tList the saved sessions of every folder, the most recent first\nrm\tDelete a saved session for good, without asking first\n:4\n" } }
+      - id: skills
+        do: zest.run
+        with: { command: shell-line, args: [__complete, sk] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "skills\tList the skills Zest finds and what is wrong with them\n:4\n" } }
+      - id: skills-list
+        do: zest.run
+        with: { command: shell-line, args: [__complete, skills, ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "list\tList your skills, this project's and what is wrong with them\n:4\n" } }
+      - id: flag
+        do: zest.run
+        with: { command: shell-line, args: [__complete, --out] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "--output\t--print output format: text or jsonl\n:4\n" } }
+      - id: topic
+        do: zest.run
+        with: { command: shell-line, args: [__complete, help, permissions, re] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "remove\tRemove a rule or an allowed tool, by its text or its number\n:36\n" } }
+
+  - id: cpl-03-values-from-the-config-file
+    name: Tab offers the names of the config file's MCP servers and extensions a command can act on, and the effort levels of its provider, and nothing at all when the file is broken, while the keys that mend it are still offered
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/cpl03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cpl03-${run.id}/config.toml", "schema_version = 1\n[provider]\nname = \"gemini\"\n[mcp.servers.files]\ncommand = \"files-mcp\"\n[mcp.servers.shop]\nurl = \"https://127.0.0.1:9/mcp\"\nenabled = false\n[[extensions]]\nname = \"redact\"\nmodule = \"/nowhere/redact.wasm\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\nenabled = false\noutput_filter = { tools = [\"bash\"] }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loads
+        do: zest.run
+        with: { command: shell-line, args: [config, get, provider.name], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "\"gemini\"\n" } }
+      - id: turned-on
+        do: zest.run
+        with: { command: shell-line, args: [__complete, mcp, "off", ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "files\n:36\n" } }
+      - id: turned-off
+        do: zest.run
+        with: { command: shell-line, args: [__complete, mcp, "on", ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "shop\n:36\n" } }
+      - id: remote
+        do: zest.run
+        with: { command: shell-line, args: [__complete, mcp, login, ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "shop\n:36\n" } }
+      - id: extension
+        do: zest.run
+        with: { command: shell-line, args: [__complete, extension, "on", r], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "redact\n:36\n" } }
+      - id: effort
+        do: zest.run
+        with: { command: shell-line, args: [__complete, --effort, m], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "minimal\nmedium\n:36\n" } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cpl03-${run.id}/config.toml", "schema_version = [\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-server
+        do: zest.run
+        with: { command: shell-line, args: [__complete, mcp, "off", ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ":36\n", $.stderr_text: "Completion ended with directive: ShellCompDirectiveNoFileComp, ShellCompDirectiveKeepOrder\n" } }
+      - id: broken-effort
+        do: zest.run
+        with: { command: shell-line, args: [__complete, --effort, ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ":36\n", $.stderr_text: "Completion ended with directive: ShellCompDirectiveNoFileComp, ShellCompDirectiveKeepOrder\n" } }
+      - id: broken-key
+        do: zest.run
+        with: { command: shell-line, args: [__complete, config, set, agent.b], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "agent.builder\n:36\n" } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/cpl03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = [\n" } }
+
+  - id: cpl-04-saved-sessions
+    name: Tab offers the IDs of the saved sessions, the newest first, to zest sessions rm and --resume, without a word of their prompts, and makes no folder where there are none
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/cpl04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: none
+        do: zest.run
+        with: { command: shell-line, args: [__complete, sessions, rm, ""], env: { ZEST_HOME: "${state}/unused" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ":36\n" } }
+      - id: nothing-made
+        do: files.read
+        with: { root: state, path: "keys/cpl04-${run.id}/unused" }
+        expect: { equal: { $.exists: false } }
+      - id: older
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cpl04-${run.id}/sessions/20260101-000001-00000a41.jsonl", "{}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: newer
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cpl04-${run.id}/sessions/20260102-000001-00000a42.jsonl", "{}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remove
+        do: zest.run
+        with: { command: shell-line, args: [__complete, sessions, rm, ""], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "20260102-000001-00000a42\n20260101-000001-00000a41\n:36\n" } }
+      - id: resume
+        do: zest.run
+        with: { command: shell-line, args: [__complete, --resume, "20260101"], env: { ZEST_HOME: "${state}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "20260101-000001-00000a41\n:36\n" } }
+      - id: journal-kept
+        do: files.read
+        with: { root: state, path: "keys/cpl04-${run.id}/sessions/20260102-000001-00000a42.jsonl" }
+        expect: { equal: { $.type: file, $.text: "{}\n" } }
+
+  - id: cpl-05-tab-runs-nothing-on-the-line
+    name: in bash, Tab completes a Zest command, and with a prompt that holds a command substitution or a redirection, with a path in place of the name zest, or without the helpers of bash-completion it runs nothing on the line, prints no error and offers nothing
+    steps:
+      - id: completes
+        do: zest.run
+        with: { command: tab-in-bash, args: [zest, config, unse] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: 'offered:unset ?\n' } }
+      - id: substitution
+        do: zest.run
+        with: { command: tab-in-bash, args: [zest, "\"fix $(touch cpl05-${run.id})\"", ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "offered:\n", $.stderr_text: "" } }
+      - id: backticks
+        do: zest.run
+        with: { command: tab-in-bash, args: [zest, "\"fix `touch cpl05-${run.id}`\"", ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "offered:\n", $.stderr_text: "" } }
+      - id: redirection
+        do: zest.run
+        with: { command: tab-in-bash, args: [zest, ">", "cpl05-${run.id}", ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "offered:\n", $.stderr_text: "" } }
+      - id: program-of-the-line
+        do: zest.run
+        with: { command: tab-in-bash, args: [/usr/bin/touch, "cpl05-${run.id}", ""] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "offered:\n", $.stderr_text: "" } }
+      - id: files-without-a-helper
+        do: zest.run
+        with: { command: tab-in-bash, args: [zest, extension, add, ""], env: { NO_FILEDIR: "1" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "offered:\n", $.stderr_text: "" } }
+      - id: not-made
+        do: files.read
+        with: { root: project, path: "cpl05-${run.id}" }
+        expect: { equal: { $.exists: false } }
+
+tables:
+  - id: cpl-06-script
+    name: zest completion prints the script of each shell, which asks Zest for what Tab offers and never lets the shell run a part of the line
+    steps:
+      - id: script
+        do: zest.run
+        with: { command: shell-line, args: [completion, "${row.shell}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["${row.names}", " __complete ", "${row.guard}"] }
+    columns: [case, shell, names, guard]
+    rows:
+      - [cpl-06-bash, bash, "__start_zest zest\n", "__start_zest()\n{\n    if [[ "]
+      - [cpl-06-zsh, zsh, "#compdef zest\n", "\n_zest()\n{\n    if [[ "]
+      - [cpl-06-fish, fish, "complete -c zest ", "    set -l args (commandline -opc)\n    string match -q '*/*' -- $args[1]; and return\n    test (count $args) -gt 1; and set args $args[1] (string escape -- $args[2..-1])\n"]
+      - [cpl-06-powershell, powershell, "Register-ArgumentCompleter -CommandName 'zest'", "        )\n    if (\"$($CommandAst.CommandElements[0])\" -match '[/\\\\]') { return }\n    if (\"$CommandAst\" -match "]
+
+  - id: cpl-07-values
+    name: Tab offers the few values an option, a config key or a command takes, and no file's name in their place
+    steps:
+      - id: values
+        do: zest.run
+        with: { command: shell-line, args: [__complete, "${row.first}", "${row.second}", "${row.third}", "${row.typed}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${row.offered}" } }
+    columns: [case, first, second, third, typed, offered]
+    rows:
+      - [cpl-07-output, --print, --autopilot, --output, "", "text\njsonl\n:36\n"]
+      - [cpl-07-key, --config=none.toml, config, get, provider.n, "provider.name\n:36\n"]
+      - [cpl-07-value, config, set, ui.notify, "", "auto\nbell\noff\n:36\n"]
+      - [cpl-07-effort, config, set, provider.openai.effort, m, "medium\nmax\n:36\n"]
+      - [cpl-07-switch, config, set, agent.builder, t, "true\n:36\n"]
+      - [cpl-07-number, config, set, agent.max_turns, "", ":36\n"]
+      - [cpl-07-file, config, set, shell.executable, "", ":0\n"]
+      - [cpl-07-list, --config=none.toml, config, add, permissions.a, "permissions.allow\npermissions.ask\npermissions.allow_mcp_tools\npermissions.allow_extension_tools\n:36\n"]
+      - [cpl-07-lists, --config=none.toml, permissions, remove, a, "allow\nask\n:36\n"]
+      - [cpl-07-module, --config=none.toml, extension, add, "", "wasm\n:8\n"]
+      - [cpl-07-nothing-more, config, get, model.id, "", ":36\n"]
+
+  - id: cpl-08-examples
+    name: the help of a command whose use its usage line doesn't show gives an example, within 80 columns
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: help-for, args: ["${row.first}", "${row.second}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "\nExamples:\n${row.example}" }
+    columns: [case, first, second, example]
+    rows:
+      - [cpl-08-config-set, config, set, "  zest config set model.id claude-sonnet-5-6\n"]
+      - [cpl-08-config-add, config, add, "  zest config add permissions.allow 'npm test'\n"]
+      - [cpl-08-config-remove, config, remove, "  zest config remove permissions.allow 'npm test'\n"]
+      - [cpl-08-permissions-add, permissions, add, "  zest permissions add allow 'npm test'\n"]
+      - [cpl-08-extension-add, extension, add, "  zest extension add ./guard.wasm --command-check bash\n"]

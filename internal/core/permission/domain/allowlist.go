@@ -12,7 +12,7 @@ const (
 	AnyArguments       = "*"
 	PrefixCovers       = "any command that starts with "
 	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
-	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
+	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that needs your yes"
 )
 
 type Entry struct {
@@ -35,13 +35,11 @@ func PrefixEntry(words ...string) Entry {
 	return Entry{Words: slices.Clone(words), Prefix: true}
 }
 
-func DefaultEntries() []Entry {
-	return []Entry{
-		PrefixEntry("ls"),
-		ExactEntry("pwd"),
-		ExactEntry("git", "status", "--porcelain"),
-	}
-}
+var oftenAsked = Allowlist{Entries: []Entry{
+	PrefixEntry("ls"),
+	ExactEntry("pwd"),
+	ExactEntry("git", "status", "--porcelain"),
+}}
 
 func PlainWord(word string) bool {
 	if word == "" {
@@ -130,14 +128,6 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
-func (e Entry) SkipsAsking(ask Asklist) string {
-	covered := e.alwaysAskCovered(ask)
-	if covered == "" && AlwaysAsksWhy(Reach(nil, Call{Words: e.Words}).Words(), ask) != "" {
-		covered = shown(e.Words)
-	}
-	return covered
-}
-
 func AllowEntryWarning(e Entry, ask Asklist) string {
 	covered := e.SkipsAsking(ask)
 	if covered == "" {
@@ -155,7 +145,7 @@ func EntryChoices(words []string, ask Asklist) []Entry {
 	choices := []Entry{ExactEntry(words...)}
 	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
-		if prefix.coversAlwaysAsk(ask) || prefix.OpensFileChanger() {
+		if prefix.covers(ask) != "" || prefix.OpensFileChanger() {
 			break
 		}
 		choices = append(choices, prefix)
@@ -176,22 +166,12 @@ func (a Allowlist) Match(words []string) (Entry, bool) {
 	return Entry{}, false
 }
 
-func (a Allowlist) MissingDefaults() []Entry {
-	var missing []Entry
-	for _, e := range DefaultEntries() {
-		if !a.Has(e) {
-			missing = append(missing, e)
-		}
-	}
-	return missing
-}
-
-func (a Allowlist) MissingDefaultCovers(s Survey) bool {
+func (s Survey) OftenAsked() bool {
 	if !s.Listable() || s.AlwaysAsks != "" {
 		return false
 	}
-	_, covered := Allowlist{Entries: a.MissingDefaults()}.Match(s.Words)
-	return covered
+	_, often := oftenAsked.Match(s.Words)
+	return often
 }
 
 func (a Allowlist) Has(entry Entry) bool {

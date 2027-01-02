@@ -6,34 +6,34 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
 	welcomeTitle   = "Welcome to Zest"
 	welcomeSaving  = "saving in the config file"
-	welcomeLoading = "listing the installed models"
-	welcomeKeyHint = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
+	welcomeKeyHint = "Paste your %s API key and press Enter; Ctrl+C exits without storing it."
 	welcomeWay     = "How do you want to connect to %s?"
-	welcomeLabel   = 8
 	blankTopRow    = "\r\n"
 )
 
 var ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
 
-var welcomeListKeys = []string{"↑↓ to move · Enter to choose", "↑↓ · Enter", "Enter"}
+var welcomeListKeys = []string{keysPick, keysPickShort, "Enter"}
 
 type ModelChoice struct {
 	ID    string
 	Name  string
 	About string
+	Free  bool
 }
 
 type WelcomeProvider struct {
@@ -45,7 +45,14 @@ type WelcomeProvider struct {
 	Model    string
 	Defaults string
 
-	LoadModels func(ctx context.Context) ([]ModelChoice, error)
+	Problem    error
+	ReadModels ReadModels
+}
+
+type welcomeModelsMsg struct {
+	at     int
+	models []ModelChoice
+	err    error
 }
 
 type WelcomeConfig struct {
@@ -57,7 +64,10 @@ type WelcomeConfig struct {
 	Provider     string
 	SaveProvider func(ctx context.Context, name string) error
 	SaveModel    func(ctx context.Context, id string) error
-	Closing      string
+	Server       ServerSetup
+	Test         *OpenServer
+	TestModel    string
+	Closing      func() string
 }
 
 type welcomeStep int
@@ -68,6 +78,7 @@ const (
 	stepSignIn
 	stepKey
 	stepModel
+	stepServer
 	stepDone
 )
 
@@ -87,14 +98,16 @@ type welcome struct {
 	savedProvider string
 	switched      bool
 	providerLine  string
+	closing       string
 	field         *keyField
+	server        *serverForm
 	way           int
 	signing       *signInRun
 	account       *Account
 	models        []ModelChoice
+	modelsNote    string
 	model         string
 	saving        bool
-	working       string
 	behind        []tea.Msg
 	keyLine       string
 	keyNote       string
@@ -128,11 +141,8 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) (*Welcomed, error) {
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("tui: no sanitizer")
 	}
-	if len(cfg.Providers) == 0 {
+	if len(cfg.Providers) == 0 && cfg.Test == nil {
 		return nil, errors.New("tui: no providers to choose from")
-	}
-	if cfg.Theme.name == "" {
-		cfg.Theme = DefaultTheme()
 	}
 	checks, stopChecks := context.WithCancel(ctx)
 	defer stopChecks()
@@ -180,7 +190,7 @@ func (w *welcome) provider() WelcomeProvider {
 
 func (w *welcome) keySaved() bool {
 	key := w.provider().Key
-	return key.Save != nil && key.Problem == ""
+	return key.Save != nil && key.Problem == nil
 }
 
 func (w *welcome) currentModel() int {
@@ -194,25 +204,36 @@ func (w *welcome) currentModel() int {
 
 func (w *welcome) keptKey() string {
 	key := w.provider().Key
-	if key.From == "" && key.Problem == "" {
+	if key.From == "" && key.Problem == nil {
 		return "not needed"
 	}
 	if key.From == "" {
-		return "none stored: " + w.cfg.Sanitizer.Sanitize(key.Problem)
+		return "none stored: " + w.outside().errorText(key.Problem)
 	}
-	return "kept, from " + w.cfg.Sanitizer.Reveal(key.From)
+	return "kept, from " + w.outside().reveal(key.From)
 }
 
 func (w *welcome) Init() tea.Cmd {
 	return tea.Sequence(tea.Raw(blankTopRow), tea.Batch(
+		w.startTest(),
 		tea.RequestBackgroundColor,
 		tea.Tick(backgroundWait, func(time.Time) tea.Msg { return backgroundTimeout{} }),
 	))
 }
 
+func (w *welcome) startTest() tea.Cmd {
+	if w.cfg.Test == nil {
+		return nil
+	}
+	var start tea.Cmd
+	w.server, start = newModelTest(w.checks, w.cfg.Test, w.cfg.TestModel, w.outside())
+	w.step = stepServer
+	return start
+}
+
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if w.saving && typedByUser(msg) {
-		if k, ok := msg.(tea.KeyPressMsg); !ok || k.Keystroke() != "ctrl+c" {
+		if k, ok := msg.(tea.KeyPressMsg); !ok || strokeOf(k) != "ctrl+c" {
 			w.behind = append(w.behind, msg)
 			return w, nil
 		}
@@ -260,21 +281,27 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch w.step {
 		case stepKey:
 			w.field.paste(msg.Content)
-		case stepSignIn:
-			w.signing.paste(msg.Content)
+		case stepServer:
+			w.server.paste(msg.Content)
 		}
 	case welcomeSavedMsg:
 		return w, w.saved(msg)
 	case keyCheckedMsg:
 		return w, w.checked(msg)
+	case serverWorkMsg:
+		if w.step == stepServer {
+			return w, tea.Batch(w.server.take(msg), w.serverSettled())
+		}
 	case signInEventMsg:
 		return w, w.signInEvent(msg)
+	case welcomeModelsMsg:
+		w.modelsRead(msg)
 	}
 	return w, nil
 }
 
 func (w *welcome) onKey(k tea.KeyPressMsg) tea.Cmd {
-	if k.Keystroke() == "ctrl+c" {
+	if strokeOf(k) == "ctrl+c" {
 		w.stopped = true
 		return tea.Quit
 	}
@@ -289,21 +316,49 @@ func (w *welcome) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return w.keyKey(k)
 	case stepModel:
 		return w.modelKey(k)
+	case stepServer:
+		return tea.Batch(w.server.press(k), w.serverSettled())
 	}
 	return nil
 }
 
+func (w *welcome) serverSettled() tea.Cmd {
+	f := w.server
+	switch {
+	case f.left && f.given:
+		w.stopped = true
+		return tea.Quit
+	case f.left:
+		w.server, w.step = nil, stepProvider
+	case f.saved && f.given:
+		w.serverChosen()
+		return w.finish()
+	case f.saved:
+		f.saved = false
+		return w.save(func(ctx context.Context) error { return w.cfg.SaveProvider(ctx, f.open.Name) }, func() tea.Cmd {
+			w.serverChosen()
+			return w.finish()
+		})
+	}
+	return nil
+}
+
+func (w *welcome) serverChosen() {
+	f := w.server
+	w.providerLine, w.modelLine, w.keyLine = w.reveal(f.open.Name), w.reveal(f.model), ""
+	if f.tested.Cost != "" {
+		w.modelLine += ", the test message cost " + w.reveal(f.tested.Cost)
+	}
+}
+
 func (w *welcome) providerKey(k tea.KeyPressMsg) tea.Cmd {
-	n := len(w.cfg.Providers)
-	switch k.Keystroke() {
-	case "up":
-		w.pick = (w.pick + n - 1) % n
-	case "down":
-		w.pick = (w.pick + 1) % n
+	n := len(w.cfg.Providers) + 1
+	w.pick, _ = moved(strokeOf(k), w.pick, n)
+	switch strokeOf(k) {
 	case "enter":
 		return w.chooseProvider()
 	default:
-		if s := k.Keystroke(); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < n {
+		if s := strokeOf(k); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < n {
 			w.pick = int(s[0] - '1')
 		}
 	}
@@ -311,7 +366,7 @@ func (w *welcome) providerKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (w *welcome) save(work func(ctx context.Context) error, then func() tea.Cmd) tea.Cmd {
-	w.saving, w.problem, w.working = true, "", welcomeSaving
+	w.saving, w.problem = true, ""
 	ctx := w.checks
 	return func() tea.Msg { return welcomeSavedMsg{then: then, err: work(ctx)} }
 }
@@ -319,7 +374,7 @@ func (w *welcome) save(work func(ctx context.Context) error, then func() tea.Cmd
 func (w *welcome) saved(msg welcomeSavedMsg) tea.Cmd {
 	w.saving = false
 	if msg.err != nil {
-		w.problem, w.behind = w.cfg.Sanitizer.Sanitize(msg.err.Error()), nil
+		w.problem, w.behind = w.outside().errorText(msg.err), nil
 		return nil
 	}
 	cmds := []tea.Cmd{msg.then()}
@@ -334,24 +389,21 @@ func (w *welcome) saved(msg welcomeSavedMsg) tea.Cmd {
 
 func (w *welcome) listHint() string {
 	if w.saving {
-		return w.th.muted.Render(w.working)
+		return welcomeSaving
 	}
-	return w.th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))
+	return firstFitting(welcomeListKeys, w.width-stepLabel-2)
 }
 
 func (w *welcome) chooseProvider() tea.Cmd {
-	picked, at := w.cfg.Providers[w.pick], w.pick
-	if picked.LoadModels != nil {
-		var models []ModelChoice
-		load := w.save(func(ctx context.Context) (err error) {
-			models, err = picked.LoadModels(ctx)
-			return err
-		}, func() tea.Cmd {
-			w.cfg.Providers[at].Models, w.cfg.Providers[at].LoadModels = models, nil
-			return w.chooseProvider()
-		})
-		w.working = welcomeLoading
-		return load
+	if w.pick == len(w.cfg.Providers) {
+		w.problem = ""
+		w.server, w.step = newServerForm(w.checks, w.cfg.Server, w.outside()), stepServer
+		return nil
+	}
+	picked := w.cfg.Providers[w.pick]
+	if picked.Problem != nil {
+		w.problem = w.outside().errorText(picked.Problem)
+		return nil
 	}
 	if picked.Name == w.savedProvider {
 		return w.providerChosen(w.reveal(picked.Label) + " (kept)")
@@ -366,7 +418,7 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 	w.providerLine = line
 	w.chosen, w.problem = w.pick, ""
 	w.keyLine, w.keyNote, w.account = "", "", nil
-	w.field = newKeyField(w.provider().Label, w.provider().Key, w.cfg.Sanitizer)
+	w.field = newKeyField(w.provider().Label, w.provider().Key, w.outside())
 	w.keyModels()
 	if way := w.provider().SignIn; way != nil {
 		w.step, w.way = stepWay, 0
@@ -395,9 +447,8 @@ func (w *welcome) toKey() tea.Cmd {
 }
 
 func (w *welcome) wayKey(k tea.KeyPressMsg) tea.Cmd {
-	switch k.Keystroke() {
-	case "up", "down":
-		w.way = 1 - w.way
+	w.way, _ = moved(strokeOf(k), w.way, len(wayChoices(w.provider().SignIn, "", w.outside())))
+	switch strokeOf(k) {
 	case "1":
 		w.way = 0
 	case "2":
@@ -416,13 +467,13 @@ func (w *welcome) wayKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (w *welcome) signIn() tea.Cmd {
 	var start tea.Cmd
-	w.signing, start = startSignIn(w.checks, w.provider().SignIn.Service, w.provider().SignIn.Run, w.cfg.Sanitizer)
+	w.signing, start = startSignIn(w.checks, w.provider().SignIn.Service, w.provider().SignIn.Run, w.outside())
 	w.step = stepSignIn
 	return start
 }
 
 func (w *welcome) signInKey(k tea.KeyPressMsg) tea.Cmd {
-	if k.Keystroke() == "esc" {
+	if strokeOf(k) == "esc" {
 		w.signing.stop()
 		w.step = stepWay
 		return nil
@@ -440,23 +491,19 @@ func (w *welcome) signInEvent(msg signInEventMsg) tea.Cmd {
 	}
 	w.step = stepWay
 	if done.err != nil {
-		w.problem = w.cfg.Sanitizer.Sanitize(done.err.Error())
+		w.problem = w.outside().errorText(done.err)
 		return nil
-	}
-	if done.result.Key != "" {
-		w.step = stepKey
-		return w.field.check(w.checks, done.result.Key)
 	}
 	way := w.provider().SignIn
 	way.Account, way.InUse = done.result.Account, true
 	w.models, w.model = done.result.Models, done.result.Model
-	w.account, w.keyNote = done.result.Account, w.cfg.Sanitizer.Sanitize(done.result.Note)
+	w.account, w.keyNote = done.result.Account, w.outside().sanitize(done.result.Note)
 	w.choice, w.switched = w.currentModel(), true
 	return w.toModels()
 }
 
 func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	switch {
 	case w.field.checking:
 	case stroke == "esc":
@@ -496,25 +543,51 @@ func (w *welcome) checked(msg keyCheckedMsg) tea.Cmd {
 	w.keyLine, w.keyNote = "works, "+stored, ""
 	if msg.err != nil {
 		w.keyLine = stored + ", not checked"
-		w.keyNote = "Zest couldn't check it: " + w.cfg.Sanitizer.Sanitize(msg.err.Error())
+		w.keyNote = "Zest couldn't check it: " + w.outside().errorText(msg.err)
+		return w.showModels()
 	}
 	return w.toModels()
 }
 
-func (w *welcome) toModels() tea.Cmd {
+func (w *welcome) showModels() tea.Cmd {
 	if len(w.models) == 0 {
 		return w.finish()
 	}
-	w.step = stepModel
+	w.step, w.modelsNote = stepModel, ""
 	return nil
 }
 
+func (w *welcome) toModels() tea.Cmd {
+	read, at, ctx := w.provider().ReadModels, w.chosen, w.checks
+	if len(w.models) == 0 || read == nil || w.account != nil {
+		return w.showModels()
+	}
+	w.showModels()
+	return func() tea.Msg {
+		models, err := read(ctx)
+		return welcomeModelsMsg{at: at, models: models, err: err}
+	}
+}
+
+func (w *welcome) modelsRead(msg welcomeModelsMsg) {
+	if w.step != stepModel || msg.at != w.chosen || w.account != nil {
+		return
+	}
+	if msg.err != nil {
+		w.modelsNote = fmt.Sprintf("%s's model list can't be read, so %s: %s", w.reveal(w.provider().Label), onlyKnownModels, w.outside().errorText(msg.err))
+		return
+	}
+	w.models = slices.Clone(w.models)
+	for _, c := range msg.models {
+		if !slices.ContainsFunc(w.models, func(shown ModelChoice) bool { return shown.ID == c.ID }) {
+			w.models = append(w.models, c)
+		}
+	}
+}
+
 func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
-	switch k.Keystroke() {
-	case "up":
-		w.choice = (w.choice + len(w.models) - 1) % len(w.models)
-	case "down":
-		w.choice = (w.choice + 1) % len(w.models)
+	w.choice, _ = moved(strokeOf(k), w.choice, len(w.models))
+	switch strokeOf(k) {
 	case "esc":
 		w.step, w.problem = stepProvider, ""
 		switch {
@@ -534,7 +607,7 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 			return w.finish()
 		})
 	default:
-		if s := k.Keystroke(); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(w.models) {
+		if s := strokeOf(k); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(w.models) {
 			w.choice = int(s[0] - '1')
 		}
 	}
@@ -542,12 +615,16 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (w *welcome) finish() tea.Cmd {
-	w.step = stepDone
+	w.step, w.closing = stepDone, w.cfg.Closing()
 	return tea.Quit
 }
 
 func (w *welcome) reveal(text string) string {
-	return w.cfg.Sanitizer.Reveal(text)
+	return w.outside().reveal(text)
+}
+
+func (w *welcome) outside() outsideText {
+	return outsideText{w.cfg.Sanitizer}
 }
 
 func (w *welcome) View() tea.View {
@@ -564,13 +641,13 @@ func (w *welcome) View() tea.View {
 	}
 	lines := w.lines()
 	over := max(len(lines)-w.room(), 0)
-	v.SetContent(strings.Join(lines[over:], "\n"))
+	v.SetContent(withoutSaidMarks(strings.Join(lines[over:], "\n")))
 	return v
 }
 
 func (w *welcome) lines() []string {
 	th := w.th
-	lines := []string{spans(span{sideMargin, th.plain}, span{welcomeTitle, th.strong}), ""}
+	lines := append(titleLines(th, w.width, welcomeTitle, ""), "")
 	var problem []string
 	if w.problem != "" && w.step != stepDone {
 		problem = problemRows(th, w.problem, w.width)
@@ -580,49 +657,58 @@ func (w *welcome) lines() []string {
 	}
 	switch w.step {
 	case stepProvider:
-		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", w.listHint()))
+		lines = append(lines, w.asks("Provider", w.listHint()))
 		list(w.providerChoices(), w.pick)
 	case stepWay:
 		lines = append(lines, w.providerRow())
-		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", w.listHint()))
-		lines = append(lines, w.indented(fmt.Sprintf(welcomeWay, w.reveal(w.provider().Label)), th.plain)...)
+		lines = append(lines, w.asks("Connect", w.listHint()))
+		lines = append(lines, underStep(w.th, w.width, value(screen.Plain, fmt.Sprintf(welcomeWay, w.reveal(w.provider().Label))))...)
 		from := w.provider().Key.From
 		if from != "" {
 			from = "Set, from " + w.reveal(from)
 		}
-		list(wayChoices(w.provider().SignIn, from, w.cfg.Sanitizer), w.way)
+		list(wayChoices(w.provider().SignIn, from, w.outside()), w.way)
 	case stepSignIn:
 		lines = append(lines, w.providerRow())
-		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", th.muted.Render(w.signing.state())))
+		lines = append(lines, w.asks("Connect", w.signing.state()))
 		lines = append(lines, w.signing.lines(th, w.width)...)
 	case stepKey:
 		lines = append(lines, w.providerRow())
-		lines = append(lines, w.row(span{"? ", th.accent}, "API key", w.field.view(th, w.width-welcomeLabel-4)))
+		lines = append(lines, fit(spans(fieldMark(th), span{stepName("API key"), th.plain})+w.field.view(th, w.width-stepLabel-3), w.width))
 		key := w.provider().Key
 		hint := fmt.Sprintf(welcomeKeyHint, w.reveal(w.provider().Label))
 		if key.From != "" {
 			hint = "Enter keeps the key from " + w.reveal(key.From) + "; type a new one to replace it."
 		}
-		lines = append(lines, w.indented(hint, th.muted)...)
+		lines = append(lines, underStep(w.th, w.width, quiet(hint))...)
 		if w.field.problem != "" {
 			lines = append(lines, problemRows(th, w.field.problem, w.width)...)
 		}
 	case stepModel:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
-		lines = append(lines, w.row(span{"? ", th.accent}, "Model", w.listHint()))
+		lines = append(lines, w.asks("Model", w.listHint()))
+		var note []string
+		if w.modelsNote != "" {
+			note = underStep(w.th, w.width, quiet(w.modelsNote))
+		}
+		lines = append(lines, note...)
 		list(w.modelChoices(), w.choice)
+	case stepServer:
+		lines = append(lines, w.server.lines(th, w.width, w.room()-len(lines)-len(problem))...)
 	case stepDone:
 		lines = append(lines, w.providerRow())
-		lines = append(lines, w.keyRows()...)
+		if w.keyLine != "" || w.account != nil {
+			lines = append(lines, w.keyRows()...)
+		}
 		if w.modelLine != "" {
-			lines = append(lines, w.row(span{"✓ ", th.success}, "Model", w.modelLine))
+			lines = append(lines, w.settled("Model", w.modelLine))
 		}
-		if defaults := w.provider().Defaults; defaults != "" {
-			lines = append(lines, w.indented(defaults, th.muted)...)
+		if w.server == nil && w.provider().Defaults != "" {
+			lines = append(lines, underStep(w.th, w.width, quiet(w.provider().Defaults))...)
 		}
-		if w.cfg.Closing != "" {
-			lines = append(lines, w.indented(w.cfg.Closing, th.plain)...)
+		if w.closing != "" {
+			lines = append(lines, underStep(w.th, w.width, value(screen.Plain, w.closing))...)
 		}
 		lines = append(lines, "")
 	}
@@ -635,56 +721,50 @@ func (w *welcome) room() int {
 
 func (w *welcome) keyRows() []string {
 	if w.account != nil {
-		rows := []string{w.row(span{"✓ ", w.th.success}, "Connect", w.reveal(w.provider().SignIn.Service)+separator+w.reveal(w.account.shown()))}
+		rows := []string{w.settled("Connect", w.reveal(w.provider().SignIn.Service)+separator+w.reveal(w.account.shown()))}
 		if w.keyNote != "" {
-			rows = append(rows, w.indented(w.keyNote, w.th.muted)...)
+			rows = append(rows, underStep(w.th, w.width, quiet(w.keyNote))...)
 		}
 		return rows
 	}
 	if w.keyNote == "" {
-		return []string{w.row(span{"✓ ", w.th.success}, "API key", w.keyLine)}
+		return []string{w.settled("API key", w.keyLine)}
 	}
-	return append([]string{w.row(span{glyphNotice + " ", w.th.warning.Bold(true)}, "API key", w.keyLine)}, w.indented(w.keyNote, w.th.warning)...)
+	return append([]string{stepRow(w.th, w.width, screen.Record{Warns: true, Name: "API key", Text: []screen.Value{exactly(screen.Plain, w.keyLine)}})}, underStep(w.th, w.width, value(screen.Warning, w.keyNote))...)
 }
 
 func (w *welcome) providerRow() string {
-	return w.row(span{"✓ ", w.th.success}, "Provider", w.providerLine)
+	return w.settled("Provider", w.providerLine)
 }
 
-func (w *welcome) row(mark span, label, value string) string {
-	return fit(spans(mark, span{label + strings.Repeat(" ", welcomeLabel-len(label)+1), w.th.plain})+value, w.width)
+func (w *welcome) asks(name, keys string) string {
+	return stepRow(w.th, w.width, screen.Record{State: screen.Asked, Name: name, Text: []screen.Value{exactly(screen.Muted, keys)}})
 }
 
-func (w *welcome) indented(text string, style lipgloss.Style) []string {
-	rows := wrapSpans([]span{{text, style}}, w.width-2)
-	for i, row := range rows {
-		rows[i] = "  " + row
-	}
-	return rows
+func (w *welcome) settled(name, text string) string {
+	return stepRow(w.th, w.width, screen.Record{State: screen.Ended, Name: name, Text: []screen.Value{exactly(screen.Plain, text)}})
 }
 
 func (w *welcome) providerChoices() []settingChoice {
 	choices := make([]settingChoice, 0, len(w.cfg.Providers))
 	for _, p := range w.cfg.Providers {
-		choices = append(choices, settingChoice{value: p.Name, cols: []string{w.reveal(p.Label)}})
+		choices = append(choices, choiceOf(p.Name, w.reveal(p.Label)))
 	}
-	return choices
+	return append(choices, choiceOf(serverRowValue, serverRowName, serverRowAbout))
 }
 
 func (w *welcome) modelChoices() []settingChoice {
 	choices := make([]settingChoice, 0, len(w.models))
 	for i, c := range w.models {
-		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About)}})
+		choices = append(choices, choiceOf(c.ID, strconv.Itoa(i+1)+" "+w.reveal(c.Name), w.reveal(c.About)).free(c.Free))
 	}
 	return choices
 }
 
 func (w *welcome) indentedChoices(choices []settingChoice, pick, room int) []string {
-	shown, hidden, top := choiceRows(w.th, choices, pick, w.width-2).marked(pick, w.top, room)
-	w.top = top
-	shown = append(shown, hidden.lines(w.th, w.width-2)...)
-	for i, line := range shown {
-		shown[i] = "  " + line
-	}
+	l := choiceList(w.th, w.width, choices, pick)
+	l.top = w.top
+	shown := l.lines(room)
+	w.top = l.top
 	return shown
 }

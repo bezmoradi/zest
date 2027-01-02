@@ -7,8 +7,6 @@ import (
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const isolatedDetail = "commands run in a container under --isolate"
-
 type Approver struct {
 	inner permissionports.Approver
 }
@@ -20,11 +18,12 @@ func NewApprover(inner permissionports.Approver) Approver {
 }
 
 func (a Approver) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	if req.Action.Kind != permission.ActionCommand || req.MustAsk() || req.Extension != "" {
+	if !req.SandboxMayAllow() {
+		req.SealedOff = req.Action.Kind == permission.ActionCommand && req.Extension == ""
 		req.DropLater(isCommand)
 		return a.inner.Decide(ctx, req)
 	}
-	return permission.Decision{Allowed: true, Source: permission.SourceIsolated, Detail: isolatedDetail}, nil
+	return permission.Decision{Allowed: true, Source: permission.SourceIsolated, Detail: permission.IsolatedDetail}, nil
 }
 
 func isCommand(req permission.ApprovalRequest) bool {

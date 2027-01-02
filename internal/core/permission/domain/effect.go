@@ -1,12 +1,6 @@
 package domain
 
-import "errors"
-
 const AutopilotOnNotice = "autopilot is on"
-
-const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
-
-var ErrAutopilotAtHome = errors.New("autopilot can't be turned on here: " + HomeRootReason)
 
 type Offer struct {
 	AlwaysAllow   bool
@@ -59,9 +53,9 @@ func (e Effect) TakenBackWith() string {
 	case !e.Saved():
 		return ""
 	case e.Tool != "":
-		return "zest config remove " + e.List.Key + " takes it back"
+		return "`zest config remove " + e.List.Key + "` takes it back"
 	}
-	return "zest permissions remove allow takes it back"
+	return "`zest permissions remove allow` takes it back"
 }
 
 func (e Effect) Describe(path, reason string) string {

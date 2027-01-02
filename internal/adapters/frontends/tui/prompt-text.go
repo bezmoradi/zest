@@ -23,8 +23,9 @@ var newsFromOutside = []agentdomain.EventKind{
 }
 
 type letterMsg struct {
-	gen int
-	due time.Time
+	gen    int
+	due    time.Time
+	waited bool
 }
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
@@ -38,11 +39,43 @@ func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 
 func (a *pendingApproval) isLocal() bool {
 	switch a.kind {
-	case promptDefaults, promptLeftovers, promptLeave:
+	case promptLeftovers, promptLeave:
 		return true
 	case promptApproval, promptRecovery, promptQuestion:
 	}
 	return false
+}
+
+func (a *pendingApproval) fromBuilder() bool {
+	switch a.kind {
+	case promptApproval:
+		return a.req.Agent == agentdomain.BuilderAgent
+	case promptQuestion:
+		return a.question.Agent == agentdomain.BuilderAgent
+	case promptRecovery, promptLeftovers, promptLeave:
+	}
+	return false
+}
+
+func (m *model) mayAsk(a *pendingApproval) bool {
+	if m.quitting || m.quitAfterRun {
+		return false
+	}
+	return m.run != nil || a.fromBuilder() && m.builderAtWork()
+}
+
+func (m *model) builderAsks() bool {
+	return m.approval != nil && m.approval.fromBuilder() && m.builderAtWork()
+}
+
+func (m *model) enterMayMislead() bool {
+	a := m.approval
+	return m.building != nil && a.kind == promptApproval && a.always == nil && !a.session && !a.batch
+}
+
+func (m *model) tellAtPrompt(text string) tea.Cmd {
+	m.approval.told = true
+	return m.setHint(text, true)
 }
 
 func (m *model) leaveRoom() {
@@ -55,7 +88,7 @@ func (m *model) leaveRoom() {
 }
 
 func (a *pendingApproval) unread() string {
-	if a.held == nil || a.scrollsBy(a.held.Keystroke()) {
+	if a.held == nil || a.scrollsBy(strokeOf(*a.held)) {
 		return a.stray
 	}
 	return a.stray + a.held.Text
@@ -70,6 +103,7 @@ func (m *model) returnUnread(text string) {
 }
 
 func (m *model) showPrompt(p *pendingApproval) {
+	m.closeOtherScreen()
 	p.quiet = time.Now()
 	p.scroll, p.scrolled = 0, false
 	p.draft = strings.TrimSpace(m.input.Value()) != ""
@@ -85,6 +119,9 @@ func (m *model) showPrompt(p *pendingApproval) {
 }
 
 func (m *model) draftIsFresh() bool {
+	if m.building != nil {
+		return true
+	}
 	waitedFrom := time.Now()
 	if m.run != nil && !m.run.lastNews.IsZero() {
 		waitedFrom = m.run.lastNews
@@ -113,8 +150,8 @@ func (a *pendingApproval) answerKeys() string {
 	case a.kind == promptRecovery:
 		return "wtc"
 	case a.kind == promptQuestion:
-		return "123456789"[:min(len(a.question.Choices), 9)]
-	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptLeave:
+		return a.choiceKeys()
+	case a.kind == promptLeftovers, a.kind == promptLeave:
 		return "yn"
 	case a.always != nil:
 		return "ynp"
@@ -129,8 +166,7 @@ func (a *pendingApproval) answerKeys() string {
 }
 
 func (a *pendingApproval) answers(stroke string) bool {
-	letter := strings.TrimPrefix(stroke, "shift+")
-	return len(letter) == 1 && strings.Contains(a.answerKeys(), letter)
+	return len(stroke) == 1 && strings.Contains(a.answerKeys(), stroke)
 }
 
 func (a *pendingApproval) scrollsBy(stroke string) bool {
@@ -146,7 +182,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	var repeated tea.Cmd
 	if held := a.held; held != nil {
 		a.held = nil
-		switch before := held.Keystroke(); {
+		switch before := strokeOf(*held); {
 		case before == "space" && !a.scrollsBy(before), before != stroke && before != "space", before == stroke && !a.repeats(stroke):
 			return m.takeTyped(held.Text + k.Text)
 		case before == stroke && !a.scrollsBy(stroke):
@@ -165,11 +201,12 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a.heldDoes = m.letterDoes(k)
 	a.held = &k
 	m.letterGen++
-	return tea.Batch(repeated, letterDue(m.letterGen, m.arrived.Add(pause)))
+	return tea.Batch(repeated, m.letterDue(m.arrived.Add(pause), false))
 }
 
-func letterDue(gen int, due time.Time) tea.Cmd {
-	return tea.Tick(max(time.Until(due), typedFlush), func(time.Time) tea.Msg { return letterMsg{gen: gen, due: due} })
+func (m *model) letterDue(due time.Time, waited bool) tea.Cmd {
+	next := letterMsg{gen: m.letterGen, due: due, waited: waited}
+	return tea.Tick(max(time.Until(due), typedFlush), func(time.Time) tea.Msg { return next })
 }
 
 func (m *model) heldKeys() []span {
@@ -178,15 +215,15 @@ func (m *model) heldKeys() []span {
 		return nil
 	}
 	th := m.th
-	return []span{{a.held.Text, th.strong}, {": " + a.heldDoes, th.muted}, {separator, th.rule}, {"Enter", th.strong}, {" does it now", th.muted}}
+	return []span{{strings.ToUpper(a.held.Text), th.strong}, {": " + a.heldDoes, th.muted}, {separator, th.rule}, {"Enter", th.strong}, {" does it now", th.muted}}
 }
 
 func (m *model) letterDoes(k tea.KeyPressMsg) string {
 	a := m.approval
-	if !a.answers(k.Keystroke()) {
+	letter := strokeOf(k)
+	if !a.answers(letter) {
 		return ""
 	}
-	letter := strings.ToLower(k.Text)
 	if a.kind == promptQuestion {
 		return "chooses it"
 	}
@@ -227,12 +264,10 @@ func (m *model) heldElsewhere(letter string) string {
 func (m *model) heldNo() string {
 	a := m.approval
 	switch {
-	case a.kind == promptDefaults:
-		return "adds nothing"
 	case a.kind == promptLeftovers:
 		return "leaves them running"
 	case a.kind == promptLeave:
-		return "stays in read-only mode"
+		return a.leave.heldNo
 	case a.always != nil, a.session:
 		return "goes back"
 	case a.batch:
@@ -244,14 +279,10 @@ func (m *model) heldNo() string {
 func (m *model) heldYes() string {
 	a := m.approval
 	switch {
-	case a.kind == promptDefaults && len(a.defaults) == 1:
-		return "adds it"
-	case a.kind == promptDefaults:
-		return "adds them"
 	case a.kind == promptLeftovers:
 		return "stops them"
 	case a.kind == promptLeave:
-		return "leaves read-only mode"
+		return a.leave.heldYes
 	case a.always != nil:
 		return "adds it and runs"
 	case a.batch && !m.batchPathsKnown():
@@ -268,6 +299,8 @@ func (m *model) heldYes() string {
 		return "reads it"
 	case a.isSearch():
 		return "searches"
+	case a.isHooksOnly():
+		return "allows it"
 	}
 	return "runs it"
 }
@@ -289,17 +322,17 @@ func (m *model) onLetter(msg letterMsg) tea.Cmd {
 		return nil
 	}
 	if m.typedInput.typesBefore(msg.due) {
-		return letterDue(msg.gen, msg.due)
+		return m.letterDue(msg.due, msg.waited)
 	}
-	if time.Since(msg.due) > lateLetter {
-		return letterDue(msg.gen, time.Now().Add(lateLetter))
+	if !msg.waited && time.Since(msg.due) > lateLetter {
+		return m.letterDue(time.Now().Add(lateLetter), true)
 	}
 	return m.answerHeld()
 }
 
 func (m *model) answerHeld() tea.Cmd {
 	a := m.approval
-	stroke := a.held.Keystroke()
+	stroke := strokeOf(*a.held)
 	a.held = nil
 	if a.heldDoes == "" {
 		return nil
@@ -376,12 +409,11 @@ func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {
 func (m *model) pasteAnswer(pasted string) bool {
 	a := m.approval
 	text := strings.TrimRight(pasted, "\r\n")
-	if text == "" || !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxDoorAnswerBytes {
+	if text == "" || !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxAnswerBytes {
 		return false
 	}
-	a.typed += text
+	m.typeAnswer(text)
 	a.viewed = time.Now()
-	m.markApprovalSeen()
 	return true
 }
 
@@ -414,7 +446,7 @@ func (m *model) sendText(queue bool) tea.Cmd {
 }
 
 func (m *model) takesText() bool {
-	return m.run != nil || m.opening != nil
+	return m.run != nil || m.opening != nil || m.building != nil
 }
 
 func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
@@ -471,17 +503,20 @@ func (m *model) textRows(inner int) []string {
 		const lead = "your text: "
 		last := m.lastLine(inner - cellWidth(lead))
 		rows = append(rows, fit(spans(span{lead, th.muted}, span{last, th.plain}), inner))
+		if own, ok := m.ownCommand(); ok {
+			rows = append(rows, wrapSpans(th.prose(own.Label(), th.warning), inner)...)
+		}
 	}
 	if a.sent {
 		for _, q := range m.steering {
-			rows = append(rows, m.waitingRow("steering: ", q, inner))
+			rows = append(rows, m.waitingInPrompt(forThisTaskRow, q, inner))
 		}
 		for _, q := range m.queued {
-			rows = append(rows, m.waitingRow("queued: ", q, inner))
+			rows = append(rows, m.waitingInPrompt(queuedRow, q, inner))
 		}
 	}
-	if (a.texting || a.sent) && m.hint != "" {
-		rows = append(rows, wrapSpans([]span{{m.hint, th.warning}}, inner)...)
+	if (a.texting || a.sent || a.told) && m.hint != "" {
+		rows = append(rows, wrapSpans(th.prose(m.hint, th.warning), inner)...)
 	}
 	return rows
 }

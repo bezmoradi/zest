@@ -7,5 +7,5 @@ import (
 )
 
 type Questioner interface {
-	AskQuestion(ctx context.Context, q domain.DoorQuestion) (string, error)
+	AskQuestion(ctx context.Context, q domain.UserQuestion) (string, error)
 }

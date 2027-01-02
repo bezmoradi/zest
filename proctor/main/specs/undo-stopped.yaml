@@ -1586,6 +1586,15 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ks10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ks10-${run.id}.out", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ks-11-only-a-mode-goes-back
     name: "the plan of an /undo that only sets a mode back doesn't say that files are moved, and the result names no kept folder"
     steps:
@@ -1646,7 +1655,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*This\s+can.t\s+be\s+undone\..*' }, excludes: { $.stdout_text: "First, Zest moves" } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*Zest\s+can.t\s+take\s+this\s+back\..*' }, excludes: { $.stdout_text: "First, Zest moves" } }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["ks11-${run.id}"] }
@@ -7436,7 +7445,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["un94-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Ran  +(?:today|yesterday) [0-9]{2}:[0-9]{2}\n\n    Remove  +.*' } }
       - id: arm
         do: zest.run
         with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/swap", ""] }

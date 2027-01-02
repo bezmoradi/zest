@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -8,7 +9,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 7
+const SchemaVersion = 8
 
 const maxSessionIDLength = 128
 
@@ -28,6 +29,25 @@ type Header struct {
 	Web           conversation.WebSwitch
 	ForkedFrom    string
 	ForkedAtSeq   int64
+}
+
+func (h Header) Older() bool { return h.SchemaVersion < SchemaVersion }
+
+func (h Header) CanContinue() error {
+	if h.Older() {
+		return conversation.OwnErrorf("was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged. Run `zest` to start a new session", h.SchemaVersion, SchemaVersion)
+	}
+	return nil
+}
+
+func (e Entry) Follows(seq int64, id string) error {
+	if e.Seq != seq+1 {
+		return fmt.Errorf("sequence number %d follows %d, so a record is missing or out of order", e.Seq, seq)
+	}
+	if e.ParentID != id {
+		return fmt.Errorf("parent_id %q doesn't name the previous record %q", e.ParentID, id)
+	}
+	return nil
 }
 
 type Loaded struct {
@@ -137,14 +157,14 @@ type Summary struct {
 	LastUndo     time.Time
 	FirstPrompt  string
 	ForkedFrom   string
-	Unreadable   string
+	Unreadable   error
 	Older        bool
 }
 
 func (s Summary) Note() string {
 	switch {
-	case s.Unreadable != "":
-		return s.Unreadable
+	case s.Unreadable != nil:
+		return s.Unreadable.Error()
 	case s.Older:
 		return "from an older Zest: it can't be continued"
 	case s.ForkedFrom != "":

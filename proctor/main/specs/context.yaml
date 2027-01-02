@@ -1,6 +1,6 @@
 scenarios:
   - id: ctx-01-measured
-    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the status line leaves out a fill under 50%, and the session continued with a model Zest has no window for shows the total without one
+    name: /context in a new session estimates the context from its parts against the model's 1,000,000-token window; after a response it gives the exact total from that response's usage with the estimated split and the free space, the line below the input shows it as 83% of the 300,000 tokens at which Zest compacts, and the session continued with a model whose window neither Zest nor the provider's list knows counts it against 200,000 tokens
     steps:
       - id: answer
         do: anthropic.respond
@@ -41,7 +41,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\)\n    Free {14}~[1-9][0-9,]* tokens\n\n    System prompt {5} *[1-9][0-9,]*\n    Tool definitions {2} *[1-9][0-9,]*\n    Skills list {7} *[0-9,]+\n    Instructions {6} *[0-9,]+\n    Loaded skills {5} *0\n    Messages {10} *0\n    Estimated: no response yet in this conversation; parts are estimated at about 4 characters a token\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}~[1-9][0-9,]* of 1,000,000 tokens \(<?[0-9]+%\)\n    Free {15}~[1-9][0-9,]* tokens\n\n    System prompt {5} *[1-9][0-9,]*\n    Tool definitions {2} *[1-9][0-9,]*\n    Skills list {7} *[0-9,]+\n    Instructions {7} *[0-9,]+\n    Loaded skills {5} *0\n    Messages {10} *0\n    Estimated: no response yet in this conversation; parts are estimated at about 4 characters a token\n.*' }
           excludes: { $.stdout_text: ["% context", "~0\n"] }
       - id: prompt
         do: zest.run
@@ -58,8 +58,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Context answer for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
-          excludes: { $.stdout_text: "% context" }
+          matches: { $.stdout_text: '(?s).*\n─+\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · 83% context · \$[0-9.]+\n.*' }
       - id: run-ended
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -88,7 +87,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 of 1,000,000 tokens \(25%\)\n    Free {14}749,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n    Tool definitions {2} +[1-9][0-9,]*\n    Skills list {7} +[0-9,]+\n    Instructions {6} +[0-9,]+\n    Loaded skills {11}0\n    Messages +[1-9][0-9,]*\n    Other {13}2[0-9][0-9],[0-9]{3}\n    Measured from the last response; parts are estimated at about 4 characters a token, and Other is what the total leaves\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}251,000 of 1,000,000 tokens \(25%\)\n    Free {15}749,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n    Tool definitions {2} +[1-9][0-9,]*\n    Skills list {7} +[0-9,]+\n    Instructions {6} +[0-9,]+\n    Loaded skills {12}0\n    Messages +[1-9][0-9,]*\n    Other {14}2[0-9][0-9],[0-9]{3}\n    Measured from the last response; parts are estimated at about 4 characters a token, and Other is what the total leaves\n.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
@@ -110,8 +109,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
-          excludes: { $.stdout_text: "% context ·" }
+          matches: { $.stdout_text: '(?s).*\n─+\n› [^\n]*\n─ [^\n·]+ ─+\n +claude-fixture-unknown-window \(default\) · 100% context · \$[0-9.]+\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "u-${run.id}", /context] }
@@ -126,7 +124,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}251,000 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n.*\n    Messages +[1-9][0-9,]*\n    Other {13}2[0-9][0-9],[0-9]{3}\n    Measured from the last response; Zest doesn''t know the context window of claude-fixture-unknown-window; parts are estimated at about 4 characters a token.*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}251,000 of 200,000 tokens \(125%\)\n    Free {15}0 tokens\n\n    System prompt {5} +[1-9][0-9,]*\n.*\n    Messages +[1-9][0-9,]*\n    Other {14}2[0-9][0-9],[0-9]{3}\n    Measured from the last response; parts are estimated at about 4 characters a token.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -180,7 +178,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}24,000 of 1,000,000 tokens \(2%\)\n.*Measured from the last response.*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}24,000 of 1,000,000 tokens \(2%\)\n.*Measured from the last response.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -222,7 +220,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Explored ctx04 for ${run.id}." }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.61\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · \$0\.61\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -230,7 +228,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
 
   - id: ctx-02-resumed
-    name: a resumed session measures its context from the last response in its journal, so /context shows it before anything is sent, and the status line leaves out a fill under 50%
+    name: a resumed session measures its context from the last response in its journal, so /context shows it before anything is sent, and the line below the input leaves out a fill under 50%
     steps:
       - id: answer
         do: anthropic.respond
@@ -262,7 +260,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Before resuming for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run
@@ -278,7 +276,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}102,000 of 1,000,000 tokens \(10%\)\n    Free {14}898,000 tokens\n\n.*\n    Messages +[1-9][0-9,]*\n    Other +[1-9][0-9,]*\n    Measured from the last response; parts are estimated at about 4 characters a token, and Other is what the total leaves\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}102,000 of 1,000,000 tokens \(10%\)\n    Free {15}898,000 tokens\n\n.*\n    Messages +[1-9][0-9,]*\n    Other +[1-9][0-9,]*\n    Measured from the last response; parts are estimated at about 4 characters a token, and Other is what the total leaves\n.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -377,7 +375,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Instructions {6} +[1-9][0-9,]*\n.*\n\n  Instruction files sent\n    16 bytes  /[^\n]*/ctx5-${run.id}/AGENTS\.md\n    28 bytes  /[^\n]*/ctx5-${run.id}/api/CLAUDE\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Instructions {8} +[1-9][0-9,]*\n.*\n\n  Instruction files sent\n    16 bytes   /[^\n]*/ctx5-${run.id}/AGENTS\.md\n    28 bytes   /[^\n]*/ctx5-${run.id}/api/CLAUDE\.md\n.*' }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "f-${run.id}", /status] }
@@ -392,7 +390,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  Status\n.*\n    Instructions  2 files sent, listed by /context\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /status\n\n.*\n    Instructions   2 files sent, listed by /context\n.*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "f-${run.id}", C-d] }
@@ -488,7 +486,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\n  Context\n    Used {14}30,010 of 272,000 tokens \(11%\)\n    Free {14}241,990 tokens\n\n    System prompt +[1-9][0-9,]*\n    Tool definitions +[1-9][0-9,]*\n    Skills list +[0-9,]+\n    Instructions +[0-9,]+\n    Loaded skills +0\n    Messages +[1-9][0-9]?\n    Other +[1-9][0-9],[0-9]{3}\n    Measured from the last response; .*' }
+          matches: { $.stdout_text: '(?s).*\n› /context\n\n    Used {15}30,010 of 272,000 tokens \(11%\)\n    Free {15}241,990 tokens\n\n    System prompt +[1-9][0-9,]*\n    Tool definitions +[1-9][0-9,]*\n    Skills list +[0-9,]+\n    Instructions +[0-9,]+\n    Loaded skills +0\n    Messages +[1-9][0-9]?\n    Other +[1-9][0-9],[0-9]{3}\n    Measured from the last response; .*' }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
@@ -505,3 +503,119 @@ scenarios:
         with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ctx-07-fill-up-to-the-nearer-limit
+    name: "the line below the input counts the context's fill up to where Zest compacts it: 120,000 tokens are 60% with context.compact_at_tokens = 200000, 850,000 are no more than 100%, and with context.compaction = \"off\" the same 850,000 are 85% of the model's window"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: early
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/ctx07-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 200000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: early-written
+        do: files.read
+        with: { root: state, path: "keys/ctx07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "compact_at_tokens = 200000" } }
+      - id: manual
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/ctx07m-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: manual-written
+        do: files.read
+        with: { root: state, path: "keys/ctx07m-${run.id}/config.toml" }
+        expect: { contains: { $.text: "compaction = \"off\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Three fifths for ${run.id}", usage: { input_tokens: 119000, output_tokens: 1000 } } }
+            - { anthropic: { text: "Far past it for ${run.id}", usage: { input_tokens: 849000, output_tokens: 1000 } } }
+            - { anthropic: { text: "Of the window for ${run.id}", usage: { input_tokens: 849000, output_tokens: 1000 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "ctx07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First fill for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-to-the-setting
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Three fifths for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · 60% context · \$[0-9.]+\n.*' }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second fill for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: never-over
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Far past it for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · 100% context · \$[0-9.]+\n.*' }
+      - id: start-manual
+        do: zest.run
+        with: { command: tmux, args: [start-home, "m-${run.id}", "200", "40", "ctx07m-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-manual
+        do: zest.run
+        with: { command: tmux-screen, args: ["m-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "m-${run.id}", "Third fill for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "m-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: of-the-window
+        do: zest.run
+        with: { command: tmux-screen, args: ["m-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Of the window for ${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · 85% context · \$[0-9.]+\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }

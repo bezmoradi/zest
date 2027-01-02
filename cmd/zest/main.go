@@ -321,6 +321,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 
 	exitCode := agentdomain.ExitSuccess
 	root := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
+	if err := completeValues(root); err != nil {
+		return exitWith(agentdomain.ExitError, stderr, err.Error())
+	}
 	help := &failureRecorder{to: stdout}
 	root.SetOut(help)
 	root.SetArgs(args)

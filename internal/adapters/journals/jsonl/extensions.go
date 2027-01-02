@@ -60,6 +60,7 @@ type wireDoor struct {
 	Message       string     `json:"message,omitzero"`
 	Argv          []string   `json:"argv,omitzero"`
 	Cwd           string     `json:"cwd,omitzero"`
+	Stdin         string     `json:"stdin,omitzero"`
 	ExitCode      *int       `json:"exit_code,omitzero"`
 	Decision      string     `json:"decision,omitzero"`
 	Method        string     `json:"method,omitzero"`
@@ -111,7 +112,7 @@ func encodeDoor(w *wireEntry, e domain.Entry) {
 	d := e.Door
 	w.CallID = e.CallID
 	door := &wireDoor{
-		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Decision: d.Decision,
+		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Stdin: d.Stdin, Decision: d.Decision,
 		Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes, Remote: d.Remote, DurationMS: d.DurationMS,
 		Path: d.Path, wireNet: wireNet(d.Net), wireModel: wireModel(d.Model), Text: d.User.Text,
 	}
@@ -157,7 +158,7 @@ func decodeDoor(w wireEntry, e *domain.Entry) error {
 		return fmt.Errorf("an extension_io record with an unknown end %q", d.Ended)
 	}
 	e.Door = domain.DoorRecord{
-		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Ran: d.ExitCode != nil,
+		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Stdin: d.Stdin, Ran: d.ExitCode != nil,
 		Decision: d.Decision, Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes,
 		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path, Net: domain.DoorNet(d.wireNet), Model: domain.DoorModel(d.wireModel),
 	}

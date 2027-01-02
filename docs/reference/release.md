@@ -5,29 +5,29 @@ Zest tells you when a newer release exists, and `zest update` installs it. [The 
 ## What it does
 
 - It runs every time the interactive UI starts (`zest`, `zest "prompt"`, `--resume`, `--continue`), with no once-a-day limit and no stamp file. It never runs with `--print` or `--print --output jsonl`, never for a subcommand (`zest version`, `zest sessions`, `zest key`, `zest config`), and never when stdin or stdout isn't a terminal.
-- It starts in the background when the session starts, so it never delays a run. It gives up after 3 seconds, and quitting Zest before the answer arrives cancels it.
+- It starts in the background when the session starts, so it never delays a run. It gives up after 3 seconds, and exiting Zest before the answer arrives cancels it.
 - It sends one `GET` to `https://api.github.com/repos/bezmoradi/zest/releases/latest` with `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: zest`, plus the `Accept-Encoding: gzip` that Go's HTTP client adds, and nothing else: no version, no identifier, no cookie, no key. It honours `HTTPS_PROXY`, never follows a redirect, and reads at most 1 MiB of the answer.
-- It uses the answer only when it is a published release (not a draft or a prerelease) whose tag is exactly `vMAJOR.MINOR.PATCH`, so a tag can't carry terminal escape sequences or other text onto your screen. A build from source reports the version in `cmd/zest/version.go`, the release it was built from or will become, and is compared as that release.
+- It uses the answer only when it is a published release (not a draft or a prerelease) whose tag is exactly `vMAJOR.MINOR.PATCH`, so a tag can't carry terminal escape sequences or other text onto your screen. A build with `make build` reports the last release's tag and how many commits it is past it, such as `v1.1.0-66-gf35bd16`, and counts as newer than that release and older than the next. A plain `go build` reports the version Go records, such as `v1.1.1-0.20261231154610-2bff43224125`, and is compared the same way; one built without git's data reports `(devel)`, and Zest then doesn't look for a newer release.
 - When the release is newer than the running Zest, the UI shows one notice line as soon as the answer arrives, below the session's startup notices or between the lines of a run that is under way:
 
   ```text
   ! Zest v1.2.0 is available (you have v1.1.0): type /update to install it, or run zest update. Release notes: https://github.com/bezmoradi/zest/releases/tag/v1.2.0
   ```
 
-  `/update` is drawn in the theme's accent color, the color of the `zest` title, so the command stands out; with `NO_COLOR` it is plain like the rest of the line. Nothing is printed when the session ends. The check itself never downloads or installs anything; only [`zest update`](#zest-update), or `/update` in the session, does.
+  `/update` and `zest update` are drawn in the command color of a built-in theme, the default one's when you use a theme file, as [every command in a message](commands.md#messages) is; with `NO_COLOR` they stand in backticks. Nothing is printed when the session ends. The check itself never downloads or installs anything; only [`zest update`](#zest-update), or `/update` in the session, does.
 - A failure (no network, an error status, a redirect, an answer that isn't a release, a slow answer) is silent: Zest writes one `release check failed` line to `logs/zest.log`, with the error and nothing from the answer. The next start asks again.
 
 GitHub learns your IP address, that you run Zest, and how often you start it.
 
 ## `zest update`
 
-`zest update` (or `/update` in the session) asks the same release source, with the same rules, whether a newer release exists, and if one does, installs it over the `zest` that runs. It runs no script and starts no other program.
+A `zest` that reports `(devel)` has no version to compare, so `zest update` refuses and names the install command. Otherwise `zest update` (or `/update` in the session) asks the same release source, with the same rules, whether a newer release exists, and if one does, installs it over the `zest` that runs. It runs no script and starts no other program.
 
 - When the latest release isn't newer, it prints `Zest v1.1.0 is up to date (the latest release is v1.1.0).` and exits 0.
 - Otherwise it finds the `zest` that runs, following symbolic links to the file itself, and first checks that it can create a file in that file's folder. When it can't, it prints the [install command](../guides/install.md) instead and exits 1, without downloading anything:
 
   ```text
-  zest: can't write in /usr/local/bin, so zest update can't replace /usr/local/bin/zest (permission denied). Install Zest v1.2.0 with the install command instead:
+  zest: can't write in /usr/local/bin, so `zest update` can't replace /usr/local/bin/zest (permission denied). Install Zest v1.2.0 with the install command instead:
     curl -fsSL https://github.com/bezmoradi/zest/releases/latest/download/install.sh | sh
   ```
 

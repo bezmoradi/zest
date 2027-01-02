@@ -10,8 +10,6 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const defaultExecOutput = 1 << 20
-
 type execRequest struct {
 	Argv           *[]string `json:"argv"`
 	Cwd            *string   `json:"cwd"`
@@ -36,7 +34,7 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 			return refused(domain.DoorBadRequest, "an argv entry holds a NUL byte")
 		}
 	}
-	x := domain.DoorExec{Entry: d.ext.Name, Argv: *req.Argv, Dir: ".", MaxOutputBytes: defaultExecOutput}
+	x := domain.DoorExec{Entry: d.ext.Name, Argv: *req.Argv, Dir: "."}
 	if req.Cwd != nil {
 		x.Dir = filepath.Clean(*req.Cwd)
 		if x.Dir != "." && !filepath.IsLocal(x.Dir) {
@@ -55,23 +53,19 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 	if req.Stdin != nil {
 		x.Stdin = *req.Stdin
 	}
-	if req.MaxOutputBytes != nil {
-		if n := *req.MaxOutputBytes; n < 1 || n > domain.MaxDoorExecOutput {
-			return refused(domain.DoorBadRequest, "max_output_bytes is %d; it must be 1 to %d", n, domain.MaxDoorExecOutput)
-		}
-		x.MaxOutputBytes = *req.MaxOutputBytes
-	}
-	timeout, problem := d.timeout(req.TimeoutSeconds)
-	if problem != nil {
+	var problem *domain.DoorError
+	if x.MaxOutputBytes, problem = domain.DoorExecOutput(req.MaxOutputBytes); problem != nil {
 		return doorAnswer{err: problem}
 	}
-	x.Timeout = timeout
-	use := domain.DoorUse{Door: permission.DoorExec, Argv: x.Argv, Dir: x.Dir}
-	if a, closed := d.closed(ctx, permission.DoorExec, use); closed {
-		return a
+	if x.Timeout, problem = domain.DoorTimeout(req.TimeoutSeconds, d.timer.Remaining()); problem != nil {
+		return doorAnswer{err: problem}
 	}
-	if a, over := d.operation(); over {
-		return a
+	use := domain.DoorUse{Door: permission.DoorExec, Argv: x.Argv, Dir: x.Dir, Stdin: x.Stdin}
+	if closed := d.request.Closed(permission.DoorExec); closed != nil {
+		return d.refusal(ctx, use, closed)
+	}
+	if over := d.request.Operation(); over != nil {
+		return doorAnswer{err: &over.Problem}
 	}
 	d.timer.Pause()
 	res, err := d.keeper.Exec(ctx, d.scope, x)

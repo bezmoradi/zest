@@ -24,7 +24,7 @@ const (
 		"so the files it reads don't fill this conversation. It can't edit files, run commands or read outside the project, and it never asks the user. " +
 		"Use it for a question that needs several files to answer; for one known file, use read, and for one search, use search. "
 	descriptionEnd = "Write the question so it stands on its own: the helper sees nothing of this conversation. " +
-		"Several explore calls in one reply run at the same time. " +
+		"Several explore calls in one reply can run at the same time. " +
 		"Each answer names its helper, such as explore-2. The helper stays open with what it has read: send it a follow-up with helper and question, and it answers from its own conversation without reading the same files again. " +
 		"Close a helper with close and its ID as soon as you have what you need from it; every helper still open closes when this run ends, and a closed helper takes no more questions. " +
 		"Each question costs tokens like any request, and a follow-up resends that helper's conversation."
@@ -124,7 +124,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if result.Helper != "" {
 		out.WithoutID = strings.ReplaceAll(out.Content, result.Helper, "the helper")
 	}
-	out.Took, out.CostMicroUSD = result.Took, result.Cost
+	out.Took, out.Cost = result.Took, result.Cost
 	return out, nil
 }
 
@@ -161,9 +161,6 @@ func (t *Tool) outcome(call domain.PreparedCall, hooks domain.ExecHooks, result 
 		}
 		return out
 	}
-	text := "explore failed: " + result.Helper + "'s run ended with " + result.End.Reason.String()
-	if result.End.Message != "" {
-		text += ": " + result.End.Message
-	}
+	text := "explore failed: " + result.Helper + " stopped: " + result.End.Cause()
 	return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(text), IsError: true, Summary: summary}
 }

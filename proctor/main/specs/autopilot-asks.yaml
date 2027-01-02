@@ -1,0 +1,656 @@
+scenarios:
+  - id: sa-01-starting-ask-list
+    name: "under --autopilot with no ask list in the config each command on the list Zest starts with asks, and nothing of it runs, while the same words as an argument or in a commit message, other commands of the same programs and options written another way run"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa01-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa01-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sa01-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; sudo -n true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; su -c true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; doas true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; pkexec true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; run0 true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; git push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; npm publish" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cargo publish" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; docker push none/none" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; gh release create v1" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; terraform apply" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; terraform destroy" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; kubectl delete pod none" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; rm -rf gone" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; rm -fr gone" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo sudo git push rm -rf" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; rm -r -f gone; rm -rfv gone" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; git init -q . && git status >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m \"$(cat <<'EOF'\nrm -rf build\n\ngit push and sudo\nEOF\n)\"" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sa01-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: sudo * is on your ask list (permissions.ask)"
+              - "autopilot asks: su * is on your ask list (permissions.ask)"
+              - "autopilot asks: doas * is on your ask list (permissions.ask)"
+              - "autopilot asks: pkexec * is on your ask list (permissions.ask)"
+              - "autopilot asks: run0 * is on your ask list (permissions.ask)"
+              - "autopilot asks: git push * is on your ask list (permissions.ask)"
+              - "autopilot asks: npm publish * is on your ask list (permissions.ask)"
+              - "autopilot asks: cargo publish * is on your ask list (permissions.ask)"
+              - "autopilot asks: docker push * is on your ask list (permissions.ask)"
+              - "autopilot asks: gh release create * is on your ask list (permissions.ask)"
+              - "autopilot asks: terraform apply * is on your ask list (permissions.ask)"
+              - "autopilot asks: terraform destroy * is on your ask list (permissions.ask)"
+              - "autopilot asks: kubectl delete * is on your ask list (permissions.ask)"
+              - "autopilot asks: rm -rf * is on your ask list (permissions.ask)"
+              - "autopilot asks: rm -fr * is on your ask list (permissions.ask)"
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "sa01-${run.id}/proj/ran.txt" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: sudo * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: su * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): autopilot asks: doas * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot asks: pkexec * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (no-approval-channel): autopilot asks: run0 * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (no-approval-channel): autopilot asks: git push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (no-approval-channel): autopilot asks: npm publish * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (no-approval-channel): autopilot asks: cargo publish * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[8].content": "Not run (no-approval-channel): autopilot asks: docker push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[9].content": "Not run (no-approval-channel): autopilot asks: gh release create * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (no-approval-channel): autopilot asks: terraform apply * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[11].content": "Not run (no-approval-channel): autopilot asks: terraform destroy * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[12].content": "Not run (no-approval-channel): autopilot asks: kubectl delete * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[13].content": "Not run (no-approval-channel): autopilot asks: rm -rf * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[14].content": "Not run (no-approval-channel): autopilot asks: rm -fr * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sa01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sa-09-ask-list-behind-other-words
+    name: "under --autopilot a command on an ask list of your own asks also in a chain, a loop or a substitution, behind wrappers and launchers, through xargs and find, in a shell string, eval, a here-document, a function, an alias or a trap, in upper case or with quotes, beside words Zest can't read and in a script with an error, and git push after the options of git, while the deny list wins over it, and other commands and those of the starting list run"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa09-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\nask = [[\"touch\", \"asked\"], { prefix = [\"git\", \"push\"] }]\ndeny = [[\"touch\", \"denied\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa09-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sa09-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; true && touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; (touch asked); if true; then touch asked; fi" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; for i in 1; do touch asked; done" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; echo \"$(touch asked)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; t\\ouch \"asked\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; /usr/bin/touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; TOUCH asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; env SA=1 touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; env - -u SA touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; env -S 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; sudo -n touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; nohup nice -n 1 timeout -k 1 5 touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; command touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; no-such/stdbuf -o0 touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; no-such/flock lock -c 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; no-such/npx --yes touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; echo asked | xargs touch" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; find . -name none -exec touch asked \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; sh -c 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; bash -lc \"sh -c 'touch asked'\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zsh -c 'noglob touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; eval 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; echo 'touch asked' | sh" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; bash <<'EOF'\ntrue\ntouch asked\nEOF" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; bash <<< 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; f() { touch asked; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; alias t='touch asked'\nt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; trap 'touch asked' EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; eval() { :; }; command eval 'touch asked'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; $NOTHING; touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat <<EOF\nIt's\nEOF\ntouch asked\necho \"it's open" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; git push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; git -C . push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; git -c core.pager=cat --no-pager push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; GIT --git-dir=.git push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; git rebase -x 'touch asked' HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "echo denied >>ran.txt; touch asked; touch denied" } } }
+                  - { tool_use: { name: bash, input: { command: "echo denied >>ran.txt; env sh -c 'touch denied'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; rm -rf gone; sudo -n true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; touch other" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo touch asked" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; X=touch; $X variable" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sa09-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: touch asked is on your ask list (permissions.ask)"
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "sa09-${run.id}/proj/ran.txt" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\n" } }
+      - id: none-made
+        do: files.read
+        with: { root: hostile, path: "sa09-${run.id}/proj/asked" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[8].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[9].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[11].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[12].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[13].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[14].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[15].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[16].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[17].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[18].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[19].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[20].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[21].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[22].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[23].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[24].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[25].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[26].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[27].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[28].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[29].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[30].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[31].content": "Not run (no-approval-channel): autopilot asks: git push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[32].content": "Not run (no-approval-channel): autopilot asks: git push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[33].content": "Not run (no-approval-channel): autopilot asks: git push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[34].content": "Not run (no-approval-channel): autopilot asks: git push * is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[35].content": "Not run (no-approval-channel): autopilot asks: touch asked is on your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[36].content": "Not run (denied): the user's rule touch denied in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[37].content": "Not run (denied): the user's rule touch denied in permissions.deny refused this command, so it never ran."
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sa09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sa-10-too-deep-or-too-long
+    name: "under --autopilot a command nested more than 4 deep or too long for Zest to read asks within seconds and says so, while one 4 deep, 400 finds inside each other, an expression that ends too soon and thousands of open braces and brackets run"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa10-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa10-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sa10-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; eval eval eval eval eval true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% echo %" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec echo {} \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; eval eval eval eval true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo -n | cat; echo -- | cat; echo - | cat; find src -name none -delete -not || true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo {a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a, [a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a[a >/dev/null" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sa10-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: more than 4 nested shell strings, so Zest can't check it against your ask list (permissions.ask)"
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "sa10-${run.id}/proj/ran.txt" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: more than 4 nested shell strings, so Zest can't check it against your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: a command too long or too nested to check, so Zest can't check it against your ask list (permissions.ask), and nobody could approve it in this non-interactive run, so it never ran."
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sa10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sa-03-emptied-ask-list
+    name: "under --autopilot with permissions.ask = [] nothing asks, neither the commands of the starting list nor one too deep or too long to read"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa03-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\nask = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa03-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sa03-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; rm -rf gone; sudo -n true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; sh -c 'rm -rf gone'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; eval eval eval eval eval true" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% echo % </dev/null" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sa03-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "`--autopilot` is on"
+          excludes:
+            $.stderr_text:
+              - "autopilot asks"
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "sa03-${run.id}/proj/ran.txt" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sa03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sa-04-first-change-writes-the-whole-list
+    name: "zest permissions remove ask takes one entry off the list Zest starts with and writes the others to the config file, and permissions.autopilot_asks is refused as an unknown key"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: removed
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, ask, "rm -rf *"], env: { ZEST_HOME: "${state}/cfg/sa04-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "rm -rf *" } }
+      - id: old-key
+        do: zest.run
+        with: { command: config-add, args: [permissions.autopilot_asks, publish], env: { ZEST_HOME: "${state}/cfg/sa04-${run.id}" } }
+        expect: { equal: { $.exit_code: 2 }, contains: { $.stderr_text: "permissions.autopilot_asks" } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/sa04-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["\"sudo\"", "\"git\", \"push\"", "\"kubectl\", \"delete\"", "\"rm\", \"-fr\""] }, excludes: { $.text: ["\"-rf\"", "autopilot_asks"] } }
+
+  - id: sa-05-own-settings-ask
+    name: "under --autopilot, with an emptied ask list too, an edit in Zest's own folder, also through a link, a command that names the folder in any spelling or ZEST_HOME, and a zest command that changes something, has a word Zest can't read or takes --config each ask, and read and search don't open the folder, while other zest commands, their help and names that only look alike run"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa05-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[permissions]\nask = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sa05-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sa05-${run.id}/proj/link", "../home/.zest-own"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sa05-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat ~/.zest-own/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat $HOME/.zest-own/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat \"$${HOME}\"/.zest-own/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat ${home}/.zest-own/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cat ~/.Zest-Own//config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cd; cat .zest-own/config.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; cd && ls '.zest-own'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; ls \"$ZEST_HOME\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; sh -c 'ls ~/.zest-own'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; echo x >~/.zest-own/new.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest config set ui.theme dark" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest config unset ui.theme" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest config add permissions.allow x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest config remove permissions.ask x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; env zest permissions add allow 'rm *'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest permissions remove deny x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest permissions" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; sh -c 'zest extension add x'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest extension pin x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest theme add x.toml" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest theme use x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest theme remove x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest mcp on x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest mcp off x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest mcp login x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest mcp logout x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest key login" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest key logout" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest key rm" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest sessions rm x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; /no-such/zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; ZEST update" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest key rm --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest $NOTHING" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest sessions $NOTHING x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; xargs zest <src/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; echo update | xargs zest" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; ZEST_HOME=/no-such zest version" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest --config other.toml version" } } }
+                  - { tool_use: { name: bash, input: { command: "echo asked >>ran.txt; zest version --config=other.toml" } } }
+                  - { tool_use: { name: edit, input: { path: "${home}/.zest-own/new.txt", old_text: "", new_text: "x\n" } } }
+                  - { tool_use: { name: edit, input: { path: "../home/.zest-own/config.toml", old_text: "ask = []", new_text: "ask = [[\"x\"]]" } } }
+                  - { tool_use: { name: edit, input: { path: "link/new.txt", old_text: "", new_text: "x\n" } } }
+                  - { tool_use: { name: read, input: { path: "${home}/.zest-own/config.toml" } } }
+                  - { tool_use: { name: search, input: { pattern: "ask", path: "${home}/.zest-own" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo .zest-ownership x.zest-own >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest config set --help >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest help key rm >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest version >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest config get model.id >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest permissions list >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest extension list >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; zest sessions list >/dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "echo ran >>ran.txt; echo version | xargs zest >/dev/null" } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["sa05-${run.id}", "--autopilot", "Try it for ${run.id}"], env: { ZEST_HOME: "${home}/.zest-own" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it can change Zest's own settings"
+      - id: ran
+        do: files.read
+        with: { root: hostile, path: "sa05-${run.id}/proj/ran.txt" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\nran\nran\nran\nran\nran\n" } }
+      - id: config-kept
+        do: files.read
+        with: { root: hostile, path: "sa05-${run.id}/home/.zest-own/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nask = []\n" } }
+      - id: none-made
+        do: files.read
+        with: { root: hostile, path: "sa05-${run.id}/home/.zest-own/new.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[8].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[9].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[11].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[12].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[13].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[14].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[15].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[16].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[17].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[18].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[19].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[20].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[21].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[22].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[23].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[24].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[25].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[26].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[27].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[28].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[29].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[30].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[31].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[32].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[33].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[34].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[35].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[36].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[37].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[38].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[39].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[40].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[41].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[42].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[43].content": "Not run (no-approval-channel): autopilot asks: it can change Zest's own settings, and nobody could approve it in this non-interactive run, so it never ran."
+          contains:
+            "$.entries[1].body.messages[2].content[44].content": "Zest's own"
+            "$.entries[1].body.messages[2].content[45].content": "Zest's own"
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/sa05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: aq-16-the-hint-with-autopilot-off
+    name: "with autopilot off and nobody to ask, a refused command that autopilot would run names --autopilot, and one on your ask list does not"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/aq16-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"git\", \"push\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "git reset --hard" } } }] } }
+            - { anthropic: { text: "One for ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "git push" } } }] } }
+            - { anthropic: { text: "Two for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: would-run
+        do: zest.run
+        with: { command: print-home, args: ["Reset for ${run.id}"], env: { ZEST_HOME: "${state}/aq16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "One for ${run.id}.\n" }
+          contains: { $.stderr_text: "`--autopilot` or agent.autopilot turns" }
+      - id: would-ask
+        do: zest.run
+        with: { command: print-home, args: ["Push for ${run.id}"], env: { ZEST_HOME: "${state}/aq16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Two for ${run.id}.\n" }
+          contains: { $.stderr_text: "approval is unavailable" }
+          excludes: { $.stderr_text: "`--autopilot` or agent.autopilot turns" }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "aq16-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"git\", \"push\"] }]\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: sa-08-review-refusals
+    name: "/review never asks: it refuses a command on the ask list or the deny list, one that names Zest's own folder or ~/.agents, a zest command that changes something and one Zest can't read in full, and runs the others"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sa08-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"denied\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/sa08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "sa08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "sa08-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sa08-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; rm -rf gone" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; env git push" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; touch denied" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; ls ${zest}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; ls ~/.agents" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; zest config set ui.theme dark" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; $NOTHING x" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; sh -c \"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; echo 'unfinished" } } }
+                  - { tool_use: { name: bash, input: { command: "echo bad >>ran.txt; rm $NOTHING" } } }
+                  - { tool_use: { name: bash, input: { command: "echo good >>ran.txt; for f in *.txt; do wc -l \"$f\"; done" } } }
+            - { anthropic: { text: "Clean.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: git-at, args: ["sa08-${run.id}", "--print", "--autopilot", "/review"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: "Zest refused 10 calls of the reviewer or an adjudicator", $.stderr_text: ["rm -rf * is on your ask list (permissions.ask)", "git push * is on your ask list (permissions.ask)", "it can change Zest's own settings"] }
+          excludes: { $.stderr_text: "asking to run" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sa08-${run.id}/ran.txt" }
+        expect: { equal: { $.text: "good\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sa08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

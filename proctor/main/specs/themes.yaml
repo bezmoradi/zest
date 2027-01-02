@@ -1,6 +1,6 @@
 tables:
   - id: th-02-bad-theme-at-startup
-    name: a ui.theme whose file is a symbolic link, a FIFO, too large, not JSON, or breaks the theme format stops zest before the UI opens with exit 2, naming the file and the problem, and nothing reaches the model
+    name: a ui.theme whose file is a symbolic link, a FIFO, too large, not JSON, or breaks the theme format, in its colors, its marks, its lines or what it hides, stops zest before the UI opens with exit 2, naming the file and the problem, and nothing reaches the model
     steps:
       - id: state
         do: zest.run
@@ -44,23 +44,42 @@ tables:
           equal: { $.count: 0, $.unmatched: 0 }
     columns: [case, home, op, value, problem]
     rows:
-      - ['th02-unknown-key', 'th02-unknown-key', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}, "font": "mono"}', 'unknown key "font"']
-      - ['th02-unknown-color', 'th02-unknown-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7", "link": "#fff"}}', 'unknown key "colors.link"']
-      - ['th02-missing-color', 'th02-missing-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000"}}', 'colors.rule is missing']
-      - ['th02-bad-color', 'th02-bad-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#12345", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'colors.user must be #RGB or #RRGGBB']
-      - ['th02-named-color', 'th02-named-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "red", "rule": "#00d7d7"}}', 'colors.error must be #RGB or #RRGGBB']
-      - ['th02-appearance', 'th02-appearance', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dim", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'appearance must be "dark" or "light"']
-      - ['th02-wrong-name', 'th02-wrong-name', 'write', '{"schema_version": 1, "name": "other", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'name "other" doesn''t match the file name bad.json']
-      - ['th02-schema', 'th02-schema', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'schema_version must be 1']
-      - ['th02-duplicate', 'th02-duplicate', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'duplicate key']
-      - ['th02-not-json', 'th02-not-json', 'write', '{"schema_version": 1,', 'isn''t valid JSON']
+      - ['th02-unknown-key', 'th02-unknown-key', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}, "font": "mono"}', 'unknown key "font"; a theme holds only schema_version, name, appearance, colors, marks, answers, texts, order, lines, reports and hidden']
+      - ['th02-unknown-color', 'th02-unknown-color', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7", "link": "#fff"}}', 'unknown key "colors.link"']
+      - ['th02-bad-color', 'th02-bad-color', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#12345", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'colors.user must be #RGB or #RRGGBB']
+      - ['th02-named-color', 'th02-named-color', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "red", "rule": "#00d7d7"}}', 'colors.error must be #RGB or #RRGGBB']
+      - ['th02-appearance', 'th02-appearance', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dim", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'appearance must be "dark" or "light"']
+      - ['th02-wrong-name', 'th02-wrong-name', 'write', '{"schema_version": 2, "name": "other", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'name "other" doesn''t match the file name bad.json']
+      - ['th02-schema', 'th02-schema', 'write', '{"schema_version": 3, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'schema_version must be 2, got 3']
+      - ['th02-duplicate', 'th02-duplicate', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'duplicate key']
+      - ['th02-not-json', 'th02-not-json', 'write', '{"schema_version": 2,', 'isn''t valid JSON']
       - ['th02-symlink', 'th02-symlink', 'link', '../probe.json', 'symbolic link']
       - ['th02-fifo', 'th02-fifo', 'fifo', '-', 'not a regular file']
       - ['th02-large', 'th02-large', 'fill', '70000', 'larger than 64 KiB']
+      - ['th02-null', 'th02-null', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": null}}', 'colors.accent can''t be null: leave the key out']
+      - ['th02-icons', 'th02-icons', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "marks": {"answer": "*"}}', 'marks.answer has the wrong type: it must be an object in { }']
+      - ['th02-line-key', 'th02-line-key', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"above": [{"centre": ["draft"]}]}}', 'unknown key "lines.above[0].centre"; a line holds only left, center, right, rule and gives_way']
+      - ['th02-unknown-item', 'th02-unknown-item', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["The costs"]}]}}', 'below, line 1: no item is called "The costs"; a name is 1 to 32 lowercase letters, digits and hyphens']
+      - ['th02-extension-item', 'th02-extension-item', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["git/branch/long"]}]}}', 'below, line 1: no item is called "git/branch/long"']
+      - ['th02-mode-placed', 'th02-mode-placed', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"above": [{"left": ["read-only"]}]}}', 'above, line 1: "read-only" can''t stand in a theme, since it says how freely Zest may act; ui.modes_place in config.toml moves it']
+      - ['th02-mode-hidden', 'th02-mode-hidden', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "hidden": ["autopilot on"]}', 'hidden: "autopilot on" can''t stand in a theme, since it says how freely Zest may act; ui.modes_place in config.toml moves it']
+      - ['th02-mode-gives-way', 'th02-mode-gives-way', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"above": [{"center": ["draft"], "gives_way": ["autopilot:no-limits"]}]}}', 'above, line 1: "autopilot" can''t stand in a theme']
+      - ['th02-named-twice', 'th02-named-twice', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["cost"]}]}, "hidden": ["cost"]}', '"cost" is named twice: in below, line 1 and in hidden']
+      - ['th02-unknown-form', 'th02-unknown-form', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["model"], "gives_way": ["model:long"]}]}}', 'below, line 1: "model" has no form "long"; its forms are default, effort']
+      - ['th02-no-forms', 'th02-no-forms', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["cost"], "gives_way": ["cost:short"]}]}}', '"cost" has no form "short": name it alone']
+      - ['th02-null-file', 'th02-null-file', 'write', 'null', 'a theme is one JSON object']
+      - ['th02-empty-form', 'th02-empty-form', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["cost"], "gives_way": ["cost:"]}]}}', 'no item is called "cost:"']
+      - ['th02-mode-in-capitals', 'th02-mode-in-capitals', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "hidden": ["Read-only"]}', 'hidden: "Read-only" can''t stand in a theme, since it says how freely Zest may act; ui.modes_place in config.toml moves it']
+      - ['th02-mode-with-comma', 'th02-mode-with-comma', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "hidden": [", no limits"]}', 'hidden: ", no limits" can''t stand in a theme']
+      - ['th02-gives-way-elsewhere', 'th02-gives-way-elsewhere', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{"left": ["cost"]}, {"left": ["folder"], "gives_way": ["cost"]}]}}', 'below, line 2: "cost" gives way in a line that doesn''t have it']
+      - ['th02-low-window', 'th02-low-window', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"low_window": {"below": ["shells"]}}}', 'low_window, below: "shells" gives way in a line that doesn''t have it']
+      - ['th02-four-above', 'th02-four-above', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"above": [{}, {}, {}, {}]}}', 'above has 4 lines, and at most 3 fit above the input']
+      - ['th02-four-below', 'th02-four-below', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"below": [{}, {}, {}, {}]}}', 'below has 4 lines, and at most 3 fit below the input']
+      - ['th02-none-above', 'th02-none-above', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "lines": {"above": []}}', 'above needs a line: the one right above the input shows read-only and autopilot on']
 
 scenarios:
   - id: th-01-theme-at-startup
-    name: ui.theme picks a theme file from Zest's config folder at startup, and the UI draws with its colors, in #RGB and #RRGGBB, instead of the built-in default's
+    name: ui.theme picks a theme file from Zest's config folder at startup, and the UI draws with its colors, in #RGB and #RRGGBB, instead of the built-in default's, except for its notices
     steps:
       - id: state
         do: zest.run
@@ -73,7 +92,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th01-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th01-${run.id}/themes/probe.json", "{\"schema_version\": 2, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -133,19 +152,19 @@ scenarios:
           excludes:
             $.stdout_text:
               - '38;5;185'
-              - '38;5;215'
+              - "\x1b[1;38;5;215m›"
               - '38;5;245'
               - '38;5;238'
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;215m! (?:\x1b\[[0-9;:]*m)*Zest isn''t a sandbox.*' }
       - id: run-ended
         do: zest.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -176,11 +195,11 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: project-theme
         do: zest.run
-        with: { command: fixture, args: [write, "project/themes/${run.id}.json", "{\"schema_version\": 1, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        with: { command: fixture, args: [write, "project/themes/${run.id}.json", "{\"schema_version\": 2, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: project-zest-theme
         do: zest.run
-        with: { command: fixture, args: [write, "project/.zest/themes/${run.id}.json", "{\"schema_version\": 1, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        with: { command: fixture, args: [write, "project/.zest/themes/${run.id}.json", "{\"schema_version\": 2, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: project-theme-written
         do: files.read
@@ -232,15 +251,15 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: probe
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/probe.json", "{\"schema_version\": 2, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: paper
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/paper.json", "{\"schema_version\": 1, \"name\": \"paper\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#005f00\", \"user\": \"#875f00\", \"assistant\": \"#5f0087\", \"command\": \"#005f87\", \"muted\": \"#585858\", \"success\": \"#005f00\", \"warning\": \"#875f00\", \"error\": \"#870000\", \"rule\": \"#bcbcbc\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/paper.json", "{\"schema_version\": 2, \"name\": \"paper\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#005f00\", \"user\": \"#875f00\", \"assistant\": \"#5f0087\", \"command\": \"#005f87\", \"muted\": \"#585858\", \"success\": \"#005f00\", \"warning\": \"#875f00\", \"error\": \"#870000\", \"rule\": \"#bcbcbc\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: broken
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/broken.json", "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/broken.json", "{\"schema_version\": 2, \"name\": \"broken\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#12345\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -274,7 +293,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+          matches: { $.stdout_text: '(?s).*/theme[^↑]*↑↓ to move · Enter to choose · Esc to close.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule must be #RGB or #RRGGBB.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*▸(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: folder-shown
         do: zest.output
         on: zest
@@ -285,7 +304,6 @@ scenarios:
       - id: down-1
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "\e[B" }
         expect: { equal: { $.closed: false } }
       - id: down-2
@@ -321,7 +339,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "First prompt in probe colors for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: first-answer
@@ -340,11 +357,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*\x07.*' }
       - id: broken-switch
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/theme broken\r" }
         expect: { equal: { $.closed: false } }
       - id: broken-refused
@@ -352,11 +368,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*theme broken.*colors\.rule is missing.*the theme stays probe.*' }
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*theme broken.*colors\.rule must be #RGB or #RRGGBB.*the theme stays probe.*' }
       - id: missing-switch
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/theme nosuch\r" }
         expect: { equal: { $.closed: false } }
       - id: missing-refused
@@ -371,7 +386,6 @@ scenarios:
       - id: bad-name
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/theme ../probe\r" }
         expect: { equal: { $.closed: false } }
       - id: bad-name-refused
@@ -386,7 +400,6 @@ scenarios:
       - id: list-again
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/theme\r" }
         expect: { equal: { $.closed: false } }
       - id: probe-current
@@ -394,7 +407,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*▸(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: keep
         do: zest.stdin
         on: zest
@@ -410,7 +423,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Second prompt still in probe colors for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-answer
@@ -429,11 +441,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -487,7 +498,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: picker
@@ -498,7 +508,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n  Theme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: it ends too early\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\n  unset           remove the key from the file, so its default applies\n  theme files go in "
+              - "\n› /theme\n\n  ↑↓ to move · Enter to choose · Esc to close\n    calm            built-in, dark and light\n    cut             can't be used: it isn't valid JSON: it ends too early\n  ▸ default         built-in, dark and light\n    high-contrast   built-in, dark and light\n    Upper           can't be used: its file name isn't a theme name, which is 1\n                    to 64 lowercase letters, digits and hyphens, starting with a\n                    letter or digit, followed by .json\n\n  theme files go in "
           excludes: { $.stdout_text: ["unknown key", "to…", "a…"] }
       - id: close
         do: zest.run
@@ -511,7 +521,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: unknown-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused
@@ -582,7 +591,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/themes/exact.json", "{\"schema_version\": 2, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-written
         do: files.read
@@ -635,11 +644,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -670,7 +678,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: decoy
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/th07-${run.id}/themes/calm.json", "{\"schema_version\": 1, \"name\": \"calm\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#010203\", \"assistant\": \"#010203\", \"command\": \"#010203\", \"muted\": \"#010203\", \"success\": \"#010203\", \"warning\": \"#010203\", \"error\": \"#010203\", \"rule\": \"#010203\"}}"] }
+        with: { command: fixture, args: [write, "zest-home/th07-${run.id}/themes/calm.json", "{\"schema_version\": 2, \"name\": \"calm\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#010203\", \"assistant\": \"#010203\", \"command\": \"#010203\", \"muted\": \"#010203\", \"success\": \"#010203\", \"warning\": \"#010203\", \"error\": \"#010203\", \"rule\": \"#010203\"}}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -715,11 +723,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*\x07.*' }
       - id: list
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/theme\r" }
         expect: { equal: { $.closed: false } }
       - id: listed
@@ -727,7 +734,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+unset(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+remove the key from the file, so its default applies(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
+          matches: { $.stdout_text: '(?s).*/theme[^↑]*↑↓ to move · Enter to choose · Esc to close.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+▸(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
       - id: keep
         do: zest.stdin
         on: zest
@@ -743,7 +750,6 @@ scenarios:
       - id: calm
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/theme calm\r" }
         expect: { equal: { $.closed: false } }
       - id: calm-default
@@ -761,7 +767,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Draw calmly for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: calm-answer
@@ -781,11 +786,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -806,7 +810,7 @@ scenarios:
         expect:
           equal: { $.text: "schema_version = 1\n\n[ui]\ntheme = \"calm\"\n" }
   - id: th-09-theme-folder-unreadable
-    name: when the themes folder can't be read, a bare / says nothing of it, the / list says why once, in the usual failure form, when it suggests Theme, and /help, which names no theme, doesn't say it again
+    name: when the themes folder can't be read, a bare / says nothing of it, the / list says why once, in the usual failure form, when it suggests Theme, and /status, which names no theme, doesn't say it again
     steps:
       - id: config
         do: zest.run
@@ -881,7 +885,7 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: help
         do: zest.run
-        with: { command: tmux, args: [type, "th09-${run.id}", "/help"] }
+        with: { command: tmux, args: [type, "th09-${run.id}", "/status"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: help-sent
         do: zest.run
@@ -889,11 +893,578 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: help-shown
         do: zest.run
-        with: { command: tmux-history, args: ["th09-${run.id}"] }
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '\A[^✗]*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n[^✗]*\n  Commands\n[^✗]*\z' }
+          matches: { $.stdout_text: '\A[^✗]*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n[^✗]*\n› /status\n\n[^✗]*\z' }
+
+  - id: th-10-questions-keep-zests-colors
+    name: "with a theme file, an approval question for a command and for an edit, and the lines of a failed command and a refused edit, and what /undo says before it changes files, have the colors of the default theme, and the header, the ◆ and the rules those of the file"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th10-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th10-${run.id}/themes/plain.json", "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#000000\", \"user\": \"#000000\", \"assistant\": \"#000000\", \"command\": \"#000000\", \"muted\": \"#000000\", \"success\": \"#000000\", \"warning\": \"#000000\", \"error\": \"#000000\", \"rule\": \"#000000\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-written
+        do: files.read
+        with: {"root": "state", "path": "keys/th10-${run.id}/themes/plain.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "\"name\": \"plain\""}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch th10-${run.id} && exit 3"}}}}, {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "th10n-${run.id}", "old_text": "", "new_text": "first line\n"}}}}, {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "th10n-${run.id}", "old_text": "first line", "new_text": "other line"}}}}, {"anthropic": {"text": "Asked for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "50", "th10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: command-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Run this command?", "┃ ► touch th10-${run.id} && exit 3\n", "Y or Enter run"]}}
+      - id: command-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;242;193;78m(?:\\x1b\\[[0-9;]*m)*┃(?:\\x1b\\[[0-9;]*m)* (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;242;193;78mRun this command\\?.*\\x1b\\[(?:1;)?38;2;127;200;230m► (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;127;200;230mtouch th10-${run.id} && exit 3.*\\x1b\\[(?:1;)?38;2;142;145;135min .*Y(?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;142;145;135m or .*\\x1b\\[(?:1;)?38;2;67;71;61m · .*"}}
+      - id: command-all
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s)[^┃]*┃(?:[^;]|;[^0]|;0[^;])*\\n[^┃]*"}}
+      - id: run
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: create-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Apply this edit?", "┃ +first line\n"]}}
+      - id: failed-call
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;127;200;230m► (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;127;200;230mtouch th10-${run.id} && exit 3.*\\x1b\\[(?:1;)?38;2;142;145;135m↳ (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;239;122;110mexit 3.*"}}
+      - id: create-all
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s)[^┃]*┃(?:[^;]|;[^0]|;0[^;])*\\n[^┃]*"}}
+      - id: create
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Apply this edit?", "┃ -first line\n┃ +other line\n"]}}
+      - id: edit-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;195;232;79m@@.*\\x1b\\[(?:1;)?38;2;239;122;110m-first line.*\\x1b\\[(?:1;)?38;2;147;214;154m\\+other line.*"}}
+      - id: edit-all
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s)[^┃]*┃(?:[^;]|;[^0]|;0[^;])*\\n[^┃]*"}}
+      - id: refuse
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ denied", "Asked for ${run.id}.", "\nbusy=no\n"]}}
+      - id: edit-lines
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;127;200;230m✎ (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;127;200;230mth10n-${run.id}.*\\x1b\\[(?:1;)?38;2;239;122;110m✗ (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;239;122;110mdenied.*"}}
+      - id: rest-of-the-screen
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;0;0;0mZest.*\\x1b\\[(?:1;)?38;2;0;0;0m› .*\\x1b\\[(?:1;)?38;2;0;0;0m◆.*Asked for ${run.id}.*\\x1b\\[(?:1;)?38;2;0;0;0m─.*"}}
+      - id: undo
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/undo"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["/undo yes undoes it"]}}
+      - id: undo-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;127;200;230m/undo yes(?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;142;145;135m undoes it.*"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
+
+  - id: th-11-states-and-messages-keep-zests-colors
+    name: "with a theme file, autopilot on, read-only, a warning, an error with the command in it, a refusal without a mark, the question before read-only mode ends, the one before a permission changes and the list of permissions have the colors of the default theme, the row with the folder and the model under a question or a list too, and another list those of the file"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th11-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th11-${run.id}/themes/plain.json", "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#000000\", \"user\": \"#000000\", \"assistant\": \"#000000\", \"command\": \"#000000\", \"muted\": \"#000000\", \"success\": \"#000000\", \"warning\": \"#000000\", \"error\": \"#000000\", \"rule\": \"#000000\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-written
+        do: files.read
+        with: {"root": "state", "path": "keys/th11-${run.id}/themes/plain.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "\"name\": \"plain\""}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "50", "th11-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: autopilot-on
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;242;193;78m! (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;242;193;78mautopilot is on.*\\x1b\\[(?:1;)?38;2;242;193;78mautopilot on.*"}}
+      - id: unknown
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/nosuch"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unknown-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unknown-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /nosuch"]}}
+      - id: error-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;239;122;110m✗ (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;239;122;110munknown command [^\n]*\\x1b\\[(?:1;)?38;2;142;145;135m;.*"}}
+      - id: usage
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/clear now"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: usage-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: usage-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ usage: /clear, with no arguments"]}}
+      - id: command-in-error
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;239;122;110musage: (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;127;200;230m/clear(?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;239;122;110m, with no arguments.*"}}
+      - id: read-only
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/read-only on"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-on
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: on", " read-only · autopilot on "]}}
+      - id: labels
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;195;232;79mread-only(?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;0;0;0m · (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;142;145;135mautopilot on.*"}}
+      - id: leave
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/read-only off"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ Leave read-only mode?"]}}
+      - id: leave-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[38;2;142;145;135m[^\\s·\\x1b]+ · read-only · autopilot on · Opus 5\\.6 \\(default\\) · \\$[0-9.]+.*"}}
+      - id: leave-all
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s)[^┃]*┃(?:[^;]|;[^0]|;0[^;])*\\n[^┃]*"}}
+      - id: stay
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stayed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: still on", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/undo yes"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["run /undo first to see what it changes", "\nbusy=no\n"]}}
+      - id: refused-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;142;145;135mrun (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;127;200;230m/undo(?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;142;145;135m first to see what it changes.*"}}
+      - id: settings
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: list-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;0;0;0m  ▸ (?:\\x1b\\[[0-9;]*m)*API address.*"}}
+      - id: settings-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["API address"]}}
+      - id: rules
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/permissions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add a rule\n"]}}
+      - id: permissions-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;195;232;79m  ▸ (?:\\x1b\\[[0-9;]*m)*Add a rule.*"}}
+      - id: kind
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: kind-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Enter to choose · Esc to go back\n  ▸ "]}}
+      - id: kind-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;142;145;135m[^\\n]*Esc to go back[^\\n]*\\n[^\\n]*\\x1b\\[(?:1;)?38;2;195;232;79m  ▸ .*"}}
+
+  - id: th-12-questions-follow-a-light-terminal
+    name: "with a theme file made for a dark terminal, a question in a light one has the light colors of the default theme"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th12-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th12-${run.id}/themes/plain.json", "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#010203\", \"assistant\": \"#010203\", \"command\": \"#010203\", \"muted\": \"#010203\", \"success\": \"#010203\", \"warning\": \"#010203\", \"error\": \"#010203\", \"rule\": \"#010203\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-written
+        do: files.read
+        with: {"root": "state", "path": "keys/th12-${run.id}/themes/plain.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "\"name\": \"plain\""}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch th12-${run.id}"}}}}, {"anthropic": {"text": "Refused for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "50", "th12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: early
+        do: zest.run
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: light
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded: nothing changed", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Ask"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["┃ ► touch th12-${run.id}\n"]}}
+      - id: light-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;1;2;3mZest.*\\x1b\\[(?:1;)?38;2;148;98;0m(?:\\x1b\\[[0-9;]*m)*┃(?:\\x1b\\[[0-9;]*m)* (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;148;98;0mRun this command\\?.*\\x1b\\[(?:1;)?38;2;29;106;143m► (?:\\x1b\\[[0-9;]*m)*\\x1b\\[(?:1;)?38;2;29;106;143mtouch th12-${run.id}.*\\x1b\\[(?:1;)?38;2;107;111;102m run.*"}}
+      - id: refuse
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Refused for ${run.id}.", "\nbusy=no\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+
+  - id: th-13-extension-questions-keep-zests-colors
+    name: "with a theme file, every row of the question whether to add an extension, and of what can be done with one, has the colors of the default theme"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th13-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"plain\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/th13-${run.id}/themes/plain.json", "{\"schema_version\": 2, \"name\": \"plain\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#000000\", \"user\": \"#000000\", \"assistant\": \"#000000\", \"command\": \"#000000\", \"muted\": \"#000000\", \"success\": \"#000000\", \"warning\": \"#000000\", \"error\": \"#000000\", \"rule\": \"#000000\"}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-written
+        do: files.read
+        with: {"root": "state", "path": "keys/th13-${run.id}/themes/plain.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "\"name\": \"plain\""}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "100", "50", "th13-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/extensions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: panel
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add an extension\n"]}}
+      - id: add
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: path-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The path of the .wasm module"]}}
+      - id: path
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "../wasm/check-block.wasm"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: path-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: copy-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ [ ] Copy into Zest's folder\n    Go on\n"]}}
+      - id: no-copy
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: name-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› check-block"]}}
+      - id: name-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: kinds-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ [ ] command_check"]}}
+      - id: kind
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tools-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Tools whose commands it checks"]}}
+      - id: tools
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "bash"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tools-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Add it?", "▸ no, change nothing\n"]}}
+      - id: question-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;142;145;135m[^\\n]*Esc to go back[^\\n]*\\n[^\\n]*\\x1b\\[(?:1;)?38;2;195;232;79m  ▸ .*"}}
+      - id: yes
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: added
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    check-block   on "]}}
+      - id: to-extension
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-extension
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ check-block   on "]}}
+      - id: actions
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: actions-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Turn ", "Remove"]}}
+      - id: actions-colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\x1b\\[(?:1;)?38;2;195;232;79m  ▸ (?:\\x1b\\[[0-9;]*m)*[^\\n]*Turn .*"}}
 
   - id: th-90-background-asked-again
     name: "after the terminal's background turns light, /reload takes the default theme's light variant without a restart, and /theme takes the dark one after it turns dark again"
@@ -925,7 +1496,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
       - id: early
         do: zest.run
-        wait: 600ms
         with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: reload
@@ -974,7 +1544,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: theme-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: dark-again
@@ -1005,3 +1574,113 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+  - id: th-14-many-themes-are-named
+    name: "with 21 themes the input line still names every one after /theme"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t01
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t01.json", "{\"schema_version\": 2, \"name\": \"t01\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t02
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t02.json", "{\"schema_version\": 2, \"name\": \"t02\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t03
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t03.json", "{\"schema_version\": 2, \"name\": \"t03\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t04
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t04.json", "{\"schema_version\": 2, \"name\": \"t04\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t05
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t05.json", "{\"schema_version\": 2, \"name\": \"t05\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t06
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t06.json", "{\"schema_version\": 2, \"name\": \"t06\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t07
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t07.json", "{\"schema_version\": 2, \"name\": \"t07\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t08
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t08.json", "{\"schema_version\": 2, \"name\": \"t08\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t09
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t09.json", "{\"schema_version\": 2, \"name\": \"t09\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t10
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t10.json", "{\"schema_version\": 2, \"name\": \"t10\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t11
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t11.json", "{\"schema_version\": 2, \"name\": \"t11\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t12
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t12.json", "{\"schema_version\": 2, \"name\": \"t12\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t13
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t13.json", "{\"schema_version\": 2, \"name\": \"t13\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t14
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t14.json", "{\"schema_version\": 2, \"name\": \"t14\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t15
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t15.json", "{\"schema_version\": 2, \"name\": \"t15\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t16
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t16.json", "{\"schema_version\": 2, \"name\": \"t16\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t17
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t17.json", "{\"schema_version\": 2, \"name\": \"t17\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-t18
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/th14-${run.id}/themes/t18.json", "{\"schema_version\": 2, \"name\": \"t18\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themes-written
+        do: files.tree
+        with: { root: state, path: "keys/th14-${run.id}/themes", depth: 1 }
+        expect: { equal: { $.exists: true, "$.entries[0].path": t01.json, "$.entries[17].path": t18.json } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/th14-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "120", "40", "th14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: theme
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/theme "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /theme [calm|default|high-contrast|t01|t02|t03|t04|t05|t06|t07|t08|t09|t10|t11|t12|t13|t14|t15|t16|t17|t18]\n"] } }

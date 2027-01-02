@@ -7,6 +7,6 @@ import (
 )
 
 type ProjectInstructions interface {
-	Load(ctx context.Context, root string) domain.Instructions
-	Folders(ctx context.Context, root string, folders []string, used int) domain.Instructions
+	Load(ctx context.Context, root string, maxBytes int) domain.Instructions
+	Folders(ctx context.Context, root string, folders []string, maxBytes, used int) domain.Instructions
 }

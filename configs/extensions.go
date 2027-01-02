@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -20,7 +22,12 @@ const (
 	KindCommandCheck       = "command_check"
 	KindEditCheck          = "edit_check"
 	KindTool               = "tool"
-	extensionsHint         = "zest extension add, pin, on, off and remove change it"
+	KindPanel              = "panel"
+	KindView               = "view"
+	KindAnswer             = "answer"
+	KindCommand            = "command"
+	KindCompletion         = "completion"
+	extensionsHint         = "`zest extension add`, `pin`, `on`, `off` and `remove` change it"
 )
 
 type ExtensionUse struct {
@@ -30,15 +37,62 @@ type ExtensionUse struct {
 	Check       bool
 	EditCheck   bool
 	Tool        bool
+	Panel       bool
+	ViewTools   []string
+	View        bool
+	Answer      bool
+	Commands    []string
+	Command     bool
+	Sign        string
+	Completion  bool
+}
+
+type usedKind struct {
+	name  string
+	on    *bool
+	tools *[]string
+	names *[]string
+	sign  *string
+}
+
+func (u *ExtensionUse) every() []usedKind {
+	return []usedKind{
+		{name: KindOutputFilter, on: &u.Filter, tools: &u.FilterTools},
+		{name: KindCommandCheck, on: &u.Check, tools: &u.CheckTools},
+		{name: KindEditCheck, on: &u.EditCheck},
+		{name: KindTool, on: &u.Tool},
+		{name: KindPanel, on: &u.Panel},
+		{name: KindView, on: &u.View, tools: &u.ViewTools},
+		{name: KindAnswer, on: &u.Answer},
+		{name: KindCommand, on: &u.Command, names: &u.Commands},
+		{name: KindCompletion, on: &u.Completion, sign: &u.Sign},
+	}
+}
+
+func (k usedKind) setting() string {
+	switch {
+	case k.tools != nil:
+		return k.name + " = { tools = [" + quotedList(*k.tools) + "] }"
+	case k.names != nil:
+		return k.name + " = { names = [" + quotedList(*k.names) + "] }"
+	case k.sign != nil:
+		return k.name + " = { sign = " + Quote(*k.sign) + " }"
+	}
+	return k.name + " = {}"
+}
+
+func quotedList(texts []string) string {
+	quoted := make([]string, len(texts))
+	for i, t := range texts {
+		quoted[i] = Quote(t)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 func (u ExtensionUse) Kinds() []string {
 	var kinds []string
-	for _, k := range []struct {
-		on   bool
-		name string
-	}{{u.Filter, KindOutputFilter}, {u.Check, KindCommandCheck}, {u.EditCheck, KindEditCheck}, {u.Tool, KindTool}} {
-		if k.on {
+	for _, k := range u.every() {
+		if *k.on {
 			kinds = append(kinds, k.name)
 		}
 	}
@@ -85,10 +139,14 @@ func (d *userDecoder) extensions(doc map[string]any) error {
 }
 
 func (d *userDecoder) extension(where string, table map[string]any) (Extension, error) {
-	if err := d.entryKeys(where, table, "name", "module", "sha256", "grants", "enabled", KindOutputFilter, KindCommandCheck, KindEditCheck, KindTool); err != nil {
+	entry := Extension{Enabled: true}
+	keys := []string{"name", "module", "sha256", "grants", "enabled"}
+	for _, kind := range entry.Use.every() {
+		keys = append(keys, kind.name)
+	}
+	if err := d.entryKeys(where, table, keys...); err != nil {
 		return Extension{}, err
 	}
-	entry := Extension{Enabled: true}
 	var err error
 	if entry.Name, err = d.requiredText(where, table, "name"); err != nil {
 		return Extension{}, err
@@ -107,7 +165,7 @@ func (d *userDecoder) extension(where string, table map[string]any) (Extension, 
 		return Extension{}, err
 	}
 	if !sha256Hex(entry.SHA256) {
-		return Extension{}, d.err("%s: sha256 must be %d lowercase hex digits; zest extension add writes it", where, sha256HexDigits)
+		return Extension{}, d.err("%s: sha256 must be %d lowercase hex digits; `zest extension add` writes it", where, sha256HexDigits)
 	}
 	if entry.Grants, err = d.grants(where, table); err != nil {
 		return Extension{}, err
@@ -152,50 +210,56 @@ func (d *userDecoder) grants(where string, table map[string]any) ([]permission.D
 	}
 	doors, err := permission.ParseDoors(texts)
 	if err != nil {
-		return nil, d.err("%s: grants: %v", where, err)
+		return nil, d.err("%s: grants: %v. Correct it in this file, or delete the extension's entry", where, err)
 	}
 	return doors, nil
 }
 
 func (d *userDecoder) extensionUse(where string, table map[string]any) (ExtensionUse, error) {
 	var use ExtensionUse
-	var err error
-	if use.FilterTools, use.Filter, err = d.kindTools(where, table, KindOutputFilter); err != nil {
-		return use, err
-	}
-	if use.CheckTools, use.Check, err = d.kindTools(where, table, KindCommandCheck); err != nil {
-		return use, err
-	}
-	if err := use.CheckNames(d.user.Tools); err != nil {
-		return use, d.err("%s: %v", where, err)
-	}
-	for _, kind := range []struct {
-		name string
-		on   *bool
-	}{{KindEditCheck, &use.EditCheck}, {KindTool, &use.Tool}} {
+	for _, kind := range use.every() {
 		raw, ok := table[kind.name]
 		if !ok {
 			continue
 		}
-		if t, isTable := raw.(map[string]any); !isTable || len(t) != 0 {
-			return use, d.err("%s: %s must be an empty table, %s = {}", where, kind.name, kind.name)
+		if err := d.usedKind(where, kind, raw); err != nil {
+			return use, err
 		}
 		*kind.on = true
 	}
+	if err := use.CheckNames(d.user.Tools); err != nil {
+		return use, d.err("%s: %v", where, err)
+	}
 	if len(use.Kinds()) == 0 {
-		return use, d.err("%s: name at least one kind it is used for: output_filter = { tools = [...] }, command_check = { tools = [...] }, edit_check = {} or tool = {}", where)
+		return use, d.err("%s: name at least one kind it is used for: output_filter = { tools = [...] }, command_check = { tools = [...] }, edit_check = {}, tool = {}, panel = {}, view = { tools = [...] }, answer = {}, command = { names = [...] } or completion = { sign = \"...\" }", where)
 	}
 	return use, nil
 }
 
+func (d *userDecoder) usedKind(where string, kind usedKind, raw any) (err error) {
+	switch {
+	case kind.tools != nil:
+		*kind.tools, err = d.kindList(where, kind.name, raw, listedInKind{key: "tools", example: "bash", what: "tool names", item: "a tool's exact name", valid: func(name string) bool { return name != "" && PrintableASCII(name) }})
+	case kind.names != nil:
+		*kind.names, err = d.kindList(where, kind.name, raw, listedInKind{key: "names", example: "tickets", what: "names of commands, as its module says them", item: fmt.Sprintf("1 to %d lowercase letters, digits and hyphens, starting with a letter", MaxExtensionNameLength), valid: ValidExtensionName})
+	case kind.sign != nil:
+		*kind.sign, err = d.kindSign(where, kind.name, raw)
+	default:
+		if t, ok := raw.(map[string]any); !ok || len(t) != 0 {
+			err = d.err("%s: %s must be an empty table, %s = {}", where, kind.name, kind.name)
+		}
+	}
+	return err
+}
+
 func (u ExtensionUse) CheckNames(commandTools []Tool) error {
-	for _, kind := range []struct {
-		name  string
-		tools []string
-	}{{KindOutputFilter, u.FilterTools}, {KindCommandCheck, u.CheckTools}} {
-		for i, name := range kind.tools {
-			if slices.Contains(kind.tools[:i], name) {
-				return fmt.Errorf("%s.tools names %s twice", kind.name, Quote(name))
+	for _, list := range []struct {
+		key   string
+		names []string
+	}{{KindOutputFilter + ".tools", u.FilterTools}, {KindCommandCheck + ".tools", u.CheckTools}, {KindView + ".tools", u.ViewTools}, {KindCommand + ".names", u.Commands}} {
+		for i, name := range list.names {
+			if slices.Contains(list.names[:i], name) {
+				return fmt.Errorf("%s names %s twice", list.key, Quote(name))
 			}
 		}
 	}
@@ -207,31 +271,57 @@ func (u ExtensionUse) CheckNames(commandTools []Tool) error {
 	return nil
 }
 
-func (d *userDecoder) kindTools(where string, table map[string]any, kind string) ([]string, bool, error) {
-	raw, ok := table[kind]
-	if !ok {
-		return nil, false, nil
-	}
+type listedInKind struct {
+	key     string
+	example string
+	what    string
+	item    string
+	valid   func(string) bool
+}
+
+func (d *userDecoder) kindTable(where, kind string, raw any, key, example string) (map[string]any, error) {
 	t, ok := raw.(map[string]any)
 	if !ok {
-		return nil, false, d.err("%s: %s must be a table, %s = { tools = [\"bash\"] }", where, kind, kind)
+		return nil, d.err("%s: %s must be a table, %s = { %s = %s }", where, kind, kind, key, example)
 	}
-	if k, unknown := unknownKey(t, "tools"); unknown {
-		return nil, false, d.err("%s: unknown key %q in %s; %s", where, k, kind, meantKey(k, "it takes tools", "tools"))
+	if k, unknown := unknownKey(t, key); unknown {
+		return nil, d.err("%s: unknown key %q in %s; %s", where, k, kind, meantKey(k, "it takes "+key, key))
 	}
-	list, ok := t["tools"].([]any)
+	return t, nil
+}
+
+func (d *userDecoder) kindList(where, kind string, raw any, of listedInKind) ([]string, error) {
+	example := "[" + Quote(of.example) + "]"
+	t, err := d.kindTable(where, kind, raw, of.key, example)
+	if err != nil {
+		return nil, err
+	}
+	list, ok := t[of.key].([]any)
 	if !ok || len(list) == 0 {
-		return nil, false, d.err("%s: %s.tools must be an array of 1 or more tool names, such as [\"bash\"]", where, kind)
+		return nil, d.err("%s: %s.%s must be an array of 1 or more %s, such as %s", where, kind, of.key, of.what, example)
 	}
-	tools := make([]string, 0, len(list))
+	names := make([]string, 0, len(list))
 	for i, item := range list {
 		name, ok := item.(string)
-		if !ok || name == "" || !PrintableASCII(name) {
-			return nil, false, d.err("%s: %s.tools item %d must be a tool's exact name, such as \"bash\", got %s", where, kind, i+1, show(item))
+		if !ok || !of.valid(name) {
+			return nil, d.err("%s: %s.%s item %d must be %s, such as %s, got %s", where, kind, of.key, i+1, of.item, Quote(of.example), show(item))
 		}
-		tools = append(tools, name)
+		names = append(names, name)
 	}
-	return tools, true, nil
+	return names, nil
+}
+
+func (d *userDecoder) kindSign(where, kind string, raw any) (string, error) {
+	t, err := d.kindTable(where, kind, raw, "sign", `"#"`)
+	if err != nil {
+		return "", err
+	}
+	sign, ok := t["sign"].(string)
+	r, size := utf8.DecodeRuneInString(sign)
+	if !ok || size != len(sign) || !unicode.In(r, unicode.P, unicode.S) {
+		return "", d.err("%s: %s.sign must be the one sign its module says, such as \"#\"", where, kind)
+	}
+	return sign, nil
 }
 
 func ExtensionBlock(e Extension) string {
@@ -239,29 +329,16 @@ func ExtensionBlock(e Extension) string {
 	fmt.Fprintf(&b, "[[%s]]\nname = %s\nmodule = %s\nsha256 = %s\n", extensionsKey, Quote(e.Name), Quote(e.Module), Quote(e.SHA256))
 	grants := make([]string, len(e.Grants))
 	for i, g := range e.Grants {
-		grants[i] = Quote(g.String())
+		grants[i] = g.String()
 	}
-	fmt.Fprintf(&b, "grants = [%s]\n", strings.Join(grants, ", "))
+	fmt.Fprintf(&b, "grants = [%s]\n", quotedList(grants))
 	if !e.Enabled {
 		b.WriteString("enabled = false\n")
 	}
-	for _, kind := range []struct {
-		on    bool
-		name  string
-		tools []string
-	}{{e.Use.Filter, KindOutputFilter, e.Use.FilterTools}, {e.Use.Check, KindCommandCheck, e.Use.CheckTools}, {e.Use.EditCheck, KindEditCheck, nil}, {e.Use.Tool, KindTool, nil}} {
-		if !kind.on {
-			continue
+	for _, kind := range e.Use.every() {
+		if *kind.on {
+			b.WriteString(kind.setting() + "\n")
 		}
-		if kind.tools == nil {
-			fmt.Fprintf(&b, "%s = {}\n", kind.name)
-			continue
-		}
-		quoted := make([]string, len(kind.tools))
-		for i, t := range kind.tools {
-			quoted[i] = Quote(t)
-		}
-		fmt.Fprintf(&b, "%s = { tools = [%s] }\n", kind.name, strings.Join(quoted, ", "))
 	}
 	return b.String()
 }
@@ -281,7 +358,7 @@ func AddExtension(ctx context.Context, src Sources, e Extension, copyModule Modu
 	var undo func() error
 	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, blank bool) ([]byte, error) {
 		if slices.ContainsFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name }) {
-			return nil, &ValueError{Problem: fmt.Sprintf("there is already an extension named %s; pick another --name, or remove it first", e.Name)}
+			return nil, valueErrorf("there is already an extension named %s; pick another `--name`, or remove it first", e.Name)
 		}
 		if err := runCopy(copyModule, &undo); err != nil {
 			return nil, err
@@ -306,7 +383,7 @@ func UpdateExtension(ctx context.Context, src Sources, e Extension, copyModule M
 	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name })
 		if at < 0 {
-			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", e.Name)}
+			return nil, valueErrorf("there is no extension named %s; `zest extension list` shows them", e.Name)
 		}
 		replaced, err := replaceExtension(data, at, old.Extensions[at], ExtensionBlock(e))
 		if err != nil {
@@ -329,7 +406,7 @@ func RemoveExtension(ctx context.Context, src Sources, name string) (string, err
 	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == name })
 		if at < 0 {
-			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", name)}
+			return nil, valueErrorf("there is no extension named %s; `zest extension list` shows them", name)
 		}
 		return removeEntry(data, extensionsKey, at, nil)
 	}, func(old, updated User) bool {
@@ -356,12 +433,9 @@ func replaceExtension(data []byte, index int, old Extension, block string) ([]by
 	current := string(data[start:end])
 	body := strings.TrimRight(current, "\n")
 	if body+"\n" != ExtensionBlock(old) {
-		return nil, &EditError{Problem: "extension " + old.Name + " isn't in the shape zest extension writes (a comment, another order or another spelling)"}
+		return nil, &EditError{Problem: "extension " + old.Name + " isn't in the shape Zest writes (a comment, another order or another spelling)"}
 	}
 	return slices.Concat(data[:start], []byte(strings.TrimSuffix(block, "\n")), data[start+len(body):]), nil
 }
 
-func sameExtension(a, b Extension) bool {
-	return a.Name == b.Name && a.Module == b.Module && a.SHA256 == b.SHA256 && slices.Equal(a.Grants, b.Grants) && a.Enabled == b.Enabled &&
-		slices.Equal(a.Use.FilterTools, b.Use.FilterTools) && slices.Equal(a.Use.CheckTools, b.Use.CheckTools) && a.Use.Filter == b.Use.Filter && a.Use.Check == b.Use.Check && a.Use.EditCheck == b.Use.EditCheck && a.Use.Tool == b.Use.Tool
-}
+func sameExtension(a, b Extension) bool { return ExtensionBlock(a) == ExtensionBlock(b) }

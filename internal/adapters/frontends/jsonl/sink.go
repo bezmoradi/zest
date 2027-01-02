@@ -102,6 +102,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.notice(s.clean(ev.Text))
 	case domain.EventWaiting:
 		return s.notice(domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
+	case domain.EventHelpersWaiting:
+		return s.notice(domain.HelpersWaitingNotice(ev.HelpersLeft))
 	}
 	return nil
 }
@@ -200,6 +202,8 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			return fmt.Errorf("jsonl: build_report %s has no report", ev.CallID)
 		}
 		rec.Action = reportAction{Kind: "build_report", Tasks: s.reported(r.Tasks), Decisions: s.texts(r.Decisions), Found: s.texts(r.Found), OutsideChanges: s.texts(r.OutsideChanges)}
+	case permission.ActionBuildMessage:
+		rec.Action = buildMessageAction{Kind: "build_message", Text: s.exact(ev.Action.Task)}
 	case permission.ActionBuildDiff:
 		rec.Action = buildDiffAction{Kind: "build_diff", Path: s.exact(ev.Action.DiffPath)}
 	case permission.ActionToolbox:
@@ -249,7 +253,7 @@ func (s *Sink) actionResult(ev domain.Event) error {
 }
 
 func (s *Sink) buildReport(h *domain.HandoffReport) *buildReport {
-	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
+	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, ChangedCount: h.ChangedCount, CallsAfterReport: h.CallsAfterReport, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
 		Repeated: s.texts(h.Gaps.Repeated), NoEvidence: s.texts(h.Gaps.NoEvidence), Decisions: []string{}, Found: []string{}, OutsideChanges: []string{}}
 	for _, f := range h.ChangedFiles {
 		out.ChangedFiles = append(out.ChangedFiles, changedFile{Path: s.exact(f.Path), Change: f.How})
@@ -321,7 +325,8 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		CacheWrite5mTokens: u.CacheWrite5mTokens,
 		CacheWrite1hTokens: u.CacheWrite1hTokens,
 		CostUSD:            usd(u.CostMicroUSD),
-		RunCostUSD:         usd(ev.RunCostMicroUSD),
+		RunCostUSD:         usd(ev.RunCost.MicroUSD),
+		RunCostAtLeast:     ev.RunCost.AtLeast(),
 		Estimated:          u.Estimated,
 		PriceAssumed:       u.PriceAssumed,
 		CostUnknown:        u.CostUnknown,

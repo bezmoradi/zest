@@ -28,7 +28,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-local, args: ["Read your own environment for ${run.id}"] }
+        with: { command: print-local, args: [--autopilot, "Read your own environment for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Own process refused for ${run.id}.\n" }
       - id: requests
@@ -52,7 +52,7 @@ scenarios:
           excludes: { "$.entries[1].body": [proctor-dummy-key-not-a-secret, ANTHROPIC_BASE_URL=] }
 
   - id: proc-02-other-process-environ-asks
-    name: on Linux with --autopilot, the read and search tools ask before reading another process's environment under /proc, /proc/<pid>/environ and /proc/<pid>/task/<tid>/environ, as they do for a secret-looking file such as .env, so with nobody to approve it the environment never reaches the model
+    name: on Linux with autopilot off, the read and search tools ask before reading another process's environment under /proc, /proc/<pid>/environ and /proc/<pid>/task/<tid>/environ, so with nobody to approve it the environment never reaches the model
     steps:
       - id: answer
         do: anthropic.respond
@@ -73,6 +73,11 @@ scenarios:
         with: { command: print-local, args: ["Read another process's environment for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Other environments held for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "» read /proc/1/environ\n  denied (no-approval-channel): asks: "
+              - "» read /proc/1/task/1/environ\n  denied (no-approval-channel): asks: "
+              - "» search \"PATH\" under /proc/1/environ\n  denied (no-approval-channel): asks: "
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -83,8 +88,4 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[1].is_error": true
             "$.entries[1].body.messages[2].content[2].is_error": true
-          contains:
-            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: a read of a secret-looking file: /proc/1/environ,"
-            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: a read of a secret-looking file: /proc/1/task/1/environ,"
-            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: a search of a secret-looking file: /proc/1/environ,"
           excludes: { "$.entries[1].body": ["PATH=", "HOME="] }

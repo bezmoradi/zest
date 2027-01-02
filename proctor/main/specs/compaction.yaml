@@ -1,6 +1,6 @@
 scenarios:
   - id: c19-01-edit-on-every-request
-    name: every request carries the compact_20260112 edit with the default trigger of 300000 input tokens, pause_after_compaction off, instructions that forbid tool calls, and the compact-2026-01-12 beta header
+    name: every request carries the compact_20260112 edit with the default trigger of 300000 input tokens, pause_after_compaction on, so the model goes on only once Zest has sent again what the summary can leave out, instructions that forbid tool calls, and the compact-2026-01-12 beta header
     steps:
       - id: answer
         do: anthropic.respond
@@ -26,10 +26,10 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.context_management.edits[0].type": compact_20260112
             "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
-            "$.entries[0].body.context_management.edits[0].pause_after_compaction": false
+            "$.entries[0].body.context_management.edits[0].pause_after_compaction": true
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
             "$.entries[1].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
-            "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
+            "$.entries[1].body.context_management.edits[0].pause_after_compaction": true
           length: { "$.entries[0].body.context_management.edits": 1, "$.entries[1].body.context_management.edits": 1 }
           contains:
             "$.entries[0].body.context_management.edits[0].instructions": ["Do not call any tools", "## How the user asked for the work to be done", "approaches tried or rejected, and why", "numbered options and their numbers", "session notes"]
@@ -184,6 +184,13 @@ scenarios:
         with: { command: print-home, args: [--continue, "After the block for ${run.id}"], env: { ZEST_HOME: "${state}/c04-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Answer after the block for ${run.id}.\n" }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[1].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -194,7 +201,7 @@ scenarios:
             "$.entries[1].body.messages[0].role": assistant
             "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary c04 for ${run.id}.", encrypted_content: "enc-c04-${run.id}", signature: "sig-c04-${run.id}" }
             "$.entries[1].body.messages[0].content[1]": { type: text, text: "Compacted answer for ${run.id}." }
-            "$.entries[1].body.messages[1].content[0].text": "After the block for ${run.id}"
+            "$.entries[1].body.messages[1].content[0].text": "${old_chat}\n\nAfter the block for ${run.id}"
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
           length: { "$.entries[1].body.messages": 2, "$.entries[1].body.messages[0].content": 2 }
           contains: { "$.entries[1].headers.anthropic-beta[0]": compact-2026-01-12 }
@@ -261,7 +268,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Count the compaction once for ${run.id}" }
 
   - id: c19-05-automatic-compaction-failed
-    name: a reply whose automatic compaction block has content null is kept, so its tool call runs and the run goes on with the original messages, without that block, which the API refuses beside the header for compaction on demand; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the reply as kept
+    name: when an automatic compaction comes back without a summary, Zest sends the request once more and lets the model go on in the same reply; when that reply's compaction block has content null too, the reply is kept, so its tool call runs and the run goes on with the original messages, without that block, which the API refuses beside the header for compaction on demand; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the first reply as a failed compaction and the second as kept
     steps:
       - id: answer
         do: anthropic.respond
@@ -269,6 +276,23 @@ scenarios:
         with:
           route: messages
           answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_c05p","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":155000,"output_tokens":30}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
@@ -323,19 +347,21 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
+            $.count: 3
             $.unmatched: 0
+            "$.entries[0].body.context_management.edits[0].pause_after_compaction": true
+            "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
             "$.entries[1].body.messages[0].content[0].text": "Fail the compaction for ${run.id}"
-            "$.entries[1].body.messages[1].role": assistant
-            "$.entries[1].body.messages[1].content[0].id": toolu_hand_c05
-            "$.entries[1].body.messages[2].content[0].tool_use_id": toolu_hand_c05
+            "$.entries[2].body.messages[0].content[0].text": "Fail the compaction for ${run.id}"
+            "$.entries[2].body.messages[1].role": assistant
+            "$.entries[2].body.messages[1].content[0].id": toolu_hand_c05
+            "$.entries[2].body.messages[2].content[0].tool_use_id": toolu_hand_c05
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ['"disposition":"kept"', "toolu_hand_c05"] }
-          excludes: { $.text: '"reason":"compaction_failed"' }
+          contains: { $.text: ['"disposition":"kept"', "toolu_hand_c05", '"reason":"compaction_failed"'] }
 
   - id: c05-context-limit-offer
     name: a context-limit stop in the UI runs no tool and offers /compact or a new session
@@ -392,11 +418,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*context_limit.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*context_limit.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -473,11 +498,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c06 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c06 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: compacted
@@ -504,9 +528,10 @@ scenarios:
             "$.entries[0].body.tools[6].name": shell_output
             "$.entries[0].body.tools[7].name": shell_stop
             "$.entries[0].body.tools[8].name": shell_watch
-            "$.entries[0].body.tools[9].name": notes
-            "$.entries[0].body.tools[12].name": web_search
-            "$.entries[0].body.tools[13].name": web_fetch
+            "$.entries[0].body.tools[9].name": ask_user
+            "$.entries[0].body.tools[10].name": notes
+            "$.entries[0].body.tools[14].name": web_search
+            "$.entries[0].body.tools[15].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -515,10 +540,11 @@ scenarios:
             "$.entries[1].body.tools[6].name": shell_output
             "$.entries[1].body.tools[7].name": shell_stop
             "$.entries[1].body.tools[8].name": shell_watch
-            "$.entries[1].body.tools[9].name": notes
-            "$.entries[1].body.tools[12].name": web_search
-            "$.entries[1].body.tools[13].name": web_fetch
-          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.messages": 2 }
+            "$.entries[1].body.tools[9].name": ask_user
+            "$.entries[1].body.tools[10].name": notes
+            "$.entries[1].body.tools[14].name": web_search
+            "$.entries[1].body.tools[15].name": web_fetch
+          length: { "$.entries[0].body.tools": 16, "$.entries[1].body.tools": 16, "$.entries[1].body.messages": 2 }
           contains:
             "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done"]
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
@@ -527,7 +553,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Second question c06 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-answer
@@ -536,6 +561,13 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c06 for ${run.id}.*' }
+      - id: old-chat-block
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+        save:
+          old_chat: { from: "$.entries[2].body.messages[1].content[0].text", capture: '^(<old-chat>\n[^<]*/sessions/[^<\n/]+\.output/old-chat\n</old-chat>)\n\n' }
       - id: after-compact-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -545,7 +577,7 @@ scenarios:
             "$.entries[2].body.messages[0].role": assistant
             "$.entries[2].body.messages[0].content": [{ type: compaction, content: "Summary c06 for ${run.id}.", signature: "sig-c06-${run.id}" }]
             "$.entries[2].body.messages[1].role": user
-            "$.entries[2].body.messages[1].content[0].text": "Second question c06 for ${run.id}"
+            "$.entries[2].body.messages[1].content[0].text": "${old_chat}\n\nSecond question c06 for ${run.id}"
           length: { "$.entries[2].body.messages": 2 }
           contains: { "$.entries[2].headers.anthropic-beta[0]": compact-2026-09-04 }
           excludes: { "$.entries[2].body.messages": ["First question c06", "First answer c06"] }
@@ -555,11 +587,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c06 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c06 for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -581,15 +612,16 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
+          matches:
+            "$.entries[3].body.messages[3].content[0].text": '(?s)<tool-changes>\nYour tools changed before this message: gone: ask_user\. [^\n]*\n</tool-changes>\n\nAfter resuming c06 for ${run.id}'
           equal:
             $.count: 4
             "$.entries[3].body.messages[0].role": assistant
             "$.entries[3].body.messages[0].content": [{ type: compaction, content: "Summary c06 for ${run.id}.", signature: "sig-c06-${run.id}" }]
-            "$.entries[3].body.messages[1].content[0].text": "Second question c06 for ${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "${old_chat}\n\nSecond question c06 for ${run.id}"
             "$.entries[3].body.messages[2].role": assistant
             "$.entries[3].body.messages[2].content[0].text": "Second answer c06 for ${run.id}"
-            "$.entries[3].body.messages[3].content[0].text": "After resuming c06 for ${run.id}"
-          length: { "$.entries[3].body.messages": 4 }
+          length: { "$.entries[3].body.messages": 5 }
           contains: { "$.entries[3].headers.anthropic-beta[0]": compact-2026-09-04 }
           excludes: { "$.entries[3].body.messages": ["First question c06", "First answer c06"] }
       - id: journal
@@ -654,7 +686,6 @@ scenarios:
       - id: first-prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "First question c07 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: first-answer
@@ -668,11 +699,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c07 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer c07 for ${run.id}.*\x07.*' }
       - id: compact
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/compact\r" }
         expect: { equal: { $.closed: false } }
       - id: failed-shown
@@ -685,7 +715,6 @@ scenarios:
       - id: second-prompt
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Second question c07 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: second-answer
@@ -713,11 +742,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c07 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Second answer c07 for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -821,6 +849,61 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: c19-15-what-comes-back-after-a-compaction
+    name: "after an automatic compaction the model goes on only in a new request, which carries what the summary can leave out: the project's instructions, that builder mode is on, the session notes and the user's request, word for word, so no call of the model comes before them"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/c1915-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "c1915-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nbuilder = true\n" } }
+      - id: rules
+        do: zest.run
+        with: { command: skills-fixture, args: [resume, "cc-${run.id}-c1915"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rules-there
+        do: files.read
+        with: { root: hostile, path: "cc-${run.id}-c1915/proj/AGENTS.md" }
+        expect: { equal: { $.text: "Project rule for cc-${run.id}-c1915.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: notes, input: {"text": "## Goal\nKeep c1915 notes ${run.id}\n"} } } }
+            - { anthropic: { usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }] }, content: [{ compaction: { content: "Summary c1915.", encrypted_content: "enc-c1915", signature: "sig-c1915" } }], stop_reason: compaction } }
+            - { anthropic: { text: "Went on after c1915." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["cc-${run.id}-c1915/proj", --autopilot, "Do c1915 word for word"], env: { ZEST_HOME: "${state}/c1915-${run.id}" } }
+        expect: 
+          equal: { $.exit_code: 0, $.stdout_text: "Went on after c1915.\n" }
+          contains: { $.stderr_text: "the conversation was compacted" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.context_management.edits[0].pause_after_compaction": true
+            "$.entries[2].body.messages[0].content[0].type": compaction
+            "$.entries[2].body.messages[1].role": user
+          length: { "$.entries[2].body.messages": 2, "$.entries[2].body.messages[0].content": 1 }
+          contains:
+            "$.entries[2].body.messages[1].content[0].text": ["Project rule for cc-${run.id}-c1915.", "<builder-mode>\n", "## Goal\nKeep c1915 notes ${run.id}\n</session-notes>", "word for word except where a line says that something is left out:\n\nDo c1915 word for word\n</current-request>"]
+
   - id: c19-14-compact-while-it-runs
     name: "a prompt typed while /compact runs shows as queued, not as steering, and goes out once it is done; a second /compact with nothing said since says there is nothing to compact and sends nothing; and a /compact stopped with Ctrl+C suggests no continue"
     steps:
@@ -860,7 +943,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-answered
@@ -883,7 +965,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: compacting
@@ -892,14 +973,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["compacting the conversation"] }
+          contains: { $.stdout_text: ["compacting the conversation", "cursor-row=› Enter to queue for later\n"] }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Queued c1914 ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: typed-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: queued
@@ -908,8 +988,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  queued: Queued c1914 ${run.id}", "compacting the conversation", "Enter queues"] }
-          excludes: { $.stdout_text: ["steering:", "Enter steers"] }
+          contains: { $.stdout_text: ["  queued: Queued c1914 ${run.id}", "compacting the conversation", "cursor-row=› Enter to queue for later\n"] }
+          excludes: { $.stdout_text: ["for this task:", "Message the current task"] }
       - id: queued-answered
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -930,7 +1010,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: compacted-again
@@ -954,7 +1033,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-twice-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: nothing
@@ -970,7 +1048,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: later-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: later-answered
@@ -993,7 +1070,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: compact-last-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: compacting-last
@@ -1005,7 +1081,6 @@ scenarios:
           contains: { $.stdout_text: ["compacting the conversation"] }
       - id: stop
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
@@ -1056,7 +1131,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1081,7 +1155,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1107,7 +1180,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: twice-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1196,7 +1268,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1214,7 +1285,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1233,7 +1303,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1251,7 +1320,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: compact-again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1436,7 +1504,6 @@ tables:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1454,7 +1521,6 @@ tables:
           equal: { $.exit_code: 0 }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1473,7 +1539,6 @@ tables:
           equal: { $.exit_code: 0 }
       - id: ask-again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }

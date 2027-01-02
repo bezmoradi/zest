@@ -1,6 +1,6 @@
 package ports
 
 type WebSwitch interface {
-	SetWeb(on bool) (reaches bool, err error)
-	WebStaysOff() bool
+	WebOn() bool
+	SetWeb(on bool) error
 }

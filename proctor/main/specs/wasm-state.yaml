@@ -102,7 +102,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-100-${run.id}", project, "Room for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Room ${run.id}.\n" }
-          matches: { $.stderr_text: '^[^⚑]*⚑ x: storage full \(256 MiB\); run zest extension clear x to empty it\n[^⚑]*$' }
+          matches: { $.stderr_text: '^[^⚑]*⚑ x: storage full \(256 MiB\); run `zest extension clear x` to empty it\n[^⚑]*$' }
       - id: resumed
         do: zest.run
         with: { command: wx-print, args: ["ext-100-${run.id}", project, --continue, "Again for ${run.id}"] }

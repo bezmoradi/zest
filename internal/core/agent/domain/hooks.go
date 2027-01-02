@@ -23,6 +23,10 @@ var HookEvents = []HookEvent{HookTurnEnd, HookBeforeTool, HookAfterTool}
 
 const MaxHookSendBacks = 3
 
+const HookAskCode = 199
+
+const maxHookReason = 500
+
 type Hook struct {
 	Event    HookEvent
 	Command  []string
@@ -33,6 +37,10 @@ type Hook struct {
 
 func (h Hook) RunsFor(in HookInput) bool {
 	return h.Event == in.Event && (len(h.Tools) == 0 || slices.Contains(h.Tools, in.Tool))
+}
+
+func (h Hook) Same(other Hook) bool {
+	return h.Event == other.Event && h.Timeout == other.Timeout && h.Parallel == other.Parallel && slices.Equal(h.Command, other.Command) && slices.Equal(h.Tools, other.Tools)
 }
 
 func (h Hook) String() string {
@@ -63,6 +71,7 @@ const (
 	HookNotStarted
 	HookKilled
 	HookCancelled
+	HookAsked
 )
 
 type HookRun struct {
@@ -78,7 +87,29 @@ type HookRun struct {
 }
 
 func (r HookRun) Ran() bool {
-	return r.Status == HookPassed || r.Status == HookFailed
+	return r.Status == HookPassed || r.Status == HookFailed || r.Status == HookAsked
+}
+
+func (r HookRun) Judged() HookRun {
+	if r.Hook.Event == HookBeforeTool && r.Status == HookFailed && r.ExitCode == HookAskCode {
+		r.Status = HookAsked
+	}
+	return r
+}
+
+func (r HookRun) Question() string {
+	return r.Hook.String() + " " + r.Describe()
+}
+
+func (r HookRun) asks() string {
+	words := []rune(strings.Join(strings.Fields(strings.Join(r.printed(), " ")), " "))
+	switch {
+	case len(words) == 0:
+		return "asks about this call and gives no reason"
+	case len(words) > maxHookReason:
+		return "asks: " + string(words[:maxHookReason]) + "…"
+	}
+	return "asks: " + string(words)
 }
 
 func (r HookRun) Describe() string {
@@ -95,19 +126,21 @@ func (r HookRun) Describe() string {
 		return "couldn't run: ended by signal " + r.Signal
 	case HookCancelled:
 		return "cancelled"
+	case HookAsked:
+		return r.asks()
 	}
 	return "unknown status"
 }
 
 func (r HookRun) Summary() string {
-	reason := r.firstOutputLine()
-	if r.Status != HookFailed || reason == "" {
+	printed := r.printed()
+	if r.Status != HookFailed || len(printed) == 0 {
 		return r.Describe()
 	}
-	return r.Describe() + " · " + reason
+	return r.Describe() + " · " + printed[0]
 }
 
-func (r HookRun) firstOutputLine() string {
+func (r HookRun) printed() []string {
 	lines := strings.Split(r.Output, "\n")
 	stdoutAt, stderrAt := -1, -1
 	for i, line := range lines {
@@ -119,24 +152,25 @@ func (r HookRun) firstOutputLine() string {
 		}
 	}
 	if stdoutAt < 0 || stderrAt < 0 {
-		return ""
+		return nil
 	}
-	if line := firstNonBlank(lines[stderrAt], lines[stderrAt+1:]); line != "" {
-		return line
+	if printed := nonBlank(lines[stderrAt], lines[stderrAt+1:]); len(printed) > 0 {
+		return printed
 	}
-	return firstNonBlank(lines[stdoutAt], lines[stdoutAt+1:stderrAt])
+	return nonBlank(lines[stdoutAt], lines[stdoutAt+1:stderrAt])
 }
 
-func firstNonBlank(header string, body []string) string {
+func nonBlank(header string, body []string) []string {
 	if strings.HasSuffix(header, ": empty") {
-		return ""
+		return nil
 	}
+	var out []string
 	for _, line := range body {
 		if trimmed := strings.TrimSpace(line); trimmed != "" {
-			return trimmed
+			out = append(out, trimmed)
 		}
 	}
-	return ""
+	return out
 }
 
 func (r HookRun) Warning() string {
@@ -157,7 +191,7 @@ func (r HookRun) IgnoredDecision() string {
 	if r.Hook.Event != HookBeforeTool || r.Status != HookPassed || !printedDenial.MatchString(r.Output) {
 		return ""
 	}
-	return fmt.Sprintf("warning: %s printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, and any but 0 blocks the call", r.Hook)
+	return fmt.Sprintf("warning: %s printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, where %d asks the user and any other but 0 blocks the call", r.Hook, HookAskCode)
 }
 
 func (r HookRun) NothingToSay() bool {
@@ -179,6 +213,14 @@ func HookBlocked(failed []HookRun) string {
 	return joinHookRuns(failed, "\n\n", func(r HookRun) string {
 		return fmt.Sprintf("Not run (denied): %s blocked this call, so it never ran. The hook's result:\n%s", r.Hook, r.Output)
 	})
+}
+
+func HookQuestions(asked []HookRun) []string {
+	questions := make([]string, len(asked))
+	for i, r := range asked {
+		questions[i] = r.Question()
+	}
+	return questions
 }
 
 func HookAfterFailed(failed []HookRun) string {

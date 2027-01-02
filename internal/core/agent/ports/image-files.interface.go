@@ -1,5 +1,5 @@
 package ports
 
 type ImageFiles interface {
-	ReadImage(path string, limit int64) ([]byte, error)
+	ReadImage(path string) ([]byte, error)
 }

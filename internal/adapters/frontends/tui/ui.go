@@ -18,7 +18,9 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -28,59 +30,86 @@ const shutdownGrace = 5 * time.Second
 var errClosed = errors.New("the terminal UI has closed")
 
 type Session struct {
-	Info          agentdomain.SessionInfo
-	ExploreModel  string
-	Skills        agentdomain.Skills
-	SkillCommands agentports.SkillCommands
-	Agents        agentdomain.Agents
-	Hooks         []agentdomain.Hook
-	Runner        agentports.Runner
-	Reviewer      agentports.Reviewer
-	AgentRunner   agentports.AgentRunner
-	Autopilot     permissionports.AutopilotSwitch
-	ReadOnly      agentports.ReadOnlySwitch
-	Builder       agentports.BuilderSwitch
-	Web           agentports.WebSwitch
-	Explore       agentports.ExploreModelSwitch
-	Resumed       bool
-	ContextTokens int64
-	Interrupted   bool
-	History       []conversation.Message
-	Typed         map[int]string
-	PromptSeqs    map[int]int64
-	CopiedSeqs    map[int64]int64
-	FromZest      map[int]session.ZestMessage
-	WebCalls      map[int][]conversation.WebCall
-	Builds        map[int][]session.BuildReport
-	Usage         conversation.Usage
-	Notices       []string
-	Close         func() error
-	Limits        agentports.LimitsSwitch
-	Model         agentports.ModelSwitch
-	Context       agentports.ContextView
-	Undoer        sessionports.Undoer
-	Notes         func() (string, error)
-	Drafts        func() ([]session.Draft, error)
-	KeepDrafts    func(drafts []session.Draft) (bool, error)
-	Watch         agentports.ShellWatch
-	Provider      *ProviderSwitch
+	Info               agentdomain.SessionInfo
+	ExploreModel       string
+	BuilderModel       string
+	Skills             agentdomain.Skills
+	SkillCommands      agentports.SkillCommands
+	Agents             agentdomain.Agents
+	Hooks              []agentdomain.Hook
+	Runner             agentports.Runner
+	Reviewer           agentports.Reviewer
+	AgentRunner        agentports.AgentRunner
+	OwnCommands        agentports.OwnCommands
+	Autopilot          permissionports.AutopilotSwitch
+	ReadOnly           agentports.ReadOnlySwitch
+	Builder            agentports.BuilderSwitch
+	BuilderAside       agentports.BuilderAside
+	Questions          *permission.Turns
+	PendingBuild       *session.PendingBuild
+	Web                agentports.WebSwitch
+	Explore            agentports.ExploreModelSwitch
+	BuilderModelSwitch agentports.BuilderModelSwitch
+	Resumed            bool
+	ContextTokens      int64
+	Interrupted        bool
+	History            []conversation.Message
+	Typed              map[int]string
+	PromptSeqs         map[int]int64
+	CopiedSeqs         map[int64]int64
+	FromZest           map[int]session.ZestMessage
+	WebCalls           map[int][]conversation.WebCall
+	Builds             map[int][]session.BuildReport
+	OwnRuns            map[int][]session.OwnCommand
+	OwnRunsWaiting     int
+	Usage              conversation.Usage
+	Notices            []agentdomain.Notice
+	Close              func() error
+	Limits             agentports.LimitsSwitch
+	Model              agentports.ModelSwitch
+	Context            agentports.ContextView
+	Undoer             sessionports.Undoer
+	Notes              func() (string, error)
+	Drafts             func() ([]session.Draft, error)
+	KeepDrafts         func(drafts []session.Draft) (bool, error)
+	Watch              agentports.ShellWatch
+	Provider           *ProviderSwitch
+	Reloaded           *Reloaded
+	Servers            string
+	Also               []string
+	NotReloaded        error
+}
+
+type KeptChoices struct {
+	KeepModel  bool
+	KeepEffort bool
+}
+
+type NewSession struct {
+	Model string
+	Own   bool
+	KeptChoices
 }
 
 type ProviderSwitch struct {
 	Name         string
+	SameService  bool
 	Models       []ModelChoice
+	ReadModels   ReadModels
 	FindModel    FindModel
+	Estimates    bool
 	Settings     Settings
 	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
-	CostUnseen   bool
 	Plan         Plan
 }
 
 type Sessions interface {
 	Open(ctx context.Context) (Session, error)
-	New(ctx context.Context, model string) (Session, error)
+	New(ctx context.Context, want NewSession) (Session, error)
+	Reload(ctx context.Context, kept KeptChoices) (Session, error)
+	Apply(ctx context.Context, kept KeptChoices) (Session, error)
 	Resume(ctx context.Context, id string) (Session, error)
 	Fork(ctx context.Context, from string, at int64, notice string) (Session, error)
 	List() ([]session.Summary, error)
@@ -92,16 +121,19 @@ type Config struct {
 	In            *os.File
 	Out           *os.File
 	Sanitizer     contracts.Sanitizer
+	Items         []screen.Item
+	Others        OtherItems
+	Drawers       Drawers
+	Conversation  screen.Drawing
 	Version       string
 	Model         string
 	Root          string
-	RootHoldsHome bool
 	Clean         bool
 	ConfigFile    string
 	ExportFolder  string
 	PromptFolder  string
 	Welcomed      *Welcomed
-	Notices       []string
+	Notices       []agentdomain.Notice
 	Prompt        string
 	HideKeys      func(text string) string
 	PlainWrite    func(err error) error
@@ -109,14 +141,18 @@ type Config struct {
 	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
-	OfferDefaults func() (string, error)
+	AllowlistHint func() (string, error)
+	GuideUnused   func() (bool, error)
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)
 	Uses          agentports.CommandUses
 	SaveModel     func(ctx context.Context, id string) error
+	SessionOnly   *SessionChoices
 	Models        []ModelChoice
+	ReadModels    ReadModels
 	FindModel     FindModel
+	Estimates     bool
 	ModelName     func(id string) string
 	Settings      Settings
 	EffortLevels  func(model string) []string
@@ -132,6 +168,7 @@ type Config struct {
 	Provider      string
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
+	NoLimits      func() bool
 	Extensions    Extensions
 	ProjectFiles  func(ctx context.Context, found func(path string)) (cut bool, err error)
 	SymbolWidth   int
@@ -139,12 +176,10 @@ type Config struct {
 	MaxProjectFiles int
 
 	Verbosity     string
-	Web           bool
 	Display       Display
 	PromptHistory int
 
 	MaxRunCostMicroUSD int64
-	CostUnseen         bool
 	Plan               Plan
 }
 
@@ -193,6 +228,12 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	if u.cfg.JobControl == nil {
 		return agentdomain.ExitError, errors.New("tui: no job-control check")
 	}
+	if err := screen.CheckRow(underScreen, u.cfg.Items); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("tui: %w", err)
+	}
+	if err := screen.CheckDrawing(u.cfg.Conversation); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("tui: %w", err)
+	}
 	m := newModel(ctx, u.cfg, sessions)
 	m.stops = make(chan os.Signal, 1)
 	signal.Notify(m.stops, syscall.SIGTSTP)
@@ -203,7 +244,8 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithInput(m.typedInput), tea.WithFilter(fromTypedInput))
 	}
 	if u.cfg.Out != nil {
-		opts = append(opts, tea.WithOutput(&cursorOutput{terminalFile: u.cfg.Out}))
+		m.output = &terminalOutput{terminalFile: u.cfg.Out}
+		opts = append(opts, tea.WithOutput(m.output))
 	}
 	p := tea.NewProgram(m, opts...)
 	m.holdTerminal(p)
@@ -240,6 +282,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		left, leftErr = m.typedInput.close()
 		runErr = errors.Join(runErr, leftErr)
 	}
+	if m.output != nil {
+		runErr = errors.Join(runErr, m.output.clearTab())
+	}
 	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	if fm, ok := final.(*model); ok {
 		m = fm
@@ -265,7 +310,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	var closeErr error
 	if o := m.opening; o != nil {
 		o.cancel()
-		if waitFor(o.done, u.cfg.OpeningGrace) && o.result != nil {
+		if o.begun && waitFor(o.done, u.cfg.OpeningGrace) && o.result != nil {
 			closeErr = closeSession(*o.result)
 		}
 	}

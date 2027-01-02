@@ -13,11 +13,9 @@ const (
 	anotherWay    = "Use another "
 	accountWord   = " account"
 	signOutWay    = "Sign out of "
-	connectInUse  = "in use"
 	connectTitle  = "Connect to "
-	connectNote   = "another way to connect takes effect from the next /new"
+	connectNote   = "another way to connect takes effect from the next session"
 	connectListed = "reading how you connect"
-	connectBusy   = "Esc to stop"
 	connectLeave  = "signing out"
 )
 
@@ -52,15 +50,16 @@ func (m *model) connectionOf(name string, way *SignIn, key string) *connection {
 	if key != "" {
 		from = "Set, from " + m.reveal(key)
 	}
-	c.choices = wayChoices(way, from, m.cfg.Sanitizer)
+	c.choices = wayChoices(way, from, m.outside())
 	if way.Account != nil {
 		service := m.reveal(way.Service)
 		c.choices = append(c.choices,
-			settingChoice{value: wayAnother, cols: []string{anotherWay + service + accountWord}},
-			settingChoice{value: waySignOut, cols: []string{signOutWay + service}})
+			choiceOf(wayAnother, anotherWay+service+accountWord),
+			choiceOf(waySignOut, signOutWay+service))
 	}
 	if way.InUse {
-		c.choices[0].cols[1] += separator + connectInUse
+		row := &c.choices[0].row
+		row.Text = withMark(row.Text, inUseWord)
 	} else if key != "" {
 		c.pick = 1
 	}
@@ -70,7 +69,7 @@ func (m *model) connectionOf(name string, way *SignIn, key string) *connection {
 func (m *model) connectKey(k tea.KeyPressMsg) tea.Cmd {
 	p := m.panel
 	c := p.connect
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	if c.run != nil {
 		if stroke == "esc" || stroke == "ctrl+c" {
 			c.run.stop()
@@ -79,13 +78,10 @@ func (m *model) connectKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return c.run.press(k)
 	}
+	c.pick, _ = moved(stroke, c.pick, len(c.choices))
 	switch stroke {
 	case "esc", "ctrl+c", "left":
 		p.connect, p.problem = nil, ""
-	case "up":
-		c.pick = (c.pick + len(c.choices) - 1) % len(c.choices)
-	case "down":
-		c.pick = (c.pick + 1) % len(c.choices)
 	case "enter":
 		return m.connect(c.choices[c.pick].value)
 	}
@@ -108,7 +104,7 @@ func (m *model) connect(value string) tea.Cmd {
 		run = c.way.Another
 	}
 	var start tea.Cmd
-	c.run, start = startSignIn(m.parent, c.way.Service, run, m.cfg.Sanitizer)
+	c.run, start = startSignIn(m.parent, c.way.Service, run, m.outside())
 	return start
 }
 
@@ -116,7 +112,7 @@ func (m *model) connectWithKey() {
 	p := m.panel
 	c := p.connect
 	var key *ProviderKey
-	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+	m.saveInPanel(keysSaving, func(ctx context.Context) (err error) {
 		key, err = c.way.UseKey(ctx)
 		return err
 	}, func() {
@@ -137,7 +133,7 @@ func (m *model) signOut() {
 		return err
 	}, func() {
 		m.panelLeft(p)
-		m.commitDone([]span{{m.sanitize(said), m.th.plain}})
+		m.commitDone([]cell{{m.sanitize(said), asValue}})
 	})
 }
 
@@ -153,12 +149,8 @@ func (m *model) onSignInEvent(msg signInEventMsg) tea.Cmd {
 	c := p.connect
 	c.run = nil
 	if done.err != nil {
-		p.problem = m.sanitize(done.err.Error())
+		p.problem = m.errorText(done.err)
 		return nil
-	}
-	if done.result.Key != "" {
-		m.askProviderKey(c.provider, *c.way.Key)
-		return m.checkProviderKey(done.result.Key)
 	}
 	p.signedIn = &done.result
 	m.saveProvider(c.provider)
@@ -169,14 +161,14 @@ func (m *model) sayAccount(service string, result *SignedIn) {
 	if result == nil || result.Account == nil {
 		return
 	}
-	m.commitDone([]span{{"signed in to " + m.reveal(service+result.Account.As()), m.th.plain}})
+	m.commitDone([]cell{{"signed in to " + m.reveal(service+result.Account.As()), asValue}})
 	for line := range strings.SplitSeq(m.sanitize(result.Note), "\n") {
 		if line != "" {
-			m.commitInfo([]span{{line, m.th.muted}})
+			m.commitNote(line, asDetail)
 		}
 	}
 	if result.ModelSaved {
-		m.commitInfo([]span{{"model.id is now " + m.reveal(result.Model) + ", a model of the plan; /model changes it", m.th.muted}})
+		m.commitNote("the model is now "+m.reveal(result.Model)+", a model of the plan; `/model` changes it", asDetail)
 	}
 }
 
@@ -184,20 +176,21 @@ func (m *model) connectLines() []string {
 	th, p := m.th, m.panel
 	c := p.connect
 	title := connectTitle + m.providerLabel(c.provider)
-	var lines []string
+	var lines, asked []string
+	if m.runAsks() {
+		asked = warningLines(th, m.width, panelKeyAsked)
+	}
 	switch {
 	case c.run != nil:
-		lines = inMargin([]span{{title, th.strong}, {separator + c.run.state() + separator + connectBusy, th.muted}}, m.width)
-		lines = append(lines, c.run.lines(th, m.width)...)
+		lines = titleLines(th, m.width, title, c.run.state()+separator+keysStop)
+		lines = append(append(lines, c.run.lines(th, m.width)...), asked...)
 	case p.stopSaving != nil:
-		lines = inMargin([]span{{title, th.strong}, {separator + p.note + separator + connectBusy, th.muted}}, m.width)
+		lines = append(titleLines(th, m.width, title, p.note+separator+keysStop), asked...)
 	default:
-		lines = inMargin([]span{{title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
-		lines = append(lines, choiceRows(th, c.choices, c.pick, m.width).all()...)
-		lines = append(lines, inMargin([]span{{connectNote, th.muted}}, m.width)...)
-	}
-	if m.runAsks() {
-		lines = append(lines, inMargin([]span{{panelKeyAsked, th.warning}}, m.width)...)
+		lines = titleLines(th, m.width, title, keysPickBack)
+		shown := choiceList(th, m.width, c.choices, c.pick)
+		shown.notes = append(noteLines(th, m.width, connectNote), asked...)
+		lines = append(lines, m.visibleChoices(shown, len(lines))...)
 	}
 	if p.problem != "" {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)

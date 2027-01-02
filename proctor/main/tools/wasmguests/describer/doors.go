@@ -164,6 +164,9 @@ func remember(answer string) {
 			memory[name] = v
 			if _, port, found := strings.CutLast(v, ":"); found {
 				memory[name+"_port"] = port
+				if _, connected := got.OK["remote"]; name == "local" && !connected {
+					memory["listener_port"] = port
+				}
 			}
 		}
 	}

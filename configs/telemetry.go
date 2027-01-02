@@ -12,15 +12,19 @@ import (
 )
 
 const (
+	telemetryEnabledKey  = "telemetry.enabled"
 	telemetryEndpointKey = "telemetry.endpoint"
 	TelemetryHeadersKey  = "telemetry.headers"
 	telemetryContentKey  = "telemetry.include_content"
 	maxTelemetryURLBytes = 2048
 	maxTelemetryHeaders  = 64
 	maxHeaderValueBytes  = 8192
+	headerNameSigns      = "!#$%&'*+-.^_`|~"
+	headerNameCharacters = "letters, digits and " + headerNameSigns
 )
 
 type Telemetry struct {
+	Off            bool
 	Endpoint       string
 	Headers        map[string]string
 	IncludeContent bool
@@ -28,6 +32,9 @@ type Telemetry struct {
 
 func (t Telemetry) ChangedKeys(old Telemetry) []string {
 	var keys []string
+	if t.Off != old.Off {
+		keys = append(keys, telemetryEnabledKey)
+	}
 	if t.Endpoint != old.Endpoint {
 		keys = append(keys, telemetryEndpointKey)
 	}
@@ -50,10 +57,15 @@ func (t Telemetry) HeaderNames() []string {
 }
 
 func (d *userDecoder) telemetry(doc map[string]any) error {
-	t, err := d.table(doc, "telemetry", "endpoint", "headers", "include_content")
+	t, err := d.table(doc, "telemetry", "enabled", "endpoint", "headers", "include_content")
 	if err != nil || t == nil {
 		return err
 	}
+	enabled, err := d.flag(t, "enabled")
+	if err != nil {
+		return prefixed(err, "telemetry.")
+	}
+	d.user.Telemetry.Off = enabled != nil && !*enabled
 	endpoint, ok, err := d.text(t, "endpoint")
 	if err != nil {
 		return prefixed(err, "telemetry.")
@@ -85,7 +97,7 @@ func (d *userDecoder) telemetry(doc map[string]any) error {
 	d.user.Telemetry.Headers = map[string]string{}
 	for _, name := range sortedKeys(headers) {
 		if !headerName(name) {
-			return d.err("%s: %s isn't an HTTP header name: use letters, digits and !#$%%&'*+-.^_`|~", TelemetryHeadersKey, Quote(name))
+			return d.err("%s: %s isn't an HTTP header name: use %s", TelemetryHeadersKey, Quote(name), headerNameCharacters)
 		}
 		value, isString := headers[name].(string)
 		if !isString {
@@ -122,7 +134,7 @@ func headerName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if r > unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r)) {
+		if r > unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(headerNameSigns, r)) {
 			return false
 		}
 	}
@@ -138,5 +150,5 @@ func telemetrySettings(c Config) []Setting {
 	if len(c.Telemetry.Headers) == 0 {
 		headers = Setting{Key: TelemetryHeadersKey, Note: "unset: OTEL_EXPORTER_OTLP_HEADERS if set"}
 	}
-	return []Setting{endpoint, headers, {Key: telemetryContentKey, Value: strconv.FormatBool(c.Telemetry.IncludeContent)}}
+	return []Setting{{Key: telemetryEnabledKey, Value: strconv.FormatBool(!c.Telemetry.Off)}, endpoint, headers, {Key: telemetryContentKey, Value: strconv.FormatBool(c.Telemetry.IncludeContent)}}
 }

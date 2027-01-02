@@ -22,19 +22,14 @@ func withReview(ctx context.Context, ws agentports.Workspace, cfg configs.Config
 	if err := inner.Register(bash.New(bashCfg)); err != nil {
 		return ws, err
 	}
-	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readers, err := newReaders(ctx, cfg, root, sh, sanitizer, saved, noOldChat)
 	if err != nil {
 		return ws, err
 	}
-	if err := inner.Register(readTool); err != nil {
-		return ws, err
-	}
-	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
-	if err != nil {
-		return ws, err
-	}
-	if err := inner.Register(searchTool); err != nil {
-		return ws, err
+	for _, tool := range readers {
+		if err := inner.Register(tool); err != nil {
+			return ws, err
+		}
 	}
 	ws.ReviewTools = inner
 	return ws, nil
@@ -44,19 +39,20 @@ var reviewPrompts = agentdomain.ReviewPrompts{Reviewer: reviewers.Adversarial, A
 
 var typedText = instructions.TypedText
 
-func newReviewChanges(cfg configs.Config) gitrepo.Finder {
-	own := ownFolders(zestFolders(cfg.Paths))
-	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds, Git: reviewGit}
+func newReviewChanges(config func() configs.Config) gitrepo.Finder {
+	paths := config().Paths
+	own := ownFolders(zestFolders(paths))
+	return gitrepo.Finder{Env: childEnv(config), Home: paths.UserHome, Own: own.holds, Git: reviewGit}
 }
 
-func newCommits(cfg configs.Config) gitrepo.Commits {
-	return gitrepo.Commits{Env: commandEnv(cfg), Git: gitConfigGit}
+func newCommits(config func() configs.Config) gitrepo.Commits {
+	return gitrepo.Commits{Env: childEnv(config), Git: gitConfigGit}
 }
 
 func reviewGit(ctx context.Context, root string) (string, error) {
 	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
-		return "", &agentdomain.ReviewRefusal{Text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. " + trap + "."}
+		return "", agentdomain.RefuseReview("`/review` won't run a git the project can supply. Change PATH so it finds your own git first, then run `/review` again. %s.", trap)
 	}
 	if err != nil {
 		return "", fmt.Errorf("find git: %w", err)
@@ -68,7 +64,7 @@ type loggedReviewer struct {
 	reviewer reviewerAndAgents
 	logger   contracts.Logger
 	session  string
-	deleted  *deletedWatch
+	checks   runChecks
 }
 
 type reviewerAndAgents interface {
@@ -92,7 +88,7 @@ func (r loggedReviewer) logged(ctx context.Context, what string, work func() age
 		return end
 	}
 	logRunEnd(ctx, r.logger, what+" ended", r.session, end.RunEnd)
-	r.deleted.check(ctx, end.Reason == agentdomain.EndFinished)
+	r.checks.after(ctx, end.Reason == agentdomain.EndFinished)
 	return end
 }
 

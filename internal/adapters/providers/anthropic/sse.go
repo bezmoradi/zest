@@ -5,11 +5,9 @@ import (
 	"bytes"
 	"errors"
 	"io"
+
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 )
-
-const maxEventBytes = 1 << 20
-
-var errEventTooLarge = errors.New("a stream event is larger than 1 MiB")
 
 type sseEvent struct {
 	name string
@@ -53,8 +51,8 @@ func (s *sseReader) next() (sseEvent, error) {
 		case "event":
 			ev.name = eventName(value)
 		case "data":
-			if data.Len()+len(value)+1 > maxEventBytes {
-				return sseEvent{}, errEventTooLarge
+			if data.Len()+len(value)+1 > wire.MaxLineBytes {
+				return sseEvent{}, wire.ErrEventTooLarge
 			}
 			data.Write(value)
 			data.WriteByte('\n')
@@ -67,8 +65,8 @@ func (s *sseReader) readLine() ([]byte, error) {
 	s.line = s.line[:0]
 	for {
 		chunk, err := s.r.ReadSlice('\n')
-		if len(s.line)+len(chunk) > maxEventBytes+2 {
-			return nil, errEventTooLarge
+		if len(s.line)+len(chunk) > wire.MaxLineBytes+len("\r\n") {
+			return nil, wire.ErrEventTooLarge
 		}
 		s.line = append(s.line, chunk...)
 		switch {

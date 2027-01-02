@@ -199,7 +199,7 @@ func (c *stateCount) apply(f *os.File, count int64, measure func() (int64, error
 	if err != nil {
 		return err
 	}
-	if grow > 0 && count+grow > domain.StateCapBytes {
+	if !domain.StateHasRoom(count, grow) {
 		return errStateFull
 	}
 	delta, err := do()

@@ -3,7 +3,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -55,6 +57,21 @@ func fileDoor(request string) string {
 			}
 		}
 		return fmt.Sprintf("made:%d", n)
+	case "each":
+		dir, count, _ := strings.Cut(rest, " ")
+		n, err := strconv.Atoi(count)
+		if err != nil {
+			return "fs: each needs a count"
+		}
+		refused := 0
+		for i := range n {
+			if err := os.WriteFile(fmt.Sprintf("%s/%d", dir, i), nil, 0o600); errors.Is(err, fs.ErrPermission) {
+				refused++
+			} else if err != nil {
+				return fmt.Sprintf("refused:%d err:%v", refused, err)
+			}
+		}
+		return fmt.Sprintf("refused:%d of %d", refused, n)
 	case "sparse":
 		name, offset, _ := strings.Cut(rest, " ")
 		at, err := strconv.ParseInt(offset, 10, 64)

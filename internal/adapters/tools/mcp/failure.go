@@ -151,6 +151,9 @@ func plain(err error, private *private) string {
 	if closed(err) {
 		return "it closed the connection"
 	}
+	if withoutResult(err) {
+		return "it answered without a result"
+	}
 	text := err.Error()
 	if strings.Contains(text, endedUnanswered) {
 		return "it ended its answer before the call's result"
@@ -162,7 +165,12 @@ func plain(err error, private *private) string {
 }
 
 func closed(err error) bool {
-	return errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, io.EOF)
+	return errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, io.EOF) && !withoutResult(err)
+}
+
+func withoutResult(err error) bool {
+	_, sent := errors.AsType[*url.Error](err)
+	return !sent && errors.Is(err, io.EOF) && !errors.Is(err, sdk.ErrConnectionClosed)
 }
 
 func requestProblem(post *url.Error, private *private) string {

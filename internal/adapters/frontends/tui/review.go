@@ -10,24 +10,31 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
-	glyphRunning  = "•"
 	reviewLabel   = "reviewing"
-	reviewStop    = "Ctrl+C to stop"
-	reviewStopAll = reviewStop + " all"
+	reviewStopAll = keysStopRun + " all"
 	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
-	reviewTitle   = "/review of "
-	reviewDoneFmt = "✓ %d done"
-	reviewGap     = "  "
-	reviewNameMin = 20
+	reviewTitle   = "`/review` of "
 )
 
+const (
+	reviewPrefix = "/review "
+	mentionMark  = "@"
+)
+
+var reviewTargets = []slashCommand{
+	{key: "/review", about: "What main doesn't have, uncommitted work too", fill: "/review", during: waits(startsRun)},
+	{key: "/review uncommitted", about: "Only the uncommitted work", fill: "/review uncommitted", during: waits(startsRun)},
+	{key: "/review @<file>", about: "One whole file, such as a plan", fill: "/review " + mentionMark, during: waits(startsRun)},
+}
+
 var reviewPickKeys = []string{
-	"Up/Down to pick" + separator + "x to stop" + separator + "Tab or Esc to go back",
-	"x to stop" + separator + "Esc to go back",
-	"Esc to go back",
+	keysMove + separator + keysStopIt + separator + "Tab or " + keysBack,
+	keysStopIt + separator + keysBack,
+	keysBack,
 }
 
 type reviewDoneMsg struct {
@@ -35,14 +42,27 @@ type reviewDoneMsg struct {
 	use string
 }
 
+func reviewChoices(typed string) []slashCommand {
+	var items []slashCommand
+	for _, c := range reviewTargets {
+		if typed == reviewPrefix || strings.HasPrefix(c.name(), typed) {
+			items = append(items, c)
+		}
+	}
+	if len(items) == 1 && items[0].name() == typed {
+		return nil
+	}
+	return items
+}
+
 func (m *model) reviewCommand(text string) tea.Cmd {
 	focus, err := agentdomain.ReviewFocus(text)
 	if err != nil {
-		m.commitUsage(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		return nil
 	}
 	reviewer := m.session.Reviewer
-	req := agentdomain.ReviewRequest{Focus: focus}
+	req := agentdomain.ReviewRequest{Typed: focus}
 	m.review = nil
 	use := m.takeUse()
 	return m.startWork(reviewLabel, func(ctx context.Context) tea.Msg {
@@ -62,11 +82,11 @@ func (m *model) onPanelDone(end agentdomain.PanelEnd, use string, show func(*age
 	if end.Refused == "" {
 		m.countUse(use)
 	}
-	cmd := m.onRunDone()
+	cmd := m.onRunDone(end.RunEnd)
 	p := m.review
 	m.review, m.picking, m.picked = nil, false, 0
 	if end.Refused != "" {
-		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
+		m.commitError(m.outside().holding(end.Own, end.Refused))
 		return tea.Batch(cmd, m.goOn(false, true))
 	}
 	show(p, end.RunEnd)
@@ -79,35 +99,20 @@ func (m *model) commitReview(p *agentdomain.PanelProgress, end agentdomain.RunEn
 	switch {
 	case p != nil && p.Outcome == agentdomain.PanelFinished:
 		if p.Review.Partial {
-			m.commitNotice(m.sanitize(p.Summary))
+			m.commitWarning(m.sanitize(p.Summary))
 		} else {
-			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+			m.commitDone([]cell{{m.sanitize(p.Summary), asValue}})
 		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
 	case p != nil && (p.Outcome == agentdomain.PanelStopped || p.Outcome == agentdomain.PanelAtLimit):
-		m.commitNotice(m.sanitize(p.Summary))
+		m.commitWarning(m.sanitize(p.Summary))
 		if p.Review.Path != "" {
-			m.commitInfo([]span{{"Saved to ", m.th.muted}, {m.sanitize(p.Review.Path), m.th.plain}})
+			m.commitInfo([]cell{{"Saved to ", asDetail}, {m.sanitize(p.Review.Path), asValue}})
 		}
 	default:
 		m.commitEnd(end)
 		m.resume = ""
 	}
-}
-
-type reviewColumns struct {
-	name, cost, elapsed int
-}
-
-func (m *model) reviewColumnsOf(rows []agentdomain.PanelRow, now time.Time) reviewColumns {
-	var c reviewColumns
-	for _, r := range rows {
-		c.name = max(c.name, cellWidth(m.sanitize(r.Name)))
-		c.cost = max(c.cost, len(agentdomain.FormatRoundedDollars(r.CostMicroUSD)))
-		c.elapsed = max(c.elapsed, len(rowElapsed(r, now)))
-	}
-	c.name = min(c.name, max(m.width/3, reviewNameMin))
-	return c
 }
 
 func rowElapsed(r agentdomain.PanelRow, now time.Time) string {
@@ -118,38 +123,25 @@ func rowElapsed(r agentdomain.PanelRow, now time.Time) string {
 	return agentdomain.FormatElapsed(r.Elapsed(at))
 }
 
-func padLeft(text string, width int) string {
-	return strings.Repeat(" ", max(width-cellWidth(text), 0)) + text
-}
-
-func (m *model) reviewRowSpans(r agentdomain.PanelRow, now time.Time, cols reviewColumns) []span {
-	th := m.th
-	mark, style := span{glyphRunning + " ", th.accent}, th.plain
+func (m *model) reviewRow(r agentdomain.PanelRow, now time.Time, costs bool) screen.Record {
+	row := screen.Record{Name: m.sanitize(r.Name), State: screen.Running}
+	how := screen.Muted
 	switch r.State {
 	case agentdomain.RowDone:
-		mark = span{glyphDone + " ", th.success}
+		row.State = screen.Ended
 	case agentdomain.RowStopped:
-		mark, style = span{glyphNotice + " ", th.warning}, th.warning
+		row.State, how = screen.Stopped, screen.Warning
 	case agentdomain.RowFailed:
-		mark, style = span{glyphError + " ", th.danger}, th.danger
+		row.State, how = screen.Failed, screen.Failure
 	}
-	name := m.sanitize(r.Name)
-	if cellWidth(name) > cols.name {
-		name = cellTruncate(name, cols.name, ellipsis)
+	if costs {
+		row.Values = append(row.Values, number(r.Cost.Text(agentdomain.FormatRoundedDollars)))
 	}
-	parts := []span{
-		mark,
-		{name, th.strong},
-		{strings.Repeat(" ", cols.name-cellWidth(name)) + reviewGap, th.plain},
-	}
-	if !m.cfg.CostUnseen {
-		parts = append(parts, span{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted}, span{reviewGap, th.plain})
-	}
-	parts = append(parts, span{padLeft(rowElapsed(r, now), cols.elapsed), th.muted})
+	row.Values = append(row.Values, number(rowElapsed(r, now)))
 	if result := r.Shown(now); result != "" {
-		parts = append(parts, span{reviewGap, th.plain}, span{m.sanitize(result), style})
+		row.Text = []screen.Value{value(how, m.sanitize(result))}
 	}
-	return parts
+	return row
 }
 
 func (m *model) reviewLines(frame string) []string {
@@ -163,36 +155,37 @@ func (m *model) reviewLines(frame string) []string {
 			title, what, stopping = agentPrefix, m.reveal(p.Agent), "stopping the agent"
 		}
 		if p.Review.Base != "" {
-			base = "(base " + m.sanitize(p.Review.Base) + ") "
+			base = " (base " + m.sanitize(p.Review.Base) + ")"
 		}
 		if !p.Started.IsZero() {
 			started = p.Started
 		}
 	}
 	if m.run.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{stopping, th.warning})}
+		return m.stoppingLines(frame, stopping)
 	}
 	lead := cellWidth(frame + " ")
 	elapsed := elapsedSince(started)
-	named := title + what + " " + base + elapsed
-	shortWhat := fit(what, m.width-lead-cellWidth(title+" "+elapsed))
-	short := []span{{title + shortWhat + " ", th.plain}, {elapsed, th.muted}}
-	parts := []span{{title + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
-	keys, fewer := reviewStop, reviewStop
-	if m.canPick() {
+	named := title + what + base + " " + elapsed
+	shortWhat := fit(what, m.width-lead-th.proseWidth(title+" "+elapsed))
+	style := m.look.pattern(screen.Working, screen.What).words
+	parts := append(th.prose(title+what, style), span{base, th.muted})
+	keys, fewer := keysStopRun, keysStopRun
+	switch {
+	case m.picking:
+		keys = firstFitting(reviewPickKeys, m.width-lead)
+		fewer = keys
+	case m.canPick():
 		keys, fewer = reviewKeys, reviewStopAll
 	}
 	switch {
-	case cellWidth(named+separator+keys) <= m.width-lead:
-	case cellWidth(named+separator+fewer) <= m.width-lead:
+	case th.proseWidth(named+separator+keys) <= m.width-lead:
+	case th.proseWidth(named+separator+fewer) <= m.width-lead:
 		keys = fewer
 	default:
-		parts, keys = short, fewer
+		parts, keys = th.prose(title+shortWhat, style), fewer
 	}
-	rows := keyRows(append(parts, span{separator, th.rule}, span{keys, th.muted}), th.rule, m.width-lead)
-	indent := strings.Repeat(" ", lead)
-	header := barred(indent, rows)
-	header[0] = th.accent.Render(frame+" ") + strings.TrimPrefix(header[0], indent)
+	header := m.besideDots(frame, keyRows(m.look.workSpans(work{what: parts, joint: " ", elapsed: elapsed, keys: keys}), th.rule, m.width-lead))
 	if p == nil {
 		return header
 	}
@@ -234,26 +227,22 @@ func (m *model) reviewRows(p agentdomain.PanelProgress, room int) []string {
 		more = len(shown) - keep
 		shown = shown[start : start+keep]
 	}
-	var out []string
+	costs := m.cfg.Plan.Name == "" && !slices.ContainsFunc(shown, func(r agentdomain.PanelRow) bool { return r.Cost.Text(agentdomain.FormatRoundedDollars) == "" })
+	var rows []screen.Record
+	pick := -1
 	if folded > 0 {
-		out = append(out, spans(span{"  ", m.th.plain}, span{fmt.Sprintf(reviewDoneFmt, folded), m.th.success}))
+		rows = append(rows, screen.Record{State: screen.Ended, Text: details(fmt.Sprintf("%d done", folded))})
 	}
-	cols := m.reviewColumnsOf(shown, now)
 	for _, r := range shown {
-		out = append(out, m.reviewRowLine(r, now, cols))
+		if m.picking && r.ID == m.picked {
+			pick = len(rows)
+		}
+		rows = append(rows, m.reviewRow(r, now, costs))
 	}
 	if more > 0 {
-		out = append(out, spans(span{fmt.Sprintf("  and %d more running", more), m.th.muted}))
+		rows = append(rows, screen.Record{Text: details(fmt.Sprintf("and %d more running", more))})
 	}
-	return out
-}
-
-func (m *model) reviewRowLine(r agentdomain.PanelRow, now time.Time, cols reviewColumns) string {
-	lead := span{"  ", m.th.plain}
-	if m.picking && r.ID == m.picked {
-		lead = span{glyphUser + " ", m.th.accentRegular}
-	}
-	return fit(spans(append([]span{lead}, m.reviewRowSpans(r, now, cols)...)...), m.width)
+	return cutRows(m.th, m.width, rows, pick)
 }
 
 func (m *model) canPick() bool {
@@ -278,21 +267,17 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 	}
 	rows, _ := pickable(*m.review, m.reviewRoom())
 	at := slices.IndexFunc(rows, func(r agentdomain.PanelRow) bool { return r.ID == m.picked })
+	if pick, ok := moved(stroke, at, len(rows)); ok {
+		m.picked = rows[pick].ID
+		return nil
+	}
 	switch stroke {
 	case "ctrl+c":
 		m.picking = false
 		return m.interrupt()
 	case "tab", "esc":
 		m.picking = false
-	case "up":
-		if len(rows) > 0 {
-			m.picked = rows[max(at-1, 0)].ID
-		}
-	case "down":
-		if len(rows) > 0 {
-			m.picked = rows[min(at+1, len(rows)-1)].ID
-		}
-	case "x", "shift+x":
+	case "x":
 		if at < 0 {
 			return nil
 		}

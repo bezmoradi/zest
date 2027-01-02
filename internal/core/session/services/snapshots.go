@@ -57,12 +57,16 @@ func (s snapshotsOff) Changed(context.Context, string, string) ([]domain.Changed
 	return nil, s.reason
 }
 
-func (s snapshotsOff) ChangedAmong(context.Context, string, string, []string) (string, error) {
+func (s snapshotsOff) ChangedSince(context.Context, string, []string) (string, error) {
 	return "", s.reason
 }
 
 func (s snapshotsOff) Diff(context.Context, string, string, string) (string, error) {
 	return "", s.reason
+}
+
+func (s snapshotsOff) FileDiffs(context.Context, string, string) ([]domain.FileDiff, error) {
+	return nil, s.reason
 }
 
 func (s snapshotsOff) NotCovered(context.Context, domain.Undoable) ([]string, error) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -54,6 +55,30 @@ func AdjudicatorVerdict(report string) (string, string) {
 	return verdict, fix
 }
 
+type RefusedCall struct {
+	Call   string
+	Why    string
+	ByRule bool
+}
+
+func DeniedBy(rule string) string {
+	switch rule {
+	case permission.DenyNestingDetail, permission.DenyEffortDetail:
+		return "your deny list (permissions.deny) can't check it: " + rule
+	}
+	return rule + " is on your deny list (permissions.deny)"
+}
+
+func NeededAnswer(calls []RefusedCall) int {
+	n := 0
+	for _, call := range calls {
+		if !call.ByRule {
+			n++
+		}
+	}
+	return n
+}
+
 type ReviewFinding struct {
 	Title    string
 	Severity string
@@ -61,6 +86,7 @@ type ReviewFinding struct {
 	Evidence string
 	Fix      string
 	Tested   string
+	Relation string
 	Group    string
 	Claim    string
 }
@@ -102,7 +128,7 @@ type ReviewReport struct {
 	Found         ReviewFindings
 	NoList        string
 	OwnText       string
-	Unapproved    []string
+	Refused       []RefusedCall
 	Nowhere       map[int]string
 	Judged        map[int]Adjudication
 	HeadMoved     string
@@ -175,19 +201,19 @@ func (r ReviewReport) Gap() string {
 	return ""
 }
 
-func (r ReviewReport) unapprovedLine(show func(string) string) string {
-	if len(r.Unapproved) == 0 {
+func (r ReviewReport) refusedLine(show func(string) string) string {
+	if len(r.Refused) == 0 {
 		return ""
 	}
-	named := make([]string, 0, len(r.Unapproved))
-	for _, call := range r.Unapproved {
-		named = append(named, asCode(show)(OneLine(call)))
+	named := make([]string, 0, len(r.Refused))
+	for _, call := range r.Refused {
+		named = append(named, asCode(show)(OneLine(call.Call))+" ("+proseLine(call.Why)+")")
 	}
-	calls := "call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: "
+	why := "call of the reviewer or an adjudicator, so it didn't run, and the review may have missed what it would have shown: "
 	if len(named) > 1 {
-		calls = "calls of the reviewer or an adjudicator, so they didn't run, and the review may have missed what they would have shown: "
+		why = "calls of the reviewer or an adjudicator, so they didn't run, and the review may have missed what they would have shown: "
 	}
-	return fmt.Sprintf("\nNobody could approve %d %s%s.\n", len(named), calls, FirstNamed(named, maxLeftOutNamed))
+	return fmt.Sprintf("\nA review never asks, so Zest refused %d %s%s.\n", len(named), why, FirstNamed(named, maxLeftOutNamed))
 }
 
 func (r ReviewReport) Text(show func(string) string) string {
@@ -195,6 +221,9 @@ func (r ReviewReport) Text(show func(string) string) string {
 	s.WriteString("# Review report\n")
 	change := r.Change
 	change.Base = CodeSpan(change.Base)
+	if change.File != "" {
+		change.File = CodeSpan(show(change.File))
+	}
 	for _, line := range change.Opening(r.Now) {
 		s.WriteString("\n" + line + "\n")
 	}
@@ -203,9 +232,9 @@ func (r ReviewReport) Text(show func(string) string) string {
 	}
 	s.WriteString(r.Change.LeftOutLine(show))
 	if r.Focus != "" {
-		fmt.Fprintf(&s, "\nYou asked the reviewer to start with: %s\n\nIt started there, and still reviewed the whole change.\n", proseLine(r.Focus))
+		fmt.Fprintf(&s, "\nYou asked the reviewer to start with: %s\n\nIt started there, and still reviewed the whole %s.\n", proseLine(r.Focus), r.Change.noun())
 		if NamesOtherChange(r.Focus) {
-			s.WriteString("\n" + reviewOpensNoOther + "so what was reviewed is " + change.What() + ".\n")
+			s.WriteString("\n" + ReviewOpensNoOther + "so what was reviewed is " + change.What() + ".\n")
 		}
 	}
 	s.WriteString(r.Body(show))
@@ -220,8 +249,15 @@ func (r ReviewReport) Text(show func(string) string) string {
 	return s.String()
 }
 
+func (c ReviewChange) noun() string {
+	if c.File != "" {
+		return "file"
+	}
+	return "change"
+}
+
 func (r ReviewReport) Body(show func(string) string) string {
-	return r.findings(show) + r.unapprovedLine(show)
+	return r.findings(show) + r.refusedLine(show)
 }
 
 func (r ReviewReport) findings(show func(string) string) string {
@@ -278,9 +314,14 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(strin
 			fmt.Fprintf(s, "%sAdjudicator: %s; fix: %s.\n", indent, a.Verdict, fix)
 		}
 	}
-	if f.Evidence != "" {
-		s.WriteString(itemField("Evidence:", f.Evidence, indent))
+	if r.Change.File == "" {
+		fmt.Fprintf(s, "%s%s\n", indent, relationLines[f.Relation])
 	}
+	evidence := f.Evidence
+	if strings.TrimSpace(evidence) == "" {
+		evidence = "none given, so treat this as a guess."
+	}
+	s.WriteString(itemField("Evidence:", evidence, indent))
 	if f.Fix != "" {
 		s.WriteString(itemField("Fix ("+f.Tested+"):", f.Fix, indent))
 	}
@@ -294,6 +335,10 @@ func (r ReviewReport) movedLine(show func(string) string) string {
 	changed := strings.Join(names, ", ")
 	unchecked := proseLine(r.HeadUnchecked)
 	switch {
+	case r.Change.File != "" && len(r.Changed) > 0:
+		return "The file changed during the review, so a finding may describe an older version.\n"
+	case r.Change.File != "":
+		return "The file stayed as it was during the review.\n"
 	case r.HeadUnchecked != "" && len(r.Changed) > 0:
 		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s), and these files changed: %s.\n", unchecked, changed)
 	case r.HeadUnchecked != "":
@@ -308,7 +353,7 @@ func (r ReviewReport) movedLine(show func(string) string) string {
 	return "HEAD and the change's files stayed as they were during the review.\n"
 }
 
-func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string {
+func (r ReviewReport) Summary(elapsed time.Duration, cost conversation.Spent) string {
 	fixNow, decision, wontFix := r.Counts()
 	total := fixNow + decision + wontFix
 	what := "no findings"
@@ -318,7 +363,7 @@ func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string 
 	case total > 0:
 		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", CountOf(total, "finding", "findings"), fixNow, decision, wontFix)
 	}
-	return fmt.Sprintf("review finished: %s in %s%s", what, FormatElapsed(elapsed), CostAfter(", ", costMicroUSD))
+	return fmt.Sprintf("review finished: %s in %s%s", what, FormatElapsed(elapsed), CostAfter(", ", cost))
 }
 
 func (r ReviewReport) where(i int, show func(string) string) string {

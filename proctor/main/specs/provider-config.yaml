@@ -333,15 +333,16 @@ scenarios:
             "$.entries[1].body.messages[0].content[0]": { type: compaction, content: "Summary A for ${run.id}." }
             "$.entries[1].body.messages[0].content[1]": { type: text, text: "First compacted answer for ${run.id}." }
             "$.entries[1].body.messages[1].role": user
-            "$.entries[1].body.messages[1].content[0].text": "Second prompt for pc13 ${run.id}"
             "$.entries[1].body.context_management.edits[0].type": compact_20260112
             "$.entries[2].body.messages[0].role": assistant
             "$.entries[2].body.messages[0].content[0]": { type: compaction, content: "Summary B for ${run.id}." }
             "$.entries[2].body.messages[0].content[1]": { type: text, text: "Second compacted answer for ${run.id}." }
             "$.entries[2].body.messages[1].role": user
-            "$.entries[2].body.messages[1].content[0].text": "Third prompt for pc13 ${run.id}"
             "$.entries[2].body.context_management.edits[0].type": compact_20260112
           length: { "$.entries[1].body.messages": 2, "$.entries[2].body.messages": 2 }
+          matches:
+            "$.entries[1].body.messages[1].content[0].text": "(?s)^<old-chat>\n.*\n</old-chat>\n\nSecond prompt for pc13 ${run.id}$"
+            "$.entries[2].body.messages[1].content[0].text": "(?s)^<old-chat>\n.*\n</old-chat>\n\nThird prompt for pc13 ${run.id}$"
           contains: { "$.entries[2].headers.anthropic-beta[0]": compact-2026-01-12 }
       - id: first-prompt-sent-once
         do: anthropic.received
@@ -352,7 +353,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", text_contains: "Summary A for ${run.id}." }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.messages[1].content[0].text": "Second prompt for pc13 ${run.id}" }
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[1].content[0].text": "\nSecond prompt for pc13 ${run.id}" }
       - id: journal
         do: files.read
         with: { root: state, path: "pc13-${run.id}/sessions/${sid}.jsonl" }
@@ -397,7 +399,8 @@ tables:
           equal: { $.count: 1, $.unmatched: 0 }
     columns: [case, home, answer, why]
     rows:
-      - [pc-12-server-error, pc12-500, { status: 500, json: { type: error, error: { type: api_error, message: Internal server error } } }, "the model list request failed with status 500"]
-      - [pc-12-unauthorized, pc12-401, { status: 401, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }, "the model list request failed with status 401"]
+      - [pc-12-server-error, pc12-500, { status: 500, json: { type: error, error: { type: api_error, message: Internal server error } } }, "the model list request failed with status 500: Internal server error"]
+      - [pc-12-unauthorized, pc12-401, { status: 401, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }, "the model list request failed with status 401: the API refused the API key: invalid x-api-key"]
+      - [pc-12-rate-limited, pc12-429, { status: 429, json: { type: error, error: { type: rate_limit_error, message: "Team proctor-dummy-key-not-a-secret is over its limit xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx pwned" } } }, "the model list request failed with status 429: you reached the provider's rate limit; wait a while before you try again: Team [Zest's API key, hidden] is over its limit "]
       - [pc-12-not-a-list, pc12-text, { text: "pwned: this is not a model list" }, "the model list answer isn't valid"]
       - [pc-12-slow, pc12-slow, { json: { data: [], has_more: false, first_id: null, last_id: null }, delay: 12s }, "the model list request timed out"]

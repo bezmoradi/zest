@@ -6,20 +6,12 @@ import (
 	"unicode"
 )
 
-const namedClassMarks = ":.="
-
-type globReading struct {
-	anyCase bool
-	asGit   bool
-}
-
 type globText struct {
-	globReading
-
+	anyCase bool
 	text    []rune
 	classes map[int]charClass
 	walked  []bool
-	closers map[rune][]int32
+	closers []int32
 }
 
 type charClass struct {
@@ -29,12 +21,6 @@ type charClass struct {
 }
 
 var (
-	shellClasses = map[string]func(r rune) bool{
-		"alpha": unicode.IsLetter,
-		"digit": unicode.IsDigit,
-		"alnum": func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) },
-		"space": unicode.IsSpace,
-	}
 	gitClasses = map[string]func(r rune) bool{
 		"alpha":  asciiLetter,
 		"digit":  between('0', '9'),
@@ -52,11 +38,7 @@ var (
 )
 
 func MatchGitGlob(pattern, name string, anyCase bool) bool {
-	return globReading{asGit: true, anyCase: anyCase}.over(eachByte(pattern)).matches(eachByte(name))
-}
-
-func MatchShellGlob(pattern []rune, name string, anyCase bool) bool {
-	return globReading{anyCase: anyCase}.over(pattern).matches([]rune(name))
+	return newGlobText(eachByte(pattern), anyCase).matches(eachByte(name))
 }
 
 func eachByte(text string) []rune {
@@ -67,8 +49,8 @@ func eachByte(text string) []rune {
 	return out
 }
 
-func (as globReading) over(text []rune) *globText {
-	return &globText{globReading: as, text: text, classes: map[int]charClass{}, closers: map[rune][]int32{}}
+func newGlobText(text []rune, anyCase bool) *globText {
+	return &globText{anyCase: anyCase, text: text, classes: map[int]charClass{}}
 }
 
 func (g *globText) matches(name []rune) bool {
@@ -97,22 +79,18 @@ func (g *globText) matches(name []rune) bool {
 
 func (g *globText) matchesOne(at int, r rune) (width int, ok bool) {
 	letter := g.text[at]
-	switch {
-	case letter == '?':
+	switch letter {
+	case '?':
 		return 1, true
-	case letter == '[':
+	case '[':
 		if class := g.class(at); class.width > 0 {
-			return class.width, class.holds(r) || g.anyCase && !g.asGit && (class.holds(unicode.ToLower(r)) || class.holds(unicode.ToUpper(r)))
+			return class.width, class.holds(r)
 		}
-		if g.asGit {
-			return 1, false
-		}
-	case letter == '\\' && g.asGit:
+		return 1, false
+	case '\\':
 		return 2, at+1 < len(g.text) && g.text[at+1] == r
-	case g.asGit:
-		return 1, letter == r || g.anyCase && asciiLower(letter) == r
 	}
-	return 1, letter == r || g.anyCase && unicode.ToLower(letter) == unicode.ToLower(r)
+	return 1, letter == r || g.anyCase && asciiLower(letter) == r
 }
 
 func (c charClass) holds(r rune) bool {
@@ -145,12 +123,8 @@ func (g *globText) readClass(start int) charClass {
 		g.walked[at] = g.text[at] != ']'
 		if name, width := g.namedClass(at); width > 0 {
 			member := g.named(name)
-			if member == nil && g.asGit {
-				return charClass{}
-			}
 			if member == nil {
-				member, out.negated = anyRune, false
-				out.members = nil
+				return charClass{}
 			}
 			out.members = append(out.members, member)
 			at += width
@@ -162,17 +136,9 @@ func (g *globText) readClass(start int) charClass {
 			at++
 			high = g.member(&at)
 		}
-		out.members = append(out.members, between(low, high))
-		switch {
-		case g.asGit:
-			out.members = append(out.members, between(low, low))
-			if g.anyCase && low != high {
-				out.members = append(out.members, foldedInto(between(low, high)))
-			}
-		case !out.negated && low != high:
-			out.members = append(out.members, func(r rune) bool {
-				return between(low, high)(unicode.ToLower(r)) || between(low, high)(unicode.ToUpper(r))
-			})
+		out.members = append(out.members, between(low, high), between(low, low))
+		if g.anyCase && low != high {
+			out.members = append(out.members, foldedInto(between(low, high)))
 		}
 	}
 	if at < len(g.text) {
@@ -182,60 +148,44 @@ func (g *globText) readClass(start int) charClass {
 }
 
 func (g *globText) member(at *int) rune {
-	if g.asGit && g.text[*at] == '\\' && *at+1 < len(g.text) {
+	if g.text[*at] == '\\' && *at+1 < len(g.text) {
 		*at++
 	}
 	*at++
 	return g.text[*at-1]
 }
 
-func (as globReading) named(name string) func(r rune) bool {
-	switch {
-	case !as.asGit:
-		return shellClasses[name]
-	case as.anyCase && name == "upper":
+func (g *globText) named(name string) func(r rune) bool {
+	if g.anyCase && name == "upper" {
 		return asciiLetter
-	default:
-		return gitClasses[name]
 	}
+	return gitClasses[name]
 }
 
 func (g *globText) namedClass(start int) (name string, width int) {
-	if start+1 >= len(g.text) || g.text[start] != '[' || !strings.ContainsRune(namedClassMarks, g.text[start+1]) || g.asGit && g.text[start+1] != ':' {
+	if start+1 >= len(g.text) || g.text[start] != '[' || g.text[start+1] != ':' {
 		return "", 0
 	}
-	mark, from := g.text[start+1], start+len("[:")
-	end := g.closer(mark, from)
-	if g.asGit && end < len(g.text) {
-		end--
-		if end < from || g.text[end] != mark {
-			return "", 0
-		}
-	}
-	if end >= len(g.text) {
+	from := start + len("[:")
+	end := g.closer(from) - 1
+	if end < from || end+1 >= len(g.text) || g.text[end] != ':' {
 		return "", 0
 	}
 	return string(g.text[from:end]), end + len(":]") - start
 }
 
-func (g *globText) closer(mark rune, from int) int {
-	next, known := g.closers[mark]
-	if !known {
-		next = make([]int32, len(g.text)+1)
-		next[len(g.text)] = int32(len(g.text))
+func (g *globText) closer(from int) int {
+	if g.closers == nil {
+		g.closers = make([]int32, len(g.text)+1)
+		g.closers[len(g.text)] = int32(len(g.text))
 		for at := len(g.text) - 1; at >= 0; at-- {
-			next[at] = next[at+1]
-			if g.asGit && g.text[at] == ']' || !g.asGit && g.text[at] == mark && at+1 < len(g.text) && g.text[at+1] == ']' {
-				next[at] = int32(at)
+			g.closers[at] = g.closers[at+1]
+			if g.text[at] == ']' {
+				g.closers[at] = int32(at)
 			}
 		}
-		g.closers[mark] = next
 	}
-	return int(next[from])
-}
-
-func anyRune(rune) bool {
-	return true
+	return int(g.closers[from])
 }
 
 func asciiLetter(r rune) bool {

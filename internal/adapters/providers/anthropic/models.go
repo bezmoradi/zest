@@ -2,12 +2,14 @@ package anthropic
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,17 +19,22 @@ import (
 
 const (
 	modelPageSize = 1000
-	maxModelPages = 100
+	maxModelPages = 10
+
+	lifecycleActive = "active"
 )
 
-type modelListStatusError int
-
-func (e modelListStatusError) Error() string {
-	return fmt.Sprintf("the model list request failed with status %d", int(e))
+type refusedList struct {
+	status int
+	reason string
 }
 
-func (e modelListStatusError) Is(target error) bool {
-	return target == domain.ErrKeyRejected && int(e) == http.StatusUnauthorized
+func (e refusedList) Error() string {
+	return wire.RefusedRequest("model list", e.status, e.reason)
+}
+
+func (e refusedList) Is(target error) bool {
+	return target == domain.ErrKeyRejected && e.status == http.StatusUnauthorized
 }
 
 type modelPage struct {
@@ -36,44 +43,101 @@ type modelPage struct {
 	LastID  string       `json:"last_id"`
 }
 
+type supported struct {
+	Supported bool `json:"supported"`
+}
+
 type modelInfo struct {
-	ID string `json:"id"`
+	ID            string `json:"id"`
+	Name          string `json:"display_name"`
+	Lifecycle     string `json:"lifecycle"`
+	Window        int64  `json:"max_input_tokens"`
+	LongestAnswer int64  `json:"max_tokens"`
+	Can           *struct {
+		Effort   map[string]jsontext.Value `json:"effort"`
+		Thinking struct {
+			Types struct {
+				Adaptive supported `json:"adaptive"`
+			} `json:"types"`
+		} `json:"thinking"`
+	} `json:"capabilities"`
+}
+
+func (m modelInfo) efforts() []string {
+	if m.Can == nil || m.Can.Effort == nil {
+		return nil
+	}
+	levels := []string{}
+	for _, level := range Efforts {
+		var can supported
+		if json.Unmarshal(m.Can.Effort[level], &can) == nil && can.Supported {
+			levels = append(levels, level)
+		}
+	}
+	return levels
+}
+
+func (m modelInfo) worksWithZest() bool {
+	inUse := m.Lifecycle == "" || m.Lifecycle == lifecycleActive
+	return inUse && ModelProblem(m.ID) == "" && (m.Can == nil || m.Can.Thinking.Types.Adaptive.Supported)
 }
 
 func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
+	models, err := a.modelList(ctx)
+	return slices.ContainsFunc(models, func(m modelInfo) bool { return m.ID == id }), err
+}
+
+func (a *Adapter) ChecksKey(ctx context.Context) ([]domain.ModelChoice, error) {
+	return a.OfferedModels(ctx)
+}
+
+func (a *Adapter) OfferedModels(ctx context.Context) ([]domain.ModelChoice, error) {
+	models, err := a.modelList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	offered := make([]domain.ModelChoice, 0, len(models))
+	for _, m := range models {
+		if !m.worksWithZest() {
+			continue
+		}
+		_, priced := modelPriceFor(m.ID)
+		offered = append(offered, domain.ModelChoice{ID: m.ID, Name: m.Name, Plain: withoutDate(m.ID), Unpriced: !priced})
+	}
+	return offered, nil
+}
+
+func (a *Adapter) modelList(ctx context.Context) ([]modelInfo, error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
-		return false, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
+		return nil, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
 	}
+	var models []modelInfo
 	after := ""
 	for range maxModelPages {
 		page, err := a.modelPage(ctx, key, after)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		for _, m := range *page.Data {
-			if m.ID == id {
-				return true, nil
-			}
-		}
+		models = append(models, *page.Data...)
 		if !page.HasMore {
-			return false, nil
+			a.keepListed(models)
+			return models, nil
 		}
 		if page.LastID == "" || page.LastID == after {
-			return false, fmt.Errorf("%w: it says more models follow but gives no new last_id", wire.ErrModelList)
+			return nil, fmt.Errorf("%w: it says more models follow but gives no new last_id", wire.ErrModelList)
 		}
 		after = page.LastID
 	}
-	return false, fmt.Errorf("the model list has more than %d pages", maxModelPages)
+	return nil, fmt.Errorf("%w: it has more than %d pages", wire.ErrModelList, maxModelPages)
 }
 
-func (a *Adapter) ChecksKey(ctx context.Context) error {
-	key, err := a.keys.Load(ctx)
-	if err != nil {
-		return fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
+func (a *Adapter) keepListed(models []modelInfo) {
+	facts := make(map[string]wire.ListedModel, len(models))
+	for _, m := range models {
+		facts[m.ID] = wire.ListedModel{Window: m.Window, LongestAnswer: m.LongestAnswer, Efforts: m.efforts()}
 	}
-	_, err = a.modelPage(ctx, key, "")
-	return err
+	a.listed.Keep(a.endpoint, facts)
 }
 
 func (a *Adapter) modelPage(ctx context.Context, key wire.Key, after string) (_ modelPage, err error) {
@@ -89,12 +153,13 @@ func (a *Adapter) modelPage(ctx context.Context, key wire.Key, after string) (_ 
 	req.Header.Set("x-api-key", key.Reveal())
 	req.Header.Set("anthropic-version", apiVersion)
 	req.Header.Set("accept", "application/json")
+	hidden := wire.NewKeyHider(a.hideKeys, key)
 	res, err := a.client.Do(req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return modelPage{}, ctxErr
 		}
-		return modelPage{}, fmt.Errorf("the model list request failed: %s", a.hideKeys(wire.ConnectionFailure(err)))
+		return modelPage{}, fmt.Errorf("the model list request failed: %s", hidden.Message(wire.ConnectionFailure(err)))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
@@ -102,14 +167,14 @@ func (a *Adapter) modelPage(ctx context.Context, key wire.Key, after string) (_ 
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return modelPage{}, modelListStatusError(res.StatusCode)
+		return modelPage{}, refusedList{status: res.StatusCode, reason: hidden.Message(a.statusFailure(res, "", "", hidden).err.Message)}
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, wire.MaxModelListBytes+1))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return modelPage{}, ctxErr
 		}
-		return modelPage{}, fmt.Errorf("reading the model list: %w", err)
+		return modelPage{}, fmt.Errorf("reading the model list: %s", hidden.Message(err.Error()))
 	}
 	if len(data) > wire.MaxModelListBytes {
 		return modelPage{}, fmt.Errorf("%w: it is larger than %d bytes", wire.ErrModelList, wire.MaxModelListBytes)

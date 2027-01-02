@@ -77,12 +77,15 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	raw, readErr := wire.ReadBody(res.Body, wire.MaxErrorBytes)
 	var body apiErrorBody
 	var bodyNote string
+	foreign := true
 	switch {
 	case readErr != nil:
 		bodyNote = fmt.Sprintf(" (reading the error body failed: %v)", readErr)
 	case len(raw) > 0:
 		if err := json.Unmarshal(raw, &body); err != nil || (body.Error.Type == "" && body.Error.Message == "") {
 			bodyNote = wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
+		} else {
+			foreign = false
 		}
 	}
 	if requestID == "" {
@@ -95,6 +98,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		RequestID:      requestID,
 		Message:        body.Error.Message,
 		CustomEndpoint: a.custom,
+		ForeignBody:    foreign,
 	}
 	if pe.Message == "" {
 		pe.Message = http.StatusText(status) + bodyNote
@@ -106,10 +110,10 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if status == http.StatusBadRequest && strings.HasPrefix(strings.ToLower(body.Error.Message), promptTooLong) {
 		pe.Kind = domain.ErrorContextOverflow
 	}
-	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), thinkingBound) {
+	if refusedRequest(pe) && strings.Contains(strings.ToLower(body.Error.Message), thinkingBound) {
 		pe.Kind = domain.ErrorThinkingRefused
 	}
-	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
+	if refusedRequest(pe) && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
 	}
 	if pe.Kind == domain.ErrorNotFound && wire.NamesModel(body.Error.Message, model) {
@@ -119,23 +123,18 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
 	}
 	switch {
+	case saysSpendLimit(body.Error.Type, body.Error.Details.ErrorCode, body.Error.Message):
+		pe.Kind, pe.Message, retry = domain.ErrorSpendLimit, wire.InPlainWords(domain.ErrorSpendLimit, pe.Message), false
 	case (status == http.StatusBadRequest || pe.Kind == domain.ErrorBilling) && wire.SaysCreditTooLow(body.Error.Message):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow+whereToAddCredits
-	case pe.Kind == domain.ErrorBilling:
-		pe.Message = wire.BillingProblem(pe.Message)
-	}
-	if isSpendLimit(body) {
-		pe.Kind = domain.ErrorSpendLimit
-		retry = false
+	case !foreign || pe.Kind == domain.ErrorBilling:
+		pe.Message = wire.InPlainWords(pe.Kind, pe.Message)
 	}
 	return attemptResult{err: pe, errorCode: body.Error.Details.ErrorCode, retry: retry, wait: wire.RetryAfter(res.Header)}
 }
 
-func isSpendLimit(body apiErrorBody) bool {
-	if body.Error.Details.ErrorCode == "enforced_spend_limit_reached" {
-		return true
-	}
-	for _, s := range []string{body.Error.Type, body.Error.Details.ErrorCode, body.Error.Message} {
+func saysSpendLimit(texts ...string) bool {
+	for _, s := range texts {
 		s = strings.ToLower(s)
 		if strings.Contains(s, "spend_limit") || strings.Contains(s, "spend limit") {
 			return true

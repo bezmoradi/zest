@@ -145,6 +145,43 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: prv04-long-event
+    name: "a stream event of 3 MiB, such as the signature of long thinking, is read whole with Claude, and one over the 16 MiB that every provider's events may have ends the run with exit code 1, saying so"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/prv04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/prv04-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/prv04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_retries = 0" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: long
+        do: zest.run
+        with: { command: broken-network, args: [api-long-event, zest, --print, "Think long for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read the long event.\n" }
+      - id: endless
+        do: zest.run
+        with: { command: broken-network, args: [api-endless-event, zest, --print, "Think longer for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "a stream event is larger than 16 MiB" }
+      - id: only-the-stand-in-asked
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
   - id: prv03-unknown-event
     name: an event type the API adds later is ignored and the reply around it is used
     steps:
@@ -552,7 +589,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-sent
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: dropped
@@ -569,7 +605,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: second-sent
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: broken
@@ -587,7 +622,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: third-sent
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered

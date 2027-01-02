@@ -37,8 +37,15 @@ var repoChecks = []repoCheck{
 	{"changelog", "<root>", 1, onPath(checkChangelog)},
 	{"instructions", "<root> <max-bytes>", 2, instructionsWithin},
 	{"settings", "<root>", 1, onPath(checkSettings)},
+	{"commands", "<root>", 1, onPath(checkCommands)},
+	{"typed", "<root>", 1, onPath(checkTyped)},
 	{"schemas", "<root>", 1, onPath(checkSchemas)},
+	{"screens", "<root>", 1, onPath(checkScreens)},
+	{"items", "<root>", 1, onPath(checkItems)},
 	{"wasm", "<dir>", 1, onPath(checkWasm)},
+	{"rules", "<root>", 1, onPath(countRules)},
+	{"rules-all", "<root>", 1, onPath(listRules)},
+	{"rules-new", "<root> <older-root>", 2, newRules},
 }
 
 func onPath(check func(path string) ([]string, error)) func([]string) ([]string, error) {
@@ -441,29 +448,18 @@ func checkPins(root string) ([]string, error) {
 }
 
 var (
-	declaredVersion = regexp.MustCompile(`(?m)^const VERSION = "v([^"]+)"$`)
-	releaseHeading  = regexp.MustCompile(`^## ([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?) \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)$`)
+	releaseHeading = regexp.MustCompile(`^## ([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?) \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)$`)
 )
 
 const (
-	changelogFile    = "CHANGELOG.md"
-	changelogTitle   = "# Changelog"
-	unreleased       = "## Unreleased"
-	breakingMarker   = "**Breaking:**"
-	breakingBullet   = "- " + breakingMarker + " "
-	versionSourceRel = "cmd/zest/version.go"
+	changelogFile  = "CHANGELOG.md"
+	changelogTitle = "# Changelog"
+	unreleased     = "## Unreleased"
+	breakingMarker = "**Breaking:**"
+	breakingBullet = "- " + breakingMarker + " "
 )
 
 func checkChangelog(root string) ([]string, error) {
-	source, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(versionSourceRel)))
-	if err != nil {
-		return nil, err
-	}
-	m := declaredVersion.FindSubmatch(source)
-	if m == nil {
-		return nil, fmt.Errorf("%s declares no VERSION like const VERSION = \"vX.Y.Z\"", versionSourceRel)
-	}
-	version := string(m[1])
 	data, err := os.ReadFile(filepath.Join(root, changelogFile))
 	if err != nil {
 		return nil, err
@@ -482,7 +478,7 @@ func checkChangelog(root string) ([]string, error) {
 		entries int
 	}
 	var sections []*section
-	seen := map[string]int{}
+	var above *release
 	for i, line := range lines {
 		n := i + 1
 		if len(sections) > 0 && strings.Contains(line, breakingMarker) && !strings.HasPrefix(line, breakingBullet) {
@@ -513,10 +509,16 @@ func checkChangelog(root string) ([]string, error) {
 		if _, err := time.Parse(time.DateOnly, r[2]); err != nil {
 			add(n, "%s isn't a real date", r[2])
 		}
-		if first, dup := seen[r[1]]; dup {
-			add(n, "%s already has a section at line %d", r[1], first)
+		this, err := parseRelease(r[1])
+		if err != nil {
+			add(n, "%s: %v", r[1], err)
+			continue
 		}
-		seen[r[1]] = n
+		if above != nil && !above.follows(this) {
+			add(above.line, "%s doesn't follow %s, the release below it: raise the patch, the minor or the major number by one and set those after it to 0", above.text, this.text)
+		}
+		this.line = n
+		above = &this
 	}
 	newest := ""
 	for _, s := range sections {
@@ -526,17 +528,50 @@ func checkChangelog(root string) ([]string, error) {
 		if newest == "" {
 			if r := releaseHeading.FindStringSubmatch(s.heading); r != nil {
 				newest = r[1]
-				if newest != version {
-					add(s.line, "the newest release is %s, but %s declares v%s; add its section, or move the Unreleased entries under \"## %s (YYYY-MM-DD)\" when VERSION is raised", newest, versionSourceRel, version, version)
-				}
 			}
 		}
 	}
 	if newest == "" {
-		add(1, "no release section; the newest must be \"## %s (YYYY-MM-DD)\", the version %s declares", version, versionSourceRel)
+		add(1, "no release section, such as \"## X.Y.Z (YYYY-MM-DD)\"")
 	}
-	fmt.Fprintf(os.Stderr, "repocheck changelog: %d section(s) checked against v%s\n", len(sections), version)
+	fmt.Fprintf(os.Stderr, "repocheck changelog: %d section(s) checked, the newest release is %s\n", len(sections), newest)
 	return problems, nil
+}
+
+type release struct {
+	text       string
+	number     [3]int
+	prerelease string
+	line       int
+}
+
+func parseRelease(text string) (release, error) {
+	r := release{text: text}
+	core, prerelease, _ := strings.Cut(text, "-")
+	r.prerelease = prerelease
+	for i, part := range strings.Split(core, ".") {
+		number, err := strconv.Atoi(part)
+		if err != nil {
+			return release{}, err
+		}
+		r.number[i] = number
+	}
+	return r, nil
+}
+
+func (r release) follows(older release) bool {
+	if r.number == older.number {
+		return older.prerelease != "" && r.prerelease != older.prerelease
+	}
+	for i := range older.number {
+		next := older.number
+		next[i]++
+		clear(next[i+1:])
+		if r.number == next {
+			return true
+		}
+	}
+	return false
 }
 
 const (

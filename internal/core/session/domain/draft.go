@@ -12,6 +12,7 @@ type Draft struct {
 	Pastes []DraftPaste
 	Images []DraftImage
 	Named  []DraftImage
+	Cut    bool
 }
 
 type DraftPaste struct {

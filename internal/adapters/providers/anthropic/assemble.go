@@ -26,6 +26,7 @@ func malformed(format string, args ...any) error {
 
 type streamErrorEvent struct {
 	errType string
+	code    string
 	message string
 }
 
@@ -133,6 +134,9 @@ type errorEvent struct {
 	Error struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
+		Details struct {
+			ErrorCode string `json:"error_code"`
+		} `json:"details"`
 	} `json:"error"`
 }
 
@@ -331,7 +335,7 @@ func (a *assembler) handle(ev sseEvent) error {
 		if err := json.Unmarshal(ev.data, &e); err != nil {
 			return malformed("an error event isn't valid: %s", wire.JSONProblem(err))
 		}
-		return &streamErrorEvent{errType: e.Error.Type, message: e.Error.Message}
+		return &streamErrorEvent{errType: e.Error.Type, code: e.Error.Details.ErrorCode, message: e.Error.Message}
 	case "message_start":
 		return a.messageStart(ev.data)
 	case "content_block_start", "content_block_delta", "content_block_stop", "message_delta", "message_stop":
@@ -705,6 +709,8 @@ func (a *assembler) stop() domain.StopReason {
 		stop.Kind = domain.StopOutputLimit
 	case "model_context_window_exceeded":
 		stop.Kind = domain.StopContextLimit
+	case "compaction":
+		stop.Kind = domain.StopCompacted
 	case "pause_turn":
 		stop.Kind = domain.StopPaused
 	case "refusal":

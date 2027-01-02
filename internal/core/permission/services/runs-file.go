@@ -13,7 +13,7 @@ func (p *Policy) namingWhatRunsIt(ctx context.Context, req domain.ApprovalReques
 	}
 	names, err := p.cfg.FolderNames(req.SessionRoot)
 	if err != nil {
-		return req.Reason
+		return domain.AsksAlso(req.Reason, domain.RunsUnread(err))
 	}
 	edit := req.Action.Edit
 	if edit.Create {
@@ -45,6 +45,5 @@ func (p *Policy) runsUnasked(ctx context.Context, entry domain.Entry, root strin
 	if p.cfg.Denylist == nil {
 		return true
 	}
-	_, denied := refusal(p.cfg.Denylist.Denylist(), command.Shell)
-	return !denied
+	return !command.Shell.Match(p.cfg.Denylist.Denylist().Entries).Found()
 }

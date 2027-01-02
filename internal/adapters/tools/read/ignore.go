@@ -25,6 +25,7 @@ const (
 )
 
 type ignoreRule struct {
+	start    string
 	parts    []string
 	negated  bool
 	dirOnly  bool
@@ -40,7 +41,10 @@ type ignoreFrame struct {
 	others []int
 	fold   bool
 	parent *ignoreFrame
+	all    bool
 }
+
+var everythingIgnored = &ignoreFrame{all: true}
 
 type latestRule struct {
 	forAny, forFolder int
@@ -67,18 +71,23 @@ func parseIgnoreLine(line string, fold bool) (ignoreRule, bool) {
 		out.negated = true
 		line = line[1:]
 	}
-	if strings.HasSuffix(line, "/") {
-		out.dirOnly = true
-		line = strings.TrimRight(line, "/")
-	}
+	line, out.dirOnly = strings.CutSuffix(line, "/")
 	if line == "" {
 		return ignoreRule{}, false
 	}
 	out.anywhere = !strings.Contains(line, "/")
-	out.parts = strings.Split(strings.TrimPrefix(line, "/"), "/")
+	pattern := strings.TrimPrefix(line, "/")
+	if !out.anywhere {
+		out.start, pattern = cutBeforeAnyDepth(pattern)
+	}
+	if fold {
+		out.start = asciiLower(out.start)
+	}
+	out.parts = strings.Split(pattern, "/")
 	for i, part := range out.parts {
-		if part != anyDepth || out.anywhere {
-			out.parts[i] = oneStar(part)
+		out.parts[i] = oneStar(part)
+		if out.parts[i] == "*" && part != "*" && !out.anywhere {
+			out.parts[i] = anyDepth
 		}
 		if fold {
 			out.parts[i] = foldedPart(out.parts[i])
@@ -86,6 +95,18 @@ func parseIgnoreLine(line string, fold bool) (ignoreRule, bool) {
 	}
 	out.cost = 1 + len(line)/lettersPerTest
 	return out, true
+}
+
+func cutBeforeAnyDepth(pattern string) (start, rest string) {
+	at := strings.IndexAny(pattern, patternChars)
+	if at < 0 || !strings.HasPrefix(pattern[at:], anyDepth) {
+		return "", pattern
+	}
+	after := strings.TrimLeft(pattern[at:], "*")
+	if after != "" && after[0] != '/' {
+		return "", pattern
+	}
+	return pattern[:at], pattern[at:]
 }
 
 func foldedPart(part string) string {
@@ -128,6 +149,9 @@ func escapedAt(line string, i int) bool {
 }
 
 func (f *ignoreFrame) with(dir string, data []byte, fold bool) *ignoreFrame {
+	if f != nil && f.all {
+		return f
+	}
 	rules := parseIgnore(data, fold)
 	if len(rules) == 0 {
 		return f
@@ -171,6 +195,9 @@ func (f *ignoreFrame) ignored(rel string, dir bool) bool {
 
 func (f *ignoreFrame) judge(rel string, dir bool) (ignored bool, tests int) {
 	for frame := f; frame != nil; frame = frame.parent {
+		if frame.all {
+			return true, tests
+		}
 		inner, ok := insideIgnoreDir(frame.dir, rel)
 		if !ok {
 			continue
@@ -204,13 +231,21 @@ func (f *ignoreFrame) lastMatch(rel string, dir bool) (last, tests int) {
 		}
 		rule := f.rules[i]
 		tests += rule.cost
-		if !rule.anywhere {
-			if rule.parts[0] != anyDepth && !globSegment(rule.parts[0], parts[0], f.fold) {
+		tested := parts
+		if rule.start != "" {
+			rest, ok := strings.CutPrefix(rel, rule.start)
+			if !ok {
 				continue
 			}
-			tests += rule.cost * len(parts)
+			tested = strings.Split(rest, "/")
 		}
-		if rule.matches(name, parts, dir, f.fold) {
+		if !rule.anywhere {
+			if rule.parts[0] != anyDepth && !globSegment(rule.parts[0], tested[0], f.fold) {
+				continue
+			}
+			tests += rule.cost * len(tested)
+		}
+		if rule.matches(name, tested, dir, f.fold) {
 			return i + 1, tests
 		}
 	}
@@ -277,6 +312,6 @@ func readIgnore(root *os.Root, name string) ([]byte, bool) {
 	if !info.Mode().IsRegular() {
 		return nil, false
 	}
-	data, skip := load(root, name, false)
+	data, skip := load(root, name, false, maxSearchedBytes)
 	return data, skip != notSkipped
 }

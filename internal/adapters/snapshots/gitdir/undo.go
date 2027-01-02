@@ -17,7 +17,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-var ErrPlanChanged = errors.New("the files changed since /undo showed its plan; run /undo again")
+var ErrPlanChanged = domain.UndoErrorf("the files changed since `/undo` showed its plan; run `/undo` again")
 
 const (
 	absent      = "000000"
@@ -77,7 +77,7 @@ func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]c
 	}
 	for _, modes := range []pathModes{from.modes, to.modes} {
 		for name := range modes {
-			if _, listed := changes[name]; listed || from.modes.of(name) == to.modes.of(name) || from.modes.closed(name) || to.modes.closed(name) {
+			if _, listed := changes[name]; listed || from.modes.of(name) == to.modes.of(name) || from.modes.closed(name) || to.modes.closed(name) || from.modes[name].nested && to.modes[name].nested {
 				continue
 			}
 			comparable, err := inBoth(ctx, g, name, from, to, appeared[name])
@@ -198,7 +198,7 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (plan domain.Un
 	}
 	defer release()
 	defer func() { err = onlyTooLong(err) }()
-	ctx, cancel := withLimit(ctx, 3*takeTimeout+timeFor(r.written))
+	ctx, cancel := withLimit(ctx, 3*domain.SnapshotTimeLimit+timeFor(r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
@@ -228,7 +228,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 		repository, repositoryErr = r.Repository(ctx)
 		repositoryTook = time.Since(started)
 	})
-	snap, err := r.take(ctx, g)
+	snap, err := r.take(ctx, g, knownFiles)
 	wg.Wait()
 	if err != nil {
 		return nil, err
@@ -245,6 +245,9 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 			return nil, err
 		}
 	}
+	if err := w.now.addNewFolders(ctx, g); err != nil {
+		return nil, err
+	}
 	w.origins = w.before.origins()
 	changed, err := r.diff(ctx, g, w.before, w.after)
 	if err != nil {
@@ -256,6 +259,9 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	}
 	different, err := r.diff(ctx, g, w.before, w.now)
 	if err != nil {
+		return nil, err
+	}
+	if err := w.seeIgnored(ctx, p, changed, drifted, different); err != nil {
 		return nil, err
 	}
 	for _, file := range target.Edited {
@@ -712,14 +718,14 @@ func (p *project) splitOccupied(names []string) (free, occupied []string, err er
 
 func notPlanned(err error) error {
 	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
-		return fmt.Errorf("finding out what to undo %s, so Zest stopped; run /undo again", slow.Took())
+		return domain.UndoErrorf("finding out what to undo %s, so Zest stopped; run `/undo` again", slow.Took())
 	}
 	return err
 }
 
 func notChecked(err error) error {
 	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
-		return fmt.Errorf("checking which files went back %s, so Zest stopped; run /undo again to check", slow.Took())
+		return domain.UndoErrorf("checking which files went back %s, so Zest stopped; run `/undo` again to check", slow.Took())
 	}
 	return fmt.Errorf("checking which files went back: %w", err)
 }
@@ -732,7 +738,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, 
 	}
 	defer release()
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
-	ctx, cancel := withLimit(ctx, 4*takeTimeout+timeFor(2*files+r.written))
+	ctx, cancel := withLimit(ctx, 4*domain.SnapshotTimeLimit+timeFor(2*files+r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
@@ -834,12 +840,12 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	written, restoreErr := r.restore(ctx, g, keeper, s.restore, progress)
 	stopped := context.Cause(ctx)
 	if slow, ok := errors.AsType[*domain.TookTooLongError](stopped); ok {
-		stopped = fmt.Errorf("%w, so Zest stopped; what is back stays back, and the next /undo takes back the rest", slow)
+		stopped = domain.UndoErrorf("%w, so Zest stopped; what is back stays back, and the next `/undo` takes back the rest", slow)
 	}
 	var notBack map[string]change
 	var checkErr error
 	if stopped == nil {
-		notBack, checkErr = r.notBack(ctx, g, w.before)
+		notBack, checkErr = r.notBack(ctx, g, p, w, s, written)
 	}
 	diskErr := keeper.record.handToDisk()
 	unsettled, folderErr := keeper.finish()
@@ -903,16 +909,45 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, fewErrors(folderErrs))
 }
 
-func (r *Repo) notBack(ctx context.Context, g *git, before *layout) (map[string]change, error) {
-	snap, err := r.take(ctx, g)
+func (r *Repo) notBack(ctx context.Context, g *git, p *project, w *undoWork, s undoSteps, written map[string]bool) (map[string]change, error) {
+	if err := r.indexRestored(ctx, g, w.before, written); err != nil {
+		return nil, err
+	}
+	snap, err := r.take(ctx, g, knownFiles)
 	if err != nil {
 		return nil, err
 	}
+	r.written = 0
 	final, err := r.layoutOf(ctx, g, snap.id)
 	if err != nil {
 		return nil, err
 	}
-	return r.diff(ctx, g, before, final)
+	changes, err := r.diff(ctx, g, w.before, final)
+	if err != nil {
+		return nil, err
+	}
+	p.forget()
+	var unlisted []string
+	for _, name := range s.restore {
+		if changes[name].newMode == absent {
+			unlisted = append(unlisted, name)
+		}
+	}
+	back, err := w.stillAs(ctx, p, w.before, unlisted)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range back {
+		delete(changes, name)
+	}
+	for _, name := range s.remove {
+		if there, err := p.stillThere(name); err != nil {
+			return nil, err
+		} else if _, listed := changes[name]; there && !listed {
+			changes[name] = change{oldMode: absent}
+		}
+	}
+	return changes, nil
 }
 
 func (k *folderKeeper) remove(ctx context.Context, names []string, progress *undoProgress) (removed map[string]bool, err error) {

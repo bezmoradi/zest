@@ -1,6 +1,6 @@
 scenarios:
   - id: ext-106-tui
-    name: "in the terminal UI zest.user show draws a ⚑ line and ask draws a dialog titled Question from the extension x with numbered choices and no y or n keys; a number answers with that choice, typed text and Enter answer a free-text question, Esc answers cancelled, and waiting longer than twice the extension's 2-second timeout doesn't time the request out"
+    name: "in the terminal UI zest.user show draws a ⚑ line and ask draws a dialog titled Question from the extension x with numbered choices and no y or n keys; a number answers with that choice, typed text and Enter answer, where one Backspace takes a joined emoji whole, a free-text question, Esc answers cancelled, and waiting longer than twice the extension's 2-second timeout doesn't time the request out"
     steps:
       - id: answer
         do: anthropic.respond
@@ -32,7 +32,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["⚑ x: Shown for ${run.id}", "Question from the extension x", "Which workspace for ${run.id}?", "1  staging", "2  production", "1-2 choose · Esc don't answer · Ctrl+C stop"] }
-          excludes: { $.stdout_text: ["y or Enter", "n or Esc"] }
+          excludes: { $.stdout_text: ["Y or Enter", "N or Esc"] }
       - id: choose
         do: zest.run
         wait: 5s
@@ -47,7 +47,7 @@ scenarios:
           contains: { $.stdout_text: ["⚑ x asked: Which workspace for ${run.id}? → production", "Your name for ${run.id}?", "Enter answer · Esc don't answer · Ctrl+C stop"] }
       - id: type
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "Ada ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: typed
@@ -57,6 +57,24 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "> Ada ${run.id}" }
+      - id: joined
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "👩\u200d💻"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: joined-typed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["> Ada ${run.id}👩"] } }
+      - id: joined-back
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: joined-cut
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["> Ada ${run.id}▏"] } }
       - id: enter
         do: zest.run
         wait: 600ms
@@ -71,7 +89,7 @@ scenarios:
           contains: { $.stdout_text: ["⚑ x asked: Your name for ${run.id}? → Ada ${run.id}", "Skip this for ${run.id}?", "1 choose · Esc don't answer"] }
       - id: esc
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
         expect: { equal: { $.exit_code: 0 } }
       - id: done
@@ -127,7 +145,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           contains: { $.stdout_text: ["⚑ x: Shown for ${run.id}", "Question from the extension x: Which workspace for ${run.id}?", "  1  staging", "  2  production", "Answer with a number from 1 to 2, then Enter:"] }
-          excludes: { $.stdout_text: ["[y]es", "[n]o"] }
+          excludes: { $.stdout_text: ["[Y]es", "[N]o"] }
       - id: wrong
         do: zest.stdin
         on: tty
@@ -143,7 +161,6 @@ scenarios:
       - id: right
         do: zest.stdin
         on: tty
-        wait: 1s
         with: { text: "1\n" }
         expect: { equal: { $.bytes: 2 } }
       - id: exited
@@ -316,7 +333,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: unasked
@@ -370,7 +386,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks
@@ -387,7 +402,7 @@ scenarios:
         expect: { matches: { $.text: "(?s).*\\nzest: waiting for your answer on the terminal\\n" } }
       - id: reply
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "this one"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: reply-enter

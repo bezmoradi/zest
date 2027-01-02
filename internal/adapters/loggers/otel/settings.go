@@ -32,11 +32,21 @@ const (
 
 var endpointVariables = []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint}
 
-var HeaderVariables = []string{
+var headerVariables = []string{
 	envHeaders,
 	"OTEL_EXPORTER_OTLP_TRACES_HEADERS",
 	"OTEL_EXPORTER_OTLP_METRICS_HEADERS",
 	"OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+}
+
+func SecretVariables(getenv func(string) string) []string {
+	names := slices.Clone(headerVariables)
+	for _, name := range endpointVariables {
+		if strings.ContainsAny(getenv(name), "@?#") {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 type SettingError string

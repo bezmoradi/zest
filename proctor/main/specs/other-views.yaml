@@ -1,0 +1,1146 @@
+scenarios:
+  - id: ov-01-a-view
+    name: "an extension of the kind view draws a command's result below Zest's own line for it, with the flag in front of every row, also in a narrow window; a tool it doesn't name, the original behind Ctrl+O, what the model reads and a session opened again stay as they are without it"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "read", "input": {"path": "f.txt"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo first-line; exit 3"}}}}, {"anthropic": {"text": "Seen for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov01-${run.id}/f.txt", "file-words"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "ov01-${run.id}/f.txt"}
+        expect: {"equal": {"$.text": "file-words"}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov01-${run.id}/view.txt", "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"tool\", \"values\": [{\"text\": \"{tool}\"}, {\"text\": \"{state} {exit_code}\", \"role\": \"warning\"}]}, {\"name\": \"asked\", \"values\": [{\"text\": \"{input}\"}]}, {\"text\": [{\"text\": \"a longer text about the result, which a narrow window has to break into more than one row of its own\", \"role\": \"muted\"}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "project", "path": "ov01-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"tool\", \"values\": [{\"text\": \"{tool}\"}, {\"text\": \"{state} {exit_code}\", \"role\": \"warning\"}]}, {\"name\": \"asked\", \"values\": [{\"text\": \"{input}\"}]}, {\"text\": [{\"text\": \"a longer text about the result, which a narrow window has to break into more than one row of its own\", \"role\": \"muted\"}]}]}}"}}
+      - id: add
+        do: zest.run
+        with: {"command": "wx", "args": ["ov01add-${run.id}", "add", "wasm:draws", "--name", "p", "--view", "bash,read", "--answer", "--grant=files.read:{project}", "--grant=http:127.0.0.1", "--grant=clock"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The view gets: the folder, what each call of bash and read asks for, and its result as the model reads it, without your API keys.\nThe look of answers gets: the folder, whether the screen is light or dark, and no word of an answer.\nAdded extension p to ", "  kinds      view (bash, read), answer\n"]}}
+      - id: added
+        do: files.read
+        with: {"root": "state", "path": "wx/ov01add-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"bash\", \"read\"] }\nanswer = {}"]}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov01-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov01-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"bash\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov01-${run.id}", "110", "40", "ov01-${run.id}", "ov01-${run.id}", "--config=../../zest-home/wx/ov01-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov01-${run.id}", "Run it for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.messages[4].content[0].type": "tool_result"}, "contains": {"$.entries[2].body.messages[4].content[0].content": "first-line"}, "excludes": {"$.entries[2].body.messages[4].content[0].content": "a longer text"}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "► echo first-line; exit 3\n  ↳ exit 3\n  ⚑ tool    bash                      failed 3\n  ⚑ asked   echo first-line; exit 3\n  ⚑ a longer text about the result", "read f.txt", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["    first-line"]}}
+      - id: narrow
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "ov01-${run.id}", "50", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: broken
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ⚑ a longer text about", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s).*  ⚑ a longer text about [^\n]*\n  ⚑ [^\n]*\n  ⚑ [^\n]*\n.*"}}
+      - id: original
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov01-${run.id}", "C-o"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shows
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exit code: 3"]}, "matches": {"$.stdout_text": "(?s).*exit code: 3[^⚑]*first-line[^⚑]*Esc to close[^⚑]*"}}
+      - id: off
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "ov01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov01-${run.id}", "110", "40", "ov01-${run.id}", "ov01-${run.id}", "--config=../../zest-home/wx/ov01-${run.id}/config.toml", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-look
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Seen for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["⚑", "a longer text"]}}
+
+  - id: ov-02-views-that-fail
+    name: "a view that hangs, fails, answers with 1 MB or gives no record gives Zest's own look, said once, and a late answer changes nothing afterwards; three in a row stop it until /reload, and /extensions shows why; texts with escapes, a right-to-left override and wide letters neither color nor move a row"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-0; exit 3"}}}}, {"anthropic": {"text": "Said 0 for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-1; exit 3"}}}}, {"anthropic": {"text": "Said 1 for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-2; exit 3"}}}}, {"anthropic": {"text": "Said 2 for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-3; exit 3"}}}}, {"anthropic": {"text": "Said 3 for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-4; exit 3"}}}}, {"anthropic": {"text": "Said 4 for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo out-5; exit 3"}}}}, {"anthropic": {"text": "Said 5 for ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo out-6; exit 3"}}}]}}, {"anthropic": {"text": "Said 6 for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: hostile
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"NOT \\u001b[31mred‮\", \"values\": [{\"text\": \"宽宽宽 \\u001b]0;title\\u0007\"}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hostile-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"NOT \\u001b[31mred‮\", \"values\": [{\"text\": \"宽宽宽 \\u001b]0;title\\u0007\"}]}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov02-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov02-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"bash\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov02-${run.id}", "110", "80", "ov02-${run.id}", "ov02-${run.id}", "--config=../../zest-home/wx/ov02-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-0
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 0"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-0-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-0
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 0 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n  ⚑ NOT "]}, "excludes": {"$.stdout_text": ["    out-0"]}}
+      - id: colors
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["ov02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["NOT"]}, "excludes": {"$.stdout_text": ["\u001b[31mred"]}}
+      - id: hangs
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "#sleep 2\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"late-words\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hangs-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "#sleep 2\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"late-words\"}]}}"}}
+      - id: ask-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-1-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 1 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n    out-1\n", "! the view of a result by the extension p failed: it took longer than 200ms."]}}
+      - id: not-late
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        consistently: { for: 3s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    out-1\n"]}, "excludes": {"$.stdout_text": ["late-words"]}}
+      - id: fails
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "#fail on-purpose"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fails-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "#fail on-purpose"}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 2 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n    out-2\n"]}, "excludes": {"$.stdout_text": ["on-purpose"]}}
+      - id: long
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "#long\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{long}\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "#long\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{long}\"}]}}"}}
+      - id: ask-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 3"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 3 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n    out-3\n"]}, "excludes": {"$.stdout_text": ["xxxxxxxx"]}}
+      - id: good
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"good-words\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: good-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"good-words\"}]}}"}}
+      - id: ask-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 4"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-4-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 4 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n    out-4\n"]}, "excludes": {"$.stdout_text": ["good-words"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "/extensions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add an extension"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: why
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["view stopped: ", "ran 4 times"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸"]}}
+      - id: close-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 5"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-5-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 5 for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n", "  ↳ exit 3\n  ⚑ good-words\n"]}, "excludes": {"$.stdout_text": ["    out-5"]}}
+      - id: empty
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov02-${run.id}/view.txt", "{\"abi\": 1, \"view\": {\"records\": []}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: empty-there
+        do: files.read
+        with: {"root": "project", "path": "ov02-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"view\": {\"records\": []}}"}}
+      - id: ask-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov02-${run.id}", "Go 6"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-6-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: turn-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Said 6 for ${run.id}.", "  ↳ exit 3\n    out-6\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 14, "$.unmatched": 0}}
+
+  - id: ov-03-what-a-view-may-do
+    name: "a view can't reach the network in read-only mode or open a file that would need a question, draws nothing in an approval question, and runs neither with zest --clean nor with --print; a config that lets it draw an edit, an unknown tool or one tool twice is refused, and so is a module that changed"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "read", "input": {"path": "f.txt"}}}}, {"anthropic": {"text": "Closed for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo one-${run.id}"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo two-${run.id}"}}}}, {"anthropic": {"text": "Asked for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo three-${run.id}"}}}}, {"anthropic": {"text": "Clean for ${run.id}."}}, {"anthropic": {"tool_use": {"name": "read", "input": {"path": "f.txt"}}}}, {"anthropic": {"text": "Printed for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov03-${run.id}/f.txt", "file-words"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "ov03-${run.id}/f.txt"}
+        expect: {"equal": {"$.text": "file-words"}}
+      - id: door
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov03-${run.id}/view.txt", "#http {\"method\":\"GET\",\"url\":\"http://127.0.0.1:9/\"}\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{door}\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: door-there
+        do: files.read
+        with: {"root": "project", "path": "ov03-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "#http {\"method\":\"GET\",\"url\":\"http://127.0.0.1:9/\"}\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{door}\"}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\", \"read\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"bash\", \"read\"] }"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov03-${run.id}", "300", "40", "ov03-${run.id}", "ov03-${run.id}", "--config=../../zest-home/wx/ov03-${run.id}/config.toml", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov03-${run.id}", "Read for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Closed for ${run.id}.", "read f.txt", "  ⚑ {", "\"code\":\"read_only\"", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: off
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "ov03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: secret
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov03-${run.id}/.env", "TOKEN=never-shown"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: secret-there
+        do: files.read
+        with: {"root": "project", "path": "ov03-${run.id}/.env"}
+        expect: {"equal": {"$.text": "TOKEN=never-shown"}}
+      - id: reads
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov03-${run.id}/view.txt", "#read .env\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{door}\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reads-there
+        do: files.read
+        with: {"root": "project", "path": "ov03-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "#read .env\n{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"{door}\"}]}}"}}
+      - id: asks
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov03-${run.id}", "300", "40", "ov03-${run.id}", "ov03-${run.id}", "--config=../../zest-home/wx/ov03-${run.id}/config.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov03-${run.id}", "Ask for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["► echo one-${run.id}", "Y or Enter run"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: allow
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["► echo two-${run.id}", "Y or Enter run", "⚑ ", "ermission denied"]}, "excludes": {"$.stdout_text": ["never-shown"]}, "matches": {"$.stdout_text": "(?s).*⚑ .*► echo two-[^⚑]*"}}
+      - id: allow-2
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Asked for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["never-shown"]}}
+      - id: off-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "ov03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clean
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov03-${run.id}", "110", "40", "ov03-${run.id}", "ov03-${run.id}", "--config=../../zest-home/wx/ov03-${run.id}/config.toml", "--clean"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov03-${run.id}", "Clean for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["► echo three-${run.id}", "Y or Enter run"]}}
+      - id: allow-3
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "ov03-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleaned
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Clean for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: off-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "ov03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: print
+        do: zest.run
+        with: {"command": "wx-print", "args": ["ov03-${run.id}", "run:project/ov03-${run.id}", "--autopilot", "Print for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Printed for ${run.id}."]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: bad-0
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-0-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"edit\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-0-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-0-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"edit\"] }"]}}
+      - id: refused-0
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-0-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["view names the tool edit, whose results only Zest draws"]}}
+      - id: bad-1
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-1-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"nope\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-1-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-1-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"nope\"] }"]}}
+      - id: refused-1
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-1-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["which isn't a tool there is"]}}
+      - id: bad-2
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-2-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"explore\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-2-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-2-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"explore\"] }"]}}
+      - id: refused-2
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-2-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["whose results only Zest draws"]}}
+      - id: bad-3
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-3-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\", \"bash\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-3-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-3-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"bash\", \"bash\"] }"]}}
+      - id: refused-3
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-3-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["names \"bash\" twice"]}}
+      - id: bad-4
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-4-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"web_search\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-4-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-4-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"web_search\"] }"]}}
+      - id: refused-4
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-4-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["view names the tool web_search, whose results only Zest draws"]}}
+      - id: bad-5
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-5-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"x_nope__foo\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: bad-5-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-5-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"x_nope__foo\"] }"]}}
+      - id: refused-5
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-5-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": ["view names the tool x_nope__foo, which isn't a tool there is"]}}
+      - id: own-tool
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-6-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"x_p__foo\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-tool-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-6-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = { tools = [\"x_p__foo\"] }"]}}
+      - id: taken
+        do: zest.run
+        with: {"command": "wx-check", "args": ["ov03-6-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["is valid."]}}
+      - id: changed
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov03-${run.id}", "p", "wasm:draws", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\", \"read\"] }"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov03-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = "]}}
+      - id: start-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov03-${run.id}", "160", "30", "ov03-${run.id}", "ov03-${run.id}", "--config=../../zest-home/wx/ov03-${run.id}/config.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: not-run
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["changed since"]}, "excludes": {"$.stdout_text": ["⚑"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 9, "$.unmatched": 0}}
+
+  - id: ov-04-the-look-of-answers
+    name: "an extension of the kind answer gives patterns for the parts of answers, which Zest asks for once at the start and fills itself, numbers of lists included; what a theme file says about a part wins over it; a pattern without a slot and one for a part that isn't the extension's give Zest's own look and a message"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "# Heading words\n\n- bullet words\n\n1. first words\n2. second words\n\nEnd of first ${run.id}."}}, {"anthropic": {"text": "# Heading words\n\n- bullet words\n\n1. first words\n2. second words\n\nEnd of second ${run.id}."}}, {"anthropic": {"text": "# Heading words\n\n- bullet words\n\n1. first words\n2. second words\n\nEnd of third ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov04-${run.id}/answer.txt", "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"mark\": \"§\", \"ascii\": \"#\", \"role\": \"active\"}, {\"slot\": \"words\", \"role\": \"active\", \"bold\": true}]}]}, {\"kind\": \"bullet\", \"rows\": [{\"pieces\": [{\"mark\": \"→\", \"ascii\": \"-\", \"role\": \"good\"}, {\"slot\": \"blocks\"}]}]}, {\"kind\": \"numbered\", \"rows\": [{\"pieces\": [{\"slot\": \"number\", \"role\": \"active\"}, {\"slot\": \"blocks\"}]}]}, {\"kind\": \"strong\", \"rows\": [{\"pieces\": [{\"slot\": \"words\", \"role\": \"active\"}]}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "project", "path": "ov04-${run.id}/answer.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"mark\": \"§\", \"ascii\": \"#\", \"role\": \"active\"}, {\"slot\": \"words\", \"role\": \"active\", \"bold\": true}]}]}, {\"kind\": \"bullet\", \"rows\": [{\"pieces\": [{\"mark\": \"→\", \"ascii\": \"-\", \"role\": \"good\"}, {\"slot\": \"blocks\"}]}]}, {\"kind\": \"numbered\", \"rows\": [{\"pieces\": [{\"slot\": \"number\", \"role\": \"active\"}, {\"slot\": \"blocks\"}]}]}, {\"kind\": \"strong\", \"rows\": [{\"pieces\": [{\"slot\": \"words\", \"role\": \"active\"}]}]}]}}"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov04-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nanswer = {}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov04-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["answer = {}"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov04-${run.id}", "110", "80", "ov04-${run.id}", "ov04-${run.id}", "--config=../../zest-home/wx/ov04-${run.id}/config.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "/extensions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add an extension"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked-once
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["ran 1 time ", "used the network 0 times"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸"]}}
+      - id: close-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "Go one"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drawn
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["§ Heading words\n", "→ bullet words\n", "1. first words\n", "2. second words\n", "End of first ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["•"]}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ov04-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"role\": \"good\"}}, \"marks\": {\"bullet\": {\"mark\": \"★\", \"ascii\": \"*\"}}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ov04-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"role\": \"good\"}}, \"marks\": {\"bullet\": {\"mark\": \"★\", \"ascii\": \"*\"}}}"}}
+      - id: pick
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "/theme mine"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pick-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: where
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["save as the default"]}}
+      - id: save
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["mine", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "Go two"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: themed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["★ bullet words\n", "End of second ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: wrong
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov04-${run.id}/answer.txt", "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"mark\": \"§\"}]}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wrong-there
+        do: files.read
+        with: {"root": "project", "path": "ov04-${run.id}/answer.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"mark\": \"§\"}]}]}]}}"}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["! the look of answers by the extension p failed: ", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "Go three"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-look
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["★ bullet words\n", "End of third ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: others
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov04-${run.id}/answer.txt", "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"prompt\", \"rows\": [{\"pieces\": [{\"slot\": \"words\"}]}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: others-there
+        do: files.read
+        with: {"root": "project", "path": "ov04-${run.id}/answer.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"prompt\", \"rows\": [{\"pieces\": [{\"slot\": \"words\"}]}]}]}}"}}
+      - id: reload-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["no element of an answer is called \"prompt\"", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: alone
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov04-${run.id}/answer.txt", "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"ascii\": \"#\", \"slot\": \"words\"}]}]}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: alone-there
+        do: files.read
+        with: {"root": "project", "path": "ov04-${run.id}/answer.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"answer\": {\"elements\": [{\"kind\": \"heading\", \"rows\": [{\"pieces\": [{\"ascii\": \"#\", \"slot\": \"words\"}]}]}]}}"}}
+      - id: reload-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov04-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-3-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the ascii sign \"#\" stands in for no mark", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: ov-05-a-view-beside-the-builder
+    name: "while the builder and the main model both read several files at once, the main model's results are drawn by the view and the builder's keep Zest's own look, and the session goes on"
+    steps:
+      - id: main-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/main-0.txt", "words of main 0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-0-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/main-0.txt"}
+        expect: {"equal": {"$.text": "words of main 0\n"}}
+      - id: main-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/main-1.txt", "words of main 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-1-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/main-1.txt"}
+        expect: {"equal": {"$.text": "words of main 1\n"}}
+      - id: main-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/main-2.txt", "words of main 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-2-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/main-2.txt"}
+        expect: {"equal": {"$.text": "words of main 2\n"}}
+      - id: main-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/main-3.txt", "words of main 3\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-3-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/main-3.txt"}
+        expect: {"equal": {"$.text": "words of main 3\n"}}
+      - id: main-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/main-4.txt", "words of main 4\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main-4-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/main-4.txt"}
+        expect: {"equal": {"$.text": "words of main 4\n"}}
+      - id: work-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/work-0.txt", "words of work 0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-0-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/work-0.txt"}
+        expect: {"equal": {"$.text": "words of work 0\n"}}
+      - id: work-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/work-1.txt", "words of work 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-1-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/work-1.txt"}
+        expect: {"equal": {"$.text": "words of work 1\n"}}
+      - id: work-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/work-2.txt", "words of work 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-2-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/work-2.txt"}
+        expect: {"equal": {"$.text": "words of work 2\n"}}
+      - id: work-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/work-3.txt", "words of work 3\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-3-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/work-3.txt"}
+        expect: {"equal": {"$.text": "words of work 3\n"}}
+      - id: work-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov05-${run.id}/work-4.txt", "words of work 4\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-4-there
+        do: files.read
+        with: {"root": "project", "path": "ov05-${run.id}/work-4.txt"}
+        expect: {"equal": {"$.text": "words of work 4\n"}}
+      - id: answer-builder
+        do: anthropic.respond
+        as: answer_builder
+        with: {"route": "builder", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "work-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-4.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "work-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-4.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "work-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "work-4.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "read"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"text": "Reported."}}]}
+        expect: {"equal": {"$.active": true}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "build", "input": {"task": "Read ov05-${run.id}", "tasks": [{"id": "1", "task": "Read ov05-${run.id}", "done_when": "it is read, beside"}]}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "main-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-4.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "main-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-4.txt"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "main-0.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-1.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-2.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-3.txt"}}}, {"tool_use": {"name": "read", "input": {"path": "main-4.txt"}}}]}}, {"anthropic": {"text": "Looked for ${run.id}."}}, {"anthropic": {"text": "Finished for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov05-${run.id}", "p", "wasm:view-rests", "pin", "grants = [\"clock\"]\nview = { tools = [\"read\"] }\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov05-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov05-${run.id}", "140", "120", "ov05-${run.id}", "ov05-${run.id}", "--config=../../zest-home/wx/ov05-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov05-${run.id}", "Read for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: finished
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov05-${run.id}"]}
+        eventually: { within: 40s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Looked for ${run.id}.", "Finished for ${run.id}.", "read main-4.txt, lines 1-1 of 1\n", "\n  ⚑ rested\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["Caught panic"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read work-4.txt, lines 1-1 of 1\n"]}, "matches": {"$.stdout_text": "(?s).*The builder's work · finished[^⚑]*read work-4\\.txt, lines 1-1 of 1\\n[^⚑]*"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0}}
+      - id: builder-sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "builder"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+
+  - id: ov-06-several-views-at-once
+    name: "twenty-four results of one answer that are drawn in turn are no failure of the view, though together they take longer than one may: nothing is said, and the view isn't stopped"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "project/ov06-${run.id}/f.txt", "%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n%01000d\\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "ov06-${run.id}/f.txt"}
+        expect: {"contains": {"$.text": "0000"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 1, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 2, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 3, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 4, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 5, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 6, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 7, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 8, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 9, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 10, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 11, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 12, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 13, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 14, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 15, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 16, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 17, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 18, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 19, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 20, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 21, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 22, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 23, "limit": 24}}}, {"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 24, "limit": 24}}}]}}, {"anthropic": {"text": "All for ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "read", "input": {"path": "f.txt", "offset": 25, "limit": 24}}}]}}, {"anthropic": {"text": "One for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov06-${run.id}", "p", "wasm:view-rests", "pin", "grants = [\"clock\"]\nview = { tools = [\"read\"] }\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov06-${run.id}", "110", "120", "ov06-${run.id}", "ov06-${run.id}", "--config=../../zest-home/wx/ov06-${run.id}/config.toml"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov06-${run.id}", "Read all for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: all
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["All for ${run.id}.", "read f.txt, lines 24-47 of 60", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["failed:"]}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov06-${run.id}", "Read one for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["failed:"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov06-${run.id}", "/extensions"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Add an extension"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov06-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: not-stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Results", "ran "]}, "excludes": {"$.stdout_text": ["stopped", "failed"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: ov-07-the-first-of-two-views
+    name: "of two extensions that draw the same tool the first one in the config file draws it, and a result too large for the first isn't given to the second"
+    steps:
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ov07-${run.id}/view.txt", "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"from-first\"}]}}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "project", "path": "ov07-${run.id}/view.txt"}
+        expect: {"equal": {"$.text": "{\"abi\": 1, \"view\": {\"records\": [{\"name\": \"from-first\"}]}}"}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo small"}}}]}}, {"anthropic": {"text": "Small for ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "printf '%070000d\\n' 7"}}}]}}, {"anthropic": {"text": "Large for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ov07-${run.id}", "p", "wasm:draws", "pin", "grants = [\"files.read:{project}\", \"http:127.0.0.1\", \"clock\"]\nview = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:view-rests@\ngrants = [\"clock\"]\nview = { tools = [\"bash\"] }\n\n[shell]\nmax_output_bytes = 200000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ov07-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["view = "]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ov07-${run.id}", "110", "60", "ov07-${run.id}", "ov07-${run.id}", "--config=../../zest-home/wx/ov07-${run.id}/config.toml", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov07-${run.id}", "Small ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: small
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Small for ${run.id}.", "  ⚑ from-first\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["rested"]}}
+      - id: ask-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "ov07-${run.id}", "Large ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-2-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ov07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: large
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ov07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Large for ${run.id}.", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["rested", "failed:"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}

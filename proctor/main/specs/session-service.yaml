@@ -24,7 +24,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":7,"type":"header","session_id":"${sid}",.*"shell_runner":"local",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":8,"type":"header","session_id":"${sid}",.*"shell_runner":"local",.*' }
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
@@ -38,7 +38,7 @@ scenarios:
           equal:
             $.exit_code: 2
             $.stdout_text: ""
-            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so --isolate can't be used to resume it; start Zest without --isolate to resume it\n"
+            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so `--isolate` can't be used to resume it; start Zest without `--isolate` to resume it\n"
       - id: unchanged
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -88,7 +88,7 @@ scenarios:
           equal:
             $.exit_code: 2
             $.stdout_text: ""
-            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so shell.runner = \"container\" can't be used to resume it; start Zest with --isolate=false to resume it\n"
+            $.stderr_text: "zest: session ${sid} uses the runner local, and a session's runner is fixed, so shell.runner = \"container\" can't be used to resume it; start Zest with `--isolate=false` to resume it\n"
       - id: unchanged
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -119,7 +119,7 @@ scenarios:
           args:
             - write
             - "zest-home/sessions/ses03-${run.id}.jsonl"
-            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses03-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses03-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses03.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses03.\"}\n"
+            - "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses03-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses03-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses03.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses03.\"}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
@@ -138,7 +138,7 @@ scenarios:
           equal:
             $.exit_code: 2
             $.stdout_text: ""
-            $.stderr_text: "zest: session ses03-${run.id} uses the runner container, and a session's runner is fixed, so shell.runner = \"local\" can't be used to resume it; start Zest with --isolate to resume it\n"
+            $.stderr_text: "zest: session ses03-${run.id} uses the runner container, and a session's runner is fixed, so shell.runner = \"local\" can't be used to resume it; start Zest with `--isolate` to resume it\n"
       - id: unchanged
         do: files.read
         with: { root: state, path: "sessions/ses03-${run.id}.jsonl" }
@@ -180,7 +180,7 @@ scenarios:
           args:
             - write
             - "zest-home/sessions/ses04-${run.id}.jsonl"
-            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses04-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses04.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses04.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Earlier answer for ses04.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:02Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
+            - "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses04-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses04.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses04.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Earlier answer for ses04.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:02Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
@@ -198,7 +198,7 @@ scenarios:
           equal:
             $.exit_code: 2
             $.stdout_text: ""
-            $.stderr_text: "zest: session ses04-${run.id} uses the runner local, and a session's runner is fixed, so --isolate can't be used to resume it; start Zest without --isolate to resume it\n"
+            $.stderr_text: "zest: session ses04-${run.id} uses the runner local, and a session's runner is fixed, so `--isolate` can't be used to resume it; start Zest without `--isolate` to resume it\n"
       - id: refused-sent-nothing
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -223,7 +223,7 @@ scenarios:
           length: { "$.entries[0].body.messages": 3 }
 
   - id: ses-05-ui-resume-other-runner
-    name: in the terminal UI, /resume of a session whose header records another runner says why it can't, and the UI keeps its own session and sends nothing
+    name: in the terminal UI, picking a session in /sessions whose header records another runner says why it can't, and the UI keeps its own session and sends nothing
     steps:
       - id: answer
         do: anthropic.respond
@@ -234,65 +234,103 @@ scenarios:
             - { anthropic: { text: "Never asked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: project-path
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: journal
         do: zest.run
         with:
           command: fixture
           args:
             - write
-            - "zest-home/sessions/ses05-${run.id}.jsonl"
-            - "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses05-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses05-${run.id}\",\"model\":\"claude-opus-5-6\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses05.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses05.\"}\n"
+            - "zest-home/keys/ses05-${run.id}/sessions/ses05-${run.id}.jsonl"
+            - "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses05-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${project}\",\"model\":\"claude-opus-5-6\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses05.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses05.\"}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
-        with: { command: fixture, args: [mode, "zest-home/sessions/ses05-${run.id}.jsonl", "0600"] }
+        with: { command: fixture, args: [mode, "zest-home/keys/ses05-${run.id}/sessions/ses05-${run.id}.jsonl", "0600"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: before
         do: files.read
-        with: { root: state, path: "sessions/ses05-${run.id}.jsonl" }
+        with: { root: state, path: "keys/ses05-${run.id}/sessions/ses05-${run.id}.jsonl" }
         expect:
           equal: { $.exists: true }
         save: { sum: $.sha256 }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "ses05-${run.id}", "200", "50", "ses05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["ses05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          contains: { $.stdout_text: Opus 5.6 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "Opus 5.6"] }
       - id: resume
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/resume ses05-${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "ses05-${run.id}", /sessions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "ses05-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-list
+        do: zest.run
+        with: { command: tmux-screen, args: ["ses05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  ↑↓ to move · type to filter · Enter to switch " }
+      - id: resume-part
+        do: zest.run
+        with: { command: tmux, args: [type, "ses05-${run.id}", "ses05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["ses05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  filter: …-ui-resume-other-runner +· [^\n]*\n  ▸ ses05-${run.id} .*' }
+      - id: resume-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "ses05-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: refused-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["ses05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*session ses05-${run.id} uses the runner.*container.*fixed.*isolate.*' }
-          excludes: { $.stdout_text: [Fixture prompt for ses05., "couldn't resume ses05"] }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          matches: { $.stdout_text: '(?s).*session ses05-${run.id} uses the runner[^\n]*container[^\n]*fixed.*isolate.*' }
+          excludes: { $.stdout_text: ["◆ Fixture", "couldn't resume ses05"] }
       - id: exit
-        do: zest.stdin
-        on: zest
-        wait: 500ms
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "ses05-${run.id}", /exit] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "ses05-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["ses05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nexited=1\n", "\nexit-code=0\n"] }
       - id: unchanged
         do: files.read
-        with: { root: state, path: "sessions/ses05-${run.id}.jsonl" }
+        with: { root: state, path: "keys/ses05-${run.id}/sessions/ses05-${run.id}.jsonl" }
         expect:
           equal: { $.exists: true, $.sha256: "${sum}" }
       - id: nothing-sent

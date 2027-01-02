@@ -147,7 +147,7 @@ tables:
           contains: { $.stdout_text: ["x_x__run", "net.connect:127.0.0.1"] }
       - id: allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: [type, "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: waiting

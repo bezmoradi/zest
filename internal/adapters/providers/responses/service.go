@@ -3,6 +3,7 @@ package responses
 import (
 	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -18,7 +19,7 @@ type Service struct {
 	BaseURLEnv     string
 	Efforts        []string
 	Images         domain.ImageLimits
-	Models         []wire.ModelChoice
+	Models         []domain.ModelChoice
 
 	keyPath     string
 	searchTool  string
@@ -37,13 +38,13 @@ type Service struct {
 	explain            func(e apiError) (kind domain.ErrorKind, message string, ok bool)
 	systemInstructions bool
 	noToolChoice       bool
+	ownServer          bool
 	countsCuts         bool
 	signIn             string
 	searchRefusal      func(message string) (notice string)
-	readAddress        func(value string) string
 	checkAddress       func(base string) error
-	prepare            func(ctx context.Context, a *Adapter, model string) (Model, *domain.ProviderError)
-	installed          func(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error)
+	offered            func(ctx context.Context, a *Adapter) ([]domain.ModelChoice, error)
+	names              func(model string) bool
 	shows              func(ctx context.Context, a *Adapter, model string) (Model, bool, error)
 }
 
@@ -55,8 +56,12 @@ func (s *Service) ListsModels() bool {
 	return s.facts == nil
 }
 
+func (s *Service) Owns(model string) bool {
+	return s.names != nil && s.names(model)
+}
+
 func (s *Service) DecodeSettings(table map[string]any, getenv func(string) string) (wire.Settings, error) {
-	return wire.SettingsReader{Provider: s.Name, APIKeyEnv: s.APIKeyEnv, BaseURL: s.DefaultBaseURL, BaseURLEnv: s.BaseURLEnv, ReadBaseURLEnv: s.readAddress, CheckBaseURL: s.addressCheck(), Efforts: s.Efforts}.Read(table, getenv)
+	return wire.SettingsReader{Provider: s.Name, APIKeyEnv: s.APIKeyEnv, BaseURL: s.DefaultBaseURL, BaseURLEnv: s.BaseURLEnv, CheckBaseURL: s.addressCheck(), Efforts: s.Efforts, SilenceTimeout: s.silence, OwnServer: s.ownServer}.Read(table, getenv)
 }
 
 func (s *Service) addressCheck() func(base string) error {
@@ -66,8 +71,13 @@ func (s *Service) addressCheck() func(base string) error {
 	return checkBaseURL
 }
 
-func (s *Service) NeedsKey() bool {
-	return s.APIKeyEnv != ""
+func (s *Service) at(endpoint string) *Service {
+	if !s.ownServer {
+		return s
+	}
+	here := *s
+	here.origin = s.Name + " at " + strings.TrimSuffix(endpoint, responsesPath)
+	return &here
 }
 
 func checkBaseURL(base string) error {

@@ -17,13 +17,11 @@ import (
 )
 
 const (
-	autopilotUsage        = "run commands and edits without asking (risky ones ask)"
-	readOnlyUsage         = "let the model run no command and edit none of your files"
-	readOnlyFormat        = "read-only mode is on (%s): no commands, no file changes"
-	autopilotFlagNotice   = "--" + permission.AutopilotOnNotice
-	autopilotConfigNotice = permission.AutopilotOnNotice + " (config file)"
-	autopilotHomeNotice   = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
-	homeFolderNotice      = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and /undo has no snapshots. Start Zest in a project folder"
+	autopilotUsage      = "run commands and edits unasked, except your ask list"
+	readOnlyUsage       = "let the model run no command and edit none of your files"
+	readOnlyFormat      = "read-only mode is on%s: no commands, no file changes"
+	autopilotFlagNotice = "`--autopilot` is on"
+	homeFolderNotice    = "this folder is your home folder or holds it: reads and searches ask here while autopilot is off, and `/undo` has no snapshots. Start Zest in a project folder"
 )
 
 func flagOrConfig(flag, set, configured bool) bool {
@@ -33,35 +31,20 @@ func flagOrConfig(flag, set, configured bool) bool {
 	return configured
 }
 
-func autopilotAt(auto, set, home bool) (bool, string, error) {
-	if auto && home && set {
-		return false, "", autopilotRefused()
-	}
-	on, notice := configuredAutopilot(auto, home)
-	return on, notice, nil
-}
-
-func configuredAutopilot(on, home bool) (bool, string) {
-	if on && home {
-		return false, autopilotHomeNotice
-	}
-	return on, ""
-}
-
 func autopilotNotice(set bool) string {
 	if set {
 		return autopilotFlagNotice
 	}
-	return autopilotConfigNotice
+	return permission.AutopilotOnNotice
 }
 
 func readOnlyNotice(set, configured bool) string {
-	from := "as the session was left"
+	from := " (as the session was left)"
 	switch {
 	case set:
-		from = "--read-only"
+		from = " (`--read-only`)"
 	case configured:
-		from = "config file"
+		from = ""
 	}
 	return fmt.Sprintf(readOnlyFormat, from)
 }
@@ -88,10 +71,6 @@ func rootHoldsHome(root string) bool {
 		return true
 	}
 	return slices.ContainsFunc(contain.Spellings(filepath.Clean(home)), func(h string) bool { return contain.Holds(root, rootInfo, h) })
-}
-
-func autopilotRefused() error {
-	return usageError{"--autopilot can't be used here: " + permission.HomeRootReason}
 }
 
 func zestFolders(paths configs.Paths) []string {

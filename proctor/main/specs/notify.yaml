@@ -38,7 +38,6 @@ tables:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Ask-${row.tag}-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: approval-notified
@@ -51,7 +50,7 @@ tables:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: finished-notified
@@ -64,7 +63,6 @@ tables:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -139,7 +137,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Ask-n02-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: approval-bell
@@ -152,7 +149,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: finished-bell
@@ -165,7 +162,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -224,7 +220,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Ask-n03-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: approval-shown
@@ -236,7 +231,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: finished
@@ -250,7 +245,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Done-n03-${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*(?:Done-n03-${run.id}.*\x1b\[5 q(?:[^q]|[^ ]q)*|\x1b\[5 q(?:[^q]|[^ ]q)*Done-n03-${run.id}(?:[^q]|[^ ]q)*)' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -311,7 +306,6 @@ scenarios:
       - id: focus-in
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "\e[I" }
         expect: { equal: { $.closed: false } }
       - id: focused-prompt
@@ -354,7 +348,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -493,7 +486,7 @@ scenarios:
           contains: { $.stderr_text: "ui.notify must be a string, got 1" }
 
   - id: ntf-07-stop-and-force-quit
-    name: a run the user stops with Ctrl+C sends no notification, and a second SIGTERM that forces Zest to quit while a command still runs turns focus reporting off before Zest exits
+    name: a run the user stops with Ctrl+C sends no notification, and a second SIGTERM that forces Zest to exit while a command still runs turns focus reporting off before Zest exits
     steps:
       - id: state
         do: zest.run
@@ -555,7 +548,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*stopped.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*stopped.*─[^─$]*\$[0-9]+\.[0-9]{2}.*' }
       - id: hold-prompt
         do: zest.stdin
         on: zest
@@ -636,7 +629,6 @@ scenarios:
       - id: open
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/settings\r" }
         expect: { equal: { $.closed: false } }
       - id: row
@@ -682,7 +674,6 @@ scenarios:
       - id: close
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "\e" }
         expect: { equal: { $.closed: false } }
       - id: prompt
@@ -700,7 +691,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: finished
@@ -729,11 +720,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Done-n08-${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*(?:Done-n08-${run.id}.*\x1b\[5 q(?:[^q]|[^ ]q)*|\x1b\[5 q(?:[^q]|[^ ]q)*Done-n08-${run.id}(?:[^q]|[^ ]q)*)' }
       - id: reload
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/reload\r" }
         expect: { equal: { $.closed: false } }
       - id: reloaded
@@ -745,7 +735,6 @@ scenarios:
       - id: again
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Again-ask-n08-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: again-notified
@@ -759,7 +748,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -903,7 +891,6 @@ scenarios:
       - id: prompt-1
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Question 1 of n09 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: run-ended-1
@@ -911,7 +898,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 1 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Question 1 of n09 for ${run.id}.*\x07.*' }
       - id: bell-after-answer-1
         do: zest.output
         on: zest
@@ -921,7 +908,6 @@ scenarios:
       - id: prompt-2
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Question 2 of n09 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: run-ended-2
@@ -929,7 +915,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 2 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Question 2 of n09 for ${run.id}.*\x07.*' }
       - id: bell-after-answer-2
         do: zest.output
         on: zest
@@ -939,7 +925,6 @@ scenarios:
       - id: prompt-3
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Question 3 of n09 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: run-ended-3
@@ -947,7 +932,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 3 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Question 3 of n09 for ${run.id}.*\x07.*' }
       - id: bell-after-answer-3
         do: zest.output
         on: zest
@@ -957,7 +942,6 @@ scenarios:
       - id: prompt-4
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Question 4 of n09 for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: run-ended-4
@@ -965,7 +949,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 4 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Question 4 of n09 for ${run.id}.*\x07.*' }
       - id: bell-after-answer-4
         do: zest.output
         on: zest

@@ -1,6 +1,6 @@
 tables:
   - id: ext-104
-    name: "under --isolate an extension's command runs in a container through the approval policy, the deny list refuses one and an always-ask one is denied with nobody to ask; its files.write:{project} grant writes the project but not the container's read-only .git, and its ~/notes grant isn't mounted"
+    name: "under --isolate an extension's command runs in a container through the approval policy: autopilot runs one, the deny list refuses one, and one on the ask list is denied with nobody to ask; its files.write:{project} grant writes the project but not the container's read-only .git, and its ~/notes grant isn't mounted"
     steps:
       - id: config
         do: zest.run
@@ -30,7 +30,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: wx-isolate, args: ["i104-denied-${run.id}", "Isolated for ${run.id}"] }
+        with: { command: wx-isolate, args: ["i104-denied-${run.id}", "--autopilot", "Isolated for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Isolated ${run.id}.\n" }
           contains: { $.stderr_text: ["⚑ x was refused exec touch i104-denied-${run.id} (the user's rule", "⚑ x was refused exec git push (needs your answer, and nobody can answer)", "⚑ x changed 1 file"] }
@@ -56,6 +56,101 @@ tables:
     columns: [case]
     rows:
       - [ext-104]
+  - id: ext-311
+    name: "under --isolate what is read-only for an extension stays so when it writes the name in another letter case, on a disk that takes both for one name"
+    os: [darwin]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i311-${run.id}/.git/config", "[core]\n\thooksPath = tools/hooks\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i311-${run.id}/tools/hooks/kept", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: "i311-${run.id}/tools/hooks/kept" }
+        expect: { equal: { $.text: "kept\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nfs write {root}/i311-${run.id}/tools/HOOKS/pre-commit x\nfs write {root}/i311-${run.id}/.git/CONFIG x\nfs write {root}/i311-${run.id}/TOOLS/plain.txt plain-${run.id}\nWX"} } } }
+            - { anthropic: { text: "Isolated ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate, args: ["i311-denied-${run.id}", "Isolated for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Isolated ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/tools/HOOKS/pre-commit: Read-only file system\n", "/.git/CONFIG: Read-only file system\n", "/TOOLS/plain.txt\n"] }
+      - id: hook
+        do: files.read
+        with: { root: project, path: "i311-${run.id}/tools/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "i311-${run.id}/tools/plain.txt" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+    columns: [case]
+    rows:
+      - [ext-311]
+  - id: ext-312
+    name: "under --isolate an extension can't rename a folder that holds something read-only, while it renames another one"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i312-${run.id}/.git/config", "[core]\n\thooksPath = tools/hooks\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i312-${run.id}/tools/hooks/kept", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: "i312-${run.id}/tools/hooks/kept" }
+        expect: { equal: { $.text: "kept\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nfs rename {root}/i312-${run.id}/tools {root}/i312-${run.id}/old\nfs mkdir {root}/i312-${run.id}/other\nfs rename {root}/i312-${run.id}/other {root}/i312-${run.id}/moved\nWX"} } } }
+            - { anthropic: { text: "Isolated ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate, args: ["i312-denied-${run.id}", "Isolated for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Isolated ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/i312-${run.id}/old: Read-only file system\n", "renamed:"] }
+      - id: hooks-kept
+        do: files.read
+        with: { root: project, path: "i312-${run.id}/tools/hooks/kept" }
+        expect: { equal: { $.text: "kept\n" } }
+      - id: moved
+        do: files.tree
+        with: { root: project, path: "i312-${run.id}/moved" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+    columns: [case]
+    rows:
+      - [ext-312]
   - id: ext-38
     name: "under --isolate a filtered command's result is filtered and marked, and a command reaching for the saved original finds no such file in the container, so none of the original reaches the model"
     steps:

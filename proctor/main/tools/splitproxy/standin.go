@@ -33,6 +33,7 @@ type standIn struct {
 	login    string
 	certFile string
 	apiAside bool
+	plain    bool
 	answer   func(conn net.Conn) error
 }
 
@@ -53,7 +54,10 @@ var standIns = map[string]standIn{
 	"http-fails-once":     {proxy: "http", answer: failsOnce()},
 	"http-hangs-up":       {proxy: "http", answer: overHTTP("")},
 	"http-hangs-up-aside": {proxy: "http", answer: overHTTP(""), apiAside: true},
+	"http-sites":          {plain: true, answer: newSites()},
 	"api-late-key":        {answer: echoKeyAfterNotModified},
+	"api-long-event":      {answer: longEvent(3 << 20)},
+	"api-endless-event":   {answer: longEvent(17 << 20)},
 }
 
 func socks(answers ...string) func(net.Conn) error {
@@ -113,14 +117,46 @@ func echoKeyAfterNotModified(conn net.Conn) error {
 	return err
 }
 
+func longEvent(size int) func(net.Conn) error {
+	return func(conn net.Conn) error {
+		req, err := http.ReadRequest(bufio.NewReader(conn))
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"); err != nil {
+			return err
+		}
+		for _, event := range []string{
+			`{"type":"message_start","message":{"id":"msg_long","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"` + strings.Repeat("x", size) + `"}}`,
+			`{"type":"content_block_stop","index":0}`,
+			`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`,
+			`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Read the long event."}}`,
+			`{"type":"content_block_stop","index":1}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":9}}`,
+			`{"type":"message_stop"}`,
+		} {
+			if _, err := io.WriteString(conn, "data: "+event+"\n\n"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
 func runStandIn(args []string) int {
 	if len(args) < 3 || args[1] != "--" {
 		return fail(errors.New("usage: zest-split-proxy --stand-in KIND -- PROGRAM ARGS"))
 	}
 	kind, known := standIns[args[0]]
+	answerer, tunnels := tunnelled[args[0]]
 	switch {
-	case args[0] == crossedKind:
-		crossed, remove, err := newCrossedTunnels()
+	case tunnels:
+		made, remove, err := newTunnelled(answerer)
 		if err != nil {
 			return fail(err)
 		}
@@ -129,9 +165,9 @@ func runStandIn(args []string) int {
 				fmt.Fprintf(os.Stderr, "zest-split-proxy: removing the certificate file: %v\n", err)
 			}
 		}()
-		kind = crossed
+		kind = made
 	case !known:
-		return fail(fmt.Errorf("no stand-in %q; they are %s and %s", args[0], strings.Join(slices.Sorted(maps.Keys(standIns)), ", "), crossedKind))
+		return fail(fmt.Errorf("no stand-in %q; they are %s, %s", args[0], strings.Join(slices.Sorted(maps.Keys(standIns)), ", "), strings.Join(slices.Sorted(maps.Keys(tunnelled)), ", ")))
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -162,6 +198,9 @@ func runStandIn(args []string) int {
 
 func (s standIn) environment(address string) ([]string, error) {
 	base, env := "http://"+address, os.Environ()
+	if s.plain {
+		return withVariable(env, plainProxyName, base), nil
+	}
 	if s.proxy != "" {
 		base = unreachableAPI
 		env = withVariable(withVariable(env, proxyName, s.proxy+"://"+s.login+address), releasesName, unreachableSite)

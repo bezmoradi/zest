@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
@@ -9,13 +10,14 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/acp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const editorNameEnd = "-editor"
 
 func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, error) {
 	if h.iso.isolate {
-		if len(h.cfg.MCPServers) > 0 || len(fromEditor) > 0 {
+		if len(h.cfg.EnabledMCPServers()) > 0 || len(fromEditor) > 0 {
 			return nil, []string{mcpOffNotice}, nil
 		}
 		return nil, nil, nil
@@ -98,7 +100,20 @@ func freeServerName(name, end string, taken map[string]bool) string {
 }
 
 func startsTheSame(a, b mcp.Server) bool {
-	return a.URL == b.URL && programPath(a.Command) == programPath(b.Command) && slices.Equal(a.Args, b.Args) && slices.Equal(a.Env, b.Env) && slices.Equal(a.Headers, b.Headers)
+	return a.Problem == nil && b.Problem == nil && a.URL == b.URL && programPath(a.Command) == programPath(b.Command) && slices.Equal(a.Args, b.Args) && maps.Equal(variablesSet(a), variablesSet(b)) && maps.Equal(headersSent(a), headersSent(b))
+}
+
+func variablesSet(server mcp.Server) map[string]string {
+	set := make(map[string]string, len(server.Env))
+	for _, variable := range server.Env {
+		name, value, _ := strings.Cut(variable, "=")
+		set[name] = value
+	}
+	return set
+}
+
+func headersSent(server mcp.Server) map[string]string {
+	return conversation.HeadersSent(server.Headers, func(h mcp.Header) (string, string) { return h.Name, h.Value })
 }
 
 func programPath(command string) string {

@@ -20,7 +20,7 @@ import (
 )
 
 func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer, left func(sessionID string, err error)) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), cfg.Paths.Originals(), newSnapshots(cfg, left))
+	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), cfg.Paths.Originals(), newSnapshots(cfg, always(cfg), left))
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -69,9 +69,9 @@ func whose(parentCallID, agent string) string {
 	case agent == session.AgentBuilder:
 		return "the builder: "
 	case agent == session.AgentOfUser:
-		return "an agent of /agent: "
+		return "an agent of `/agent`: "
 	case parentCallID != "":
-		return "a /review reviewer: "
+		return "a `/review` reviewer: "
 	}
 	return ""
 }

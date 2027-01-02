@@ -2,52 +2,46 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"runtime/debug"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
 
-const VERSION = "v0.7.0"
+const withoutRecord = "(devel)"
 
-var stamp string
-
-var zestVersion = buildVersion()
+var (
+	stamp          string
+	zestVersion    = buildVersion()
+	commitInRecord = regexp.MustCompile(`-g?([0-9a-f]{7,40})(?:[-+]dirty)?$`)
+)
 
 func buildVersion() string {
 	if stamp != "" {
 		return stamp
 	}
-	text := VERSION + "+unstamped"
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return text
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
 	}
-	var revision string
-	var modified bool
-	for _, s := range info.Settings {
-		switch s.Key {
-		case "vcs.revision":
-			revision = s.Value
-		case "vcs.modified":
-			modified = s.Value == "true"
-		}
-	}
-	if len(revision) >= shortRevision {
-		text += ".g" + revision[:shortRevision]
-	}
-	if modified {
-		text += ".dirty"
-	}
-	return text
+	return withoutRecord
 }
 
-const shortRevision = 7
+func sourceRevision() string {
+	if commit := commitInRecord.FindStringSubmatch(zestVersion); commit != nil {
+		return commit[1]
+	}
+	if zestVersion == withoutRecord {
+		return "main"
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(zestVersion, "-dirty"), "+dirty")
+}
 
 func newVersionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print Zest's version",
-		Args:  exactArgs(0, "zest version takes no arguments"),
+		Args:  exactArgs(0, "`zest version` takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "zest %s\n", zestVersion)
 			return err

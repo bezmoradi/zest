@@ -1,0 +1,617 @@
+scenarios:
+  - id: sn-01-new-starts-and-stops-only-what-changed
+    name: "/new starts an MCP server the config file adds, starts one whose arguments changed beside the old one and then stops that, stops one that is gone, and keeps the process of an unchanged one and of one that only offers fewer tools"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn01-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.kept]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/kept.log\"]\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/moved.log\"]\n\n[mcp.servers.gone]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/gone.log\"]\n\n[mcp.servers.narrow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/narrow.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.kept]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/kept.log\"]\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/moved.log\"]\n\n[mcp.servers.gone]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/gone.log\"]\n\n[mcp.servers.narrow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/narrow.log\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "added__echo", "arguments": {"text": "hi"}}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "moved__bulk_1", "arguments": {"id": "7"}}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "narrow__echo", "arguments": {"text": "ho"}}}}]}}, {"anthropic": {"text": "Done ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sn01-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "sn01-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sn01-${run.id}", "160", "50", "sn01-${run.id}", "sn01-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn01-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.kept]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/kept.log\"]\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/moved.log\", \"--bulk\", \"1\"]\n\n[mcp.servers.narrow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/narrow.log\"]\ntools = [\"echo\"]\n\n[mcp.servers.added]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/added.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.kept]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/kept.log\"]\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/moved.log\", \"--bulk\", \"1\"]\n\n[mcp.servers.narrow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/narrow.log\"]\ntools = [\"echo\"]\n\n[mcp.servers.added]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn01-${run.id}/added.log\"]\n"}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn01-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session", "applies to the new session: MCP servers", "MCP server moved: connected, 6 tools", "MCP server narrow: connected, 1 tool", "MCP server added: connected, 5 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn01-${run.id}", "Use them"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn01-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[-1].content[0].content": "echo: hi", "$.entries[3].body.messages[-1].content[0].content": "echo: ho"}, "excludes": {"$.entries[2].body.messages[-1].content[0].content": "unknown"}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/kept.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}}
+      - id: moved
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/moved.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*stdin closed\\n(?:[^s\\n][^\\n]*\\n)*"}}
+      - id: gone
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/gone.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*stdin closed\\n(?:[^s\\n][^\\n]*\\n)*"}}
+      - id: narrow
+        do: files.read
+        with: {"root": "state", "path": "keys/sn01-${run.id}/narrow.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}, "contains": {"$.text": "call echo"}}
+
+  - id: sn-02-stopped-new-keeps-the-servers
+    name: "Ctrl+C while /new waits for a server that hangs leaves the session with the servers it had: the changed one's old process still answers, and the new one is stopped"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn02-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/moved.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/moved.log\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "moved__echo", "arguments": {"text": "still"}}}}]}}, {"anthropic": {"text": "Kept ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sn02-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "sn02-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sn02-${run.id}", "160", "50", "sn02-${run.id}", "sn02-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn02-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/moved.log\", \"--bulk\", \"1\"]\n\n[mcp.servers.slow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/slow.log\", \"--start\", \"hang\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.moved]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/moved.log\", \"--bulk\", \"1\"]\n\n[mcp.servers.slow]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn02-${run.id}/slow.log\", \"--start\", \"hang\"]\n"}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn02-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: beside
+        do: files.read
+        with: {"root": "state", "path": "keys/sn02-${run.id}/moved.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}}
+      - id: hangs
+        do: files.read
+        with: {"root": "state", "path": "keys/sn02-${run.id}/slow.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "(?s)started stdio hang\\n.*"}}
+      - id: stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn02-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn02-${run.id}", "Use it"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn02-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Kept ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[-1].content[0].content": "echo: still"}}
+      - id: slow-ended
+        do: files.read
+        with: {"root": "state", "path": "keys/sn02-${run.id}/slow.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "(?s).*(?:stopped by SIGTERM|stdin closed)\\n.*"}}
+
+  - id: sn-03-server-that-locks-a-file
+    name: "a changed MCP server that can't start while the old one holds its lock is started once more after the old one stopped, and serves the new session"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn03-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.db]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"if ! mkdir '${state}/keys/sn03-${run.id}/lock'; then echo refused >>'${state}/keys/sn03-${run.id}/db.log'; exit 1; fi; trap \\\"rmdir '${state}/keys/sn03-${run.id}/lock'\\\" EXIT; zest-mcp-fake stdio --log '${state}/keys/sn03-${run.id}/db.log' \"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.db]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"if ! mkdir '${state}/keys/sn03-${run.id}/lock'; then echo refused >>'${state}/keys/sn03-${run.id}/db.log'; exit 1; fi; trap \\\"rmdir '${state}/keys/sn03-${run.id}/lock'\\\" EXIT; zest-mcp-fake stdio --log '${state}/keys/sn03-${run.id}/db.log' \"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "db__bulk_1", "arguments": {"id": "7"}}}}]}}, {"anthropic": {"text": "Locked ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sn03-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "sn03-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sn03-${run.id}", "160", "50", "sn03-${run.id}", "sn03-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn03-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.db]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"if ! mkdir '${state}/keys/sn03-${run.id}/lock'; then echo refused >>'${state}/keys/sn03-${run.id}/db.log'; exit 1; fi; trap \\\"rmdir '${state}/keys/sn03-${run.id}/lock'\\\" EXIT; zest-mcp-fake stdio --log '${state}/keys/sn03-${run.id}/db.log' --bulk 1\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.db]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"if ! mkdir '${state}/keys/sn03-${run.id}/lock'; then echo refused >>'${state}/keys/sn03-${run.id}/db.log'; exit 1; fi; trap \\\"rmdir '${state}/keys/sn03-${run.id}/lock'\\\" EXIT; zest-mcp-fake stdio --log '${state}/keys/sn03-${run.id}/db.log' --bulk 1\"]\n"}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn03-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session", "MCP server db: connected, 6 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn03-${run.id}", "Use it"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn03-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Locked ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: order
+        do: files.read
+        with: {"root": "state", "path": "keys/sn03-${run.id}/db.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^sr\\n][^\\n]*\\n)*refused\\nstdin closed\\nstarted stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}}
+
+  - id: sn-04-changed-tools
+    name: "/new reads the tools again from a server that said they changed, from the same process, and the toolbox opens the new one"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn04-${run.id}/tool.json", "{\"name\": \"early\", \"description\": \"The early tool.\", \"inputSchema\": {\"type\": \"object\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn04-${run.id}/tool.json"}
+        expect: {"equal": {"$.text": "{\"name\": \"early\", \"description\": \"The early tool.\", \"inputSchema\": {\"type\": \"object\"}}\n"}}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn04-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.live]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn04-${run.id}/live.log\", \"--changes\", \"1\", \"--tool\", \"${state}/keys/sn04-${run.id}/tool.json\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.live]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/sn04-${run.id}/live.log\", \"--changes\", \"1\", \"--tool\", \"${state}/keys/sn04-${run.id}/tool.json\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "live__echo", "arguments": {"text": "one"}}}}]}}, {"anthropic": {"text": "One ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "open", "tool": "live__late"}}}]}}, {"anthropic": {"text": "Two ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sn04-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-3-done
+        do: files.read
+        with: {"root": "project", "path": "sn04-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sn04-${run.id}", "160", "50", "sn04-${run.id}", "sn04-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: write-4
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn04-${run.id}/tool.json", "{\"name\": \"late\", \"description\": \"The late tool.\", \"inputSchema\": {\"type\": \"object\"}}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-4-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn04-${run.id}/tool.json"}
+        expect: {"equal": {"$.text": "{\"name\": \"late\", \"description\": \"The late tool.\", \"inputSchema\": {\"type\": \"object\"}}\n"}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn04-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["! live changed its tools; /reload uses them", "One ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn04-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session", "MCP server live: connected, 6 tools", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn04-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn04-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn04-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[3].body.messages[-1].content[0].content": "The late tool."}}
+      - id: same-process
+        do: files.read
+        with: {"root": "state", "path": "keys/sn04-${run.id}/live.log"}
+        eventually: { within: 15s, every: 200ms }
+        expect: {"matches": {"$.text": "started stdio ok\\n(?:[^s\\n][^\\n]*\\n)*"}, "contains": {"$.text": ["offered early", "offered late"]}}
+
+  - id: sn-05-changed-tools-of-a-remote-server
+    name: "/new connects anew to a server at an address that said its tools changed, and hears when they change again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: far
+        do: zest.start
+        as: far
+        with: {"command": "mcp-http", "args": ["--log", "${state}/keys/sn05-${run.id}/far.log", "--tell-changes", "stream", "--open"]}
+        expect: {"equal": {"$.started": true}}
+      - id: listening
+        do: zest.output
+        on: far
+        eventually: { within: 15s, every: 100ms }
+        expect: { matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' } }
+        save: { far: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: write-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sn05-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-1-done
+        do: files.read
+        with: {"root": "state", "path": "keys/sn05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "far__echo", "arguments": {"text": "one"}}}}]}}, {"anthropic": {"text": "One ${run.id}."}}, {"anthropic": {"content": [{"tool_use": {"name": "toolbox", "input": {"action": "call", "tool": "far__echo", "arguments": {"text": "two"}}}}]}}, {"anthropic": {"text": "Two ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: write-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sn05-${run.id}/note.txt", "x"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: write-2-done
+        do: files.read
+        with: {"root": "project", "path": "sn05-${run.id}/note.txt"}
+        expect: {"equal": {"$.text": "x"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sn05-${run.id}", "160", "50", "sn05-${run.id}", "sn05-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn05-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["! far changed its tools; /reload uses them", "One ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn05-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session", "MCP server far: connected", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sn05-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "sn05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: heard-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sn05-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Two ${run.id}."}, "matches": {"$.stdout_text": "(?s).*✓ new session.*! far changed its tools; /reload uses them.*"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+tables:
+  - id: sn-06-listening-goes-on
+    name: "when a remote MCP server's stream breaks off and the next one is answered with an error that may pass, or holds an event without an end, Zest gives that one up, notes it in the trace and opens another, so it still hears that the tools changed"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: far
+        do: zest.start
+        as: far
+        with: { command: mcp-http, args: [--log, "${state}/keys/${row.home}-${run.id}/far.log", --tell-changes, stream, --open, --next-stream, "${row.second}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: far
+        eventually: { within: 15s, every: 100ms }
+        expect: { matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' } }
+        save: { far: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { content: [{ tool_use: { name: toolbox, input: { action: call, tool: far__echo, arguments: { text: one } } } }] } }, { anthropic: { text: "One ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--autopilot, --trace, "Call far for ${run.id}"], env: { ZEST_HOME: "${state}/keys/${row.home}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "far changed its tools" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/far.log" }
+        expect: { contains: { $.text: ["opened stream 3", "${row.logged}"] }, excludes: { $.text: "no stream to say it in" } }
+      - id: noted
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/keys/${row.home}-${run.id}/logs/trace-${sid}.jsonl", "${row.noted}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    columns: [case, home, second, logged, noted]
+    rows:
+      - [sn-06-http-408, sn06-408, "408", "answered stream 2 with 408", "the server answered the request for its reports with HTTP 408"]
+      - [sn-06-http-429, sn06-429, "429", "answered stream 2 with 429", "the server answered the request for its reports with HTTP 429"]
+      - [sn-06-http-500, sn06-500, "500", "answered stream 2 with 500", "the server answered the request for its reports with HTTP 500"]
+      - [sn-06-http-503, sn06-503, "503", "answered stream 2 with 503", "the server answered the request for its reports with HTTP 503"]
+      - [sn-06-endless-event, sn06-flood, flood, "the client cut off the flood", "the server sent an event of more than 1 MiB, which Zest doesn't read"]
+
+  - id: sn-07-listening-stops
+    name: "when a remote MCP server answers that it offers no stream, Zest doesn't ask for one again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: far
+        do: zest.start
+        as: far
+        with: { command: mcp-http, args: [--log, "${state}/keys/${row.home}-${run.id}/far.log", --tell-changes, stream, --open, --next-stream, "${row.second}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: far
+        eventually: { within: 15s, every: 100ms }
+        expect: { matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' } }
+        save: { far: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[mcp.servers.far]\nurl = \"${far}\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { content: [{ tool_use: { name: toolbox, input: { action: call, tool: far__echo, arguments: { text: one } } } }] } }, { anthropic: { text: "One ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--autopilot, --trace, "Call far for ${run.id}"], env: { ZEST_HOME: "${state}/keys/${row.home}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stderr_text: "far changed its tools" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/${row.home}-${run.id}/far.log" }
+        expect: { contains: { $.text: ["opened stream 2", "no stream to say it in"] }, excludes: { $.text: "opened stream 3" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    columns: [case, home, second]
+    rows:
+      - [sn-07-http-200, sn07-200, "200"]
+      - [sn-07-http-404, sn07-404, "404"]
+      - [sn-07-http-405, sn07-405, "405"]
+      - [sn-07-http-501, sn07-501, "501"]

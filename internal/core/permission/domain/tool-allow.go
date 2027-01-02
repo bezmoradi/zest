@@ -22,6 +22,8 @@ func MCPToolNames(entries []MCPAllowEntry) []string {
 	return names
 }
 
+const RunsRepeat = "the last run of this was cut off, so it may happen twice; autopilot runs it all the same"
+
 func RunsChanged(changed string) string {
 	return changed + "; autopilot runs it all the same"
 }

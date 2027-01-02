@@ -22,12 +22,9 @@ func (s *Service) estimatePrompt(req domain.Request, opts bodyOptions, body []by
 	cached, size := int64(0), len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
-		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: opts.extra, facts: opts.facts})
+		items, err := opts.format.added(s, req.Model, req.Messages[from:], opts)
 		if err != nil {
 			return domain.Usage{}, err
-		}
-		for _, message := range opts.extra {
-			items = append(items, message)
 		}
 		added, err := json.Marshal(items)
 		if err != nil {

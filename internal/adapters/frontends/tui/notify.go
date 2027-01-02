@@ -12,14 +12,15 @@ import (
 )
 
 const (
-	notifyTitle    = "Zest"
-	notifyApproval = "Zest needs your approval"
-	notifyQuestion = "An extension has a question for you"
-	notifyFinished = "Zest finished"
-	bell           = "\a"
-	notifyAuto     = "auto"
-	notifyBell     = "bell"
-	notifyOff      = "off"
+	notifyTitle     = "Zest"
+	notifyApproval  = "Zest needs your approval"
+	notifyQuestion  = "An extension has a question for you"
+	notifyModelAsks = "The model has a question for you"
+	notifyFinished  = "Zest finished"
+	bell            = "\a"
+	notifyAuto      = "auto"
+	notifyBell      = "bell"
+	notifyOff       = "off"
 )
 
 type Notifier struct {
@@ -56,9 +57,9 @@ func terminalCode(getenv func(string) string) func(text string) string {
 
 func notifyChoices() []settingChoice {
 	return []settingChoice{
-		{value: notifyAuto, cols: []string{notifyAuto, "a desktop notification where the terminal shows one, else the bell"}},
-		{value: notifyBell, cols: []string{notifyBell, "always the terminal bell"}},
-		{value: notifyOff, cols: []string{notifyOff, "no notification and no bell"}},
+		choiceOf(notifyAuto, notifyAuto, "a desktop notification where the terminal shows one, else the bell"),
+		choiceOf(notifyBell, notifyBell, "always the terminal bell"),
+		choiceOf(notifyOff, notifyOff, "no notification and no bell"),
 	}
 }
 
@@ -80,11 +81,11 @@ func (m *model) applyNotify(setting string, save bool) error {
 	m.setNotify(m.cfg.Notifier(setting))
 	shown := "notifications " + setting
 	if !save {
-		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
+		m.commitChoice(when, cell{shown, asValue}, cell{sessionLine(when), asDetail})
 		return nil
 	}
 	settings := m.cfg.Settings
-	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveNotify(ctx, setting) })
+	m.saveChoice(when, []cell{{shown, asValue}}, func(ctx context.Context) error { return settings.SaveNotify(ctx, setting) })
 	return nil
 }
 
@@ -106,7 +107,7 @@ func (m *model) onFocus(focused bool) {
 }
 
 func (m *model) notifyRunEnd(end agentdomain.RunEnd) {
-	if end.Reason == agentdomain.EndCancelled || m.quitting || m.run != nil {
+	if end.Reason == agentdomain.EndCancelled || m.quitting || m.works() {
 		return
 	}
 	m.notify(notifyFinished)

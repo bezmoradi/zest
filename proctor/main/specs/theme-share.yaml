@@ -1,0 +1,491 @@
+scenarios:
+  - id: ts-01-a-theme-added-chosen-and-removed
+    name: "zest theme add shows a theme, says what it hides and copies the file as it is under the name inside it, without choosing it; zest theme list shows it, zest theme use chooses it, and zest theme remove refuses it while it is in use and deletes it afterwards"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/ts01-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: shared
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "ts01-${run.id}/from-a-friend.json", "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}}, \"hidden\": [\"cost\", \"shells\"]}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: add
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "ts01-${run.id}/from-a-friend.json"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": ["› What you send\n", "\n● A heading\n", "► make test\n", "✓ What Zest did\n", "\nTheme ocean hides cost and shells.\n", "/themes. `zest theme use ocean` chooses it.\n"]}, "excludes": {"$.stdout_text": ["$0.12", "\u001b["]}}
+      - id: copied
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.type": "file", "$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}}, \"hidden\": [\"cost\", \"shells\"]}\n"}}
+      - id: not-chosen
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": false}}
+      - id: listed
+        do: zest.run
+        with: {"command": "theme", "args": ["list"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": ["NAME           WHOSE     ABOUT\ndefault        built in  in use · dark and light\n", "\nocean          yours     dark · hides cost and shells\n"]}}
+      - id: use
+        do: zest.run
+        with: {"command": "theme", "args": ["use", "ocean"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}}
+      - id: chosen
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "theme = \"ocean\""}}
+      - id: list-in-use
+        do: zest.run
+        with: {"command": "theme", "args": ["list"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": ["\nocean          yours     in use · dark · hides cost and shells\n"]}}
+      - id: in-use
+        do: zest.run
+        with: {"command": "theme", "args": ["remove", "ocean"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: ocean is the theme in use; choose another first, such as `zest theme use default`\n"}}
+      - id: still-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.type": "file", "$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}}, \"hidden\": [\"cost\", \"shells\"]}\n"}}
+      - id: use-default
+        do: zest.run
+        with: {"command": "theme", "args": ["use", "default"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}}
+      - id: removed
+        do: zest.run
+        with: {"command": "theme", "args": ["remove", "ocean"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Removed the theme ocean.\n", "$.stderr_text": ""}}
+      - id: gone
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.exists": false}}
+      - id: gone-twice
+        do: zest.run
+        with: {"command": "theme", "args": ["remove", "ocean"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: you have no theme ocean; `zest theme list` shows them\n"}}
+      - id: built-in
+        do: zest.run
+        with: {"command": "theme", "args": ["remove", "calm"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: calm is built in, so it can't be removed\n"}}
+      - id: outside
+        do: zest.run
+        with: {"command": "theme", "args": ["remove", "../config"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["zest: \"../config\" isn't a theme name"]}}
+      - id: use-missing
+        do: zest.run
+        with: {"command": "theme", "args": ["use", "nosuch"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["ui.theme: theme nosuch: ", "nothing was written"]}}
+      - id: config-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/ts01-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "theme = \"default\""}}
+
+  - id: ts-02-an-added-theme-never-replaces-one-unasked
+    name: "zest theme add refuses a name that is already there and leaves that file alone, replaces it with --replace, and refuses the name of a built-in theme"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/ts02-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: there
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts02-${run.id}/themes/ocean.json", "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shared
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "ts02-${run.id}/ocean.json", "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"hidden\": [\"cost\"]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named-like-ours
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "ts02-${run.id}/calm.json", "{\"schema_version\": 2, \"name\": \"calm\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "ts02-${run.id}/ocean.json"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stderr_text": "zest: you already have a theme ocean; `zest theme add --replace` replaces it; nothing was written\n"}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/ts02-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.type": "file", "$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\"}"}}
+      - id: replaced
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "--replace", "ts02-${run.id}/ocean.json"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": ["\nTheme ocean hides cost.\n"]}}
+      - id: new-one
+        do: files.read
+        with: {"root": "state", "path": "keys/ts02-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.type": "file", "$.text": "{\"schema_version\": 2, \"name\": \"ocean\", \"appearance\": \"dark\", \"hidden\": [\"cost\"]}"}}
+      - id: ours
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "--replace", "ts02-${run.id}/calm.json"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: \"calm\" is the name of a built-in theme: change \"name\" in the file; nothing was written\n"}}
+      - id: no-copy
+        do: files.read
+        with: {"root": "state", "path": "keys/ts02-${run.id}/themes/calm.json"}
+        expect: {"equal": {"$.exists": false}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/ts02-${run.id}/themes/ocean.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: ts-04-the-model-asks-before-it-changes-themes
+    name: "under --autopilot zest theme add, use and remove ask, as zest config set does, and none of them runs, while zest theme list and the help of a command that would ask run"
+    steps:
+      - id: stand-in
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ts04-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: runnable
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "project/ts04-${run.id}/work/bin/zest", "0755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "bin/zest theme add ./ocean.json"}}}, {"tool_use": {"name": "bash", "input": {"command": "env A=1 bin/zest theme use ocean"}}}, {"tool_use": {"name": "bash", "input": {"command": "bin/zest --config ./c.toml theme remove ocean"}}}, {"tool_use": {"name": "bash", "input": {"command": "bin/zest theme list"}}}, {"tool_use": {"name": "bash", "input": {"command": "bin/zest theme add --help"}}}]}}, {"anthropic": {"text": "Themes for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "print-auto-home", "args": ["ts04-${run.id}", "work", "Tidy themes for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Themes for ${run.id}.\n"}, "matches": {"$.stderr_text": "(?s)(?:.*autopilot asks: it can change Zest's own settings;){3}.*"}}
+      - id: only-harmless-ran
+        do: files.read
+        with: {"root": "project", "path": "ts04-${run.id}/work/ran.txt"}
+        expect: {"equal": {"$.text": "theme list\ntheme add --help\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+
+  - id: ts-05-clean-starts-with-zests-own-theme
+    name: "zest --clean starts with the built-in theme when the one in the config file hides the cost, and when its file is broken, and says so; /reload keeps it that way, and a theme chosen with /theme stays for the session"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts05-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"mine\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts05-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\"}}, \"hidden\": [\"cost\", \"model\"]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "First for ${run.id}."}}, {"anthropic": {"text": "Second for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "110", "40", "ts05-${run.id}", "--clean"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "--clean: skills, agents, hooks, MCP servers, command tools, [[ui.items]], extensions, your theme and your\n  own keys are off for this run", "(default) · $0.00"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Hello"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n◆ First for ${run.id}", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["●"]}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n◆ First for ${run.id}", "(default) · $", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["●"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme mine"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: choose-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    this session only\n"]}}
+      - id: this-session
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ theme mine now, this session only\n", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["(default) · $"]}}
+      - id: reload-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-again-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: kept
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["this session only\n\n› /reload\n", "\nbusy=no\n", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["(default) · $"]}}
+      - id: ask-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Hello again"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-again-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n● Second for ${run.id}", "\nbusy=no\n"]}, "excludes": {"$.stdout_text": ["(default) · $"]}}
+      - id: broken-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts05b-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"bad\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: broken-theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts05b-${run.id}/themes/bad.json", "{\"schema_version\": 2,"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: without
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "w-${run.id}", "110", "40", "ts05b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n", "exit-code=2\n", "themes/bad.json", "back to the default theme"]}}
+      - id: with
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "c-${run.id}", "110", "40", "ts05b-${run.id}", "--clean"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: started
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["c-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "extensions, your theme and your", "(default) · $0.00"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/ts05-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/ts05-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-3
+        do: files.read
+        with: {"root": "state", "path": "keys/ts05b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-4
+        do: files.read
+        with: {"root": "state", "path": "keys/ts05b-${run.id}/themes/bad.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+
+  - id: ts-06-tab-offers-themes
+    name: "Tab offers the subcommands of zest theme, the file for add, every theme that is not in use for use, and only your own that is not in use for remove"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/ts06-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts06-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"mine\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts06-${run.id}/themes/mine.json", "{\"schema_version\": 2, \"name\": \"mine\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts06-${run.id}/themes/other.json", "{\"schema_version\": 2, \"name\": \"other\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts06-${run.id}/themes/bad.json", "{"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: subcommands
+        do: zest.run
+        with: {"command": "shell-line", "args": ["__complete", "theme", ""], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "add\tCheck a theme file, show a preview and add it to your themes\nlist\tList the built-in themes and yours\nremove\tDelete one of your themes\nuse\tChoose the theme for new sessions\n:4\n"}}
+      - id: add
+        do: zest.run
+        with: {"command": "shell-line", "args": ["__complete", "theme", "add", ""], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "json\n:8\n"}}
+      - id: use
+        do: zest.run
+        with: {"command": "shell-line", "args": ["__complete", "theme", "use", ""], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "default\ncalm\nhigh-contrast\nother\n:36\n"}}
+      - id: remove
+        do: zest.run
+        with: {"command": "shell-line", "args": ["__complete", "theme", "remove", ""], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "bad\nother\n:36\n"}}
+      - id: one-only
+        do: zest.run
+        with: {"command": "shell-line", "args": ["__complete", "theme", "use", "other", ""], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": ":36\n"}}
+      - id: file-1
+        do: files.read
+        with: {"root": "state", "path": "keys/ts06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-2
+        do: files.read
+        with: {"root": "state", "path": "keys/ts06-${run.id}/themes/mine.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-3
+        do: files.read
+        with: {"root": "state", "path": "keys/ts06-${run.id}/themes/other.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "schema_version"}}
+      - id: file-4
+        do: files.read
+        with: {"root": "state", "path": "keys/ts06-${run.id}/themes/bad.json"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "{"}}
+
+  - id: ts-07-a-long-text-of-a-theme-is-cut-short
+    name: "a theme file with a text of thousands of characters gets a message of a few lines from zest theme add and one row in zest theme list, which still shows the other themes"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/ts07-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: shared
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "ts07-${run.id}/long.json", "{\"schema_version\": 2, \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "ts07-${run.id}/long.json"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": "", "$.stderr_text": "zest: the theme: ts07-${run.id}/long.json: a key or a text of a theme has at most 100 characters, not \"nnnnnnnnnnnnnnnnnnnn\" and more; nothing was written\n"}}
+      - id: in-folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ts07-${run.id}/themes/long.json", "{\"schema_version\": 2, \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"appearance\": \"dark\"}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "theme", "args": ["list"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s)NAME[^\n]{0,40}\ndefault[^\n]{0,60}\ncalm[^\n]{0,60}\nhigh-contrast[^\n]{0,60}\nlong +yours +can't be used: a key or a text of a theme has at most 100 characters, not \"n{20}\" and more\n"}}
+      - id: files-stay
+        do: files.read
+        with: {"root": "state", "path": "keys/ts07-${run.id}/themes/long.json"}
+        expect: {"equal": {"$.type": "file"}}
+
+tables:
+  - id: ts-03-files-that-cannot-be-added
+    name: "zest theme add refuses a file that breaks a rule for marks, answers, the texts, lines and reports of the screen or colors, or names what says how freely Zest may act, is not whole, a link, too large, a folder or missing, with exit code 2 and a message that names the key in the file, and writes nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/${row.home}-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: shared
+        do: zest.run
+        with: {"command": "fixture", "args": ["${row.op}", "${row.home}-${run.id}/one.json", "${row.value}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "theme", "args": ["add", "${row.home}-${run.id}/${row.file}"], "env": {"ZEST_HOME": "${state}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["zest: ", "${row.says}", "; nothing was written\n"]}}
+      - id: nothing-there
+        do: files.read
+        with: {"root": "state", "path": "keys/${row.home}-${run.id}/themes/one.json"}
+        expect: {"equal": {"$.exists": false}}
+    columns: ["case", "home", "op", "value", "file", "says"]
+    rows:
+      - ["ts03-mark-of-failure", "ts03-mark-of-failure", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"done\": {\"mark\": \"✗\"}}}", "one.json", "marks.done: \"✗\" is one of the marks that only Zest itself may draw"]
+      - ["ts03-mark-like-failure", "ts03-mark-like-failure", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"done\": {\"mark\": \"✘\"}}}", "one.json", "marks.done: \"✘\" looks like ✗, one of the marks that only Zest itself may draw"]
+      - ["ts03-mark-like-question", "ts03-mark-like-question", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"▎\", \"ascii\": \"*\"}}}", "one.json", "marks.answer: \"▎\" looks like ┃, one of the marks"]
+      - ["ts03-stand-in-of-warning", "ts03-stand-in-of-warning", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"!\"}}}", "one.json", "marks.answer: \"!\" is one of the marks that only Zest itself may draw"]
+      - ["ts03-stand-in-of-prompt", "ts03-stand-in-of-prompt", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \">\"}}}", "one.json", "marks.answer: \">\" marks only what you sent"]
+      - ["ts03-stand-in-of-quote", "ts03-stand-in-of-quote", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"|\"}}}", "one.json", "marks.answer: \"|\" marks only a quote and the columns of a table"]
+      - ["ts03-stand-in-missing", "ts03-stand-in-missing", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\"}}}", "one.json", "marks.answer: some terminals draw \"●\" two cells wide, so it needs an ASCII sign that stands in for it there"]
+      - ["ts03-stand-in-long", "ts03-stand-in-long", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"xx\"}}}", "one.json", "marks.answer: its stand-in \"xx\" isn't one ASCII sign, such as * or #"]
+      - ["ts03-mark-letter", "ts03-mark-letter", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"A\"}}}", "one.json", "marks.answer: \"A\" is an ASCII character"]
+      - ["ts03-mark-other-letter", "ts03-mark-other-letter", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"п\"}}}", "one.json", "marks.answer: \"п\" is a letter, a digit, a space or a character nobody sees"]
+      - ["ts03-mark-empty", "ts03-mark-empty", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"\"}}}", "one.json", "marks.answer: \"\" isn't one symbol"]
+      - ["ts03-mark-emoji", "ts03-mark-emoji", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"🙂\"}}}", "one.json", "marks.answer: \"🙂\" isn't one of the symbols that are one cell wide"]
+      - ["ts03-mark-invisible", "ts03-mark-invisible", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"‮\"}}}", "one.json", "marks.answer: \"\\u202e\" is a letter, a digit, a space or a character nobody sees"]
+      - ["ts03-marks-alike", "ts03-marks-alike", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"prompt\": {\"mark\": \"●\", \"ascii\": \"%\"}, \"answer\": {\"mark\": \"•\", \"ascii\": \"#\"}}}", "one.json", "marks.prompt and marks.answer look alike, \"●\" and \"•\", so nobody could tell who says what"]
+      - ["ts03-answer-as-done", "ts03-answer-as-done", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"✓\"}, \"done\": {\"mark\": \"⬢\"}}}", "one.json", "marks.answer: \"✓\" marks only what Zest did"]
+      - ["ts03-answer-as-prompt", "ts03-answer-as-prompt", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"❱\"}}}", "one.json", "marks.answer: \"❱\" marks only what you sent"]
+      - ["ts03-prompt-as-answer", "ts03-prompt-as-answer", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"prompt\": {\"mark\": \"⬥\"}}}", "one.json", "marks.prompt: \"⬥\" marks only the model's answers"]
+      - ["ts03-done-as-failure", "ts03-done-as-failure", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"done\": {\"mark\": \"⛌\"}}}", "one.json", "marks.done: \"⛌\" looks like ✗"]
+      - ["ts03-answer-as-bar", "ts03-answer-as-bar", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"⎸\"}}}", "one.json", "marks.answer: \"⎸\" marks only a quote"]
+      - ["ts03-mark-barely-seen", "ts03-mark-barely-seen", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"bullet\": {\"mark\": \"⠂\"}}}", "one.json", "marks.bullet: \"⠂\" isn't one of the symbols that are one cell wide"]
+      - ["ts03-mark-not-listed", "ts03-mark-not-listed", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"⌘\"}}}", "one.json", "marks.answer: \"⌘\" isn't one of the symbols that may show who says something"]
+      - ["ts03-too-deep", "ts03-too-deep", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"lines\": {\"a\": {\"a\": {\"a\": {\"a\": {\"a\": {\"a\": {\"a\": {\"a\": {\"a\": 1}}}}}}}}}}", "one.json", "it holds lists or objects more than 8 deep"]
+      - ["ts03-stand-ins-alike", "ts03-stand-ins-alike", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"+\"}, \"done\": {\"mark\": \"○\", \"ascii\": \"+\"}}}", "one.json", "marks.done and marks.answer are both \"+\""]
+      - ["ts03-mark-unknown", "ts03-mark-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answers\": {\"mark\": \"●\", \"ascii\": \"*\"}}}", "one.json", "marks.answers: no mark is called \"answers\"; the marks are prompt, done, result, answer, bullet, quote, line, column, cross, selected"]
+      - ["ts03-mark-key", "ts03-mark-key", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"●\", \"ascii\": \"*\", \"role\": \"muted\"}}}", "one.json", "unknown key \"marks.answer.role\"; a mark holds only mark and ascii"]
+      - ["ts03-mark-alone", "ts03-mark-alone", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": \"●\"}}", "one.json", "marks.answer has the wrong type: it must be an object in { }"]
+      - ["ts03-text-unknown", "ts03-text-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"title\": {\"bold\": true}}}", "one.json", "answers.title: no text of an answer is called \"title\"; the texts are heading, paragraph, bullet"]
+      - ["ts03-role-warning", "ts03-role-warning", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"role\": \"warning\"}}}", "one.json", "answers.heading.role: the role \"warning\" is only for warnings, which Zest draws itself"]
+      - ["ts03-role-unknown", "ts03-role-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"role\": \"red\"}}}", "one.json", "answers.heading.role: no role is called \"red\"; the roles are plain, muted, active, good, from-user, from-model, code, rule"]
+      - ["ts03-indent-large", "ts03-indent-large", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"indent\": 9}}}", "one.json", "answers.heading.indent: an indent is 0 to 8, not 9"]
+      - ["ts03-indent-inside", "ts03-indent-inside", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"strong\": {\"indent\": 2}}}", "one.json", "answers.strong.indent: \"strong\" stands inside a line, so it has no indent"]
+      - ["ts03-selected-as-command", "ts03-selected-as-command", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"selected\": {\"mark\": \"►\"}}}", "one.json", "marks.selected: \"►\" is one of the marks that only Zest itself may draw"]
+      - ["ts03-selected-as-prompt", "ts03-selected-as-prompt", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"selected\": {\"mark\": \"❯\"}}}", "one.json", "marks.selected: \"❯\" marks only what you sent"]
+      - ["ts03-answer-as-selected", "ts03-answer-as-selected", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"marks\": {\"answer\": {\"mark\": \"▸\"}}}", "one.json", "marks.answer: \"▸\" marks only the selected row of a list"]
+      - ["ts03-screen-text-unknown", "ts03-screen-text-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"texts\": {\"title\": {\"bold\": true}}}", "one.json", "texts.title: no text of the screen is called \"title\"; the texts are product, version, work"]
+      - ["ts03-screen-text-warning", "ts03-screen-text-warning", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"texts\": {\"list-note\": {\"role\": \"warning\"}}}", "one.json", "texts.list-note.role: the role \"warning\" is only for warnings"]
+      - ["ts03-screen-text-key", "ts03-screen-text-key", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"texts\": {\"list-note\": {\"indent\": 2}}}", "one.json", "unknown key \"texts.list-note.indent\"; a text of the screen holds only role, bold, italic and faint"]
+      - ["ts03-order-line", "ts03-order-line", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"order\": {\"header\": [\"product\"]}}", "one.json", "order.header: no line is called \"header\"; the lines are work, waiting"]
+      - ["ts03-order-short", "ts03-order-short", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"order\": {\"work\": [\"work\", \"work-time\"]}}", "one.json", "order.work: it must name each of work, work-time, work-keys once"]
+      - ["ts03-order-twice", "ts03-order-twice", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"order\": {\"waiting\": [\"waiting\", \"waiting\"]}}", "one.json", "order.waiting: it must name each of waiting-label, waiting once"]
+      - ["ts03-hides-commands", "ts03-hides-commands", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"status.commands\"]}", "one.json", "hidden: \"status.commands\" can't stand in a theme, since it says how freely Zest may act"]
+      - ["ts03-moves-edits", "ts03-moves-edits", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"status\": [[\"edits\"]]}}", "one.json", "reports.status: \"status.edits\" can't stand in a theme, since it says how freely Zest may act"]
+      - ["ts03-hides-unknown", "ts03-hides-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"Version\"]}", "one.json", "hidden: nothing a theme can hide is called \"Version\"; it can hide folder, model, context, cost, shells, draft, builder, builder-keys, product, version, guide-tip, status.session, status.folder"]
+      - ["ts03-hides-unknown-row", "ts03-hides-unknown-row", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"status.costs\"]}", "one.json", "hidden: no row of status is called \"costs\"; the rows are session, folder, provider, model"]
+      - ["ts03-places-permissions", "ts03-places-permissions", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"lines\": {\"below\": [{\"left\": [\"permissions\"]}]}}", "one.json", "below, line 1: \"permissions\" can't stand in a theme, since it says how freely Zest may act"]
+      - ["ts03-hides-permissions-whole", "ts03-hides-permissions-whole", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"permissions\"]}", "one.json", "hidden: \"permissions\" can't stand in a theme, since it says how freely Zest may act"]
+      - ["ts03-hides-permissions", "ts03-hides-permissions", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"permissions.autopilot\"]}", "one.json", "hidden: \"permissions.autopilot\" can't stand in a theme"]
+      - ["ts03-moves-undo", "ts03-moves-undo", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"undo\": [[\"files\"]]}}", "one.json", "reports.undo: \"undo\" can't stand in a theme"]
+      - ["ts03-report-unknown", "ts03-report-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"help\": [[\"keys\"]]}}", "one.json", "reports.help: no report whose rows a theme may change is called \"help\"; the reports are status, context"]
+      - ["ts03-report-row-unknown", "ts03-report-row-unknown", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"context\": [[\"total\"]]}}", "one.json", "reports.context: no row of context is called \"total\"; the rows are used, free, system-prompt"]
+      - ["ts03-report-row-twice", "ts03-report-row-twice", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"context\": [[\"used\"], [\"used\"]]}}", "one.json", "reports.context: \"used\" is named twice"]
+      - ["ts03-report-row-hidden", "ts03-report-row-hidden", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"context\": [[\"used\"]]}, \"hidden\": [\"context.used\"]}", "one.json", "reports.context: \"used\" is hidden and has a place"]
+      - ["ts03-report-groups", "ts03-report-groups", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"reports\": {\"status\": [[\"cost\"], [\"model\"], [\"folder\"]]}}", "one.json", "reports.status: it has 3 groups, and must have 1 to 2"]
+      - ["ts03-hidden-twice", "ts03-hidden-twice", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"hidden\": [\"version\", \"version\"]}", "one.json", "\"version\" is named twice in hidden"]
+      - ["ts03-text-key", "ts03-text-key", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"color\": \"#fff\"}}}", "one.json", "unknown key \"answers.heading.color\"; a text of an answer holds only role, bold, italic, faint and indent"]
+      - ["ts03-text-type", "ts03-text-type", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"answers\": {\"heading\": {\"bold\": \"yes\"}}}", "one.json", "answers.heading.bold has the wrong type: it must be true or false"]
+      - ["ts03-color-background", "ts03-color-background", "write", "{\"schema_version\": 2, \"name\": \"one\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"on red\"}}", "one.json", "colors.accent must be #RGB or #RRGGBB, or \"terminal\" for the terminal's own color, got \"on red\""]
+      - ["ts03-name-outside", "ts03-name-outside", "write", "{\"schema_version\": 2, \"name\": \"../config\", \"appearance\": \"dark\"}", "one.json", "\"../config\" isn't a theme name"]
+      - ["ts03-name-with-escape", "ts03-name-with-escape", "write", "{\"schema_version\": 2, \"name\": \"\\u001b[31mred\", \"appearance\": \"dark\"}", "one.json", "\"\\x1b[31mred\" isn't a theme name"]
+      - ["ts03-old-format", "ts03-old-format", "write", "{\"schema_version\": 1, \"name\": \"one\", \"appearance\": \"dark\"}", "one.json", "schema_version must be 2, got 1; set \"schema_version\": 2 in the file; nothing was written\n"]
+      - ["ts03-cut-off", "ts03-cut-off", "write", "{\"schema_version\": 2,", "one.json", "it isn't valid JSON"]
+      - ["ts03-link", "ts03-link", "link", "../probe.json", "one.json", "it is a symbolic link"]
+      - ["ts03-large", "ts03-large", "fill", "70000", "one.json", "it is larger than 64 KiB"]
+      - ["ts03-pipe", "ts03-pipe", "fifo", "-", "one.json", "it is not a regular file"]
+      - ["ts03-missing", "ts03-missing", "write", "{}", "other.json", "not found"]

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/acp"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
+	"github.com/bezmoradi/zest/internal/adapters/tools/askuser"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -42,8 +44,8 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	cmd := &cobra.Command{
 		Use:   "acp",
 		Short: "Serve an editor over ACP version 2 on stdin and stdout",
-		Long:  "zest acp is the agent an editor starts: it speaks the Agent Client Protocol\n(ACP), version 2, as newline-delimited JSON-RPC on stdin and stdout, and logs\nto its log file and stderr. Prompts, approvals, sessions, the model, the effort\nand the edit mode come from the editor. zest acp setup is the sign-in an\neditor runs in a terminal.",
-		Args:  subcommandArgs("zest acp takes no arguments other than setup"),
+		Long:  "`zest acp` is the agent an editor starts: it speaks the Agent Client Protocol\n(ACP), version 2, as newline-delimited JSON-RPC on stdin and stdout, and logs\nto its log file and stderr. Prompts, approvals, sessions, the model, the effort\nand the edit mode come from the editor. `zest acp setup` is the sign-in an\neditor runs in a terminal.",
+		Args:  subcommandArgs("`zest acp` takes no arguments other than setup"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
 			opts.readOnlySet = cmd.Flags().Changed("read-only")
@@ -74,6 +76,8 @@ var acpTerminalFlags = map[string]string{
 	"autopilot": "the editor turns autopilot on for each session with its mode option",
 	"resume":    "the editor opens and resumes sessions",
 	"continue":  "the editor opens and resumes sessions",
+	"trace":     "to get a trace file, run the task with `zest --trace` in a terminal",
+	"clean":     "to run without your additions, start `zest --clean` in a terminal, or give `zest acp` a config file of its own with `--config`",
 }
 
 func acpFlagError(cmd *cobra.Command, err error) error {
@@ -90,7 +94,7 @@ func acpFlagError(cmd *cobra.Command, err error) error {
 	if len(name) == 1 {
 		shown = "-" + name
 	}
-	return usageError{fmt.Sprintf("zest acp doesn't take %s: %s", shown, reason)}
+	return usageError{fmt.Sprintf("`zest acp` doesn't take `%s`: %s", shown, reason)}
 }
 
 func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
@@ -159,20 +163,23 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	attach, err := newAttachments(ctx, cfg)
+	attach, err := newAttachments(ctx, cfg, always(cfg))
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	wiring := wiringOf(cfg)
-	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
+	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, always(cfg), logger)
 	if err := applyRetention(ctx, lifecycle, cfg, "", logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
 	var start []string
-	start = append(start, providerNotices(cfg, sanitizer)...)
-	unlisted := installedNotices(ctx, cfg)
-	for _, text := range unlisted {
-		start = append(start, sanitizer.Sanitize(text))
+	start = append(start, providerNotices(ctx, cfg, sanitizer)...)
+	if err := readServerList(ctx, cfg); err != nil {
+		start = append(start, sanitizer.Sanitize("the model list of "+cfg.Provider+" can't be read, so the editor offers only the models named in the config file: "+err.Error()))
+	}
+	unlisted := planNotices(ctx, cfg)
+	for _, notice := range unlisted {
+		start = append(start, sanitizer.Sanitize(notice.Text))
 	}
 	if onPlan(cfg) && len(unlisted) == 0 {
 		notice, err := firstPlanNotice(cfg)
@@ -193,6 +200,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		cfg:          cfg,
 		iso:          opts.isolateOptions,
 		flagModel:    opts.model,
+		fixedKeys:    keysOfFlags(opts.model != "", opts.effort != "", false, opts.readOnlySet),
 		readOnly:     opts.readOnly,
 		readOnlySet:  opts.readOnlySet,
 		store:        store,
@@ -200,14 +208,15 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		sanitizer:    sanitizer,
 		logger:       logger,
 		kills:        kills,
-		allowlist:    newUserConfig(cfg),
+		allowlist:    newUserConfig(cfg, newRuleWatch(cfg.Paths, sanitizer, logger)),
 		startNotices: start,
+		keyAddress:   newKeyAddress(cfg, thenNewServer),
 		shells:       map[string]shell{},
 		starting:     map[string]chan struct{}{},
 		tracer:       tel.tracer(nil),
 	}
 	var models []acp.Model
-	for _, m := range wiring.models() {
+	for _, m := range modelsOfKnownFormat(cfg, wiring.models()) {
 		models = append(models, acp.Model{ID: m.ID, Name: m.Name, Description: m.Strength})
 	}
 	agent := acp.New(acp.Config{
@@ -232,6 +241,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 
 		TerminalCommand: tui.BuiltIn,
 		SettingName:     tui.SettingName,
+		NoLimits:        host.allowlist.noLimits,
 		ResumeCommand:   host.resumeCommand,
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
@@ -265,6 +275,7 @@ type acpHost struct {
 	cfg          configs.Config
 	iso          isolateOptions
 	flagModel    string
+	fixedKeys    []string
 	readOnly     bool
 	readOnlySet  bool
 	store        *jsonl.Store
@@ -274,6 +285,7 @@ type acpHost struct {
 	kills        *killSwitch
 	allowlist    *userConfig
 	startNotices []string
+	keyAddress   *keyAddress
 
 	mu       sync.Mutex
 	shells   map[string]shell
@@ -282,10 +294,16 @@ type acpHost struct {
 
 var _ acp.Host = (*acpHost)(nil)
 
+func (h *acpHost) keySources(cfg configs.Config) keySources {
+	sources := newKeySources(cfg)
+	sources.address = h.keyAddress
+	return sources
+}
+
 func (h *acpHost) Key(ctx context.Context) acp.KeyState {
-	store, err := newKeySources(h.cfg).selectStore(ctx, h.cfg)
+	store, err := h.keySources(h.cfg).selectStore(ctx, h.cfg)
 	if err != nil {
-		return acp.KeyState{Problem: err.Error()}
+		return acp.KeyState{Problem: err.Error(), OldAddress: errors.Is(err, errOldAddress)}
 	}
 	return acp.KeyState{Present: true, Source: store.Describe(), Plan: wiringOf(h.cfg).plan.Name}
 }
@@ -344,7 +362,7 @@ func (h *acpHost) startShell(ctx context.Context, root string, started chan stru
 		h.mu.Unlock()
 		close(started)
 	}()
-	sh, err = selectShell(ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
+	sh, err = selectShell(ctx, h.iso, always(h.cfg), root, h.kills, func(text string) error {
 		h.logger.Info(h.ctx, text)
 		return nil
 	}, h.logger)
@@ -373,6 +391,8 @@ type acpWorkspace struct {
 	saved    *savedOutputFolder
 	shell    shell
 	auto     bool
+
+	extensions []agentdomain.ActiveExtension
 }
 
 func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, setup acp.Setup, saved *savedOutputFolder) (acpWorkspace, error) {
@@ -394,16 +414,12 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
 	notices = append(notices, extensions.notices...)
-	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
-	if homeNotice != "" {
-		notices = append(notices, homeNotice)
-	}
 	sh, err := h.shellFor(ctx, root)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
 	sh = sh.freshBackground()
-	keys, err := newKeySources(cfg).selectStore(ctx, cfg)
+	keys, err := h.keySources(cfg).selectStore(ctx, cfg)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -418,7 +434,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	ws := withCommands(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
 	ws.Extensions = extensions.active
-	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, secrets, h.sanitizer, setup.Sink); err != nil {
+	if ws.Skills, ws.SkillCommands, err = addSkills(registry, findSkills(ctx, root, cfg, h.iso.isolate), ws.Extensions, cfg.Paths, secrets, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}
 	var client *mcp.Client
@@ -429,8 +445,8 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		if client, err = startServers(ctx, config); err != nil {
 			return acpWorkspace{}, err
 		}
-		notices = append(notices, mcpNotices(client)...)
-		if err := registerMCP(client, registry); err != nil {
+		notices = append(notices, agentdomain.NoticeTexts(mcpNotices(client, config.Life))...)
+		if err := registerMCP(client.States(), registry); err != nil {
 			closeMCP(ctx, client, h.logger)
 			return acpWorkspace{}, err
 		}
@@ -443,7 +459,13 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	if ws, err = withNotes(ws, h.store, saved, h.sanitizer); err != nil {
+	if setup.TakesForms {
+		if err := ws.Tools.Register(askuser.Tool{}); err != nil {
+			closeMCP(ctx, client, h.logger)
+			return acpWorkspace{}, err
+		}
+	}
+	if ws, err = withNotes(ctx, ws, cfg, root, sh, h.store, saved, h.sanitizer); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -451,7 +473,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	if ws, err = withAgents(ctx, ws, root, cfg.Paths, secrets, setup.Sink); err != nil {
+	if ws, err = withAgents(ws, findAgents(ctx, root, newInstructionRules(cfg.Paths)), secrets, setup.Sink); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -462,11 +484,13 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		ReviewInstructions: reviewerInstructions(cfg.Paths),
 		Sink:               setup.Sink,
 		Outputs:            h.store,
-		Changes:            newReviewChanges(cfg),
-		Commits:            newCommits(cfg),
+		OldChats:           h.store.OldChats(),
+		BuilderOldChats:    builderChats{OldChats: h.store.BuilderOldChats(), saved: saved},
+		Changes:            newReviewChanges(always(cfg)),
+		Commits:            newCommits(always(cfg)),
 		Reviews:            h.store,
 		Notes:              h.store,
-		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, h.logger)),
+		Snapshots:          sessionSnapshots(cfg, always(cfg), logLeftFiles(ctx, h.logger)),
 		ReviewPrompts:      reviewPrompts,
 		FindingsTool:       reportfindings.Tool{},
 		TypedText:          typedText,
@@ -475,10 +499,13 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
 	}, agentservices.SessionConfig{ZestVersion: zestVersion, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays, ResumeCommand: h.resumeCommand})
-	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
+	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: cfg.Autopilot, extensions: extensions.active}, nil
 }
 
 func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error) {
+	if err := formatNotSet(h.cfg); err != nil {
+		return acp.Session{}, err
+	}
 	w, err := h.build(ctx, h.cfg, setup.Root, setup, &savedOutputFolder{})
 	if err != nil {
 		return acp.Session{}, err
@@ -527,11 +554,16 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if hdr.Root != setup.Root {
 		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
 	}
-	if err := errors.Join(rootGone(hdr, h.sanitizer), providerRefused(hdr, h.cfg.Provider, h.sanitizer)); err != nil {
+	if err := errors.Join(rootGone(hdr, h.sanitizer), providerRefused(hdr, h.cfg, h.sanitizer)); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
 	cfg := h.cfg
 	cfg.Model = opened.Loaded.Model()
+	used := cfg
+	used.Model = cmp.Or(h.flagModel, cfg.Model)
+	if err := formatNotSet(used); err != nil {
+		return acp.Session{}, err
+	}
 	w, err := h.build(ctx, cfg, hdr.Root, setup, &savedOutputFolder{})
 	if err != nil {
 		return acp.Session{}, err
@@ -559,20 +591,22 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 }
 
 func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentservices.SessionSettings, setup acp.Setup, resumed bool) (acp.Session, error) {
-	folder, err := h.store.OutputFolder(w.Header.SessionID)
+	folders, err := sessionFoldersOf(h.store, w.Header.SessionID)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	w.saved.set(folder, w.Header.SessionID)
-	policy := newPolicy(setup.Prompter, h.allowlist, h.cfg, rootHoldsHome(w.Header.Root))
-	settings.ExploreApprover = exploreApprover(w.Header.Root)
+	w.saved.use(folders)
+	policy := newPolicy(setup.Prompter, h.allowlist, always(h.cfg), rootHoldsHome(w.Header.Root))
+	settings.ExploreApprover = exploreApprover(w.Header.Root, h.cfg.Paths)
 	settings.Asker = setup.Asker
+	settings.SizeKey = sizeKeyOf(h.cfg)
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
+	runner.SnapshotOpening(ctx)
 	fail := func(err error) (acp.Session, error) {
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, errors.Join(err, runner.Close())
@@ -591,6 +625,9 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		w.notices = append(w.notices, readOnlyNotice(h.readOnly && h.readOnlySet, h.readOnly))
 	case w.auto:
 		w.notices = append(w.notices, autopilotNotice(false))
+		if warning := runner.AutopilotWithoutUndo(); warning != "" {
+			w.notices = append(w.notices, warning)
+		}
 	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
@@ -618,16 +655,42 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	if ok {
 		notices = slices.Insert(notices, 0, firstRun)
 	}
+	live, err := runner.Live()
+	if err != nil {
+		return fail(err)
+	}
+	news := newSetupWatch(ctx, h.cfg, tui.Theme{}, setupView{
+		fileApplies:    appliedByNewServer,
+		foldersApplies: appliedByNewSession,
+		isolated:       h.iso.isolate,
+		fixed:          h.fixedKeys,
+		kept:           func(string) []string { return nil },
+		config:         always(h.cfg),
+		tell:           func(line string) error { return emitNotice(setup.Sink, line) },
+	}, h.sanitizer, h.logger)
+	news.opens(w.Session, live, false)
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
-	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
-	reviewer := loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted}
+	rules, changedRules := h.allowlist.own.rules.opens(ctx, ruleView{
+		seeAll:  allRulesInShell,
+		applies: newServerApplies,
+		inUse:   h.allowlist.named,
+		tell:    func(line string) error { return emitNotice(setup.Sink, line) },
+	})
+	w.notices = append(w.notices, changedRules...)
+	checks := runChecks{
+		deleted: &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed},
+		rules:   rules,
+		setup:   news,
+	}
+	reviewer := loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, checks: checks}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
+		Extensions:    w.extensions,
 		Agents:        w.Agents,
-		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, checks: checks},
 		Reviewer:      reviewer,
 		AgentRunner:   reviewer,
 		Autopilot:     policy,
@@ -637,6 +700,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Usage:         w.State.Usage,
 		Notices:       append(notices, w.notices...),
 		Close: func() error {
+			rules.closes()
 			_, shellsErr := sh.stopBackground()
 			forgetBackground()
 			var mcpErr error

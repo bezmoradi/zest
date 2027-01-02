@@ -19,16 +19,16 @@ type lineQuestioner struct {
 
 var _ agentports.Questioner = lineQuestioner{}
 
-func (q lineQuestioner) AskQuestion(ctx context.Context, question agentdomain.DoorQuestion) (string, error) {
+func (q lineQuestioner) AskQuestion(ctx context.Context, question agentdomain.UserQuestion) (string, error) {
 	clean := q.prompter.Sanitize
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nQuestion from the extension %s: %s\n", clean(question.Entry), clean(question.Question))
+	fmt.Fprintf(&b, "\nQuestion from %s: %s\n%s\n", clean(question.From()), clean(question.Question), clean(question.AllowsNothing()))
 	for i, c := range question.Choices {
-		fmt.Fprintf(&b, "  %d  %s\n", i+1, clean(c))
+		fmt.Fprintf(&b, "  %d  %s\n", i+1, clean(c.Text))
 	}
 	line := terminal.LineQuestion{
-		Text: b.String(), Prompt: "Your answer, then Enter: ", MostBytes: agentdomain.MaxDoorAnswerBytes,
-		Retry:  fmt.Sprintf("Please keep the answer under %d bytes.\n", agentdomain.MaxDoorAnswerBytes),
+		Text: b.String(), Prompt: "Your answer, then Enter: ", MostBytes: agentdomain.MaxAnswerBytes,
+		Retry:  fmt.Sprintf("Please keep the answer under %d bytes.\n", agentdomain.MaxAnswerBytes),
 		Accept: func(answer string) (string, bool) { return strings.TrimSuffix(answer, "\r"), true },
 	}
 	if n := len(question.Choices); n > 0 {
@@ -38,7 +38,7 @@ func (q lineQuestioner) AskQuestion(ctx context.Context, question agentdomain.Do
 			if err != nil || k < 1 || k > n {
 				return "", false
 			}
-			return question.Choices[k-1], true
+			return question.Choices[k-1].Text, true
 		}
 	}
 	promptOpen.Store(true)

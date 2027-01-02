@@ -171,7 +171,7 @@ func (s *Session) Filter(ctx context.Context, scope domain.DoorScope, doors port
 	if key, fields := filterPayload(in.Raw); fields != nil {
 		payload[key] = object(fields)
 	}
-	raw, err := s.run(ctx, scope, doors, e, domain.KindOutputFilter, payload, in.Raw.MaxOutputBytes)
+	raw, err := s.run(ctx, scope, doors, e, domain.KindOutputFilter, payload, answerLimit(in.Raw.MaxOutputBytes))
 	if err != nil {
 		return domain.FilterReply{}, err
 	}

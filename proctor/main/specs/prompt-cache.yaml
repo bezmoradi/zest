@@ -1074,6 +1074,293 @@ scenarios:
             "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04"]
             "$.entries[2].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04"]
 
+  - id: r9c-26-endpoint-refuses-thinking-binding
+    name: "an endpoint other than Anthropic's that refuses the beta header for bound thinking by name gets the request again without it and without the field that needs it, every other beta stays, and no later request sends it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "Unexpected value(s) `thinking-binding-controls-2026-08-01` for the `anthropic-beta` header." } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought.", signature: "sig-${run.id}" } }, { text: "First r9c26." }] } }
+            - { anthropic: { text: "Second r9c26." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c26-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c26-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c26-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c26-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].body.messages[1].content[0].signature": "sig-${run.id}"
+            "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[1].body.thinking": { type: adaptive }
+            "$.entries[2].body.thinking": { type: adaptive }
+
+  - id: r9c-27-endpoint-refuses-the-binding-field
+    name: "an endpoint other than Anthropic's that refuses only the field for bound thinking gets the request again without the field and its beta header"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c27-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "thinking.adaptive.block_binding: Extra inputs are not permitted" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought.", signature: "sig-${run.id}" } }, { text: "First r9c27." }] } }
+            - { anthropic: { text: "Second r9c27." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c27-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c27-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c27-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c27-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].body.messages[1].content[0].signature": "sig-${run.id}"
+            "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[1].body.thinking": { type: adaptive }
+            "$.entries[2].body.thinking": { type: adaptive }
+
+  - id: r9c-28-endpoint-refuses-betas-in-general
+    name: "an endpoint other than Anthropic's that refuses beta headers without naming one gets the request without those it can spare, then without the one for bound thinking and its field, and automatic compaction stays on"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c28-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "invalid beta flag" } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "invalid beta flag" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought.", signature: "sig-${run.id}" } }, { text: "First r9c28." }] } }
+            - { anthropic: { text: "Second r9c28." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c28-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c28-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c28-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c28-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12"]
+            "$.entries[2].headers.anthropic-beta": ["compact-2026-01-12"]
+            "$.entries[3].headers.anthropic-beta": ["compact-2026-01-12"]
+            "$.entries[3].body.messages[1].content[0].signature": "sig-${run.id}"
+            "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[2].body.thinking": { type: adaptive }
+            "$.entries[3].body.thinking": { type: adaptive }
+
+  - id: r9c-29-binding-and-thinking-refused
+    name: "after an endpoint refused the beta header for bound thinking, a refusal of the earlier thinking sends the request again without that thinking and without the header, and every later prompt works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c29-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "Unexpected value(s) `thinking-binding-controls-2026-08-01` for the `anthropic-beta` header." } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought.", signature: "sig-${run.id}" } }, { text: "First r9c29." }] } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "messages.1.content.0: the block is bound to a different conversation" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought again.", signature: "sig-2-${run.id}" } }, { text: "Second r9c29." }] } }
+            - { anthropic: { text: "Third r9c29." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c29-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c29-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c29-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c29-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[3].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[4].headers.anthropic-beta": ["mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": error
+            "$.entries[1].body.thinking": { type: adaptive }
+            "$.entries[2].body.thinking": { type: adaptive }
+            "$.entries[3].body.thinking": { type: adaptive }
+            "$.entries[4].body.thinking": { type: adaptive }
+            "$.entries[2].body.messages[1].content[0].signature": "sig-${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "First r9c29."
+            "$.entries[4].body.messages[1].content[0].text": "First r9c29."
+            "$.entries[4].body.messages[3].content[0].text": "Second r9c29."
+
   - id: r9c-13-same-beta-headers-throughout
     name: "the beta headers, which are part of what Anthropic caches by, are the same on every request of a conversation: before, during and after a /compact"
     steps:
@@ -1744,12 +2031,12 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[12].type": web_search
-            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[0].body.tools[13].type": web_search
+            "$.entries[1].body.tools[13].type": web_search
             "$.entries[1].body.tool_choice.type": allowed_tools
             "$.entries[1].body.tool_choice.mode": auto
             "$.entries[1].body.tool_choice.tools[0]": { type: function, name: bash }
-          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.tool_choice.tools": 12 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.tool_choice.tools": 13 }
           absent: ["$.entries[0].body.tool_choice"]
           excludes: { "$.entries[1].body.tool_choice": web_search }
 
@@ -1790,7 +2077,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report of the adversarial reviewer r9c20.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer r9c20.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: adjudicators
         do: anthropic.respond
@@ -1829,7 +2116,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: others-wait
@@ -1838,7 +2124,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c20 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    • adjudicator: One r9c20 +\$0\.00 +[0-9]+s   thinking.*\n    • adjudicator: Two r9c20 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n    • adjudicator: Three r9c20 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n.*' }
       - id: one-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
@@ -1902,7 +2188,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report of the adversarial reviewer r9c21.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer r9c21.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: adjudicators
         do: anthropic.respond
@@ -1941,7 +2227,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: others-wait
@@ -1950,7 +2235,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c21 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    • adjudicator: One r9c21 +\$0\.00 +[0-9]+s   thinking.*\n    • adjudicator: Two r9c21 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n    • adjudicator: Three r9c21 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n.*' }
       - id: all-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
@@ -2010,7 +2295,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report of the adversarial reviewer r9c22.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer r9c22.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, relation: introduced, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: adjudicators
         do: anthropic.respond
@@ -2049,7 +2334,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: others-wait
@@ -2058,10 +2342,9 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c22 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    • adjudicator: One r9c22 +\$0\.00 +[0-9]+s   thinking.*\n    • adjudicator: Two r9c22 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n    • adjudicator: Three r9c22 +\$0\.00 +[0-9]+s   waiting for the first adjudicator\n.*' }
       - id: tab
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stop
@@ -2193,3 +2476,106 @@ scenarios:
           contains:
             "$.entries[1].body.input[0].content": "You are running inside Zest"
             "$.entries[3].body.input[0].content": "You are running inside Zest"
+
+tables:
+  - id: r9c-30-binding-and-tool-change-refused
+    name: "at an endpoint that refuses the field for bound thinking and a change of tools, with HTTP 400 or 422, a conversation goes on after web access is turned off: the request goes again without the earlier thinking, and the next prompt in the resumed session works too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "thinking.adaptive.block_binding: Extra inputs are not permitted" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought 1.", signature: "sig-1-${run.id}" } }, { text: "One ${run.id}." }] } }
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "thinking.adaptive.block_binding: Extra inputs are not permitted" } } }
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "messages.2.content.0: Input tag 'tool_removal' found using 'type' does not match any of the expected tags" } } }
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "thinking.adaptive.block_binding: Extra inputs are not permitted" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought 2.", signature: "sig-2-${run.id}" } }, { text: "Two ${run.id}." }] } }
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "thinking.adaptive.block_binding: Extra inputs are not permitted" } } }
+            - { status: "${row.status}", json: { type: error, error: { type: invalid_request_error, message: "messages.2.content.0: Input tag 'tool_removal' found using 'type' does not match any of the expected tags" } } }
+            - { anthropic: { content: [{ thinking: { text: "Thought 3.", signature: "sig-3-${run.id}" } }, { text: "Three ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: ext-print, args: ["${row.home}-${run.id}", "First"], env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "One ${run.id}.\n" } }
+      - id: off
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-there
+        do: files.read
+        with: { root: state, path: "${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[web]\nenabled = false\n" } }
+      - id: second
+        do: zest.run
+        with: { command: ext-print, args: ["${row.home}-${run.id}", --continue, "Second"], env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Two ${run.id}.\n" } }
+      - id: third
+        do: zest.run
+        with: { command: ext-print, args: ["${row.home}-${run.id}", --continue, "Third"], env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Three ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 9
+            $.unmatched: 0
+            "$.entries[3].body.messages[1].content[0].signature": "sig-1-${run.id}"
+            "$.entries[4].body.thinking.block_binding.prefix_mismatch_behavior": drop_block
+            "$.entries[5].body.thinking": { type: adaptive }
+            "$.entries[5].body.messages[1].content[0].text": "One ${run.id}."
+            "$.entries[8].body.thinking": { type: adaptive }
+            "$.entries[8].body.messages[1].content[0].text": "One ${run.id}."
+            "$.entries[8].body.messages[3].content[0].text": "Two ${run.id}."
+          none: { "$.entries[5].body.tools": { name: web_search }, "$.entries[8].body.tools": { name: web_search } }
+    columns: [case, home, status]
+    rows:
+      - [r9c-30-bad-request, r9c30b, 400]
+      - [r9c-30-unprocessable, r9c30u, 422]
+
+  - id: r9c-31-refused-with-422
+    name: "an endpoint other than Anthropic's that refuses a feature with HTTP 422 gets the request again without it, as after HTTP 400"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 422, json: { type: error, error: { type: invalid_request_error, message: "${row.said}" } } }
+            - { anthropic: { text: "Hello ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["${row.home}-${run.id}", "First"], env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Hello ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].headers.anthropic-beta": ["${row.betas}"] }
+      - id: journal
+        do: files.tree
+        with: { root: state, path: "${row.home}-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jsonl|lock)' } }
+    columns: [case, home, said, betas]
+    rows:
+      - [r9c-31-beta-header, r9c31h, "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header.", "thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04"]
+      - [r9c-31-binding-field, r9c31f, "thinking.adaptive.block_binding: Extra inputs are not permitted", "mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+      - [r9c-31-compaction, r9c31c, "context_management: Extra inputs are not permitted", "thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,inline-tools-2026-09-15"]

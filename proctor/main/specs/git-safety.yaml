@@ -433,7 +433,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o or Enter: *$" }
+          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[Y\\]es once / \\[N\\]o or Enter: *$" }
       - id: waits
         do: files.read
         with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }
@@ -529,7 +529,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-08-interactive-rebase
-    name: git rebase -i, allowed by the allowlist since autopilot asks before a rebase, fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
+    name: git rebase -i, allowed by the allowlist, fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
     steps:
       - id: state
         do: zest.run

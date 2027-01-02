@@ -234,7 +234,7 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
 
   - id: rd-04-secret-names
-    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, and --autopilot still holds it with a reason that names the read and the file, and holds a search of it with a reason that names the search
+    name: "inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, while under --autopilot it runs"
     steps:
       - id: fixture
         do: zest.run
@@ -255,9 +255,7 @@ scenarios:
             - { anthropic: { tool_use: { name: read, input: { path: deploy.pem } } } }
             - { anthropic: { text: "Pem asked for ${run.id}." } }
             - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
-            - { anthropic: { text: "Env held for ${run.id}." } }
-            - { anthropic: { tool_use: { name: search, input: { pattern: RD_ENV, path: .env } } } }
-            - { anthropic: { text: "Env search held for ${run.id}." } }
+            - { anthropic: { text: "Env read for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: env
@@ -286,37 +284,20 @@ scenarios:
         with: { command: read-jsonl, args: ["rd-${run.id}-sec", --autopilot, "Read the env file under autopilot for ${run.id}"] }
         expect:
           equal:
-            $.exit_code: 3
-            "$.stdout_json.records[?@.type=='decision'].allowed": false
-            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
-            "$.stdout_json.records[?@.type=='action_result'].status": not_run
-            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a read of a secret-looking file: .env, and nobody could approve it in this non-interactive run, so it never ran."
-      - id: env-search-autopilot
-        do: zest.run
-        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --autopilot, "Search the env file under autopilot for ${run.id}"] }
-        expect:
-          equal:
-            $.exit_code: 3
-            "$.stdout_json.records[?@.type=='decision'].allowed": false
-            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
-            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a search of a secret-looking file: .env, and nobody could approve it in this non-interactive run, so it never ran."
+            $.exit_code: 0
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 8
+            $.count: 6
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[3].body.messages[2].content[0].is_error": true
-            "$.entries[5].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
-            "$.entries[5].body.messages[2].content[0].content": "autopilot asks: a read of a secret-looking file: .env"
-            "$.entries[7].body.messages[2].content[0].content": "autopilot asks: a search of a secret-looking file: .env"
-          excludes:
             "$.entries[5].body.messages[2].content[0].content": rd-env-value
-            "$.entries[7].body.messages[2].content[0].content": rd-env-value
-
   - id: rd-05-zest-files
     name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --autopilot, also through a link in the project, with a reason the model sees, and is never shown for approval
     steps:
@@ -556,7 +537,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "Read two files for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: asked
@@ -569,7 +549,7 @@ scenarios:
       - id: deny
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -595,11 +575,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI reads done for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI reads done for ${run.id}\..*\x07.*' }
       - id: export
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/export notes-${run.id}.md\r" }
         expect: { equal: { $.closed: false } }
       - id: exported
@@ -618,7 +597,6 @@ scenarios:
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -888,7 +866,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -1243,6 +1220,69 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "mcp163-${run.id}/proj/.agents/skills/tagged/SKILL.md" }
         expect: { contains: { $.text: "<zest-notice>\nThe user turned builder mode on." } }
+  - id: rd-77-image-over-the-limit
+    name: "read refuses an image of 64 MiB and one byte with its size and the limit, and says of one of exactly 64 MiB only what is wrong with the image"
+    steps:
+      - id: most-start
+        do: zest.run
+        with: { command: fixture, args: [format, "project/rim-${run.id}-most.png", "\\211PNG\\r\\n\\032\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: most-size
+        do: zest.run
+        with: { command: fixture, args: [sparse, "project/rim-${run.id}-most.png", "67108864"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over-start
+        do: zest.run
+        with: { command: fixture, args: [format, "project/rim-${run.id}-over.png", "\\211PNG\\r\\n\\032\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over-size
+        do: zest.run
+        with: { command: fixture, args: [sparse, "project/rim-${run.id}-over.png", "67108865"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: most-there
+        do: files.read
+        with: { root: project, path: "rim-${run.id}-most.png" }
+        expect: { equal: { $.size: 67108864 } }
+      - id: over-there
+        do: files.read
+        with: { root: project, path: "rim-${run.id}-over.png" }
+        expect: { equal: { $.size: 67108865 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "rim-${run.id}-most.png" } } }
+                  - { tool_use: { name: read, input: { path: "rim-${run.id}-over.png" } } }
+            - { anthropic: { text: "Looked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Look at both images for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, "$.stdout_json.records[-1].type": run_end } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "rim-${run.id}-most.png looks like a PNG image but its header"
+            "$.entries[1].body.messages[2].content[1].content": "rim-${run.id}-over.png is an image of 64.0 MiB, more than the 64.0 MiB Zest reads for one"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": "more than the"
+    cleanup:
+      - id: most-gone
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rim-${run.id}-most.png", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over-gone
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rim-${run.id}-over.png", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
 tables:
   - id: r4p-05-near-names-read-unasked

@@ -109,7 +109,7 @@ func (c *Command) description() string {
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
+		byteSize(eachStream(c.cfg.MaxOutputBytes)), domain.FormatDuration(c.cfg.Timeout))
 }
 
 func (c *Command) unknownField(key string) error {
@@ -152,10 +152,14 @@ func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.
 			args[i] = *values[a.Input]
 		}
 	}
+	judged := slices.Clone(args)
+	if c.spec.Args[0].Input == "" {
+		judged[0] = permission.OwnersProgram(args[0])
+	}
 	return domain.PreparedCall{
 		CallID: callID,
 		Tool:   c.spec.Name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: c.spec.Name, Command: execution.CommandLine(args)},
+		Action: permission.Action{Kind: permission.ActionCommand, Tool: c.spec.Name, Command: execution.CommandLine(args), Judged: execution.CommandLine(judged)},
 		Args:   args,
 	}, nil
 }

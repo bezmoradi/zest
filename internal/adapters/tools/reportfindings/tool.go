@@ -16,13 +16,14 @@ import (
 
 const schema = `{"type":"object","additionalProperties":false,"required":["findings","risks"],"properties":{` +
 	`"findings":{"type":"array","description":"Every finding of your report, most severe first; empty when there are none.","items":{"type":"object","additionalProperties":false,` +
-	`"required":["title","severity","location","evidence","fix","tested","group","claim"],"properties":{` +
+	`"required":["title","severity","location","evidence","fix","tested","relation","group","claim"],"properties":{` +
 	`"title":{"type":"string","description":"A one-line title."},` +
 	`"severity":{"type":"string","enum":["Critical","High","Medium","Low"]},` +
 	`"location":{"type":"string","description":"The main path:line, or a short description when there is none."},` +
 	`"evidence":{"type":"string","description":"The decisive lines or reasoning, in at most three sentences."},` +
 	`"fix":{"type":"string","description":"The correction you propose, or an empty string when you have none."},` +
 	`"tested":{"type":"string","enum":["tested","untested"],"description":"tested only when you ran the fix and the failure went away."},` +
+	`"relation":{"type":"string","enum":["introduced","made worse","there before"],"description":"introduced when the change brought the defect in; made worse when it was there and the change widens or exposes it; there before when the change leaves it as it was."},` +
 	`"group":{"type":"string","enum":["fix now","your decision","won't fix"],"description":"fix now for a defect the change introduces that should be fixed before it merges, every Critical and High one included; your decision for a trade-off, a scope question or a fix whose cost the user should weigh; won't fix for a finding not worth fixing, one outside the change that it doesn't make worse, or one a recorded decision accepts."},` +
 	`"claim":{"type":"string","description":"The finding as one testable claim, with its trigger, mechanism and consequence and the paths involved, but not your reasoning: an adjudicator who never saw your report checks it on its own."}}}},` +
 	`"risks":{"type":"array","description":"The open risks and unproven concerns of your report, which are no findings; empty when there are none.","items":{"type":"object","additionalProperties":false,"required":["title","check"],"properties":{` +
@@ -32,7 +33,7 @@ const about = "Hands Zest the findings and open risks of your report and ends yo
 
 var (
 	topKeys     = []string{"findings", "risks"}
-	findingKeys = []string{"title", "severity", "location", "evidence", "fix", "tested", "group", "claim"}
+	findingKeys = []string{"title", "severity", "location", "evidence", "fix", "tested", "relation", "group", "claim"}
 	riskKeys    = []string{"title", "check"}
 )
 
@@ -90,7 +91,7 @@ func decodeFinding(raw jsontext.Value) (domain.ReviewFinding, error) {
 	var f domain.ReviewFinding
 	if err := stringFields(fields, stringField{"title", &f.Title}, stringField{"severity", &f.Severity},
 		stringField{"location", &f.Location}, stringField{"evidence", &f.Evidence}, stringField{"fix", &f.Fix},
-		stringField{"tested", &f.Tested}, stringField{"group", &f.Group}, stringField{"claim", &f.Claim}); err != nil {
+		stringField{"tested", &f.Tested}, stringField{"relation", &f.Relation}, stringField{"group", &f.Group}, stringField{"claim", &f.Claim}); err != nil {
 		return domain.ReviewFinding{}, err
 	}
 	return f, nil

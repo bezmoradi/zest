@@ -27,7 +27,9 @@ func FindAgents(ctx context.Context, src ports.AgentSource, rules ports.FileRule
 		user = out.scan(ctx, src, domain.ScopeUser, out.UserFolder, "")
 	}
 	out.ProjectFolder = domain.AgentsFolder(project)
-	if out.ProjectFolder != out.UserFolder {
+	if onePlace(src, home, project, domain.AgentsFolder) {
+		out.ProjectFolder = out.UserFolder
+	} else {
 		proj = out.scan(ctx, src, domain.ScopeProject, out.ProjectFolder, project)
 	}
 	list, _, notices := merge(agentKind, user, proj)
@@ -78,7 +80,7 @@ func (a *Agents) read(ctx context.Context, src ports.AgentSource, scope domain.S
 	case fm.Name == "":
 		return skip("it has no name")
 	case domain.NameProblem(fm.Name) != "":
-		return skip(domain.NameProblem(fm.Name) + ", so /agent couldn't start it")
+		return skip(domain.NameProblem(fm.Name) + ", so `/agent` couldn't start it")
 	case description == "":
 		return skip("it has no description")
 	}
@@ -131,5 +133,5 @@ func tooLarge(path string) string {
 }
 
 func (a *Agents) note(format string, args ...any) {
-	a.Notices = append(a.Notices, fmt.Sprintf(format, args...))
+	a.Notices = append(a.Notices, Notice(format, args...))
 }

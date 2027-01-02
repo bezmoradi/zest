@@ -28,8 +28,8 @@ func (s *Sessions) RanDuring(own domain.Header, from, to time.Time) ([]string, e
 				continue
 			}
 		}
-		if sum.Unreadable != "" {
-			unknown = append(unknown, fmt.Errorf("session %s: %s; if you don't need it, zest sessions rm %s deletes it", sum.ID, sum.Unreadable, sum.ID))
+		if sum.Unreadable != nil {
+			unknown = append(unknown, domain.UndoErrorf("session %s: %w; if you don't need it, `zest sessions rm %s` deletes it", sum.ID, sum.Unreadable, sum.ID))
 			continue
 		}
 		loaded, err := s.cfg.Store.Read(sum.ID)

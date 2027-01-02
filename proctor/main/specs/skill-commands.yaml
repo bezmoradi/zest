@@ -47,7 +47,7 @@ scenarios:
         with: { command: skills-print, args: ["skc-${run.id}-print", "/help me for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /help is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+          contains: { $.stderr_text: "zest: `/help` is a command of Zest's own and works only in a session, not under `--print`; nothing was sent\n" }
       - id: nope
         do: zest.run
         with: { command: skills-print, args: ["skc-${run.id}-print", "/nope for ${run.id}"] }
@@ -195,7 +195,6 @@ scenarios:
       - id: slash
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/" }
         expect: { equal: { $.closed: false } }
       - id: listed
@@ -207,7 +206,6 @@ scenarios:
       - id: command
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "write-docs the UI for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: answered
@@ -222,11 +220,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*\x07.*' }
       - id: skills
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/skills\r" }
         expect: { equal: { $.closed: false } }
       - id: skills-listed
@@ -234,12 +231,17 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Skills(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*Yours \(~/\.agents/skills\).*deploy(?:\x1b\[[0-9;:]*m|[ ])+Deploys for skc-${run.id}-ui\.(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+command only.*help(?:\x1b\[[0-9;:]*m|[ ])+Helps for skc-${run.id}-ui\..*write-docs(?:\x1b\[[0-9;:]*m|[ ])+Writes docs for skc-${run.id}-ui\..*This project.s \(/[^)]*/skc-${run.id}-ui/proj/\.agents/skills\).*lint-rules(?:\x1b\[[0-9;:]*m|[ ])+Lints for skc-${run.id}-ui\..*!(?:\x1b\[[0-9;:]*m|[ ])+help: /help is Zest''s own command, so this skill can''t be started with it; the model can still load it.*' }
+          matches: { $.stdout_text: '(?s).*Skills(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*Yours(?:\x1b\[[0-9;:]*[A-Za-z]|\s)* · ~/\.agents/skills.*deploy(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Deploys for skc-${run.id}-ui\.(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+command only.*help(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Helps for skc-${run.id}-ui\..*write-docs(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Writes docs for skc-${run.id}-ui\..*This project.s(?:\x1b\[[0-9;:]*[A-Za-z]|\s)* · /[^ ]*/skc-${run.id}-ui/proj/\.agents/skills.*lint-rules(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Lints for skc-${run.id}-ui\..*!(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+help: /help is Zest''s own command, so this skill can''t be started with it; the model can still load it.*' }
           excludes: { $.stdout_text: ["skc-${run.id}-ui/home/.agents/skills/deploy"] }
+      - id: close-list
+        do: zest.stdin
+        on: zest
+        with: { text: "\e" }
+        expect: { equal: { $.closed: false } }
       - id: slow
         do: zest.stdin
         on: zest
-        wait: 500ms
+        wait: 300ms
         with: { text: "Answer slowly for ${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: running
@@ -281,11 +283,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*\x07.*' }
       - id: export
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/export skc-${run.id}.md\r" }
         expect: { equal: { $.closed: false } }
       - id: exported
@@ -353,7 +354,6 @@ scenarios:
       - id: up
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "\e[A" }
         expect: { equal: { $.closed: false } }
       - id: recalled
@@ -366,7 +366,6 @@ scenarios:
       - id: clear
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "\u0003" }
         expect: { equal: { $.closed: false } }
       - id: exit
@@ -449,7 +448,7 @@ scenarios:
         with: { command: skills-print, args: ["skc07-${run.id}", "/review ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /review needs a git repository, and this folder isn't in one\n" }
+          contains: { $.stderr_text: "zest: `/review` needs a git repository, and this folder isn't in one\n" }
       - id: run
         do: zest.run
         with: { command: skills-print, args: ["skc07-${run.id}", "Load it for ${run.id}"] }
@@ -491,7 +490,6 @@ scenarios:
       - id: mistyped
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/write-dosc the UI\r" }
         expect: { equal: { $.closed: false } }
       - id: refused
@@ -499,11 +497,10 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/write-dosc(?:\x1b\[[0-9;:]*m)*; did you mean /write-docs\?.*' }
+          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/write-dosc(?:\x1b\[[0-9;:]*m)*; did you mean (?:\x1b\[[0-9;:]*m)*/write-docs(?:\x1b\[[0-9;:]*m)*\?.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -548,3 +545,95 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[0].text": "</skill>\n\nThe user started this skill, so its instructions are already here: don't load it again. The skill's folder is "}, "excludes": {"$.entries[1].body.messages[2].content[0].content": "The user started this skill"}}
+
+  - id: skc-10-a-skill-named-quit
+    name: "no command of Zest's takes the name quit: a skill named quit starts with /quit, with --print and in the session, while a prompt that is only quit goes to the model with --print, and the session says to type exit instead"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc10-${run.id}/home/.agents/skills/quit/SKILL.md", "---\nname: quit\ndescription: Stops a habit.\n---\nStop the habit $ARGUMENTS.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skc10-${run.id}/home/.agents/skills/quit/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Skill printed ${run.id}." } }
+            - { anthropic: { text: "Word printed ${run.id}." } }
+            - { anthropic: { text: "Skill typed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: printed
+        do: zest.run
+        with: { command: skills-print, args: ["skc10-${run.id}", "/quit smoking ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Skill printed ${run.id}.\n" }
+          excludes: { $.stderr_text: "quit: /quit is" }
+      - id: word-printed
+        do: zest.run
+        with: { command: skills-print, args: ["skc10-${run.id}", "quit"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Word printed ${run.id}.\n" } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui, args: ["skc10-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: word
+        do: zest.stdin
+        on: zest
+        with: { text: "quit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: said
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*type (?:\x1b\[[0-9;:]*m)*exit(?:\x1b\[[0-9;:]*m)* to leave.*' }
+      - id: typed
+        do: zest.stdin
+        on: zest
+        with: { text: "/quit nagging ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: loaded
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+quit.*◆(?:\x1b\[[0-9;:]*m|[ ])*Skill typed ${run.id}\..*\x07.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[0].content[0].text": '(?s).*</skills>\n\nquit' }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": "Stop the habit smoking ${run.id}."
+            "$.entries[2].body.messages[0].content[0].text": "Stop the habit nagging ${run.id}."

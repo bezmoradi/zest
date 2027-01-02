@@ -21,7 +21,6 @@ const (
 	modelNotFound       = "model_not_found"
 	tooManyToolCalls    = "too_many_tool_calls"
 	missingSignature    = "missing_thought_signature"
-	keyRefused          = "the API refused the API key"
 	statusClientClosed  = 499
 	inputTokenCount     = "input token count"
 	exceedsMaximum      = "exceeds the maximum"
@@ -174,13 +173,10 @@ func (f failure) kind(model string) (kind domain.ErrorKind, retry bool) {
 func (f failure) inStream(model string) *domain.ProviderError {
 	kind, _ := f.kind(model)
 	said := "the stream reported an error: " + f.said()
-	switch kind {
-	case domain.ErrorAuthentication:
-		said = keyRefused
-	case domain.ErrorBilling:
-		said = wire.BillingProblem(said)
+	if kind == domain.ErrorAuthentication {
+		said = ""
 	}
-	return &domain.ProviderError{Kind: kind, Message: said}
+	return &domain.ProviderError{Kind: kind, Message: wire.InPlainWords(kind, said), NoResend: f.code == quotaExceeded}
 }
 
 func readError(body []byte) (apiError, bool) {

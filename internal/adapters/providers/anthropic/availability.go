@@ -15,7 +15,11 @@ const (
 
 var withoutAdaptiveThinking = regexp.MustCompile(`^claude-(3-.+|(opus|sonnet|haiku)-4(-[015])?(-[0-9]{8})?)$`)
 
-func modelProblem(model string) string {
+func Names(model string) bool {
+	return strings.HasPrefix(model, "claude-")
+}
+
+func ModelProblem(model string) string {
 	if withoutAdaptiveThinking.MatchString(model) {
 		return thinkingProblem(model)
 	}

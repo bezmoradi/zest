@@ -80,14 +80,14 @@ func nextKeptNumber(gitDir string, last int) (int, error) {
 		return last + 1, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("undo keeps what it removes in %s, which Zest can't look at: %w; open its folder, then run /undo again", all, cause(err))
+		return 0, domain.UndoErrorf("undo keeps what it removes in %s, which Zest can't look at: %w; open its folder, then run `/undo` again", all, cause(err))
 	}
 	if !info.IsDir() {
-		return 0, fmt.Errorf("undo keeps what it removes in %s, which isn't a folder now; delete or move what is there, then run /undo again", all)
+		return 0, domain.UndoErrorf("undo keeps what it removes in %s, which isn't a folder now; delete or move what is there, then run `/undo` again", all)
 	}
 	used, err := os.ReadDir(all)
 	if err != nil {
-		return 0, fmt.Errorf("undo keeps what it removes in %s, which Zest can't read: %w; open that folder, then run /undo again", all, cause(err))
+		return 0, domain.UndoErrorf("undo keeps what it removes in %s, which Zest can't read: %w; open that folder, then run `/undo` again", all, cause(err))
 	}
 	for _, e := range used {
 		if n, err := strconv.Atoi(e.Name()); err == nil {

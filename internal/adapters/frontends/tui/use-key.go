@@ -2,6 +2,8 @@ package tui
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -11,14 +13,15 @@ const (
 	modelKey         = "model.id"
 	providerNameKey  = "provider.name"
 	exploreModelKey  = "explore.model"
+	builderModelKey  = "builder.model"
 	builderKey       = "agent.builder"
 	autopilotKey     = "agent.autopilot"
 	readOnlyKey      = "agent.read_only"
 	webKey           = "web.enabled"
 	promptHistoryKey = "ui.prompt_history"
 	effortSuffix     = ".effort"
-	keyDuringRun     = "a run is going on, and this key can't change during one: wait until it ends or stop it with Ctrl+C; nothing was written"
-	keyWaits         = "this session doesn't use it: correct the rest of the config file, then /reload"
+	keyDuringRun     = "a run is going on, and this setting can't change during one: wait until it ends or stop it with Ctrl+C; nothing was written"
+	keyWaits         = "this session doesn't use it: correct the rest of the config file, then `/reload`"
 )
 
 type keyUse struct {
@@ -26,12 +29,16 @@ type keyUse struct {
 	when KeyTiming
 }
 
-var betweenRuns = []string{modelKey, exploreModelKey, builderKey, readOnlyKey, webKey}
+var betweenRuns = []string{modelKey, exploreModelKey, builderModelKey, builderKey, readOnlyKey, webKey}
+
+func (m *model) waitsForRun(key string) bool {
+	return m.works() && slices.Contains(betweenRuns, key)
+}
 
 func (m *model) useKey(key, value string) {
 	fileWrong := m.noteSaved(key)
 	if s, ok := settingOfKey(key, m.cfg.Provider); ok {
-		delete(m.sessionOnly, s.kind)
+		m.cfg.SessionOnly.drop(s.kind)
 	}
 	now, err := m.cfg.Settings.UseKey(key)
 	if err != nil {
@@ -39,8 +46,11 @@ func (m *model) useKey(key, value string) {
 		return
 	}
 	used := keyUse{key: key, when: now.When}
+	if m.run != nil && key == m.effortKey() {
+		used.when = KeyNextPrompt
+	}
 	if err := m.useNow(key, now); err != nil {
-		m.commitWarning(key + " is saved for new sessions, but this one doesn't use it: " + m.sanitize(err.Error()))
+		m.commitWarning(m.settingName(key) + " is saved for new sessions, but this one doesn't use it: " + m.errorText(err))
 		used = keyUse{}
 	} else if fileWrong {
 		m.sayKeyUse(used)
@@ -50,13 +60,23 @@ func (m *model) useKey(key, value string) {
 	}
 }
 
+func (m *model) valueInUse(key string) string {
+	switch key {
+	case autopilotKey:
+		return strconv.FormatBool(m.autopilotOn)
+	case readOnlyKey:
+		return strconv.FormatBool(m.readOnly)
+	}
+	return strconv.Itoa(m.cfg.PromptHistory)
+}
+
 func (m *model) sayKeyUse(used keyUse) {
 	from, inUse := map[KeyTiming]string{KeyNow: " now", KeyNextPrompt: fromNextPrompt, KeyNextRequest: " from the next request"}[used.when]
 	if !inUse {
-		m.commitInfo([]span{{keyWaits, m.th.muted}})
+		m.commitNote(keyWaits, asDetail)
 		return
 	}
-	m.commitInfo([]span{{used.key + " applies" + from, m.th.muted}})
+	m.commitNote(m.settingName(used.key)+" applies"+from, asDetail)
 }
 
 func (m *model) keyBesideProblem(key, value string, problem error, fileWrong bool) {
@@ -91,11 +111,7 @@ func (m *model) useNow(key string, now InUse) error {
 	case builderKey:
 		return m.useBuilder(now.Builder)
 	case webKey:
-		reaches, err := m.useWeb(now.Web)
-		if err == nil && !reaches {
-			return errors.New("it started without the web tools and its tool list can't change")
-		}
-		return err
+		return m.useWeb(now.Web)
 	case modelKey:
 		if m.session.Model == nil {
 			return errors.New("the model can't be changed in this session")
@@ -110,22 +126,36 @@ func (m *model) useNow(key string, now InUse) error {
 		if m.session.Explore == nil {
 			return errors.New("the explore model can't be changed in this session")
 		}
-		if now.ExploreModel != "" {
-			if err := m.takesEffort(now.ExploreModel, m.cfg.Effort.Effort()); err != nil {
-				return err
-			}
+		if err := m.helperTakesEffort(now.ExploreModel, m.cfg.Effort.Effort()); err != nil {
+			return err
 		}
 		if err := m.session.Explore.SetExploreModel(now.ExploreModel); err != nil {
 			return err
 		}
 		m.session.ExploreModel = now.ExploreModel
+	case builderModelKey:
+		if m.session.BuilderModelSwitch == nil {
+			return errors.New("the builder's model can't be changed in this session")
+		}
+		if err := m.helperTakesEffort(now.BuilderModel, m.cfg.Effort.Effort()); err != nil {
+			return err
+		}
+		if err := m.session.BuilderModelSwitch.SetBuilderModel(now.BuilderModel); err != nil {
+			return err
+		}
+		m.session.BuilderModel = now.BuilderModel
 	case promptHistoryKey:
-		m.cfg.PromptHistory = now.PromptHistory
-		m.trimHistory()
+		m.usePromptHistory(now.PromptHistory)
 	case m.effortKey():
 		return m.useEffort(now.Effort)
 	}
 	return nil
+}
+
+func (m *model) usePromptHistory(prompts int) {
+	m.historyDue = prompts > m.cfg.PromptHistory
+	m.cfg.PromptHistory = prompts
+	m.trimHistory()
 }
 
 func (m *model) useAutopilot(on bool) error {
@@ -134,7 +164,8 @@ func (m *model) useAutopilot(on bool) error {
 		return err
 	}
 	if on && !before {
-		m.commitNotice(permission.AutopilotOnNotice)
+		m.commitWarning(permission.AutopilotOnNotice)
+		m.sayWithoutUndo()
 	}
 	return nil
 }

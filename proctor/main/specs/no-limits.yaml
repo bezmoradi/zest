@@ -458,7 +458,7 @@ scenarios:
           absent: ["$.entries[3].body.tool_choice", "$.entries[2].body.messages[2].content[0].is_error", "$.entries[2].body.tool_choice"]
 
   - id: nl-07-status-line-without-a-limit
-    name: with no config file, the status line shows only the session's total cost during a run, with no run cost against a limit
+    name: with no config file, the line below the input shows only the session's total cost during a run, with no run cost against a limit
     steps:
       - id: answer
         do: anthropic.respond
@@ -489,7 +489,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n› [^\n]*\n─ [^\n·]+ ─+\n +Opus 5\.6 \(default\) · \$0\.00\n.*' }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "No limit run nl07 ${run.id}"] }
@@ -505,7 +505,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "touch nl07-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.40\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\n  [^\s·]+ · Opus 5\.6 \(default\) · \$0\.40\n\n*' }
           excludes: { $.stdout_text: [" of $", "run $"] }
       - id: requests
         do: anthropic.received

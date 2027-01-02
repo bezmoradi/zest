@@ -180,3 +180,8 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "[the file is empty]" }
           excludes: { "$.entries[1].body.messages": "hidden words" }
           matches: { "$.entries[1].body.messages[2].content[1].content": 'read failed: rd57-${run.id}/closed\.txt can.t be opened: permission denied' }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rd57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

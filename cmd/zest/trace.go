@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const traceUsage = "write a debugging trace to Zest's logs folder"
@@ -20,7 +20,7 @@ func newTraceWriter(on bool, paths configs.Paths) (*trace.Writer, error) {
 		return nil, nil
 	}
 	if err := configs.EnsureDir(paths.Logs()); err != nil {
-		return nil, fmt.Errorf("--trace: creating the logs folder: %w", err)
+		return nil, conversation.OwnErrorf("`--trace`: creating the logs folder: %w", err)
 	}
 	return trace.New(paths.Logs()), nil
 }
@@ -37,7 +37,7 @@ func startTrace(w *trace.Writer, sessionID, model, provider, root string) error 
 		return nil
 	}
 	if err := w.Start(sessionID, "zest_version", zestVersion, "model", model, "provider", provider, "root", root); err != nil {
-		return fmt.Errorf("--trace: %w", err)
+		return conversation.OwnErrorf("`--trace`: %w", err)
 	}
 	return nil
 }
@@ -48,15 +48,15 @@ func finishTrace(w *trace.Writer, stderr io.Writer, sanitizer contracts.Sanitize
 	}
 	path := w.Path()
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("--trace: the trace file %s may be incomplete: %w", path, err)
+		return conversation.OwnErrorf("`--trace`: the trace file %s may be incomplete: %w", path, err)
 	}
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("--trace: %w", err)
+		return conversation.OwnErrorf("`--trace`: %w", err)
 	}
-	return printNotice(stderr, "--trace wrote "+sanitizer.Sanitize(path)+"; it holds your prompts and the contents of the files the model read, so read it before you share it")
+	return printNotice(stderr, "`--trace` wrote "+sanitizer.Sanitize(path)+"; it holds your prompts and the contents of the files the model read, so read it before you share it")
 }
 
 func forgetUnsavedTrace(w *trace.Writer, store *jsonl.Store, paths configs.Paths, sessionID string) error {
@@ -65,13 +65,13 @@ func forgetUnsavedTrace(w *trace.Writer, store *jsonl.Store, paths configs.Paths
 	}
 	saved, err := store.Exists(sessionID)
 	if err != nil {
-		return fmt.Errorf("--trace: couldn't check whether the journal of session %s was saved, so its trace stays: %w", sessionID, err)
+		return conversation.OwnErrorf("`--trace`: couldn't check whether the journal of session %s was saved, so its trace stays: %w", sessionID, err)
 	}
 	if saved {
 		return nil
 	}
 	if err := removeTrace(paths, sessionID); err != nil {
-		return fmt.Errorf("--trace: deleting the trace of session %s, which was never saved: %w", sessionID, err)
+		return conversation.OwnErrorf("`--trace`: deleting the trace of session %s, which was never saved: %w", sessionID, err)
 	}
 	return nil
 }

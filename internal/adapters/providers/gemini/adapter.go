@@ -24,6 +24,7 @@ const (
 type Config struct {
 	BaseURL   string
 	Keys      keyports.KeyStore
+	Listed    *wire.ListedModels
 	Effort    string
 	Logger    contracts.Logger
 	Tracer    contracts.Tracer
@@ -41,6 +42,7 @@ type endpoints struct {
 type Adapter struct {
 	at        endpoints
 	keys      keyports.KeyStore
+	listed    *wire.ListedModels
 	client    *http.Client
 	effort    atomic.Pointer[string]
 	logger    contracts.Logger
@@ -54,8 +56,8 @@ type Adapter struct {
 var _ ports.Provider = (*Adapter)(nil)
 
 func New(cfg Config) (*Adapter, error) {
-	if cfg.Keys == nil || cfg.Sanitizer == nil || cfg.HideKeys == nil {
-		return nil, errors.New("gemini provider: it needs a key store, a sanitizer and a way to hide keys")
+	if cfg.Keys == nil || cfg.Listed == nil || cfg.Sanitizer == nil || cfg.HideKeys == nil {
+		return nil, errors.New("gemini provider: it needs a key store, a place for the model list, a sanitizer and a way to hide keys")
 	}
 	at, err := endpointsAt(cfg.BaseURL)
 	if err != nil {
@@ -68,6 +70,7 @@ func New(cfg Config) (*Adapter, error) {
 	a := &Adapter{
 		at:        at,
 		keys:      cfg.Keys,
+		listed:    cfg.Listed,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    wire.LoggerOrSilent(cfg.Logger),
 		trace:     wire.NewTrace(cfg.Tracer, cfg.HideKeys),
@@ -97,7 +100,6 @@ func (a *Adapter) Retune(t wire.Tuning) error {
 	if err := t.Validate(1); err != nil {
 		return fmt.Errorf("gemini provider: %w", err)
 	}
-	t.CompactAt = min(t.CompactAt, contextWindow-1)
 	a.tuning.Store(&t)
 	return nil
 }
@@ -132,6 +134,7 @@ func (a *Adapter) effortFor(req domain.Request) string {
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
+	req.MaxOutputTokens = a.OutputLimit(req.Model, req.MaxOutputTokens)
 	body, err := buildBody(req, a.effortFor(req), "")
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
@@ -145,13 +148,15 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, r.err
 	}
 	r.resp.EffortResent = domain.EffortJustChanged(req.Messages)
-	if tuning := a.tuning.Load(); !tuning.AutoCompactOff {
-		r.resp.CompactAt = min(int64(tuning.CompactAt), contextWindow-int64(req.MaxOutputTokens))
+	r.resp.CompactAt = a.CompactionTrigger(req.Model)
+	if fits := a.ContextWindow(req.Model) - int64(req.MaxOutputTokens); fits > 0 {
+		r.resp.CompactAt = min(r.resp.CompactAt, fits)
 	}
 	return r.resp, nil
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
+	req.MaxOutputTokens = a.OutputLimit(req.Model, req.MaxOutputTokens)
 	body, err := buildBody(req, a.effortFor(req), wire.CompactPrompt(focus))
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
@@ -177,7 +182,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 		if ctx.Err() != nil {
 			return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}}
 		}
-		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}}
+		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error(), Own: domain.OwnWords(err), KeyUnread: true}}
 	}
 	reqCtx, cancel := wire.LimitRequest(ctx)
 	defer cancel()
@@ -202,7 +207,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 		}
 		pe.Message = wire.NewKeyHider(a.hideKeys, key).Message(pe.Message)
 		maxRetries := a.tuning.Load().MaxRetries
-		if note, tooLong := wire.AsksTooLong(r.wait); r.retry && tooLong {
+		if note, tooLong := a.tuning.Load().AsksTooLong(r.wait); r.retry && tooLong {
 			r.retry = false
 			pe.Message += note
 		}

@@ -382,7 +382,7 @@ func (e *Exporter) learnTools(run string, input any) {
 	if !ok || !isRequest {
 		return
 	}
-	for _, t := range req.Tools {
+	for _, t := range req.ToolsNow() {
 		r.tools[t.Name] = validText(t.Description)
 	}
 }

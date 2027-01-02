@@ -11,7 +11,7 @@ import (
 
 const (
 	mib          = 1 << 20
-	answer       = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,"resources":{"memory_mib":64,"timeout_seconds":30,"max_input_bytes":1048576},"kinds":{"command_check":{}},"doors":[%s]}}`
+	answer       = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,"resources":{"memory_mib":64,"timeout_seconds":30,"max_input_bytes":1048576},"kinds":{%s},"doors":[%s]}}`
 	answerOffset = 16
 	allOnes      = 0xffffffff
 	filePerm     = 0o600
@@ -24,6 +24,19 @@ const (
 	wideArity    = 1_000
 	wideType     = 3
 	firstExtra   = 2
+	opIf         = 0x04
+	opElse       = 0x05
+	opDrop       = 0x1a
+	opLoadByte   = 0x2d
+	opConst      = 0x41
+	opEqual      = 0x46
+	fdWrite      = 0
+	fdRead       = 1
+	pollOneoff   = 2
+	scratch      = 4096
+	restAnswer   = `{"abi":1,"view":{"records":[{"name":"rested"}]}}`
+	noiseFirst   = `{"`
+	restTime     = 80_000_000
 )
 
 type imp struct{ module, name string }
@@ -55,6 +68,8 @@ type module struct {
 	nameLocals   bool
 	padTo        int
 	trailing     []byte
+	rests        bool
+	kinds        string
 }
 
 func base() module {
@@ -97,7 +112,7 @@ func (m module) build() []byte {
 	var b bytes.Buffer
 	b.Write([]byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00})
 	types := []byte{0x60, 0x00, 0x00}
-	fdWrite := []byte{0x60, 0x04, valueI32, valueI32, valueI32, valueI32, 0x01, valueI32}
+	fourToOne := []byte{0x60, 0x04, valueI32, valueI32, valueI32, valueI32, 0x01, valueI32}
 	host := []byte{0x60, 0x02, valueI32, valueI32, 0x01, valueI32}
 	if m.hugeTypes {
 		b.Write(section(1, append(uleb(allOnes), types...)))
@@ -105,7 +120,7 @@ func (m module) build() []byte {
 		b.Write(section(1, vector(m.types, func(i int) []byte {
 			switch i {
 			case 1:
-				return fdWrite
+				return fourToOne
 			case 2:
 				return host
 			case wideType:
@@ -163,10 +178,20 @@ func (m module) build() []byte {
 	for i, door := range m.doors {
 		quoted[i] = strconv.Quote(door)
 	}
-	described := fmt.Sprintf(answer, strings.Join(quoted, ","))
+	kinds := m.kinds
+	switch {
+	case m.rests:
+		kinds = `"view":{}`
+	case kinds == "":
+		kinds = `"command_check":{}`
+	}
+	described := fmt.Sprintf(answer, kinds, strings.Join(quoted, ","))
 	data := make([]byte, answerOffset)
 	copy(data, slices(le32(answerOffset), le32(uint32(len(described)))))
 	data = append(data, described...)
+	if m.rests {
+		data = slices(data, make([]byte, scratch-len(data)), restData())
+	}
 	b.Write(section(11, vector(1+m.dataSegs, func(i int) []byte {
 		if i == 0 {
 			return slices([]byte{0x00, 0x41, 0x00, opEnd}, uleb(uint64(len(data))), data)
@@ -194,10 +219,60 @@ func (m module) build() []byte {
 	return b.Bytes()
 }
 
+func constant(v uint64) []byte {
+	out := []byte{opConst}
+	for v >= 0x40 {
+		out = append(out, byte(v&0x7f)|0x80)
+		v >>= 7
+	}
+	return append(out, byte(v))
+}
+
+func callHost(function byte, values ...uint64) []byte {
+	var out []byte
+	for _, value := range values {
+		out = append(out, constant(value)...)
+	}
+	return append(out, opCall, function, opDrop)
+}
+
+const (
+	restInput  = scratch
+	restOutput = scratch + 8
+	restClock  = scratch + 16
+	restEvent  = scratch + 64
+	restCount  = scratch + 96
+	restText   = scratch + 104
+	restBuffer = scratch + 1024
+	restRead   = 64
+)
+
+func restData() []byte {
+	clock := make([]byte, restEvent-restClock)
+	clock[16] = 1
+	copy(clock[24:], le32(restTime))
+	return slices(le32(restBuffer), le32(restRead), le32(restText), le32(uint32(len(restAnswer))), clock, make([]byte, restText-restEvent), []byte(restAnswer))
+}
+
+func restBody() []byte {
+	return slices(
+		callHost(fdRead, 0, restInput, 1, restCount),
+		constant(restBuffer+uint64(len(noiseFirst))), []byte{opLoadByte, 0x00, 0x00}, constant('_'), []byte{opEqual, opIf, 0x40},
+		callHost(pollOneoff, restClock, restEvent, 1, restCount),
+		callHost(fdWrite, 1, restOutput, 1, restCount),
+		[]byte{opElse},
+		callHost(fdWrite, 1, 0, 1, restCount),
+		[]byte{opEnd, opEnd},
+	)
+}
+
 func (m module) bodies() [][]byte {
 	call := []byte{0x41, 0x01, 0x41, 0x00, 0x41, 0x01, 0x41, 0x08, 0x10, 0x00, 0x1a, opEnd}
 	if m.trapsAtStart {
 		call = []byte{opTrap, opEnd}
+	}
+	if m.rests {
+		call = restBody()
 	}
 	bodies := [][]byte{funcBody([]byte{0x00}, call), funcBody([]byte{0x00}, []byte{opEnd})}
 	if m.wideBodies > 0 {
@@ -279,14 +354,34 @@ func slices(parts ...[]byte) []byte {
 }
 
 var declaring = map[string][]string{
-	"key":       {"env:ANTHROPIC_API_KEY"},
-	"other-key": {"env:OPENAI_API_KEY"},
-	"zest":      {"env:ZEST_HOME"},
-	"otel":      {"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS"},
-	"proc":      {"files.read:/proc"},
-	"sys":       {"files.read:/sys/kernel"},
-	"in-state":  {"state", "files.read:{project}", "files.read:/state"},
-	"home":      {"files.read:~"},
+	"key":         {"env:ANTHROPIC_API_KEY"},
+	"other-key":   {"env:OPENAI_API_KEY"},
+	"zest":        {"env:ZEST_HOME"},
+	"otel":        {"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS"},
+	"proc":        {"files.read:/proc"},
+	"sys":         {"files.read:/sys/kernel"},
+	"upper":       {"files.read:/PROC"},
+	"invisible":   {"files.read:/proc/.\u200d./kernel"},
+	"upper-state": {"state", "files.read:/STATE"},
+	"two-cases":   {"files.read:/zest-wx-none/Data", "files.write:/zest-wx-none/data"},
+	"in-state":    {"state", "files.read:{project}", "files.read:/state"},
+	"home":        {"files.read:~"},
+}
+
+var naming = map[string]string{
+	"own":      `"command":{"commands":[{"name":"model","about":"A model"}]}`,
+	"setting":  `"command":{"commands":[{"name":"line-length","about":"A setting"}]}`,
+	"guide":    `"command":{"commands":[{"name":"zest","about":"A guide"}]}`,
+	"tickets":  `"command":{"commands":[{"name":"tickets","about":"Other tickets"}]}`,
+	"sign":     `"completion":{"sign":"#"}`,
+	"semi":     `"completion":{"sign":";"}`,
+	"at":       `"completion":{"sign":"@"}`,
+	"letter":   `"completion":{"sign":"x"}`,
+	"space":    `"completion":{"sign":" "}`,
+	"two":      `"completion":{"sign":"##"}`,
+	"spelled":  `"command":{"commands":[{"name":"Tickets","about":"Upper"}]}`,
+	"twice":    `"command":{"commands":[{"name":"a","about":"One"},{"name":"a","about":"Two"}]}`,
+	"no-about": `"command":{"commands":[{"name":"a","about":""}]}`,
 }
 
 func variants() map[string]module {
@@ -343,9 +438,16 @@ func variants() map[string]module {
 	set("traps", func(m *module) { m.trapsAtStart = true })
 	set("cut-section", func(m *module) { m.cutTo = 100 })
 	set("cut-header", func(m *module) { m.cutTo = 6 })
+	set("view-rests", func(m *module) {
+		m.rests, m.doors = true, []string{"clock"}
+		m.imports = []imp{{"wasi_snapshot_preview1", "fd_read"}, {"wasi_snapshot_preview1", "poll_oneoff"}}
+	})
 	set("trailing-byte", func(m *module) { m.trailing = []byte{0x00} })
 	for n, doors := range declaring {
 		set("declares-"+n, func(m *module) { m.doors = doors })
+	}
+	for n, kinds := range naming {
+		set("names-"+n, func(m *module) { m.kinds = kinds })
 	}
 	return v
 }

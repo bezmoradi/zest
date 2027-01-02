@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -39,7 +40,7 @@ type blockBinding struct {
 
 type thinkingConfig struct {
 	Type         string       `json:"type"`
-	BlockBinding blockBinding `json:"block_binding"`
+	BlockBinding blockBinding `json:"block_binding,omitzero"`
 }
 
 type outputConfig struct {
@@ -88,10 +89,12 @@ type apiRequest struct {
 }
 
 type bodyOptions struct {
+	toolsNow          bool
 	system            cacheControl
 	messages          cacheControl
 	effort            string
 	effortInPlace     bool
+	bindsThinking     bool
 	compactAt         int
 	autoEdit          bool
 	withoutCompaction bool
@@ -153,7 +156,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		CacheControl: opts.messages,
 		Thinking: thinkingConfig{
 			Type:         "adaptive",
-			BlockBinding: blockBinding{PrefixMismatchBehavior: mismatchBehavior(req)},
+			BlockBinding: bindingOf(req, opts),
 		},
 	}
 	if req.System != "" {
@@ -169,27 +172,31 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		body.Compaction = &compactionParam{Type: "summarize", Instructions: summaryInstructions(opts.focus)}
 	case opts.autoEdit:
 		body.ContextManagement = &contextManagement{Edits: []compactEdit{{
-			Type:         "compact_20260112",
-			Trigger:      compactTrigger{Type: "input_tokens", Value: opts.compactAt},
-			Instructions: summaryInstructions(""),
+			Type:                 "compact_20260112",
+			Trigger:              compactTrigger{Type: "input_tokens", Value: opts.compactAt},
+			PauseAfterCompaction: req.PauseCompacted,
+			Instructions:         summaryInstructions(""),
 		}}}
 	}
-	if len(req.Tools) > 0 {
-		body.Tools = make([]any, 0, len(req.Tools)+2)
+	plan := planTools(req, opts)
+	if len(plan.tools) > 0 {
+		body.Tools = make([]any, 0, len(plan.tools)+2)
 	}
-	for _, spec := range req.Tools {
+	for _, spec := range plan.tools {
 		schema := jsontext.Value(spec.InputSchema)
 		if !schema.IsValid() || schema.Kind() != '{' {
 			return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
 		}
-		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
+		body.Tools = append(body.Tools, definitionOf(spec))
 	}
-	plan := planWeb(req)
-	if plan.declared && len(body.Tools) > 0 {
+	if plan.web && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
 	}
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
+		if req.DropThinking && !opts.bindsThinking {
+			m = withoutThinking(m)
+		}
 		m = sendable(m)
 		if len(m.Blocks) == 0 {
 			continue
@@ -200,7 +207,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Messages = append(body.Messages, msg)
 		if change, ok := plan.after[i]; ok {
-			system, err := webChange(change)
+			system, err := changeMessage(change)
 			if err != nil {
 				return nil, err
 			}
@@ -224,11 +231,19 @@ func viewed(req domain.Request, opts bodyOptions) []domain.Message {
 	return withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 }
 
-func mismatchBehavior(req domain.Request) string {
-	if req.DropThinking {
-		return "drop_block"
+func bindingOf(req domain.Request, opts bodyOptions) blockBinding {
+	switch {
+	case !opts.bindsThinking:
+		return blockBinding{}
+	case req.DropThinking:
+		return blockBinding{PrefixMismatchBehavior: "drop_block"}
 	}
-	return "error"
+	return blockBinding{PrefixMismatchBehavior: "error"}
+}
+
+func withoutThinking(m domain.Message) domain.Message {
+	m.Blocks = slices.DeleteFunc(slices.Clone(m.Blocks), isThinking)
+	return m
 }
 
 func sendable(m domain.Message) domain.Message {
@@ -298,14 +313,7 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 	case domain.BlockText:
 		v = textBlock{Type: "text", Text: b.Text}
 	case domain.BlockToolCall:
-		input := jsontext.Value(b.ToolCall.Input)
-		if len(input) == 0 {
-			input = jsontext.Value("{}")
-		}
-		if !input.IsValid() {
-			return nil, fmt.Errorf("tool call %q: the input isn't valid JSON", b.ToolCall.ID)
-		}
-		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
+		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: wire.CallInput(b.ToolCall.Input)}
 	case domain.BlockToolResult:
 		r := b.ToolResult
 		if len(r.Images) == 0 {

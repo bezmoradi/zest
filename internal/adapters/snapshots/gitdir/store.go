@@ -25,21 +25,23 @@ var (
 )
 
 type Store struct {
-	dir     string
-	env     []string
-	own     []string
-	findGit func(ctx context.Context, root string) (string, error)
-	left    func(sessionID string, err error)
+	dir      string
+	env      func() []string
+	own      func(root string) []string
+	findGit  func(ctx context.Context, root string) (string, error)
+	excludes func(root string) ([]byte, error)
+	tracked  func(root string) ([]string, error)
+	left     func(sessionID string, err error)
 
 	movedGit string
 }
 
-func NewStore(dir string, env, own []string, movedGit string, findGit func(ctx context.Context, root string) (string, error), left func(sessionID string, err error)) *Store {
-	return &Store{dir: dir, env: env, own: own, movedGit: movedGit, findGit: findGit, left: left}
+func NewStore(dir string, env func() []string, own func(root string) []string, movedGit string, findGit func(ctx context.Context, root string) (string, error), excludes func(root string) ([]byte, error), tracked func(root string) ([]string, error), left func(sessionID string, err error)) *Store {
+	return &Store{dir: dir, env: env, own: own, movedGit: movedGit, findGit: findGit, excludes: excludes, tracked: tracked, left: left}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{busy: make(chan struct{}, 1), store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, left: s.left}
+	return &Repo{busy: make(chan struct{}, 1), store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, excludes: s.excludes, tracked: s.tracked, left: s.left}
 }
 
 func (s *Store) Remove(sessionID string) error {
@@ -81,13 +83,15 @@ func checkSessionID(id string) error {
 }
 
 type Repo struct {
-	store   string
-	env     []string
-	own     []string
-	id      string
-	root    string
-	findGit func(ctx context.Context, root string) (string, error)
-	left    func(sessionID string, err error)
+	store    string
+	env      func() []string
+	own      func(root string) []string
+	id       string
+	root     string
+	findGit  func(ctx context.Context, root string) (string, error)
+	excludes func(root string) ([]byte, error)
+	tracked  func(root string) ([]string, error)
+	left     func(sessionID string, err error)
 
 	movedGit string
 
@@ -111,8 +115,12 @@ type Repo struct {
 	undropped []string
 	shut      []string
 	takenAt   time.Time
-	written   int
-	cleared   bool
+
+	lastTracked []string
+	trackedRead bool
+
+	written int
+	cleared bool
 
 	notCleared []leftover
 
@@ -152,7 +160,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		r.finishStoppedUndos()
 	}
 	gitDir := filepath.Join(r.store, r.id)
-	g := newGit(path, gitDir, r.root, r.env)
+	g := newGit(path, gitDir, r.root, r.env())
 	if err := clearStaleLocks(gitDir); err != nil {
 		return nil, err
 	}
@@ -210,25 +218,11 @@ func (r *Repo) leaveOut(g *git) error {
 }
 
 func (r *Repo) writeExclude(gitDir string) error {
-	roots := []string{filepath.Clean(r.root)}
-	if real, err := filepath.EvalSymlinks(r.root); err == nil && real != roots[0] {
-		roots = append(roots, real)
+	patterns, err := r.excludes(r.root)
+	if err != nil {
+		return err
 	}
-	var patterns []byte
-	seen := map[string]bool{}
-	for _, own := range r.own {
-		for _, root := range roots {
-			rel, err := filepath.Rel(root, own)
-			if err != nil || rel == "." || !filepath.IsLocal(rel) || seen[rel] {
-				continue
-			}
-			seen[rel] = true
-			patterns = append(patterns, '/')
-			patterns = append(patterns, excludePattern(filepath.ToSlash(rel))...)
-			patterns = append(patterns, '\n')
-		}
-	}
-	for _, rel := range slices.Concat(r.refused, r.shut) {
+	for _, rel := range slices.Concat(r.own(r.root), r.refused, r.shut) {
 		patterns = append(patterns, '/')
 		patterns = append(patterns, excludePattern(rel)...)
 		patterns = append(patterns, '\n')
@@ -288,9 +282,9 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
-	limited, cancel := withLimit(ctx, takeTimeout+timeFor(r.written))
+	limited, cancel := withLimit(ctx, domain.SnapshotTimeLimit+timeFor(r.written))
 	defer cancel()
-	snap, err := r.take(limited, g)
+	snap, err := r.take(limited, g, everyFile)
 	if err != nil {
 		return "", r.stopOnTimeout(ctx, limited, g, err)
 	}
@@ -304,7 +298,7 @@ func (r *Repo) first(ctx context.Context, g *git) (string, error) {
 	if err := r.checkSize(ctx, g); err != nil {
 		return "", r.dropStopped(ctx, g, err)
 	}
-	snap, err := r.take(ctx, g)
+	snap, err := r.take(ctx, g, everyFile)
 	if err != nil {
 		return "", r.dropStopped(ctx, g, err)
 	}
@@ -345,9 +339,9 @@ func removeSnapshots(gitDir string) error {
 }
 
 func (r *Repo) checkIndexed(idx snapshotIndex) error {
-	if idx.size > sizeLimit {
-		r.off = &domain.TooBigError{Limit: sizeLimit}
-		return r.off
+	if err := domain.SnapshotFits(idx.size); err != nil {
+		r.off = err
+		return err
 	}
 	return nil
 }
@@ -364,28 +358,30 @@ func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) er
 }
 
 func (r *Repo) checkSize(ctx context.Context, g *git) error {
-	out, err := g.run(ctx, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	names, err := g.listFiles(ctx, "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return err
+	}
+	outside, err := r.trackedOutside(g, names)
 	if err != nil {
 		return err
 	}
 	var total int64
-	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+	for _, name := range append(names, outside.files...) {
 		if err := context.Cause(ctx); err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
-		if len(name) == 0 {
-			continue
-		}
-		info, err := lstatIn(r.root, string(name))
+		info, err := lstatIn(r.root, name)
 		if info == nil && err == nil || errors.Is(err, fs.ErrPermission) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
-		if total += info.Size(); total > sizeLimit {
-			r.off = &domain.TooBigError{Limit: sizeLimit}
-			return r.off
+		total += info.Size()
+		if err := domain.SnapshotFits(total); err != nil {
+			r.off = err
+			return err
 		}
 	}
 	return nil
@@ -396,7 +392,7 @@ type taken struct {
 	index snapshotIndex
 }
 
-func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
+func (r *Repo) take(ctx context.Context, g *git, files copied) (snap taken, err error) {
 	defer func() {
 		if err == nil || ctx.Err() == nil {
 			return
@@ -409,24 +405,35 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if err := r.dropNested(ctx, g); err != nil {
 		return taken{}, err
 	}
-	r.indexRead = false
 	if r.seen == nil {
 		if err := r.recallLastTake(ctx, g, index); err != nil {
 			return taken{}, err
 		}
 	}
+	if err := r.acceptNewTimes(ctx, g); err != nil {
+		return taken{}, err
+	}
+	if files == knownFiles {
+		if err := r.dropUnfit(ctx, g); err != nil {
+			return taken{}, err
+		}
+	}
+	r.indexRead = false
 	started := time.Now()
 	var ignored map[string]int64
 	var ignoredErr error
 	var wg sync.WaitGroup
 	wg.Go(func() { ignored, ignoredErr = r.listIgnored(ctx, g, started) })
-	unseen, err := r.addAll(ctx, g)
+	unseen, err := r.addAll(ctx, g, files)
 	wg.Wait()
 	if err := errors.Join(err, ignoredErr); err != nil {
 		return taken{}, err
 	}
 	idx, err := r.withoutNested(index)
 	if err != nil {
+		return taken{}, err
+	}
+	if idx, err = r.addTracked(ctx, g, idx, &unseen, files); err != nil {
 		return taken{}, err
 	}
 	if g.foldsCase || mayHaveAliases(idx.entries) {
@@ -453,7 +460,10 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if blob != "" {
 		id += modesSeparator + blob
 	}
-	r.ignored, r.takenAt, r.written = ignored, time.Now(), 0
+	r.ignored, r.takenAt = ignored, time.Now()
+	if files == everyFile {
+		r.written = 0
+	}
 	if err := r.writeLastTake(g.gitDir, id); err != nil {
 		return taken{}, err
 	}
@@ -469,15 +479,15 @@ func (r *Repo) addModes(w *treeWriter, modes pathModes) string {
 	return blob
 }
 
-func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
+func (r *Repo) addAll(ctx context.Context, g *git, files copied) (unreadable, error) {
 	if err := errors.Join(r.leaveOut(g), r.dropSpecial(ctx, g)); err != nil {
 		return unreadable{}, err
 	}
-	var firstGone time.Time
+	var firstChanged time.Time
 	for {
 		started := time.Now()
 		adding, done := r.stopAtSilentRepository(ctx, g)
-		_, messages, err := g.output(adding, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
+		_, messages, err := g.output(adding, nil, "-c", packEveryFile, "add", string(files), "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		done()
 		if silent, ok := errors.AsType[*silentRepositoryError](err); ok && ctx.Err() == nil {
 			r.refuse(silent.path)
@@ -490,11 +500,11 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 		if !failed && err != nil {
 			return unreadable{}, err
 		}
-		if failed && ge.metGoneFile() && (firstGone.IsZero() || time.Since(firstGone) < goneTimeout) && hasTimeFor(ctx, spareTries*time.Since(started)+goneWait) {
-			if firstGone.IsZero() {
-				firstGone = time.Now()
+		if failed && ge.metChangedFile() && (firstChanged.IsZero() || time.Since(firstChanged) < rereadTimeout) && hasTimeFor(ctx, spareTries*time.Since(started)+rereadWait) {
+			if firstChanged.IsZero() {
+				firstChanged = time.Now()
 			}
-			pause(ctx, goneWait)
+			pause(ctx, rereadWait)
 			continue
 		}
 		var unseen unreadable
@@ -542,13 +552,10 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	}
 }
 
-const (
-	packEveryFile       = "core.bigFileThreshold=1"
-	sizeLimit     int64 = 200 << 20
-)
+const packEveryFile = "core.bigFileThreshold=1"
 
 func (r *Repo) Changed(ctx context.Context, from, to string) ([]domain.ChangedFile, error) {
-	changes, _, err := r.changed(ctx, from, to)
+	changes, err := r.changed(ctx, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -559,47 +566,28 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]domain.ChangedFi
 	return files, nil
 }
 
-func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string) (string, error) {
-	changed, g, err := r.changed(ctx, from, to)
-	if err != nil {
-		return "", err
-	}
-	keys := make(map[string]bool, len(changed))
-	for name := range changed {
-		keys[g.key(name)] = true
-	}
-	for _, name := range names {
-		if keys[g.key(name)] {
-			return name, nil
-		}
-	}
-	return "", nil
-}
-
-func (r *Repo) changed(ctx context.Context, from, to string) (changes map[string]change, g *git, err error) {
+func (r *Repo) changed(ctx context.Context, from, to string) (changes map[string]change, err error) {
 	release, err := r.hold(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer release()
 	defer func() { err = onlyTooLong(err) }()
-	ctx, cancel := withLimit(ctx, takeTimeout)
+	ctx, cancel := withLimit(ctx, domain.SnapshotTimeLimit)
 	defer cancel()
-	if g, err = r.open(ctx); err != nil {
-		return nil, nil, err
+	g, err := r.open(ctx)
+	if err != nil {
+		return nil, err
 	}
 	older, err := r.layoutOf(ctx, g, from)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	newer, err := r.layoutOf(ctx, g, to)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if changes, err = r.diff(ctx, g, older, newer); err != nil {
-		return nil, nil, err
-	}
-	return changes, g, nil
+	return r.diff(ctx, g, older, newer)
 }
 
 func (r *Repo) refuse(rel string) {
@@ -636,7 +624,11 @@ func (r *Repo) stillRefused(rel string) (bool, error) {
 	if !info.IsDir() {
 		return true, nil
 	}
-	git, err := lstatIn(r.root, rel+"/"+gitFolder)
+	return r.holdsGit(rel)
+}
+
+func (r *Repo) holdsGit(folder string) (bool, error) {
+	git, err := lstatIn(r.root, folder+"/"+gitFolder)
 	if errors.Is(err, fs.ErrPermission) {
 		return true, nil
 	}
@@ -647,38 +639,6 @@ func (r *Repo) LeftOut() []string {
 	r.refusing.Lock()
 	defer r.refusing.Unlock()
 	return slices.Clone(r.refused)
-}
-
-func (r *Repo) Diff(ctx context.Context, from, to, path string) (diff string, err error) {
-	release, err := r.hold(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer release()
-	defer func() { err = onlyTooLong(err) }()
-	ctx, cancel := withLimit(ctx, takeTimeout)
-	defer cancel()
-	g, err := r.open(ctx)
-	if err != nil {
-		return "", err
-	}
-	fromTree, err := treeOf(from)
-	if err != nil {
-		return "", err
-	}
-	toTree, err := treeOf(to)
-	if err != nil {
-		return "", err
-	}
-	args := []string{"diff-tree", "-r", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", fromTree, toTree}
-	if path != "" {
-		args = append(args, "--", path)
-	}
-	out, err := g.run(ctx, nil, args...)
-	if err != nil {
-		return "", err
-	}
-	return string(out), nil
 }
 
 func removeLock(gitDir string) error {

@@ -2,10 +2,12 @@ package wazero
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +18,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
+
+const base64Padding = 2
 
 var errRequestTimedOut = errors.New("the extension's request timed out")
 
@@ -95,17 +99,16 @@ type doorCall struct {
 	keeper  ports.DoorKeeper
 	ext     domain.ActiveExtension
 	timer   *requestTimer
-	ops     int
+	request *domain.DoorRequest
 	fatal   error
 
 	ctx          context.Context
 	realRoot     string
-	files        fileLog
+	files        domain.DoorFiles
 	sockets      netHandles
 	asked        []string
 	refusedPaths map[string]experimentalsys.Errno
 	stateFull    bool
-	modelCalls   int
 	stateHeld    []*os.File
 }
 
@@ -140,13 +143,10 @@ func doorFunction(name string) api.GoModuleFunc {
 		if !ok {
 			panic(fmt.Errorf("zest.%s was given a request outside the extension's memory", name))
 		}
-		switch {
-		case call.door == nil:
+		if call.door == nil {
 			call.pending = notInDescribe()
-		case len(data) > domain.MaxDoorRequestBytes:
-			call.pending = refused(domain.DoorTooLarge, "the request is %d bytes, over %d", len(data), domain.MaxDoorRequestBytes).encode()
-		default:
-			call.pending = call.door.handle(ctx, name, append([]byte(nil), data...)).encode()
+		} else {
+			call.pending = call.door.handle(ctx, name, data).encode()
 		}
 		stack[0] = api.EncodeU32(uint32(len(call.pending)))
 	}
@@ -159,11 +159,18 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 	if d.fatal != nil {
 		return refused(domain.DoorFailed, "an earlier door use couldn't be recorded")
 	}
-	before := d.ops
+	before := d.request.Operations()
 	d.asked = nil
-	answer := d.dispatch(ctx, name, data)
-	if answer.err != nil && answer.err.Code == domain.DoorBadRequest && d.ops == before {
-		return d.refuse(ctx, domain.DoorUse{Door: requestDoor(name, data), Argv: d.asked, Error: domain.DoorBadRequest, Message: answer.err.Message})
+	var answer doorAnswer
+	if problem := domain.DoorPartRequest.Fits(len(data)); problem != nil {
+		data = nil
+		answer = doorAnswer{err: problem}
+	} else {
+		data = slices.Clone(data)
+		answer = d.dispatch(ctx, name, data)
+	}
+	if refusal := d.request.Settle(before, answer.err); refusal != nil {
+		return d.refusal(ctx, domain.DoorUse{Door: requestDoor(name, data), Argv: d.asked}, refusal)
 	}
 	return answer
 }
@@ -197,28 +204,12 @@ func requestDoor(name string, data []byte) permission.DoorKind {
 	return permission.DoorNetConnect
 }
 
-func (d *doorCall) closed(ctx context.Context, door permission.DoorKind, use domain.DoorUse) (doorAnswer, bool) {
-	if !d.scope.Closes(door) {
-		return doorAnswer{}, false
+func (d *doorCall) refusal(ctx context.Context, use domain.DoorUse, refusal *domain.DoorRefusal) doorAnswer {
+	if !refusal.Unrecorded {
+		use.Error, use.Message = refusal.Problem.Code, refusal.Problem.Message
+		d.record(ctx, use)
 	}
-	use.Error, use.Message = domain.DoorReadOnly, "the door is closed in this conversation"
-	return d.refuse(ctx, use), true
-}
-
-func (d *doorCall) operation() (doorAnswer, bool) {
-	d.ops++
-	if d.ops > domain.MaxDoorOperations {
-		return refused(domain.DoorLimit, "this request already made %d recorded operations", domain.MaxDoorOperations), true
-	}
-	return doorAnswer{}, false
-}
-
-func (d *doorCall) refuse(ctx context.Context, use domain.DoorUse) doorAnswer {
-	if a, over := d.operation(); over {
-		return a
-	}
-	d.record(ctx, use)
-	return refused(use.Error, "%s", use.Message)
+	return doorAnswer{err: &refusal.Problem}
 }
 
 func (d *doorCall) record(ctx context.Context, use domain.DoorUse) {
@@ -265,15 +256,15 @@ func (d *doorCall) keepFatal(err error) {
 	}
 }
 
-func (d *doorCall) timeout(requested *int) (time.Duration, *domain.DoorError) {
-	left := d.timer.Remaining()
-	if requested == nil {
-		return left, nil
+func decoded(field, text string, part domain.DoorPart) ([]byte, *domain.DoorError) {
+	if problem := part.FitsAtLeast(base64.StdEncoding.DecodedLen(len(text)) - base64Padding); problem != nil {
+		return nil, problem
 	}
-	if *requested < domain.MinDoorTimeout || *requested > domain.MaxDoorTimeout {
-		return 0, &domain.DoorError{Code: domain.DoorBadRequest, Message: fmt.Sprintf("timeout_seconds is %d; it must be %d to %d", *requested, domain.MinDoorTimeout, domain.MaxDoorTimeout)}
+	data, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return nil, refused(domain.DoorBadRequest, "%s isn't base64: %s", field, err.Error()).err
 	}
-	return min(time.Duration(*requested)*time.Second, left), nil
+	return data, part.Fits(len(data))
 }
 
 func badRequest(err error) doorAnswer {

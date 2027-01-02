@@ -5,27 +5,26 @@ import (
 	"time"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const glyphExplore = "◎"
-
 type exploreStart struct {
 	at       time.Time
-	cost     int64
+	cost     conversation.Spent
 	costless bool
 	build    bool
+
+	correction bool
 }
 
 func (m *model) commitExploreCall(callID string, a permission.Action) {
 	m.explores[callID] = exploreStart{costless: a.HelperOp == permission.HelperClose}
-	m.commitExact(func(add addLine) {
-		text := a.HelperLabel()
-		if a.HelperOp != permission.HelperClose {
-			text += " " + m.reveal(a.Question)
-		}
-		add(span{glyphExplore + " ", m.th.command.Bold(true)}, text, m.th.command)
-	})
+	text := a.HelperLabel()
+	if a.HelperOp != permission.HelperClose {
+		text += " " + m.reveal(a.Question)
+	}
+	m.commitExactCall(helperCall, text)
 }
 
 func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
@@ -34,27 +33,34 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 		return false
 	}
 	delete(m.explores, callID)
-	lead := span{"  " + glyphResult + " ", m.th.muted}
+	say := m.commitOutcome
 	if start.build {
-		lead = span{glyphBuild + " ", m.th.command}
+		say = func(text string, how kind) { m.commitCall(buildCall, text, how) }
 	}
-	took := separator + agentdomain.FormatElapsed(o.Took) + agentdomain.CostAfter(separator, o.CostMicroUSD)
+	if o.Started {
+		m.commitNote(m.sanitize(o.Summary), asDetail)
+		return true
+	}
+	if start.correction && o.Summary == agentdomain.CorrectionWaiting {
+		return true
+	}
+	took := separator + agentdomain.FormatElapsed(o.Took) + agentdomain.CostAfter(separator, o.Cost)
 	if start.build {
-		took = separator + elapsedSince(start.at) + agentdomain.CostAfter(separator, m.usage.CostMicroUSD-start.cost)
+		took = separator + elapsedSince(start.at) + agentdomain.CostAfter(separator, m.spent.Since(start.cost))
 	}
 	if start.costless {
 		took = ""
 	}
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
-		m.commitWrapped(lead, m.sanitize(o.Summary)+took, m.th.success)
+		say(m.sanitize(o.Summary)+took, asDone)
 	case o.Status == agentdomain.StatusNotRun:
 		m.commitResult(o)
 	case start.build && o.Summary != "":
-		m.commitWrapped(lead, m.sanitize(o.Summary)+took, m.th.danger)
+		say(m.sanitize(o.Summary)+took, asError)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
-		m.commitWrapped(lead, reason+took, m.th.danger)
+		say(reason+took, asError)
 	}
 	if start.build {
 		m.commitBuildReport(o.Report)

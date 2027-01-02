@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -21,17 +22,20 @@ const (
 	invalidPrefix  = "error: invalid path '"
 	notAddedPrefix = "error: unable to add '"
 	notAddedSuffix = "' to index"
+	otherHashLine  = "error: cannot add a submodule of a different hash algorithm"
+	noIndexPrefix  = "error: unable to index file '"
+	folderSuffix   = "/'"
 	fatalPrefix    = "fatal: "
-	addFailed      = fatalPrefix + "adding files failed"
+	warningPrefix  = "warning: "
 	deniedSuffix   = ": Permission denied"
 	goneSuffix     = ": No such file or directory"
 	statPrefix     = "fatal: unable to stat '"
 	openPrefix     = "error: open(\""
+	shorterPrefix  = "fatal: failed to read "
 	loopSuffix     = ": Too many levels of symbolic links"
 	muslLoopSuffix = ": Symbolic link loop"
-	takeTimeout    = 5 * time.Second
-	goneTimeout    = 2 * time.Second
-	goneWait       = 100 * time.Millisecond
+	rereadTimeout  = 2 * time.Second
+	rereadWait     = 100 * time.Millisecond
 	spareTries     = 2
 	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -148,11 +152,45 @@ func (g *git) command(ctx context.Context, args ...string) *exec.Cmd {
 }
 
 func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
+	var stdout bytes.Buffer
+	if messages, err = g.write(ctx, stdin, &stdout, args...); err != nil {
+		return nil, messages, err
+	}
+	return stdout.Bytes(), messages, nil
+}
+
+func (g *git) runUpTo(ctx context.Context, limit int, args ...string) (out []byte, cut bool, err error) {
+	kept := limitedBuffer{limit: limit}
+	if _, err := g.write(ctx, nil, &kept, args...); err != nil && !kept.full {
+		return nil, false, err
+	}
+	return kept.out, kept.full, nil
+}
+
+var errFull = errors.New("the output is longer than what is kept of it")
+
+type limitedBuffer struct {
+	out   []byte
+	limit int
+	full  bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	room := b.limit - len(b.out)
+	if len(p) <= room {
+		b.out = append(b.out, p...)
+		return len(p), nil
+	}
+	b.out, b.full = append(b.out, p[:room]...), true
+	return room, errFull
+}
+
+func (g *git) write(ctx context.Context, stdin []byte, stdout io.Writer, args ...string) (messages string, err error) {
 	cmd := g.command(ctx, args...)
 	if g.gitDir != "" {
 		held, err := holdFolder(g.gitDir, syscall.LOCK_SH)
 		if err != nil {
-			return nil, "", err
+			return "", err
 		}
 		defer func() { err = errors.Join(err, held.Close()) }()
 		cmd.ExtraFiles = []*os.File{held}
@@ -160,15 +198,15 @@ func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []b
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), context.Cause(ctx))
+			return "", fmt.Errorf("git %s stopped: %w", subcommand(args), context.Cause(ctx))
 		}
-		return nil, stderr.String(), &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
+		return stderr.String(), &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
 	}
-	return stdout.Bytes(), stderr.String(), nil
+	return stderr.String(), nil
 }
 
 func subcommand(args []string) string {
@@ -187,6 +225,11 @@ func firstLine(s string) string {
 	return line
 }
 
+const (
+	noExitCode   = -1
+	someNotAdded = 1
+)
+
 type gitError struct {
 	command string
 	err     error
@@ -194,42 +237,72 @@ type gitError struct {
 }
 
 func (e *gitError) Error() string {
-	return fmt.Sprintf("git %s: %v: %s", e.command, e.err, firstLine(e.stderr))
+	if e.exitCode() == noExitCode {
+		return fmt.Sprintf("git %s: %v", e.command, e.err)
+	}
+	return fmt.Sprintf("git %s: %v: %s", e.command, e.err, firstLine(e.cause()))
 }
 
 func (e *gitError) Unwrap() error {
 	return e.err
 }
 
+func (e *gitError) exitCode() int {
+	if exit, ok := errors.AsType[*exec.ExitError](e.err); ok {
+		return exit.ExitCode()
+	}
+	return noExitCode
+}
+
 func (e *gitError) onlyUnreadable() bool {
-	lines := strings.Split(strings.TrimSpace(e.stderr), "\n")
-	for _, line := range lines {
-		if !unreadableLine(line) {
+	if e.exitCode() != someNotAdded {
+		return false
+	}
+	unreadable := false
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		switch {
+		case unreadableLine(line):
+			unreadable = true
+		case !strings.HasPrefix(line, warningPrefix):
 			return false
 		}
 	}
-	return len(lines) > 0 && lines[0] != ""
+	return unreadable
+}
+
+func (e *gitError) cause() string {
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		if !unreadableLine(line) && !strings.HasPrefix(line, warningPrefix) {
+			return line
+		}
+	}
+	return e.stderr
 }
 
 func unreadableLine(line string) bool {
 	if strings.HasPrefix(line, fatalPrefix) {
 		return false
 	}
-	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasSuffix(line, muslLoopSuffix) || strings.HasPrefix(line, "error: unable to index file ")
+	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasSuffix(line, muslLoopSuffix) || strings.HasPrefix(line, noIndexPrefix)
 }
 
-func (e *gitError) metGoneFile() bool {
-	met, gone := false, false
+func (e *gitError) metChangedFile() bool {
+	met, changed := false, false
 	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
 		met = met || strings.HasPrefix(line, statPrefix) || strings.HasPrefix(line, openPrefix)
-		gone = gone || met && strings.HasSuffix(line, goneSuffix)
+		changed = changed || met && strings.HasSuffix(line, goneSuffix) || strings.HasPrefix(line, shorterPrefix)
 	}
-	return gone
+	return changed
 }
 
 func (e *gitError) refusedPaths() []string {
 	var found []string
+	otherHash := false
 	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		if rel, ok := between(line, noIndexPrefix, folderSuffix); ok && otherHash {
+			found = append(found, rel)
+		}
+		otherHash = line == otherHashLine
 		if rel, ok := between(line, quotedPrefix, noCommitSuffix); ok {
 			found = append(found, rel)
 			continue
@@ -240,10 +313,6 @@ func (e *gitError) refusedPaths() []string {
 		}
 		if rel, ok := between(line, notAddedPrefix, notAddedSuffix); ok {
 			found = append(found, rel)
-			continue
-		}
-		if line != addFailed && !unreadableLine(line) {
-			return nil
 		}
 	}
 	return found

@@ -7,7 +7,39 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const glyphRead = "◇"
+type openCalls struct {
+	edits        map[string]permission.EditChange
+	skillReads   map[string]permission.SkillRead
+	notesCalls   map[string]int
+	toolboxCalls map[string]permission.ToolboxLookup
+	blockedCalls map[string]bool
+	callLines    map[string]permission.Action
+	callCommands map[string]string
+	mcpCalls     map[string]permission.MCPCall
+	fileReads    map[string]permission.FileRead
+	searches     map[string]permission.Action
+	explores     map[string]exploreStart
+	shellCalls   map[string]permission.Action
+	afterHooks   map[string][]func()
+}
+
+func newOpenCalls() openCalls {
+	return openCalls{
+		edits:        map[string]permission.EditChange{},
+		skillReads:   map[string]permission.SkillRead{},
+		notesCalls:   map[string]int{},
+		toolboxCalls: map[string]permission.ToolboxLookup{},
+		blockedCalls: map[string]bool{},
+		callLines:    map[string]permission.Action{},
+		callCommands: map[string]string{},
+		mcpCalls:     map[string]permission.MCPCall{},
+		fileReads:    map[string]permission.FileRead{},
+		searches:     map[string]permission.Action{},
+		explores:     map[string]exploreStart{},
+		shellCalls:   map[string]permission.Action{},
+		afterHooks:   map[string][]func(){},
+	}
+}
 
 func (m *model) onRequested(callID string, a permission.Action) {
 	if shownByResult(a.Kind) {
@@ -30,7 +62,7 @@ func (m *model) onRequested(callID string, a permission.Action) {
 		m.searches[callID] = a
 	case permission.ActionExplore:
 		m.commitExploreCall(callID, a)
-	case permission.ActionBuild, permission.ActionBuildDiff, permission.ActionBuildReport:
+	case permission.ActionBuild, permission.ActionBuildDiff, permission.ActionBuildReport, permission.ActionBuildMessage:
 		m.commitBuildCall(callID, a)
 	case permission.ActionShell:
 		m.shellCalls[callID] = a
@@ -38,6 +70,7 @@ func (m *model) onRequested(callID string, a permission.Action) {
 		m.notesCalls[callID] = utf8.RuneCountInString(a.Notes)
 	case permission.ActionToolbox:
 		m.toolboxCalls[callID] = a.Toolbox
+	case permission.ActionQuestion:
 	default:
 		if a.Background {
 			m.shellCalls[callID] = a
@@ -49,7 +82,7 @@ func (m *model) onRequested(callID string, a permission.Action) {
 
 func shownByResult(kind permission.ActionKind) bool {
 	switch kind {
-	case permission.ActionRead, permission.ActionSearch, permission.ActionSkill, permission.ActionShell, permission.ActionNotes, permission.ActionToolbox:
+	case permission.ActionRead, permission.ActionSearch, permission.ActionSkill, permission.ActionShell, permission.ActionNotes, permission.ActionToolbox, permission.ActionQuestion:
 		return true
 	}
 	return false
@@ -74,7 +107,7 @@ func (m *model) onRefused(callID string, a permission.Action) {
 }
 
 func (m *model) commitCallLine(a permission.Action) {
-	m.commitWrapped(span{glyphRead + " ", m.th.command.Bold(true)}, m.callLabel(a), m.th.command)
+	m.commitCall(readCall, m.callLabel(a), asCommand)
 }
 
 func (m *model) callLabel(a permission.Action) string {
@@ -87,6 +120,8 @@ func (m *model) callLabel(a permission.Action) string {
 		return "skill " + strings.TrimSpace(m.revealLine(a.Skill.Name)+" "+m.revealLine(a.Skill.File))
 	case permission.ActionShell:
 		return a.Tool + " " + m.revealLine(a.Shell.ID)
+	case permission.ActionQuestion:
+		return "asked you: " + m.revealLine(a.Question)
 	case permission.ActionToolbox:
 		return m.revealLine(a.Toolbox.Describe())
 	}

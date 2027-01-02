@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -37,19 +39,19 @@ const (
 )
 
 type PanelRow struct {
-	ID           int
-	Kind         PanelRowKind
-	Name         string
-	State        PanelRowState
-	Doing        string
-	Asking       bool
-	Waiting      RetryWait
-	Started      time.Time
-	Ended        time.Time
-	CostMicroUSD int64
-	Findings     int
-	Verdict      string
-	Why          string
+	ID       int
+	Kind     PanelRowKind
+	Name     string
+	State    PanelRowState
+	Doing    string
+	Asking   bool
+	Waiting  RetryWait
+	Started  time.Time
+	Ended    time.Time
+	Cost     conversation.Spent
+	Findings int
+	Verdict  string
+	Why      string
 }
 
 type PanelOutcome string
@@ -196,7 +198,7 @@ type PanelEnd struct {
 
 func (e PanelEnd) AsRun() RunEnd {
 	if e.Refused != "" {
-		return RunEnd{Reason: EndError, Message: e.Refused, ExitCode: ExitUsage}
+		return RunEnd{Reason: EndError, Message: e.Refused, Own: e.Own, ExitCode: ExitUsage}
 	}
 	end := e.RunEnd
 	if short := e.Review.Shortfall; short.Reason != 0 {

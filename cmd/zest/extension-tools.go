@@ -44,7 +44,6 @@ func (t *extensionTool) Spec() conversation.ToolSpec {
 		InputSchema: []byte(conversation.MarkTags(string(t.tool.InputSchema))),
 		ReadOnly:    true,
 		Role:        role,
-		Build:       t.ext.SHA256,
 	}
 }
 
@@ -66,7 +65,7 @@ func (k hookKeeper) Model(ctx context.Context, scope agentdomain.DoorScope, m ag
 	return k.hooks.Model(ctx, scope, m)
 }
 
-func (k hookKeeper) Ask(ctx context.Context, scope agentdomain.DoorScope, q agentdomain.DoorQuestion) (agentdomain.DoorAnswer, error) {
+func (k hookKeeper) Ask(ctx context.Context, scope agentdomain.DoorScope, q agentdomain.UserQuestion) (agentdomain.DoorAnswer, error) {
 	return k.hooks.Ask(ctx, scope, q)
 }
 

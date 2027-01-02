@@ -13,6 +13,7 @@ var hookEvents = []string{"turn_end", "before_tool", "after_tool"}
 var hookStatuses = []string{
 	domain.HookStatusPassed, domain.HookStatusFailed, domain.HookStatusTimedOut,
 	domain.HookStatusNotStarted, domain.HookStatusKilled, domain.HookStatusCancelled,
+	domain.HookStatusAsked,
 }
 
 func encodeHook(w *wireEntry, e domain.Entry) {

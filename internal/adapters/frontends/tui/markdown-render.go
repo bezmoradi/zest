@@ -2,13 +2,11 @@ package tui
 
 import (
 	"strings"
-
-	"charm.land/lipgloss/v2"
 )
 
 type mdBlock interface {
 	take(line string) bool
-	render(th theme, width int) []string
+	render(l *look, width int) []string
 }
 
 type mdOpener func(line string) (mdBlock, bool)
@@ -46,13 +44,13 @@ func parseBlocksAt(lines []string) ([]mdBlock, []int) {
 	return blocks, starts
 }
 
-func renderBlocks(blocks []mdBlock, th theme, width int, spaced bool) []string {
+func renderBlocks(blocks []mdBlock, l *look, width int, spaced bool) []string {
 	var out []string
 	for i, b := range blocks {
 		if spaced && i > 0 {
 			out = append(out, "")
 		}
-		out = append(out, b.render(th, width)...)
+		out = append(out, b.render(l, width)...)
 	}
 	return out
 }
@@ -76,22 +74,4 @@ func indentOf(line string) int {
 
 func dropIndent(line string, n int) string {
 	return line[min(indentOf(line), n):]
-}
-
-func prefixRows(rows []string, first, rest string, style lipgloss.Style) []string {
-	out := make([]string, len(rows))
-	for i, row := range rows {
-		lead := rest
-		if i == 0 {
-			lead = first
-		}
-		if row == "" {
-			lead = strings.TrimRight(lead, " ")
-		}
-		if strings.TrimSpace(lead) != "" {
-			lead = style.Render(lead)
-		}
-		out[i] = lead + row
-	}
-	return out
 }

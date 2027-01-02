@@ -21,13 +21,16 @@ func (rn *run) lookahead(later []conversation.ToolCall, autopilot bool) []permis
 		if err != nil {
 			continue
 		}
+		if prepared.Action.Kind == permission.ActionQuestion {
+			break
+		}
 		out = append(out, permission.ApprovalRequest{
 			CallID:               call.ID,
 			Reply:                rn.reply,
 			Action:               prepared.Action,
 			SessionRoot:          rn.cfg.SessionRoot,
 			OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
-			ToolChanged:          rn.changedTools.has(prepared.Tool),
+			ToolChange:           rn.changedTools.change(prepared.Tool),
 			Autopilot:            autopilot,
 		})
 	}

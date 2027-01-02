@@ -17,6 +17,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -25,7 +26,7 @@ const (
 	typedFlush      = 8 * time.Millisecond
 	largePasteBytes = 1 << 20
 	minWidth        = 20
-	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
+	cantSuspend     = " can't suspend Zest here: "
 	tooNarrow       = sideMargin + "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
@@ -34,8 +35,6 @@ const (
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxLines   = 10_000
-	placeholder     = "Describe a task"
-	commandsHint    = " or hit / for commands"
 )
 
 type (
@@ -64,14 +63,17 @@ type activeRun struct {
 	done     chan struct{}
 	started  time.Time
 	stopping bool
+	stopped  time.Time
 	label    string
 	hooks    []agentdomain.Hook
 	waiting  agentdomain.RetryWait
+	reading  agentdomain.Reading
+	helpers  int
 
 	awaitsSnapshot bool
 
-	startCostMicroUSD int64
-	lastNews          time.Time
+	startSpent conversation.Spent
+	lastNews   time.Time
 }
 
 type promptKind int
@@ -79,7 +81,6 @@ type promptKind int
 const (
 	promptApproval promptKind = iota
 	promptRecovery
-	promptDefaults
 	promptLeftovers
 	promptLeave
 	promptQuestion
@@ -106,11 +107,12 @@ type pendingApproval struct {
 	session   bool
 	batch     bool
 	repaint   bool
+	told      bool
+	touched   bool
 	leftovers []session.Leftover
-	leave     func() tea.Cmd
-	defaults  []permission.Entry
-	use       string
-	question  agentdomain.DoorQuestion
+	leave     leaving
+	question  agentdomain.UserQuestion
+	pick      int
 	answerTo  chan<- questionReply
 	typed     string
 }
@@ -137,30 +139,40 @@ type liveRender struct {
 }
 
 type model struct {
-	cfg          Config
-	pasted       time.Time
-	lastTyped    time.Time
-	leftTyping   bool
-	letterGen    int
-	typed        []byte
-	waiting      waitingKeys
-	replaying    bool
-	reheld       int
-	burst        typedBurst
-	pasteHead    string
-	typedInput   *typedInput
-	shownView    *tea.View
-	shownAt      time.Time
-	onlyWords    bool
-	sessions     Sessions
-	parent       context.Context
-	session      Session
-	forkedFrom   string
-	next         string
-	sessionOnly  map[settingKind]string
-	providerNext string
-	wayNext      bool
-	home         string
+	cfg           Config
+	pasted        time.Time
+	lastTyped     time.Time
+	leftTyping    bool
+	letterGen     int
+	typed         []byte
+	waiting       waitingKeys
+	historyDue    bool
+	historyComes  bool
+	ups           int
+	upsBefore     int
+	upsOn         string
+	replaying     bool
+	reheld        int
+	burst         typedBurst
+	flushing      bool
+	pasteHead     string
+	hiddenAt      time.Time
+	hiddenAlone   bool
+	typedJoins    bool
+	typedInput    *typedInput
+	shownView     *tea.View
+	shownAt       time.Time
+	onlyWords     bool
+	sessions      Sessions
+	parent        context.Context
+	session       Session
+	forkedFrom    string
+	providerNext  string
+	own           ownChanges
+	wayNext       bool
+	wantsModels   bool
+	readingModels bool
+	home          string
 
 	width, height   int
 	narrowWidth     int
@@ -172,6 +184,8 @@ type model struct {
 	unicode         unicodeMode
 	away            bool
 	releaseTerminal func() error
+	output          *terminalOutput
+	lastEnd         tabState
 	restoreTerminal func() error
 	haveSize        bool
 	haveProfile     bool
@@ -184,15 +198,27 @@ type model struct {
 	colorless       bool
 	theme           Theme
 	th              theme
+	look            *look
+	fixedLook       *look
+	layout          screen.Layout
 
-	input textarea.Model
+	input       textarea.Model
+	placeholder string
 
-	queue         []func() string
+	queue         []message
 	printing      bool
 	pendingAlerts string
 	poll          *shellPoll
 
+	building   *buildWork
+	buildAsked string
+	inWork     bool
+	stopKey    stopState
+
 	usage     conversation.Usage
+	spent     conversation.Spent
+	sizeAsked sizeAsked
+	sizeAgain bool
 	run       *activeRun
 	review    *agentdomain.PanelProgress
 	undoPlan  *session.UndoPlan
@@ -205,15 +231,16 @@ type model struct {
 	liveSplit bool
 	approval  *pendingApproval
 	setAside  []*pendingApproval
-	offerDue  bool
+	hintDue   bool
 	moreAsk   bool
 	panel     *settingsPanel
 	opening   *openingSession
 
-	hint     string
-	hintWarn bool
-	hintGen  int
-	quitArm  time.Time
+	hint           string
+	hintWarn       bool
+	hintUntilTyped bool
+	hintGen        int
+	quitArm        time.Time
 
 	frame    int
 	frameGen int
@@ -225,51 +252,47 @@ type model struct {
 
 	quitAfterUndo bool
 
-	printed    []func() string
-	blankAbove bool
-	folder     folderLabel
-	resizeGen  int
-	focus      focusState
-	shiftEnter bool
+	printed      []func() string
+	blankAbove   bool
+	asked        askedItems
+	others       otherItems
+	commands     []screen.OtherCommand
+	words        wordCompletion
+	views        otherViews
+	answers      otherLook
+	conversation screen.Drawing
+	resizeGen    int
+	focus        focusState
+	shiftEnter   bool
 
-	edits         map[string]permission.EditChange
-	skillReads    map[string]permission.SkillRead
-	notesCalls    map[string]int
-	toolboxCalls  map[string]permission.ToolboxLookup
-	blockedCalls  map[string]bool
-	callLines     map[string]permission.Action
-	mcpCalls      map[string]permission.MCPCall
-	fileReads     map[string]permission.FileRead
-	searches      map[string]permission.Action
-	explores      map[string]exploreStart
-	shellCalls    map[string]permission.Action
-	afterHooks    map[string][]func()
+	openCalls
+	refused       refusedCalls
 	autopilotOn   bool
 	readOnly      bool
 	builderOn     bool
 	builderChosen bool
 	localPrompt   uint64
 
-	menuFor      string
-	themeNames   []string
-	themesFailed string
-	menuSel      int
-	menuTop      int
-	menuClosed   string
-	menuUsed     []slashCommand
-	uses         agentdomain.CommandUses
-	usesWarned   bool
-	using        string
-	at           fileCompletion
-	haveSymbols  bool
-	resume       string
-	steering     []queuedPrompt
-	last         *lastOutput
-	detail       *detailView
-	callCommands map[string]string
-	wideSymbols  bool
-	updating     *runningUpdate
-	installed    string
+	menuFor         string
+	themeNames      []string
+	themesFailed    string
+	menuSel         int
+	menuTop         int
+	menuClosed      string
+	menuUsed        []slashCommand
+	uses            agentdomain.CommandUses
+	usesWarned      bool
+	using           string
+	at              fileCompletion
+	haveSymbols     bool
+	symbolsMeasured bool
+	resume          string
+	steering        []queuedPrompt
+	last            *lastOutput
+	detail          *detailView
+	wideSymbols     bool
+	updating        *runningUpdate
+	installed       string
 
 	history       []pastPrompt
 	resumedImages []pastPrompt
@@ -284,11 +307,13 @@ type model struct {
 	startWith     map[settingKind]bool
 	held          []heldMsg
 	arrived       time.Time
+	answered      time.Time
 	lastImage     int
 	histPos       int
 	loaded        *loadedPrompt
 	drafts        []draft
 	draftsSaved   bool
+	lateCut       bool
 	leftBehind    *leftDrafts
 	late          []heldMsg
 	spill         string
@@ -312,29 +337,17 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 			Root:        cfg.Root,
 			ZestVersion: cfg.Version,
 		}},
-		home:         homeDir(),
-		edits:        map[string]permission.EditChange{},
-		skillReads:   map[string]permission.SkillRead{},
-		notesCalls:   map[string]int{},
-		toolboxCalls: map[string]permission.ToolboxLookup{},
-		blockedCalls: map[string]bool{},
-		callLines:    map[string]permission.Action{},
-		callCommands: map[string]string{},
-		fileReads:    map[string]permission.FileRead{},
-		searches:     map[string]permission.Action{},
-		explores:     map[string]exploreStart{},
-		shellCalls:   map[string]permission.Action{},
-		afterHooks:   map[string][]func(){},
-		width:        80,
-		height:       24,
-		dark:         true,
-		convert:      func(c color.Color) color.Color { return c },
-		theme:        cfg.Theme,
+		home:      homeDir(),
+		openCalls: newOpenCalls(),
+		width:     80,
+		height:    24,
+		dark:      true,
+		convert:   func(c color.Color) color.Color { return c },
+		theme:     cfg.Theme,
+
+		conversation: cfg.Theme.conversation,
 	}
-	if m.theme.name == "" {
-		m.theme = DefaultTheme()
-	}
-	m.th = m.paint()
+	m.repaint()
 	m.input = newInput()
 	m.styleInput()
 	m.input.SetWidth(m.width)
@@ -354,7 +367,6 @@ func homeDir() string {
 
 func newInput() textarea.Model {
 	in := textarea.New()
-	in.Placeholder = placeholder
 	in.ShowLineNumbers = false
 	in.EndOfBufferCharacter = ' '
 	in.CharLimit = 0
@@ -417,6 +429,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cursor.show()
 	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && !m.quitting {
+		if m.enterCameBefore(k) {
+			return m, nil
+		}
 		if m.addsToBurst(k) {
 			if cmd, done := m.gatherKey(k); done {
 				return m, cmd
@@ -426,24 +441,41 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.bufferKey(k.Text)
 		}
 	}
+	if m.waitsOn(msg) {
+		return m, m.waitLater()
+	}
+	if m.moreTextComes(msg) {
+		return m, m.flushLater()
+	}
 	before := m.input.Value()
-	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.loadRaisedHistory(), m.goOnWithOwnChanges(), m.startSave(), m.beginOpening(), m.readModels())
 	m.bringBackAside()
+	if m.sizeAgain {
+		m.askSize()
+	}
 	if m.input.Value() == "" {
 		m.loaded = nil
 	}
 	m.noteEdit(before)
+	m.noteStopKey()
 	m.refreshPlaceholder()
 	m.syncMenu()
 	m.fitInput()
 	m.keepCursorInView()
-	cmd = tea.Batch(cmd, m.flush())
+	m.askOtherItems()
+	cmd = tea.Batch(cmd, m.askLook(), m.listFiles(), m.askWords(), m.flush())
+	if m.output != nil {
+		m.output.tab.Store(int32(m.tabState()))
+	}
 	m.onlyWords = m.onlyWords && cmd == nil && len(m.queue) == 0
 	return m, cmd
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
-	if k, ok := msg.(tea.KeyPressMsg); ok && m.quitting && k.Keystroke() == "ctrl+c" {
+	if typedByUser(msg) {
+		m.upsBefore, m.ups = m.ups, 0
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok && m.quitting && strokeOf(k) == "ctrl+c" {
 		m.stopSaves()
 	}
 	if m.quitting && typedByUser(msg) {
@@ -463,6 +495,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onSymbolProbe(&msg)
 	case symbolProbeTimeout:
 		return m.onSymbolProbe(nil)
+	case probeClearedMsg:
+		m.symbolsAreWide(msg.wide)
+		return m.checkReady()
 	case tea.WindowSizeMsg:
 		width := max(msg.Width, minWidth)
 		wasNarrow := m.narrowWidth > 0
@@ -532,19 +567,23 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return m.pasteAtPrompt(msg)
 		}
 		if m.panel != nil {
+			if m.panel.server != nil {
+				m.panel.server.paste(msg.Content)
+				return nil
+			}
 			if m.panel.entry != nil {
 				m.panel.entry.paste(msg.Content)
 				return nil
 			}
 			if m.panel.connect != nil {
-				if m.panel.connect.run != nil {
-					m.panel.connect.run.paste(msg.Content)
-				}
 				return nil
 			}
 			switch {
 			case m.panel.saved != nil:
 				m.promptsPasted(msg.Content)
+			case m.filters():
+				m.panel.find.field.insert(msg.Content)
+				m.panel.narrow()
 			case !m.panel.editing:
 				m.panel.filter.insert(msg.Content)
 				m.filterEdited()
@@ -554,7 +593,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
-		return tea.Batch(m.takePaste(msg), m.listFiles())
+		return m.takePaste(msg)
 	case picturesMsg:
 		return m.onPictures(msg)
 	case afterOpenMsg:
@@ -568,7 +607,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.quitting {
 			return nil
 		}
-		return m.onEvent(msg.ev)
+		return m.onMainEvent(msg.ev)
 	case approvalMsg:
 		return m.onApproval(msg)
 	case approvalGoneMsg:
@@ -598,12 +637,16 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case effectMsg:
 		return m.onEffect(msg.effect)
 	case runDoneMsg:
-		cmd := m.onRunDone()
+		cmd := m.onRunDone(msg.end)
+		m.others.due = true
 		m.releaseNews()
 		m.retryHint(msg.end)
 		finished := msg.end.Reason == agentdomain.EndFinished
 		next := m.goOn(finished, finished || msg.end.Reason == agentdomain.EndLimit)
 		m.notifyRunEnd(msg.end)
+		if finished {
+			m.askSize()
+		}
 		return tea.Batch(cmd, next)
 	case watchReadyMsg:
 		return m.onWatchReady(msg)
@@ -629,36 +672,61 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case extensionDataMsg:
 		m.extensionDataCounted(msg)
 		return nil
+	case otherScreenMsg:
+		m.onOtherScreen(msg)
+		return nil
+	case suggestedMsg:
+		m.onSuggested(msg)
+		return nil
+	case viewedMsg:
+		m.onViewed(msg)
+		return nil
+	case lookMsg:
+		m.onLook(msg)
+		return nil
+	case itemsChangedMsg:
+		m.onItemsChanged()
+		return nil
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.goOn(msg.end.Reason == agentdomain.EndFinished, msg.end.Reason != agentdomain.EndCancelled))
 	case reviewDoneMsg:
 		return m.onReviewDone(msg)
 	case agentDoneMsg:
 		return m.onAgentDone(msg)
+	case ownCommandDoneMsg:
+		m.others.due = true
+		return m.onOwnCommandDone(msg)
 	case updateProgressMsg:
 		return m.onUpdateProgress(msg)
-	case modelFoundMsg:
-		m.onModelFound(msg)
+	case modelsReadMsg:
+		m.onModelsRead(msg)
 		return nil
+	case modelFoundMsg:
+		return m.onModelFound(msg)
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil
 	case historyMsg:
 		m.onHistory(msg)
-		return nil
+		return m.recallWaiting()
 	case filesMsg:
 		return m.onFiles(msg)
 	case sessionMsg:
 		return m.onSession(msg)
+	case diffMsg:
+		return m.onDiff(msg)
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
 	case signInEventMsg:
 		return m.onSignInEvent(msg)
+	case serverWorkMsg:
+		return m.onServerWork(msg)
 	case keyCheckedMsg:
 		m.onKeyChecked(msg)
 		return nil
 	case savedMsg:
 		m.onSaved(msg)
+		return m.startServerTest()
 	case slowSaveMsg:
 		m.onSlowSave(msg)
 		return nil
@@ -674,7 +742,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case resizedMsg:
 		return m.reprint(msg.gen)
 	case frameMsg:
-		if msg.gen != m.frameGen || (m.run == nil && m.opening == nil) {
+		if msg.gen != m.frameGen || m.opening == nil && !m.works() {
 			return nil
 		}
 		m.frame++
@@ -683,7 +751,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case waitedMsg:
 		return m.onWaited()
 	case typedMsg:
-		return m.onTypedTick()
+		return m.flushTyped()
 	case letterMsg:
 		return m.onLetter(msg)
 	case hintMsg:
@@ -699,7 +767,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.backFromAway()
 		if msg.err != nil {
-			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
+			m.commitWarning(m.keysHere().Shown(screen.Suspend) + ": " + m.errorText(msg.err))
 		}
 		return nil
 	case contextDoneMsg:
@@ -723,7 +791,7 @@ func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
 		m.spill = ""
 	}
 	m.pasted = m.arrived
-	msg.Content = unixLineEndings(msg.Content)
+	msg.Content = pastedForm(msg.Content)
 	if len(msg.Content) >= largePasteBytes {
 		flushed = tea.Batch(flushed, releaseMemory)
 	}
@@ -731,7 +799,8 @@ func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
 }
 
 func (m *model) restyle() {
-	m.th = m.paint()
+	m.repaint()
+	m.redrawWork()
 	if m.live != nil {
 		m.live.shown = liveRender{}
 	}
@@ -766,14 +835,20 @@ func (m *model) flush() tea.Cmd {
 		}
 		return nil
 	}
-	blocks := make([]string, 0, len(m.queue))
-	for _, render := range m.queue {
-		if b := render(); b != "" {
+	if m.quitting {
+		m.keepOwnViews()
+	}
+	printable := m.takePrintable()
+	if len(printable) == 0 {
+		return nil
+	}
+	blocks := make([]string, 0, len(printable))
+	for _, message := range printable {
+		if b := message.draw(); b != "" {
 			blocks = append(blocks, b)
-			m.printed = append(m.printed, render)
+			m.printed = append(m.printed, message.draw)
 		}
 	}
-	m.queue = nil
 	if len(blocks) == 0 {
 		return m.flush()
 	}
@@ -790,20 +865,30 @@ func (m *model) flush() tea.Cmd {
 }
 
 func (m *model) commit(render func() string) {
+	m.commitMessage(message{draw: render})
+}
+
+func (m *model) commitMessage(given message) {
 	m.settlePoll()
-	m.queue = append(m.queue, render)
+	m.queue = append(m.queue, given)
 }
 
 func (m *model) setHint(text string, warn bool) tea.Cmd {
 	m.hint = text
-	m.hintWarn = warn
+	m.hintWarn, m.hintUntilTyped = warn, false
 	m.hintGen++
 	gen := m.hintGen
 	return tea.Tick(hintDuration, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
 
+func (m *model) setHintUntilTyped(text string) tea.Cmd {
+	show := m.setHint(text, true)
+	m.hintUntilTyped = true
+	return show
+}
+
 func (m *model) clearHint() {
-	m.hint = ""
+	m.hint, m.hintUntilTyped = "", false
 	m.hintGen++
 }
 
@@ -816,10 +901,15 @@ func (m *model) quit(code int) tea.Cmd {
 }
 
 func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
+	if m.builderWork().CallID == "" || m.building != nil && m.building.ended {
+		m.forgetBuild()
+	}
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
-	m.rememberPrompt(pastPrompt{text: prompt, message: true, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	sent := sentMessage(prompt, att)
+	sent.places = []session.PromptPlace{{Session: m.session.Info.ID}}
+	m.rememberPrompt(sent)
 	m.promptSent()
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
@@ -829,7 +919,8 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 	done := make(chan struct{})
 	m.resume = ""
 	m.runs++
-	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
+	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startSpent: m.spent}
+	m.refused = refusedCalls{held: map[string]permission.Action{}}
 	m.frameGen++
 	m.cursor.show()
 	run := func() tea.Msg {
@@ -850,19 +941,20 @@ func (m *model) stopRun() {
 	if m.run == nil || m.run.stopping {
 		return
 	}
-	m.run.stopping = true
+	m.run.stopping, m.run.stopped = true, time.Now()
 	m.run.cancel()
 }
 
-func (m *model) onRunDone() tea.Cmd {
+func (m *model) onRunDone(end agentdomain.RunEnd) tea.Cmd {
+	m.lastEnd = tabStateAfter(end)
 	m.settlePoll()
 	m.commitInterrupted()
 	m.liveSplit = false
-	if m.approval != nil && !m.approval.isLocal() {
+	if m.approval != nil && !m.approval.isLocal() && !m.builderAsks() {
 		m.closeApproval()
 	}
 	m.moreAsk = false
-	m.offerDefaults()
+	m.hintPermissions()
 	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {
@@ -873,6 +965,9 @@ func (m *model) onRunDone() tea.Cmd {
 	m.frameGen++
 	if m.quitAfterRun {
 		return m.quit(agentdomain.ExitInterrupted)
+	}
+	if m.builderAtWork() {
+		return m.nextFrame()
 	}
 	return nil
 }

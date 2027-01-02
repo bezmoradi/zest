@@ -72,7 +72,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-only-server
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un109-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -96,7 +95,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-nothing
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un109-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -114,7 +112,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-mixed
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un109-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -138,7 +135,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un109-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -163,7 +159,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un109-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -231,7 +226,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-one
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -250,7 +244,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-compact
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -268,7 +261,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-two
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -287,7 +279,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-quit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -317,7 +308,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -342,7 +332,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -372,7 +361,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo-first
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -397,7 +385,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes-first
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -420,7 +407,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-tell
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un110-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -481,7 +467,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-prompt
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un111-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -498,7 +483,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-steer
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un111-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -508,7 +492,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["steering: and a second for ${run.id}"] }
+          contains: { $.stdout_text: ["for this task: and a second for ${run.id}"] }
       - id: go
         do: zest.run
         with: { command: fixture, args: ["write", "project/un111-go-${run.id}", ""] }
@@ -559,7 +543,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "un111-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -639,7 +622,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-prompt
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -649,10 +631,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", " · S session · "] }
       - id: session
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "s"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -665,7 +647,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command now, and don"] }
       - id: confirm
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -694,7 +676,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -719,7 +700,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -744,7 +724,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-compact
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -769,7 +748,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-reload
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -787,7 +765,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-again
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -811,7 +788,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-fork
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -824,7 +800,6 @@ scenarios:
           contains: { $.stdout_text: ["✓ forked session "] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -834,10 +809,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", " · s session · "] }
+          contains: { $.stdout_text: ["Run this command?", " · S session · "] }
       - id: no
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "sg46-${run.id}", "n"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -970,7 +945,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-run
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jr71-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -988,7 +962,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-compare
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jr71-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1098,7 +1071,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-prompt
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1116,7 +1088,7 @@ scenarios:
           equal: { $.exists: false }
       - id: allow-edit
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1129,7 +1101,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "sh hello.sh"] }
       - id: allow-run
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1148,7 +1120,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-commit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1161,7 +1132,7 @@ scenarios:
           contains: { $.stdout_text: ["git init -q"] }
       - id: allow-commit
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1180,7 +1151,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-quit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1210,7 +1180,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-change
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}-again", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1223,7 +1192,7 @@ scenarios:
           contains: { $.stdout_text: ["Apply this edit?", "+echo goodbye"] }
       - id: allow-change
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}-again", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1236,7 +1205,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "git status"] }
       - id: allow-again
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "jny41-${run.id}-again", "y"] }
         expect:
           equal: { $.exit_code: 0 }

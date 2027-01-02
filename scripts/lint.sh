@@ -113,9 +113,35 @@ check_suites() {
 		echo "lint: CI runs the main suite on Linux and must run every scenario in it; move these to proctor/macos/"
 		missed=1
 	}
+	numbers=$(sed -n 's/^### \(HC-[^:]*\):.*/\1/p' docs/hand-checks.md)
+	[ -n "$numbers" ] || {
+		echo "lint: docs/hand-checks.md has no heading like ### HC-06: ..."
+		missed=1
+	}
+	found=$(printf '%s\n' "$numbers" | sort | uniq -d)
+	[ -z "$found" ] || {
+		printf '%s\n' "$found"
+		echo "lint: two hand checks in docs/hand-checks.md have the same number; give the newer one the next free number"
+		missed=1
+	}
 	repocheck timing || missed=1
 	repocheck schemas || missed=1
 	[ -z "$missed" ]
+}
+
+check_rules() {
+	case ${1:-} in
+	'') repocheck rules ;;
+	all) repocheck rules-all ;;
+	*)
+		before=$(git rev-parse --verify --quiet --end-of-options "$1^{commit}") || {
+			echo "lint: git knows no commit $1"
+			return 1
+		}
+		mkdir "$tmp/before" && git archive -o "$tmp/before.tar" "$before" && tar -xf "$tmp/before.tar" -C "$tmp/before" || return 1
+		repocheck rules-new "$tmp/before"
+		;;
+	esac
 }
 
 golangci() {
@@ -137,6 +163,7 @@ check_go() {
 		echo "lint: golangci-lint failed in:$missed"
 		return 1
 	}
+	repocheck screens && repocheck typed
 }
 
 case ${1:-} in
@@ -154,10 +181,12 @@ pins) repocheck pins ;;
 instructions) repocheck instructions "$instructions_max_bytes" ;;
 changelog) repocheck changelog ;;
 settings) repocheck settings ;;
+commands) repocheck commands ;;
 suites) check_suites ;;
 go) check_go ;;
+rules) check_rules "${2:-}" ;;
 *)
-	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|settings|suites|go" >&2
+	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|settings|commands|suites|go|rules [all|COMMIT]" >&2
 	exit 2
 	;;
 esac

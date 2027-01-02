@@ -36,12 +36,10 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: key-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-8
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-9
@@ -50,23 +48,16 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n"] }
       - id: screen-10
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  x                  off   file changed since pinned · data 4.0 KiB\n"] }
-      - id: history-11
-        do: zest.run
-        with: { command: tmux-history, args: ["s-${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n    x            off\n    kinds        output_filter (bash)\n    doors        exec, state\n"] }
+          contains: { $.stdout_text: ["\n    x   off   output_filter (bash) · data 4.0 KiB\n        file changed since pinned\n"] }
       - id: key-12
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-13
@@ -75,10 +66,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n› Turn on\n  Re-pin\n  Clear data\n  Remove\n  Back\n"] }
+          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ Turn on\n    Re-pin\n    Clear data\n    Remove\n\n    file changed since pinned\n    Used for   output_filter (bash)\n    Doors      exec, state\n    Module     ", "\n    SHA-256    000000000000\n"] }
       - id: key-14
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-15
@@ -87,10 +77,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n  x "] }
+          contains: { $.stdout_text: ["▸ Add an extension\n    x "] }
       - id: key-16
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-17
@@ -99,7 +88,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:\n    pinned     0000000000000000000000000000000000000000000000000000000000000000\n", "x asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["x has a new build:\n    pinned     0000000000000000000000000000000000000000000000000000000000000000\n", "x asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ no, change nothing\n    yes, allow all of these\n"] }
       - id: key-18
         do: zest.run
         wait: 300ms
@@ -127,7 +116,6 @@ scenarios:
         expect: { equal: { $.text: "${pinned}" } }
       - id: key-23
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-24
@@ -137,6 +125,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ Turned x on in"] }
+      - id: applied-with-its-data
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["applies from your next message: Extensions\n", "\n  ▸ Add an extension\n", " · data 4.0 KiB\n"] } }
       - id: wx-25
         do: zest.run
         with: { command: wx, args: ["ext-77c-${run.id}", "on", "x"] }
@@ -152,7 +145,6 @@ scenarios:
         expect: { equal: { $.text: "${on}" } }
       - id: key-28
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-29
@@ -177,7 +169,6 @@ scenarios:
         expect: { equal: { $.text: "${off}" } }
       - id: key-33
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: clear-asks
@@ -186,10 +177,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  This deletes everything in x's state folder.\n  The extension, its pin and whether it is on stay.\n  Clear x's data? · ", "› Cancel\n  Delete\n"] }
+          contains: { $.stdout_text: ["\n  This deletes everything in x's state folder.\n  The extension, its pin and whether it is on stay.\n  Clear x's data? · ", "▸ Cancel\n    Delete\n"] }
       - id: clear-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-34
@@ -218,7 +208,6 @@ scenarios:
         expect: { equal: { $.text: "${cleared}" } }
       - id: key-39
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-40
@@ -227,10 +216,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n› Turn on\n  Re-pin\n  Remove\n  Back\n"] }
+          contains: { $.stdout_text: ["x · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ Turn on\n    Re-pin\n    Remove\n\n    Used for   output_filter (bash)\n"] }
       - id: key-41
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: remove-asks
@@ -239,10 +227,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  This deletes x's entry, its state folder and Zest's copy of its module,\n  if it has one; never your own file.\n  Remove x? · ", "› Cancel\n  Remove\n"] }
+          contains: { $.stdout_text: ["\n  This deletes x's entry, its state folder and Zest's copy of its module,\n  if it has one; never your own file.\n  Remove x? · ", "▸ Cancel\n    Remove\n"] }
       - id: remove-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-42
@@ -271,7 +258,6 @@ scenarios:
         expect: { equal: { $.exists: false } }
       - id: key-47
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-48
@@ -312,12 +298,10 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: key-53
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-54
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-55
@@ -326,10 +310,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n"] }
       - id: key-56
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-57
@@ -338,15 +321,13 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension\n  The path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension · The path of the .wasm module · Enter to go on · Esc to go\n  back\n›"] }
       - id: key-58
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "../wasm/exec-state.wasm"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-59
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-60
@@ -355,10 +336,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n    Go on\n"] }
       - id: key-61
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-62
@@ -367,10 +347,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [x] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [x] Copy into Zest's folder\n    Go on\n"] }
       - id: key-63
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-64
@@ -379,10 +358,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Name\n", "› exec-state"] }
+          contains: { $.stdout_text: ["Name · Lowercase letters, digits and hyphens · Enter to go on · Esc to go back\n", "› exec-state"] }
       - id: key-65
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-66
@@ -391,7 +369,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["What exec-state is used for · ↑↓ to move · Space or Enter to check · Esc to go\n  back\n› [ ] output_filter: filters what the model reads from tools\n  Go on\n"] }
+          contains: { $.stdout_text: ["What exec-state is used for · ↑↓ to move · Space or Enter to check · Esc to go\n  back\n  ▸ [ ] output_filter: filters what the model reads from tools\n    Go on\n"] }
       - id: key-67
         do: zest.run
         wait: 300ms
@@ -403,15 +381,13 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Tools whose output it filters\n"] }
+          contains: { $.stdout_text: ["Tools whose output it filters · "] }
       - id: key-69
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "bash"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-70
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-71
@@ -420,7 +396,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec-state asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["exec-state asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ no, change nothing\n    yes, allow all of these\n"] }
       - id: key-72
         do: zest.run
         wait: 300ms
@@ -465,7 +441,6 @@ scenarios:
         expect: { equal: { $.sha256: "${copy1}" } }
       - id: key-81
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-82-idle
@@ -475,12 +450,10 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: key-82
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-83
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-84
@@ -489,10 +462,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n"] }
       - id: key-85
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-86
@@ -501,15 +473,13 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Re-pin exec-state\n  The path of the new build · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Re-pin exec-state · The path of the new build · Enter to go on · Esc to go\n  back\n›"] }
       - id: key-87
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "../wasm/exec-state-v2.wasm"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-88
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-89
@@ -518,7 +488,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec-state has a new build:\n    pinned     ", "Allow all of these?", "› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["exec-state has a new build:\n    pinned     ", "Allow all of these?", "▸ no, change nothing\n    yes, allow all of these\n"] }
       - id: key-90
         do: zest.run
         wait: 300ms
@@ -567,7 +537,6 @@ scenarios:
         expect: { equal: { $.sha256: "${copy2}" } }
       - id: key-100
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-101-idle
@@ -577,12 +546,10 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: key-101
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-102
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-103
@@ -591,10 +558,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n"] }
       - id: key-104
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-105
@@ -604,7 +570,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: key-106
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-107
@@ -613,10 +578,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n    Go on\n"] }
       - id: key-108
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-109
@@ -628,7 +592,6 @@ scenarios:
           contains: { $.stdout_text: ["› exec"] }
       - id: key-110
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-111
@@ -637,10 +600,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] output_filter"] }
+          contains: { $.stdout_text: ["▸ [ ] output_filter"] }
       - id: key-112
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-113
@@ -650,7 +612,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: key-114
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-115
@@ -662,7 +623,6 @@ scenarios:
           contains: { $.stdout_text: ["exec asks for:\n    run commands as you"] }
       - id: key-116
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-117
@@ -678,7 +638,6 @@ scenarios:
         expect: { equal: { $.text: "${repinned}" } }
       - id: key-119
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-120
@@ -688,7 +647,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: key-121
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-122
@@ -697,10 +655,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n    Go on\n"] }
       - id: key-123
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-124
@@ -712,7 +669,6 @@ scenarios:
           contains: { $.stdout_text: ["› exec"] }
       - id: key-125
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-126
@@ -721,10 +677,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] output_filter"] }
+          contains: { $.stdout_text: ["▸ [ ] output_filter"] }
       - id: key-127
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-128
@@ -734,7 +689,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: key-129
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-130
@@ -746,7 +700,6 @@ scenarios:
           contains: { $.stdout_text: ["exec asks for:\n    run commands as you"] }
       - id: key-131
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-132
@@ -807,12 +760,10 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: typed
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: open
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
@@ -821,10 +772,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: add
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: path-asked
@@ -836,12 +786,10 @@ scenarios:
           contains: { $.stdout_text: ["The path of the .wasm module"] }
       - id: path
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "../wasm/check-block.wasm"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: path-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: copy-asked
@@ -850,10 +798,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n  Go on\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n    Go on\n"] }
       - id: no-copy
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: name-asked
@@ -862,10 +809,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Name\n", "› check-block"] }
+          contains: { $.stdout_text: ["Name · Lowercase letters, digits and hyphens · Enter to go on · Esc to go back\n", "› check-block"] }
       - id: name-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kinds-asked
@@ -874,10 +820,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] command_check"] }
+          contains: { $.stdout_text: ["▸ [ ] command_check"] }
       - id: kind
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: tools-asked
@@ -886,15 +831,13 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Tools whose commands it checks\n  bash or the names of your command tools, separated by commas, such as bash ·\n  Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Tools whose commands it checks · bash or the names of your command tools,\n  separated by commas, such as bash · Enter to go on · Esc to go back\n›"] }
       - id: wrong
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "bash,read"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: wrong-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused
@@ -903,10 +846,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Tools whose commands it checks\n", "› bash,read\n", "✗ command_check tools names \"read\", which is neither bash nor a command tool of\n  [[tools]]\n"] }
+          contains: { $.stdout_text: ["Tools whose commands it checks · ", "› bash,read\n", "✗ command_check tools names \"read\", which is neither bash nor a command tool of\n  [[tools]]\n"] }
       - id: erase
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["repeat", "s-${run.id}", "4", "BSpace"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: twice
@@ -916,7 +858,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: twice-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused-twice
@@ -928,7 +869,6 @@ scenarios:
           contains: { $.stdout_text: ["› bash,bash\n", "✗ command_check.tools names \"bash\" twice\n"] }
       - id: erase-second
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["repeat", "s-${run.id}", "5", "BSpace"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: right-enter
@@ -942,7 +882,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["check-block asks for:\n    no doors\n  Add it? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n"] }
+          contains: { $.stdout_text: ["check-block asks for:\n    no doors\n  Add it? · ↑↓ to move · Enter to choose · Esc to go back\n  ▸ no, change nothing\n"] }
       - id: command-line
         do: zest.run
         with: { command: wx, args: ["ext-197-${run.id}", "add", "wasm:exec-state", "--output-filter", "bash,bash"] }
@@ -952,7 +892,7 @@ scenarios:
         with: { root: state, path: "wx/ext-197-${run.id}/config.toml" }
         expect: { equal: { $.text: "${seed}" } }
   - id: ext-186-menu-counts-data-later
-    name: "/extensions on an extension whose state folder holds 100,000 files prints its list without a data row and opens the panel at once, the entry showing data counting until the folder is counted, then its size, which the entries fill to the 256 MiB cap"
+    name: "/extensions on an extension whose state folder holds 100,000 files opens its list at once, the entry showing data counting until the folder is counted, then its size, which the entries fill to the 256 MiB cap; Enter on it shows its SHA-256 without counting again"
     steps:
       - id: config
         do: zest.run
@@ -1040,12 +980,10 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: typed
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: counting
@@ -1054,21 +992,27 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n", "\n  x                  off   file changed since pinned · data counting\n"] }
+          contains: { $.stdout_text: ["\n  ↑↓ to move · Enter to choose · Esc to close\n  ▸ Add an extension\n", "\n    x   off   output_filter (bash) · data counting\n        file changed since pinned\n"] }
       - id: counted
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  x                  off   file changed since pinned · data 256 MiB (full)\n"] }
-      - id: printed
+          contains: { $.stdout_text: ["\n    x   off   output_filter (bash) · data 256 MiB (full)\n        file changed since pinned\n"] }
+      - id: pick-x
         do: zest.run
-        with: { command: tmux-history, args: ["s-${run.id}"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n    sha256       0000000000"] }
-          excludes: { $.stdout_text: ["\n    data "] }
+      - id: facts
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Turn on\n", "\n    SHA-256    0000000000"] }
+          excludes: { $.stdout_text: ["counting"] }
 
   - id: ext-207-menu-shows-working
     name: "while the /extensions panel clears a state folder that holds 100,000 files, it shows working, with no dots after it, until the clear is done"
@@ -1159,12 +1103,10 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: typed
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
@@ -1173,7 +1115,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "off   file changed since pinned · data " }
+          contains: { $.stdout_text: "off   output_filter (bash) · data " }
       - id: open-x
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
@@ -1184,7 +1126,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  Clear data\n  Remove\n" }
+          contains: { $.stdout_text: "\n    Clear data\n    Remove\n" }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
@@ -1195,7 +1137,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Cancel\n  Delete\n" }
+          contains: { $.stdout_text: "▸ Cancel\n    Delete\n" }
       - id: clear-yes
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
@@ -1280,13 +1222,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1296,10 +1236,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: step-9
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1309,10 +1248,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: step-11
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1322,17 +1260,15 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:\n    pinned\n", "lines 1-", " · scroll to the end to say yes\n", "› no, change nothing\n"] }
+          contains: { $.stdout_text: ["x has a new build:\n    pinned\n", "lines 1-", " · scroll to the end to say yes\n", "▸ no, change nothing\n"] }
           excludes: { $.stdout_text: ["yes, allow all of these"] }
       - id: step-13
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-14
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1350,7 +1286,6 @@ scenarios:
           contains: { $.text: "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"" }
       - id: step-17
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1360,10 +1295,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: step-19
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1376,7 +1310,6 @@ scenarios:
           contains: { $.stdout_text: ["lines 1-"] }
       - id: step-21
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1404,7 +1337,6 @@ scenarios:
           excludes: { $.stdout_text: ["lines 2-", "yes, allow all of these"] }
       - id: step-25
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "End"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1414,11 +1346,10 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  (new) use real random numbers\n", "› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["  (new) use real random numbers\n", "▸ no, change nothing\n    yes, allow all of these\n"] }
           excludes: { $.stdout_text: ["scroll to the end"] }
       - id: step-27
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Home"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1431,7 +1362,6 @@ scenarios:
           contains: { $.stdout_text: ["x has a new build:", "  yes, allow all of these\n"] }
       - id: step-29
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1441,10 +1371,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:", "› yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["x has a new build:", "▸ yes, allow all of these\n"] }
       - id: step-31
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1494,13 +1423,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: extensions
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: extensions-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1510,10 +1437,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: entry
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1523,10 +1449,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: pin
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1738,13 +1663,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: extensions
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: extensions-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1754,10 +1677,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: entry
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1767,10 +1689,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: pin
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1982,13 +1903,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: extensions
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: extensions-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1998,10 +1917,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: entry
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2011,10 +1929,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: pin
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2028,7 +1945,6 @@ scenarios:
           excludes: { $.stdout_text: ["yes, allow all of these"] }
       - id: scroll
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "PageDown", "PageDown", "PageDown"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2051,11 +1967,10 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-", "scroll to the end to say yes\n", "› no, change nothing\n"] }
+          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-", "scroll to the end to say yes\n", "▸ no, change nothing\n"] }
           excludes: { $.stdout_text: ["yes, allow all of these"] }
       - id: through
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "PageDown", "PageDown", "PageDown"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2105,13 +2020,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2121,11 +2034,10 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
           matches: { $.stdout_text: "(?s).*\\n  ↓ [1-9][0-9]* more\\n.*" }
       - id: step-9
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2135,7 +2047,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› oom "] }
+          contains: { $.stdout_text: ["▸ oom "] }
           matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more\\n.*" }
   - id: ext-210-menu-space-checks
     name: "at 80 columns, Space checks and unchecks a checkbox of the /extensions panel as Enter does, and the hint says so"
@@ -2170,13 +2082,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2186,10 +2096,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: step-9
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2202,13 +2111,11 @@ scenarios:
           contains: { $.stdout_text: ["The path of the .wasm module"] }
       - id: step-11
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "../wasm/filter.wasm"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-12
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2218,7 +2125,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n", "Space or Enter to check"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n", "Space or Enter to check"] }
       - id: step-14
         do: zest.run
         wait: 300ms
@@ -2231,7 +2138,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [x] Copy into Zest's folder\n"] }
+          contains: { $.stdout_text: ["▸ [x] Copy into Zest's folder\n"] }
       - id: step-16
         do: zest.run
         wait: 300ms
@@ -2244,9 +2151,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› [ ] Copy into Zest's folder\n"] }
+          contains: { $.stdout_text: ["▸ [ ] Copy into Zest's folder\n"] }
   - id: ext-211-menu-shows-unavailable
-    name: "/extensions says that an extension that is on couldn't start in this session, and why, in the list and in the panel"
+    name: "/extensions says that an extension that is on couldn't start in this session, and why, in the list and under its actions"
     steps:
       - id: step-1
         do: zest.run
@@ -2278,13 +2185,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2294,14 +2199,19 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  x                  on   unavailable in this session · data "] }
+          contains: { $.stdout_text: ["    x   on   output_filter (bash) · data ", "\n        unavailable in this session: it didn't answer describe: it exited with code 1"] }
+      - id: pick-x
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: step-9
         do: zest.run
-        with: { command: tmux-history, args: ["s-${run.id}"] }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["on, but unavailable in this session: it", "it didn't answer describe: it exited with code 1"] }
+          contains: { $.stdout_text: ["▸ Turn off\n", "\n    unavailable in this session: it didn't answer describe: it exited with code 1"] }
   - id: ext-224-menu-off-is-only-off
     name: "after you turn off an extension that couldn't start in this session, /extensions says off, not that it is also unavailable"
     steps:
@@ -2335,13 +2245,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2351,10 +2259,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  x                  on   unavailable in this session · data "] }
+          contains: { $.stdout_text: ["    x   on   output_filter (bash) · data ", "\n        unavailable in this session: it didn't answer describe: it exited with code 1"] }
       - id: entry
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2364,10 +2271,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn off\n"] }
+          contains: { $.stdout_text: ["▸ Turn off\n"] }
       - id: turned
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2377,11 +2283,10 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  x                  off   data "] }
-          excludes: { $.stdout_text: ["unavailable in this session · data"] }
+          contains: { $.stdout_text: ["  x   off   output_filter (bash) · data "] }
+          excludes: { $.stdout_text: ["unavailable in this session"] }
       - id: closed
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2393,7 +2298,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: again-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2403,8 +2307,8 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  x                  off   data "] }
-          excludes: { $.stdout_text: ["off, but unavailable"] }
+          contains: { $.stdout_text: ["  x   off   output_filter (bash) · data "] }
+          excludes: { $.stdout_text: ["unavailable in this session"] }
       - id: off
         do: files.read
         with: { root: state, path: "wx/ext-224-${run.id}/config.toml" }
@@ -2443,13 +2347,11 @@ scenarios:
           contains: { $.stdout_text: ["›"] }
       - id: step-6
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2459,10 +2361,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension\n"] }
+          contains: { $.stdout_text: ["▸ Add an extension\n"] }
       - id: step-9
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2472,10 +2373,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Turn on\n"] }
+          contains: { $.stdout_text: ["▸ Turn on\n"] }
       - id: step-11
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2486,3 +2386,200 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n    (new) read files in /srv/my\n     notes\n"] }
+  - id: ext-302-facts-of-an-extension-in-two-columns
+    name: "at 40 columns the facts under the actions of an extension in /extensions stand in two columns, where long kinds, doors and a long path wrap under their own column and stay complete; at 100 columns each takes one line, and Esc goes back to the list"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-302-${run.id}", "x", "/nowhere/a-folder-with-a-long-name/another-folder/exec-state.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\", \"state\", \"clock\", \"files.read:{project}\"]\nenabled = false\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "40", "40", "ext-302-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add an extension\n    x "] }
+      - id: open-x
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    Remove\n\n", "\n    Used for   output_filter (bash,\n               read)\n    Doors      exec, state, clock,\n               files.read:{project}\n    Module     /nowhere/a-folder-with-a-\n               long-name/another-folder/\n               exec-state.wasm\n    SHA-256    000000000000\n"] }
+      - id: widen
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wide
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    Used for   output_filter (bash, read)\n    Doors      exec, state, clock, files.read:{project}\n    Module     /nowhere/a-folder-with-a-long-name/another-folder/exec-state.wasm\n    SHA-256    000000000000\n"] }
+      - id: escape
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Enter to choose · Esc to close\n  ▸ Add an extension\n    x "] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-302-${run.id}/config.toml" }
+        expect: { contains: { $.text: "module = \"/nowhere/a-folder-with-a-long-name/another-folder/exec-state.wasm\"\n" } }
+  - id: ext-303-line-break-in-an-extension-s-path
+    name: "a line break and a tab in the path of an extension's module show as \\u000a and \\u0009 in /extensions and in zest extension list, so a path can't look like other facts"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-303-${run.id}", "x", "/nowhere/a\\n    SHA-256    ffffffffffff\\tb/m.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "300", "40", "ext-303-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ Add an extension\n    x "] }
+      - id: open-x
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: facts
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    Doors      exec\n    Module     /nowhere/a\\u000a    SHA-256    ffffffffffff\\u0009b/m.wasm\n    SHA-256    000000000000\n"] }
+      - id: command
+        do: zest.run
+        with: { command: wx, args: ["ext-303-${run.id}", "list"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  doors   exec\n  module  /nowhere/a\\u000a    SHA-256    ffffffffffff\\u0009b/m.wasm\n  sha256  000000000000, file missing\n" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-303-${run.id}/config.toml" }
+        expect: { contains: { $.text: "enabled = false\n" } }
+  - id: ext-304-backticks-in-an-extension-s-file-error
+    name: "the error of an extension's file that can't be read shows its path as it is, in the list of /extensions, under the extension's actions and in zest extension list: the backticks around a command in a folder's name stay, and a line break shows as \\u000a"
+    steps:
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["link", "ext-304-${run.id}/a `zest update` b/m\nx.wasm", "elsewhere.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-304-${run.id}", "x", "run:ext-304-${run.id}/a `zest update` b/m\\nx.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "300", "40", "ext-304-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["file unreadable: open /", "/ext-304-${run.id}/a `zest update` b/m\\u000ax.wasm: too many levels of symbolic links\n"] }
+      - id: open-x
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: facts
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["file unreadable: open /", "/ext-304-${run.id}/a `zest update` b/m\\u000ax.wasm: too many levels of symbolic links\n"] }
+      - id: command
+        do: zest.run
+        with: { command: wx, args: ["ext-304-${run.id}", "list"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/ext-304-${run.id}/a `zest update` b/m\\u000ax.wasm: too many levels of symbolic links\n" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-304-${run.id}/config.toml" }
+        expect: { contains: { $.text: "enabled = false\n" } }

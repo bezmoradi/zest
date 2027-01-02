@@ -183,11 +183,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Session answer ol04 for ${run.id}.*\x07.*' }
       - id: export
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/export ol04-${run.id}.md\r" }
         expect: { equal: { $.closed: false } }
       - id: exported

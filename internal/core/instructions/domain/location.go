@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const MaxBytes = 32 * 1024
-
 var (
 	MainNames         = []string{"AGENTS.md", "CLAUDE.md"}
 	LocalNames        = []string{"AGENTS.local.md", "CLAUDE.local.md"}

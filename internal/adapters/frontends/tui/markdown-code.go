@@ -5,37 +5,25 @@ import (
 	"unicode/utf8"
 )
 
-const (
-	codeIndent   = "  "
-	minCodeWidth = 2
-)
+const minCodeWidth = 2
 
-func codeRows(lang string, lines []string, final bool, th theme, width int) []string {
-	indent := codeIndent
-	if width-len(indent) < minCodeWidth {
-		indent = ""
-	}
-	room := max(width-len(indent), 1)
-	var out []string
-	for _, line := range codeLines(lang, lines, final, th) {
-		for _, row := range hardWrap(line, room) {
-			if row == "" {
-				out = append(out, "")
-				continue
-			}
-			out = append(out, indent+row)
+func codeRows(lang string, lines []string, final bool, l *look, width int) []string {
+	return l.codeBlock(width, func(width int) []string {
+		var out []string
+		for _, line := range codeLines(lang, lines, final, l) {
+			out = append(out, hardWrap(line, width)...)
 		}
-	}
-	return out
+		return out
+	})
 }
 
-func codeLines(lang string, lines []string, final bool, th theme) [][]span {
-	if highlighted, ok := highlightedLines(lang, lines, final, th); ok {
+func codeLines(lang string, lines []string, final bool, l *look) [][]span {
+	if highlighted, ok := highlightedLines(lang, lines, final, l); ok {
 		return highlighted
 	}
 	out := make([][]span, len(lines))
 	for i, line := range lines {
-		out[i] = []span{{line, th.code}}
+		out[i] = append(out[i], l.code(plainCode, line))
 	}
 	return out
 }
@@ -64,7 +52,7 @@ func hardWrap(line []span, width int) []string {
 					head = text[:n]
 				}
 			}
-			b.WriteString(s.style.Render(head))
+			b.WriteString(s.drawn(head))
 			used += cellWidth(head)
 			text = text[len(head):]
 			if text != "" {

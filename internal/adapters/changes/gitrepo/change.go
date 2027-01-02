@@ -52,9 +52,10 @@ type scan struct {
 }
 
 type Finder struct {
-	Env []string
-	Own func(abs string) bool
-	Git func(ctx context.Context, root string) (string, error)
+	Env  func() []string
+	Home string
+	Own  func(abs string) bool
+	Git  func(ctx context.Context, root string) (string, error)
 }
 
 var _ ports.ChangeFinder = Finder{}
@@ -65,8 +66,11 @@ type git struct {
 	env  []string
 }
 
-func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, error) {
-	env, err := execution.HardenGit(f.Env)
+func (f Finder) Find(ctx context.Context, root string, target domain.ReviewTarget) (domain.ReviewChange, error) {
+	if target.File != "" {
+		return f.wholeFile(root, target)
+	}
+	env, err := execution.HardenGit(f.Env())
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
@@ -103,14 +107,10 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		if err != nil {
 			return domain.ReviewChange{}, err
 		}
-		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, Merging: merging, mergeBase: head}
-		if err := g.collect(ctx, &work, f.Own); err != nil {
-			return domain.ReviewChange{}, err
-		}
-		if len(work.Files) > 0 {
-			return work.ReviewChange, nil
-		}
-		if base, err = g.findBase(ctx, &c); err != nil {
+		c.Merging = merging
+		if target.Uncommitted {
+			c.Uncommitted, base = true, head
+		} else if base, err = g.findBase(ctx, &c); err != nil {
 			return domain.ReviewChange{}, err
 		}
 	}
@@ -119,23 +119,26 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		return domain.ReviewChange{}, err
 	}
 	if len(c.Files) == 0 {
-		if c.noCommitsAhead || c.NoCommits {
-			return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: this branch has no commits main lacks, and no uncommitted or new files."}
+		if c.Uncommitted {
+			return domain.ReviewChange{}, domain.RefuseReview("`/review uncommitted` found nothing to review: nothing is uncommitted or new. `/review` alone reviews what the branch has that main doesn't.")
 		}
-		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new."}
+		if c.noCommitsAhead || c.NoCommits {
+			return domain.ReviewChange{}, domain.RefuseReview("`/review` found nothing to review: this branch has no commits main lacks, and no uncommitted or new files.")
+		}
+		return domain.ReviewChange{}, domain.RefuseReview("`/review` found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new.")
 	}
 	return c.ReviewChange, nil
 }
 
 func (g git) unusable(said string, code int) error {
 	if strings.HasPrefix(said, outsideRepository) {
-		return &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
+		return domain.RefuseReview("`/review` needs a git repository, and this folder isn't in one")
 	}
 	reason, _, _ := strings.Cut(strings.TrimPrefix(said, "fatal: "), "\n")
 	if reason == "" {
 		return g.failed("rev-parse --show-toplevel", code)
 	}
-	return &domain.ReviewRefusal{Text: "/review can't use this folder's git repository; git says: " + reason}
+	return domain.RefuseReview("`/review` can't use this folder's git repository; git says: %s", reason)
 }
 
 func (g git) refuseFilters(ctx context.Context) error {
@@ -150,7 +153,7 @@ func (g git) refuseFilters(ctx context.Context) error {
 		if !ok || key == "" || slices.Contains(gitLFSFilters[key], value) {
 			continue
 		}
-		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Leave the filter in place, since one such as git-crypt's keeps files from being committed as plain text, and review the change another way", file, key, value)}
+		return domain.RefuseReview("`/review` won't read this change: %s sets %s to %s, a program git would run on the change's files. Leave the filter in place, since one such as git-crypt's keeps files from being committed as plain text, and review the change another way", file, key, value)
 	}
 	return nil
 }
@@ -200,14 +203,14 @@ func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 		if shallow {
 			deepen = "--unshallow "
 		}
-		return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find main: it tried %s. Run git fetch %s%s main:refs/remotes/%s/main to get it. If your main branch has another name, fetch that one and run git remote set-head %s <name>", strings.Join(tried, ", "), deepen, remote, remote, remote)}
+		return "", domain.RefuseReview("`/review` can't find main: it tried %s. Run `git fetch %s%s main:refs/remotes/%s/main` to get it. If your main branch has another name, fetch that one and run `git remote set-head %s <name>`. `/review uncommitted` reviews only what isn't committed yet, and needs no main", strings.Join(tried, ", "), deepen, remote, remote, remote)
 	}
 	for _, b := range []string{"main", "master"} {
 		if found, err := try(b, "refs/heads/"+b); err != nil || found {
 			return g.mergeBase(ctx, c, "refs/heads/"+b, err)
 		}
 	}
-	return "", &domain.ReviewRefusal{Text: "/review can't find main: this repository has no remote, and no local branch main or master. Create one, such as with git branch main <commit>"}
+	return "", domain.RefuseReview("`/review` can't find main: this repository has no remote, and no local branch main or master. Create one, such as with `git branch main <commit>`. `/review uncommitted` reviews only what isn't committed yet, and needs no main")
 }
 
 func (g git) shallow(ctx context.Context) (bool, error) {
@@ -260,11 +263,11 @@ func (g git) mergeBase(ctx context.Context, c *scan, ref string, err error) (str
 			return "", err
 		}
 		if shallow {
-			remote, _, _ := strings.Cut(c.Base, "/")
-			if !c.Remote {
-				remote = ""
+			from := ""
+			if remote, _, _ := strings.Cut(c.Base, "/"); c.Remote {
+				from = " " + remote
 			}
-			return "", &domain.ReviewRefusal{Text: fmt.Sprintf("/review can't find where this branch split off %s, since this clone is shallow: it holds only the newest commits. Run %s, then run /review again", c.Base, strings.TrimSpace("git fetch --unshallow "+remote))}
+			return "", domain.RefuseReview("`/review` can't find where this branch split off %s, since this clone is shallow: it holds only the newest commits. Run `git fetch --unshallow%s`, then run `/review` again", c.Base, from)
 		}
 		c.NoShared = true
 		return emptyTree, nil
@@ -391,7 +394,7 @@ func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error 
 			}
 			diff.WriteString(out)
 			if diff.Len() > maxOutputBytes {
-				return fmt.Errorf("the change's diff is over %d MiB, more than /review reads", maxOutputBytes>>20)
+				return fmt.Errorf("the change's diff is over %d MiB, more than a review reads", maxOutputBytes>>20)
 			}
 		}
 	}
@@ -417,21 +420,24 @@ func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error 
 			diff.WriteString(out)
 		}
 		if diff.Len() > maxOutputBytes {
-			return fmt.Errorf("the change's diff is over %d MiB, more than /review reads", maxOutputBytes>>20)
+			return fmt.Errorf("the change's diff is over %d MiB, more than a review reads", maxOutputBytes>>20)
 		}
 	}
-	c.Diff = diff.String()
+	c.Content = diff.String()
 	return nil
 }
 
 func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []string, error) {
+	if c.File != "" {
+		return "", f.movedFile(c), nil
+	}
 	var changed []string
 	for _, file := range c.Files {
 		if fileHash(filepath.Join(c.Top, file.Path)) != c.Hashes[file.Path] {
 			changed = append(changed, file.Path)
 		}
 	}
-	env, err := execution.HardenGit(f.Env)
+	env, err := execution.HardenGit(f.Env())
 	if err != nil {
 		return "", changed, err
 	}
@@ -665,7 +671,7 @@ func (g git) output(ctx context.Context, args ...string) (stdout, said string, c
 	waitErr := cmd.Wait()
 	switch {
 	case len(out) > maxOutputBytes:
-		return "", "", 0, fmt.Errorf("git %s printed more than %d MiB, more than /review reads", args[0], maxOutputBytes>>20)
+		return "", "", 0, fmt.Errorf("git %s printed more than %d MiB, more than a review reads", args[0], maxOutputBytes>>20)
 	case readErr != nil:
 		return "", "", 0, fmt.Errorf("read git's output: %w", readErr)
 	case ctx.Err() != nil:

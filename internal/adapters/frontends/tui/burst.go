@@ -7,9 +7,14 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
-const burstGap = 20 * time.Millisecond
+const (
+	burstGap      = 20 * time.Millisecond
+	longTextShown = 250 * time.Millisecond
+)
 
 type keyAt struct {
 	key tea.KeyPressMsg
@@ -20,6 +25,7 @@ type waitingKeys struct {
 	keys     []keyAt
 	scrolled int
 	ticking  bool
+	taken    time.Time
 	behind   []heldMsg
 }
 
@@ -35,7 +41,7 @@ func (m *model) typing() bool {
 }
 
 func burstText(k tea.KeyPressMsg) (string, bool) {
-	switch k.Keystroke() {
+	switch strokeOf(k) {
 	case "enter":
 		return "\r", true
 	case "ctrl+j":
@@ -87,7 +93,7 @@ func settlesKeys(msg tea.Msg) bool {
 	switch msg.(type) {
 	case tea.PasteMsg, clipboardMsg, letterMsg, sessionMsg, suspendMsg, leftoversMsg,
 		approvalMsg, questionMsg, choiceMsg, approvalGoneMsg, questionGoneMsg, choiceGoneMsg,
-		runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg:
+		runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg, ownCommandDoneMsg:
 		return true
 	}
 	return false
@@ -136,7 +142,7 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			return waiting, true
 		}
 		return tea.Batch(waiting, m.typeWaiting()), true
-	case atPrompt && !types && k.Keystroke() != "ctrl+c" && m.comesRightBehind():
+	case atPrompt && !types && strokeOf(k) != "ctrl+c" && m.comesRightBehind():
 		m.waiting.behind = append(m.waiting.behind, heldMsg{msg: k, at: m.arrived})
 		return nil, true
 	case len(m.waiting.keys) > 0:
@@ -146,6 +152,11 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	case !atPrompt && text != "\r" && m.inBurst():
 		return m.typeBurst(text, m.arrived), true
 	case atPrompt || text == "" || text == "\r" || text == "\t" || text == "\n" && m.inputFull():
+		return m.waitWith(k), true
+	case text == "\n" && m.actionOf(k) != screen.NewLine:
+		if m.arrived.Sub(m.burst.at) < burstGap {
+			return m.typeBurst(text, m.arrived), true
+		}
 		return m.waitWith(k), true
 	case text == "\n":
 		cmd := m.onKey(k)
@@ -191,18 +202,28 @@ func (m *model) onWaited() tea.Cmd {
 	if len(m.waiting.keys) == 0 || m.quitting {
 		return nil
 	}
-	if !m.keysComeBefore(m.waiting.last().Add(burstGap)) {
+	if !m.moreKeysCome() {
 		return m.settleKeys(waitedMsg{})
 	}
 	typed := m.typeKnownText()
 	return tea.Batch(typed, m.waitLater())
 }
 
-func (m *model) onTypedTick() tea.Cmd {
-	if m.burst.on && m.keysComeBefore(m.burst.at.Add(burstGap)) {
-		return flushLater()
+func (m *model) moreKeysCome() bool {
+	return len(m.waiting.keys) > 0 && !m.quitting && m.keysComeBefore(m.waiting.last().Add(burstGap))
+}
+
+func (m *model) waitsOn(msg tea.Msg) bool {
+	_, waited := msg.(waitedMsg)
+	return waited && m.moreKeysCome() && time.Since(m.waiting.taken) < longTextShown
+}
+
+func (m *model) moreTextComes(msg tea.Msg) bool {
+	if _, ticked := msg.(typedMsg); !ticked {
+		return false
 	}
-	return m.flushTyped()
+	m.flushing = false
+	return len(m.typed) > 0 && m.burst.on && m.keysComeBefore(m.burst.at.Add(burstGap))
 }
 
 func (m *model) textFollowsWaiting(next tea.Msg) bool {
@@ -254,8 +275,8 @@ func (m *model) scrollWaiting() tea.Cmd {
 	if a == nil || len(keys) < 2 || m.waiting.scrolled == 0 && len(keys) > 2 {
 		return nil
 	}
-	first, stroke := keys[0], keys[0].key.Keystroke()
-	if keys[len(keys)-1].key.Keystroke() != stroke {
+	first, stroke := keys[0], strokeOf(keys[0].key)
+	if strokeOf(keys[len(keys)-1].key) != stroke {
 		if m.waiting.scrolled > 0 {
 			m.waiting.scrolled, a.held = 0, nil
 		}
@@ -279,7 +300,7 @@ func (m *model) takeWaiting(count int) (string, time.Time) {
 		text.WriteString(typed)
 	}
 	at := m.waiting.keys[count-1].at
-	m.waiting.keys, m.waiting.scrolled = slices.Clone(m.waiting.keys[count:]), 0
+	m.waiting.keys, m.waiting.scrolled, m.waiting.taken = slices.Clone(m.waiting.keys[count:]), 0, time.Now()
 	return unixLineEndings(text.String()), at
 }
 
@@ -312,7 +333,7 @@ func (m *model) typeKnownText() tea.Cmd {
 	if a == nil || !m.waitingIsText() || a.takesWords() && !a.texting {
 		return nil
 	}
-	if m.waiting.keys[known-1].key.Keystroke() == "enter" {
+	if strokeOf(m.waiting.keys[known-1].key) == "enter" {
 		known--
 	}
 	if known == 0 {
@@ -332,7 +353,7 @@ func (m *model) textToPrompt(text string, at time.Time) tea.Cmd {
 	a := m.approval
 	if held := a.held; held != nil {
 		a.held = nil
-		if stroke := held.Keystroke(); stroke != "space" || !a.scrollsBy(stroke) {
+		if stroke := strokeOf(*held); stroke != "space" || !a.scrollsBy(stroke) {
 			text = held.Text + text
 		}
 	}

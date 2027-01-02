@@ -33,7 +33,7 @@ type attemptResult struct {
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt int64, key wire.Key, onText domain.OnText, t *wire.Timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(wire.SilenceLimit, cancelAttempt)
+	silence := wire.WatchSilence(a.tuning.Load().SilenceTimeout, cancelAttempt)
 	defer silence.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.at.interactions, bytes.NewReader(body))
 	if err != nil {
@@ -60,7 +60,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	ans := &answer{model: model, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
-		pe.StreamStarted = true
+		a.tuning.Load().MarkBroken(pe)
 		if !pe.DoesNotFit() {
 			pe.Usage = ans.spent(prompt, time.Now())
 		}
@@ -101,7 +101,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	switch err := scanner.Err(); {
 	case errors.Is(err, bufio.ErrTooLong):
-		return malformed(fmt.Sprintf("a stream event is larger than %d bytes", wire.MaxLineBytes))
+		return malformed(wire.ErrEventTooLarge.Error())
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return malformed(err.Error())
 	case err != nil:
@@ -169,11 +169,12 @@ func (a *Adapter) statusError(res *http.Response, model string, hidden wire.KeyH
 	}
 	var retry bool
 	pe.Kind, retry = f.kind(model)
-	switch pe.Kind {
-	case domain.ErrorAuthentication:
-		pe.Message = keyRefused
-	case domain.ErrorBilling:
-		pe.Message = wire.BillingProblem(pe.Message)
+	pe.ForeignBody = !known
+	switch {
+	case pe.Kind == domain.ErrorAuthentication:
+		pe.Message = wire.RefusedKey
+	case known || pe.Kind == domain.ErrorBilling:
+		pe.Message = wire.InPlainWords(pe.Kind, pe.Message)
 	}
 	wait := wire.RetryAfter(res.Header)
 	if wait == 0 {

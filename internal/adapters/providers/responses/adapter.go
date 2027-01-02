@@ -38,7 +38,6 @@ type Adapter struct {
 	service       *Service
 	catalogue     *Catalogue
 	server        domain.Server
-	endpoint      string
 	base          string
 	keys          keyports.KeyStore
 	client        *http.Client
@@ -51,7 +50,9 @@ type Adapter struct {
 	custom        bool
 	refused       sync.Map
 	searchRefused atomic.Bool
+	listRefused   atomic.Bool
 	told          sync.Map
+	loaded        loadedSizes
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -76,9 +77,13 @@ func New(cfg Config) (*Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s provider: the base URL is not usable: %w", cfg.Service.Name, err)
 	}
-	defaultEndpoint, _, err := responsesEndpoint(cfg.Service.DefaultBaseURL)
-	if err != nil {
-		return nil, fmt.Errorf("%s provider: the default base URL is not usable: %w", cfg.Service.Name, err)
+	custom := cfg.Service.ownServer
+	if !custom {
+		defaultEndpoint, _, err := responsesEndpoint(cfg.Service.DefaultBaseURL)
+		if err != nil {
+			return nil, fmt.Errorf("%s provider: the default base URL is not usable: %w", cfg.Service.Name, err)
+		}
+		custom = endpoint != defaultEndpoint
 	}
 	if cfg.Effort != "" {
 		if p := wire.EffortProblem(cfg.Service.Efforts, cfg.Effort); p != "" {
@@ -86,9 +91,8 @@ func New(cfg Config) (*Adapter, error) {
 		}
 	}
 	a := &Adapter{
-		service:   cfg.Service,
+		service:   cfg.Service.at(endpoint),
 		server:    server,
-		endpoint:  endpoint,
 		base:      strings.TrimSuffix(endpoint, responsesPath),
 		catalogue: cfg.Catalogue,
 		keys:      cfg.Keys,
@@ -97,7 +101,7 @@ func New(cfg Config) (*Adapter, error) {
 		trace:     wire.NewTrace(cfg.Tracer, cfg.HideKeys),
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
-		custom:    endpoint != defaultEndpoint,
+		custom:    custom,
 	}
 	a.effort.Store(&cfg.Effort)
 	if err := a.Retune(cfg.Tuning); err != nil {
@@ -158,29 +162,28 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	extra := []inputMessage{{Role: "user", Content: wire.CompactPrompt(focus)}}
-	resp, err := a.exchange(ctx, req, bodyOptions{extra: extra, summarize: true}, nil)
+	resp, err := a.exchange(ctx, req, bodyOptions{extra: []string{wire.CompactPrompt(focus)}, summarize: true}, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
 	return wire.Compacted(resp, a.service.Name, req.Model)
 }
 
-func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, prompt domain.Usage, onText domain.OnText) (attemptResult, error) {
+func (a *Adapter) send(ctx context.Context, req domain.Request, as format, body []byte, prompt domain.Usage, onText domain.OnText) (attemptResult, error) {
 	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
 		}
-		return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: a.keyFailure(err).Error()}
+		return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: a.keyFailure(err).Error(), Own: domain.OwnWords(err), KeyUnread: true}
 	}
 	reqCtx, cancel := wire.LimitRequest(ctx)
 	defer cancel()
 	for attempt := 1; ; attempt++ {
 		a.trace.Request(scope, attempt, body)
 		t := &wire.Timing{Start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req, body, prompt, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req, as, body, prompt, key, onText, t)
 		took := time.Since(t.Start)
 		pe := r.err
 		if pe == nil {
@@ -189,7 +192,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 			return r, nil
 		}
 		pe.Message = wire.NewKeyHider(a.hideKeys, key).Message(pe.Message)
-		if note, tooLong := wire.AsksTooLong(r.wait); r.retry && tooLong {
+		if note, tooLong := a.tuning.Load().AsksTooLong(r.wait); r.retry && tooLong {
 			r.retry = false
 			pe.Message += note
 		}

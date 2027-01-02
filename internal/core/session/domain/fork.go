@@ -16,9 +16,10 @@ type PromptPlace struct {
 }
 
 type PastPrompt struct {
-	Text   string
-	Paths  []string
-	Places []PromptPlace
+	Text    string
+	Command bool
+	Paths   []string
+	Places  []PromptPlace
 }
 
 type ForkPoint struct {

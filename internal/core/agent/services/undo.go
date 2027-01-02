@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -21,15 +22,20 @@ import (
 var (
 	_ sessionports.Undoer = (*Runner)(nil)
 
-	ErrUndoBusy     = errors.New("/undo can't run while Zest is working; wait for the run to end, or press Ctrl+C to stop it")
-	ErrUndoOff      = errors.New("this session takes no snapshots, so there is nothing to undo")
-	ErrUndoOutdated = errors.New("the tasks changed since /undo showed its plan; run /undo again")
+	ErrUndoBusy     = conversation.OwnErrorf("`/undo` can't run while Zest is working; wait for the run to end, or press Ctrl+C to stop it")
+	ErrUndoOff      = conversation.OwnErrorf(noSnapshots + " of your files and `/undo` can't bring any back")
+	ErrUndoOutdated = conversation.OwnErrorf("the tasks changed since `/undo` showed its plan; run `/undo` again")
 )
 
 const (
+	noSnapshots   = "undo.enabled is false, so this session takes no snapshots"
 	undoActive    = "undo"
-	refusedNotice = "the undo snapshots leave out %s, which git refuses to store, so /undo can't take back changes there"
+	refusedUndo   = ", so `/undo` can't take back changes there"
+	missedUndo    = ", so `/undo` can't take this task back"
+	refusedNotice = "the undo snapshots leave out %s, which git refuses to store" + refusedUndo
 )
+
+var undoHints = []string{refusedUndo, missedUndo}
 
 func stillRunning(shells map[string]string) string {
 	stops := make([]string, 0, len(shells))
@@ -38,18 +44,29 @@ func stillRunning(shells map[string]string) string {
 		if id == "" {
 			id = "<id>"
 		}
-		stops = append(stops, "/shells stop "+id)
+		stops = append(stops, "`/shells stop "+id+"`")
 	}
 	if len(stops) == 1 {
-		return "a command it started is still running in the background; stop it with " + stops[0] + ", or wait for it to end, then run /undo again"
+		return "a command it started is still running in the background; stop it with " + stops[0] + ", or wait for it to end, then run `/undo` again"
 	}
-	return fmt.Sprintf("%d commands it started are still running in the background; stop them with %s, or wait for them to end, then run /undo again", len(stops), strings.Join(stops, " and "))
+	return fmt.Sprintf("%d commands it started are still running in the background; stop them with %s, or wait for them to end, then run `/undo` again", len(stops), strings.Join(stops, " and "))
 }
 
 func (r *Runner) stillRunning(taskID string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return stillRunning(r.waiting[taskID])
+}
+
+func (r *Runner) UndoOff() error {
+	if r.deps.Snapshots == nil {
+		return ErrUndoOff
+	}
+	return nil
+}
+
+func (r *Runner) AutopilotWithoutUndo() string {
+	return domain.AutopilotWithoutUndo(r.Autopilot(), r.ReadOnly(), r.UndoOff() == nil)
 }
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
@@ -69,6 +86,7 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 }
 
 func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Undoable, error) {
+	r.settleJob()
 	r.forgetUnchanged()
 	var passedOver []string
 	for {
@@ -86,10 +104,10 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 			r.deps.Tracer.Trace("snapshot", repositoryUnread(plan.RepositoryTook, plan.RepositoryErr)...)
 		}
 		if slow, ok := errors.AsType[*session.TookTooLongError](err); ok {
-			return plan, running, fmt.Errorf("planning the undo of the task %s %s, so Zest stopped; nothing was undone. Run /undo again", target.Named(), slow.Took())
+			return plan, running, conversation.OwnErrorf("planning the undo of the task %s %s, so Zest stopped; nothing was undone. Run `/undo` again", target.Named(), slow.Took())
 		}
 		if err != nil {
-			return plan, running, fmt.Errorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run /undo again; the tasks before it can't be undone until then", target.Named(), err)
+			return plan, running, conversation.OwnErrorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run `/undo` again; the tasks before it can't be undone until then", target.Named(), err)
 		}
 		if !plan.Empty() {
 			plan.OtherSessions, plan.OtherSessionsErr = r.deps.OtherSessions(target.At, target.Ended)
@@ -137,7 +155,7 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
 		if err != nil {
-			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys())
+			return nil, domain.HideKeysInError(conversation.OwnErrorf("finding which edited files `/undo` doesn't cover: %w", err), r.cfg.HiddenKeys())
 		}
 		found.AddNotCovered(names)
 	}
@@ -145,35 +163,31 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 }
 
 func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, running session.Undoable) error {
-	now, err := r.deps.Snapshots.Take(ctx)
-	if err != nil {
-		return notCompared(running, err)
-	}
-	name, err := r.deps.Snapshots.ChangedAmong(ctx, running.Before, now, slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts))
+	name, err := r.deps.Snapshots.ChangedSince(ctx, running.Before, slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts))
 	if err != nil {
 		return notCompared(running, err)
 	}
 	if name == "" {
 		return nil
 	}
-	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys()) + ", which the task before it changed too"}
+	return &session.CantUndoError{Target: running, Own: []string{r.stillRunning(running.ID)}, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys()) + ", which the task before it changed too"}
 }
 
 func notCompared(running session.Undoable, err error) error {
-	return fmt.Errorf("couldn't tell what the task %s, whose command is still running, has changed so far: %w; nothing was undone. Run /undo again, or stop the command first", running.Named(), err)
+	return conversation.OwnErrorf("couldn't tell what the task %s, whose command is still running, has changed so far: %w; nothing was undone. Run `/undo` again, or stop the command first", running.Named(), err)
 }
 
 func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
-	case r.activeRun != "":
+	case r.busy():
 		return session.Undoable{}, nil, ErrUndoBusy
 	case r.deps.Snapshots == nil:
 		return session.Undoable{}, nil, ErrUndoOff
 	}
 	if r.journalStopped.Load() {
-		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run %s, then /undo", r.cfg.ResumeCommand)
+		return session.Undoable{}, nil, conversation.OwnErrorf("the last task may have changed files, but its records couldn't be saved; %w, then `/undo`", r.cfg.resumes())
 	}
 	if err := r.backgroundErr; err != nil {
 		r.backgroundErr = nil
@@ -184,7 +198,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, AsBefore: r.asBefore, ReviewRan: r.reviewRan.Load()}
 	}
 	if i < 0 {
-		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}
+		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID]), Own: []string{stillRunning(r.waiting[r.undoable[running].ID])}}
 	}
 	target := r.undoable[i]
 	if reason := target.Missing(); reason != "" {
@@ -243,7 +257,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 		r.passed = r.passed || rec.NothingBack()
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
-	if r.builder != nil || r.builderResume != nil || r.builderFresh {
+	if r.builder != nil || r.builderResume != nil || r.builderLost != startKept {
 		r.builderUndo = session.JoinNotices(r.builderUndo, notice)
 	}
 	r.mu.Unlock()
@@ -307,7 +321,7 @@ func (r *Runner) passOver(id string) {
 func (r *Runner) claimUndo(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun != "" {
+	if r.busy() {
 		return ErrUndoBusy
 	}
 	if i, _ := r.undoOffered(); i < 0 || r.undoable[i].ID != id {
@@ -362,7 +376,7 @@ func (r *Runner) Since(t time.Time) []session.Undoable {
 	return out
 }
 
-func (r *Runner) warmSnapshots(ctx context.Context) {
+func (r *Runner) SnapshotOpening(ctx context.Context) {
 	if r.deps.Snapshots == nil || r.cfg.ParentCallID != "" {
 		return
 	}
@@ -380,6 +394,7 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 }
 
 func (r *Runner) Close() error {
+	r.leaveBuilder()
 	if r.warm != nil {
 		r.stopWarm()
 		<-r.warm
@@ -388,6 +403,9 @@ func (r *Runner) Close() error {
 }
 
 type task struct {
+	id         string
+	continues  string
+	edited     []string
 	prompt     string
 	at         time.Time
 	before     string
@@ -439,7 +457,7 @@ func (rn *run) snapshotBeforeExtension(e domain.ActiveExtension) error {
 		return &outputFailure{err}
 	}
 	if notice != "" {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice, Own: undoHints}); err != nil {
 			return &outputFailure{err}
 		}
 	}
@@ -451,7 +469,7 @@ func (rn *run) hasHooks(event domain.HookEvent) bool {
 }
 
 func (rn *run) startTask() (string, error) {
-	if rn.task != nil {
+	if rn.task != nil || rn.hasJob() || rn.reopenTask() {
 		return "", nil
 	}
 	if err := rn.awaitFirstSnapshot(); err != nil || rn.ctx.Err() != nil {
@@ -460,6 +478,29 @@ func (rn *run) startTask() (string, error) {
 	rn.task = &task{prompt: rn.prompt, at: time.Now()}
 	rn.takeEdited()
 	return rn.takeBefore(), nil
+}
+
+func (rn *run) taskID() string {
+	return cmp.Or(rn.task.continues, rn.id)
+}
+
+func (rn *run) reopenTask() bool {
+	past := rn.past
+	if past == nil {
+		return false
+	}
+	rn.past = nil
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	i := slices.IndexFunc(rn.undoable, func(u session.Undoable) bool { return u.ID == past.id && !u.Tried })
+	if i < 0 {
+		return false
+	}
+	t := *past
+	t.continues, t.edited, t.recorded = past.id, rn.undoable[i].Edited, false
+	rn.undoable = slices.Delete(rn.undoable, i, i+1)
+	rn.task = &t
+	return true
 }
 
 func (rn *run) awaitFirstSnapshot() error {
@@ -509,7 +550,7 @@ func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
 	if err == nil || ctx.Err() != nil || !rn.noteSnapshotFailure(err) {
 		return id, ""
 	}
-	return "", fmt.Sprintf("couldn't take a snapshot of the project %s (%v), so /undo can't take this task back", when, err)
+	return "", fmt.Sprintf("couldn't take a snapshot of the project %s (%v)"+missedUndo, when, err)
 }
 
 func (rn *run) retakeBefore() error {
@@ -520,7 +561,7 @@ func (rn *run) retakeBefore() error {
 	if notice == "" {
 		return nil
 	}
-	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice})
+	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice, Own: undoHints})
 }
 
 func (rn *run) recordTaskBefore(ran bool) error {
@@ -536,7 +577,7 @@ func (rn *run) recordTaskBefore(ran bool) error {
 		return nil
 	}
 	t.recorded, t.at = true, time.Now()
-	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository, NothingRan: !t.ran})
+	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository, NothingRan: !t.ran, Continues: t.continues})
 }
 
 func (rn *run) snapshotAfterCalls() {
@@ -579,16 +620,16 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 		return failed(err)
 	}
 	if t.before != "" || t.ran {
-		edited := rn.takeEdited()
+		edited := append(t.edited, rn.takeEdited()...)
 		rn.mu.Lock()
-		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Ended: time.Now(), Before: t.before, After: after, Failure: failure, Edited: edited, Repository: t.repository})
+		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.taskID(), Prompt: t.prompt, At: t.at, Ended: time.Now(), Before: t.before, After: after, Failure: failure, Edited: edited, Repository: t.repository})
 		rn.mu.Unlock()
 	}
 	for _, notice := range []string{notice, rn.refusedNotice(), rn.noteCheckFiles()} {
 		if notice == "" {
 			continue
 		}
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice, Own: undoHints}); err != nil {
 			return failed(fmt.Errorf("writing output: %w", err))
 		}
 	}
@@ -663,7 +704,7 @@ func (rn *run) backgroundEnded(callID string) func() {
 			after = ""
 		}
 		recordErr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordBackgroundEnded, RunID: taskID, CallID: callID, Snapshot: after})
-		r.mu.Lock()
+		r := r.lockNewest()
 		defer r.mu.Unlock()
 		r.forgetBackground(taskID, callID)
 		for i := range r.undoable {

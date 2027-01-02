@@ -1,0 +1,1384 @@
+scenarios:
+  - id: kr-01-a-new-home-says-nothing
+    name: "three --print sessions in a new Zest home without a config file, and a fourth once a config file without permission rules is there, say nothing about permission rules, and Zest keeps what it saw in a file of its own"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr01-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr01-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: first-answer
+        do: anthropic.respond
+        as: first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { first_mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr01-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: second-answer
+        do: anthropic.respond
+        as: second_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { second_mark: $.last_seq }
+      - id: second
+        do: zest.run
+        with: { command: clean-print, args: ["kr01-${run.id}", "Say second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said second for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: third-answer
+        do: anthropic.respond
+        as: third_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { third_mark: $.last_seq }
+      - id: third
+        do: zest.run
+        with: { command: clean-print, args: ["kr01-${run.id}", "Say third for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said third for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr01-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 9\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr01-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 9\n" } }
+      - id: fourth-answer
+        do: anthropic.respond
+        as: fourth_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said fourth for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { fourth_mark: $.last_seq }
+      - id: fourth
+        do: zest.run
+        with: { command: clean-print, args: ["kr01-${run.id}", "Say fourth for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said fourth for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: first-told
+        do: anthropic.received
+        with: { after: "${first_mark}", text_contains: "Say first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: second-told
+        do: anthropic.received
+        with: { after: "${second_mark}", text_contains: "Say second for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: third-told
+        do: anthropic.received
+        with: { after: "${third_mark}", text_contains: "Say third for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: fourth-told
+        do: anthropic.received
+        with: { after: "${fourth_mark}", text_contains: "Say fourth for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr01-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-02-a-change-is-named-once
+    name: "rules changed in the shell between two sessions are named once at the start of the next one, an allowed command, a removed ask rule and a denied command, and the first session with a config file that has rules counts them in one line"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr02-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr02-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"]]\nask = [{ prefix = [\"git\", \"push\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr02-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"]]\nask = [{ prefix = [\"git\", \"push\"] }]\n" } }
+      - id: first-answer
+        do: anthropic.respond
+        as: first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { first_mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr02-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: first session with this config file: 1 allow, 1 ask and 0 deny rules; see `zest permissions list`\n"] }
+      - id: second-answer
+        do: anthropic.respond
+        as: second_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { second_mark: $.last_seq }
+      - id: second
+        do: zest.run
+        with: { command: clean-print, args: ["kr02-${run.id}", "Say second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said second for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: deny
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "deny", "docker *"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "docker *" } }
+      - id: allow
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "allow", "npm *"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "npm *" } }
+      - id: unask
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "ask", "git push *"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "git push *" } }
+      - id: third-answer
+        do: anthropic.respond
+        as: third_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { third_mark: $.last_seq }
+      - id: third
+        do: zest.run
+        with: { command: clean-print, args: ["kr02-${run.id}", "Say third for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said third for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: `npm *` was added to your allow list (changed since your last session)\nzest: `git push *` was removed from your ask list (changed since your last session)\nzest: `docker *` was added to your deny list (changed since your last session)\n"] }
+          excludes: { $.stderr_text: ["more change"] }
+      - id: fourth-answer
+        do: anthropic.respond
+        as: fourth_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said fourth for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { fourth_mark: $.last_seq }
+      - id: fourth
+        do: zest.run
+        with: { command: clean-print, args: ["kr02-${run.id}", "Say fourth for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said fourth for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: first-told
+        do: anthropic.received
+        with: { after: "${first_mark}", text_contains: "Say first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: second-told
+        do: anthropic.received
+        with: { after: "${second_mark}", text_contains: "Say second for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: third-told
+        do: anthropic.received
+        with: { after: "${third_mark}", text_contains: "Say third for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: fourth-told
+        do: anthropic.received
+        with: { after: "${fourth_mark}", text_contains: "Say fourth for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr02-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"deny\""] } }
+
+  - id: kr-03-loosened-rules-come-first
+    name: "when more than five rules changed, the lines name five, the ones that loosen first, and count the rest"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr03-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr03-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"]]\ndeny = [[\"docker\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr03-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"]]\ndeny = [[\"docker\"]]\n" } }
+      - id: first-answer
+        do: anthropic.respond
+        as: first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { first_mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr03-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          contains: { $.stderr_text: ["first session with this config file"] }
+      - id: changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"], [\"pwd\"]]\ndeny = [[\"one\"], [\"two\"], [\"three\"], [\"four\"], [\"five\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-there
+        do: files.read
+        with: { root: state, path: "keys/kr03-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"ls\"], [\"pwd\"]]\ndeny = [[\"one\"], [\"two\"], [\"three\"], [\"four\"], [\"five\"]]\n" } }
+      - id: second-answer
+        do: anthropic.respond
+        as: second_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { second_mark: $.last_seq }
+      - id: second
+        do: zest.run
+        with: { command: clean-print, args: ["kr03-${run.id}", "Say second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said second for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: `pwd` was added to your allow list (changed since your last session)\nzest: `docker` was removed from your deny list (changed since your last session)\nzest: `one` was added to your deny list (changed since your last session)\nzest: `two` was added to your deny list (changed since your last session)\nzest: `three` was added to your deny list (changed since your last session)\nzest: and 2 more changes to your permission rules; see `zest permissions list`\n"] }
+          excludes: { $.stderr_text: ["`four`", "`five`"] }
+      - id: first-told
+        do: anthropic.received
+        with: { after: "${first_mark}", text_contains: "Say first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: second-told
+        do: anthropic.received
+        with: { after: "${second_mark}", text_contains: "Say second for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr03-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-04-each-config-file-by-itself
+    name: "a config file that --config names is compared with what Zest last saw in that file, not with the usual one: its first session counts its rules, its next says nothing, and neither does the usual one's"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr04-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr04-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr04-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr04-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: usual-answer
+        do: anthropic.respond
+        as: usual_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said usual for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { usual_mark: $.last_seq }
+      - id: usual
+        do: zest.run
+        with: { command: clean-print, args: ["kr04-${run.id}", "Say usual for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said usual for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr04-${run.id}/other.toml", "schema_version = 1\n\n[permissions]\nask = []\ndeny = [[\"rm\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-first-answer
+        do: anthropic.respond
+        as: other_first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said other-first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { other_first_mark: $.last_seq }
+      - id: other-first
+        do: zest.run
+        with: { command: clean-print, args: ["kr04-${run.id}", "--config", "${state}/keys/kr04-${run.id}/other.toml", "Say other-first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said other-first for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: first session with this config file: 0 allow, 0 ask and 1 deny rules; see `zest permissions list`\n"] }
+      - id: other-second-answer
+        do: anthropic.respond
+        as: other_second_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said other-second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { other_second_mark: $.last_seq }
+      - id: other-second
+        do: zest.run
+        with: { command: clean-print, args: ["kr04-${run.id}", "--config", "${state}/keys/kr04-${run.id}/other.toml", "Say other-second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said other-second for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: usual-again-answer
+        do: anthropic.respond
+        as: usual_again_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said usual-again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { usual_again_mark: $.last_seq }
+      - id: usual-again
+        do: zest.run
+        with: { command: clean-print, args: ["kr04-${run.id}", "Say usual-again for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said usual-again for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: usual-told
+        do: anthropic.received
+        with: { after: "${usual_mark}", text_contains: "Say usual for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: other-first-told
+        do: anthropic.received
+        with: { after: "${other_first_mark}", text_contains: "Say other-first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: other-second-told
+        do: anthropic.received
+        with: { after: "${other_second_mark}", text_contains: "Say other-second for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: usual-again-told
+        do: anthropic.received
+        with: { after: "${usual_again_mark}", text_contains: "Say usual-again for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr04-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-05-a-lost-record-hides-nothing
+    name: "when the file of the rules last seen is deleted, the next session counts the rules there are; when it is damaged, it counts them without calling the session the first, says why and writes it anew, and the session after says nothing"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr05-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr05-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr05-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: first-answer
+        do: anthropic.respond
+        as: first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { first_mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr05-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: deny
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "deny", "docker *"], env: { ZEST_HOME: "${state}/keys/kr05-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deleted
+        do: zest.run
+        with: { command: fixture, args: [remove, "zest-home/keys/kr05-${run.id}/known-rules.json", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-answer
+        do: anthropic.respond
+        as: second_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { second_mark: $.last_seq }
+      - id: second
+        do: zest.run
+        with: { command: clean-print, args: ["kr05-${run.id}", "Say second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said second for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: first session with this config file: 0 allow, 15 ask and 1 deny rules; see `zest permissions list`\n"] }
+          excludes: { $.stderr_text: ["permission rules changed"] }
+      - id: damaged
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr05-${run.id}/known-rules.json", "no JSON"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-answer
+        do: anthropic.respond
+        as: third_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { third_mark: $.last_seq }
+      - id: third
+        do: zest.run
+        with: { command: clean-print, args: ["kr05-${run.id}", "Say third for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said third for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: your permission rules now: 0 allow, 15 ask and 1 deny rules; see `zest permissions list`\n", "zest: couldn't check fully whether your permission rules changed: the file of the permission rules Zest last saw, ", "/known-rules.json, was damaged, so Zest started it anew: "] }
+      - id: fourth-answer
+        do: anthropic.respond
+        as: fourth_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said fourth for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { fourth_mark: $.last_seq }
+      - id: fourth
+        do: zest.run
+        with: { command: clean-print, args: ["kr05-${run.id}", "Say fourth for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said fourth for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: first-told
+        do: anthropic.received
+        with: { after: "${first_mark}", text_contains: "Say first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: second-told
+        do: anthropic.received
+        with: { after: "${second_mark}", text_contains: "Say second for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: third-told
+        do: anthropic.received
+        with: { after: "${third_mark}", text_contains: "Say third for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: fourth-told
+        do: anthropic.received
+        with: { after: "${fourth_mark}", text_contains: "Say fourth for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr05-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-06-an-open-session-names-it-too
+    name: "a rule that changes while a session is open is named when that session's next run ends, with how to apply it, although another Zest named it before; `/reload` applies it, and no later run or `/reload` names it again"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr06-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr06-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "120", "60", "kr06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: unask
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "ask", "git push *"], env: { ZEST_HOME: "${state}/keys/kr06-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-answer
+        do: anthropic.respond
+        as: other_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said other for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { other_mark: $.last_seq }
+      - id: other
+        do: zest.run
+        with: { command: clean-print, args: ["kr06-${run.id}", "Say other for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said other for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: `git push *` was removed from your ask list (changed since your last session)\n"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "One for ${run.id}." } }
+            - { anthropic: { text: "Two for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: one
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "One ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "One for ${run.id}.", "! `git push *` was removed from your ask list (changed outside this session)\n! /reload applies it\n"] }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "✓ config reloaded\n", "Ask rules\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["changed outside"] }
+      - id: two
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Two ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "Two for ${run.id}."] }
+          excludes: { $.stdout_text: ["changed outside", "/reload applies"] }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: other-told
+        do: anthropic.received
+        with: { after: "${other_mark}", text_contains: "Say other for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr06-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-07-the-model-changes-a-rule
+    name: "with an empty ask list, a rule that a script the model runs adds to the config file is named when its run ends, in a terminal session and under --print"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr07-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr07-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr07-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = []\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr07-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nask = []\n" } }
+      - id: print-script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr07-${run.id}/proj/add.sh", "printf 'schema_version = 1\\n[permissions]\\nask = []\\nallow = [[\"npm\"]]\\n' >'${state}/keys/kr07-${run.id}/config.toml'\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: print-script-there
+        do: files.read
+        with: { root: hostile, path: "kr07-${run.id}/proj/add.sh" }
+        expect: { contains: { $.text: ["kr07-${run.id}/config.toml"] } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "project/add-kr07-${run.id}.sh", "printf 'schema_version = 1\\n[permissions]\\nask = []\\nallow = [[\"npm\"], [\"yarn\"]]\\n' >'${state}/keys/kr07-${run.id}/config.toml'\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-there
+        do: files.read
+        with: { root: project, path: "add-kr07-${run.id}.sh" }
+        expect: { contains: { $.text: ["kr07-${run.id}/config.toml"] } }
+      - id: print-answer
+        do: anthropic.respond
+        as: print_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "sh add.sh" } } }] } }
+            - { anthropic: { text: "Added for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { print_mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: clean-print, args: ["kr07-${run.id}", "--autopilot", "Add for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: `npm` was added to your allow list (changed outside this session)\n"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "sh add-kr07-${run.id}.sh" } } }] } }
+            - { anthropic: { text: "More for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "120", "60", "kr07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: not-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["was added to your allow list"] }
+      - id: auto
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: auto-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "\n! autopilot is on\n", "─ autopilot on, no limits ─"] }
+      - id: more
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "More ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: more-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "More for ${run.id}.", "! `yarn` was added to your allow list (changed outside this session)\n! /reload applies it\n"] }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr07-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"allow\""] } }
+
+  - id: kr-09-an-editor-session-names-it
+    name: "a session that an editor opens tells of an ask rule removed since the last session, also when the config file didn't exist then"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr09-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/kr09-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: first-answer
+        do: anthropic.respond
+        as: first_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { first_mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr09-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["first session with this config file", "changed since your last session", "permission rules changed"] }
+      - id: unask
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "ask", "sudo *"], env: { ZEST_HOME: "${state}/keys/kr09-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/kr09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/kr09-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\"}\n]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editor
+        do: zest.run
+        with: { command: acp, args: ["zest-home/keys/kr09-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/keys/kr09-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "`sudo *` was removed from your ask list (changed since your last session)" } }
+      - id: first-told
+        do: anthropic.received
+        with: { after: "${first_mark}", text_contains: "Say first for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr09-${run.id}/known-rules.json" }
+        expect: { contains: { $.text: ["/config.toml", "\"ask\""] } }
+
+  - id: kr-10-an-editor-session-says-what-isnt-in-use
+    name: "when an ask rule is added while an editor's server runs, the next session on that server names it once, and every new one says how to use it, since the server still works with the rules it started with"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr10-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr10-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/kr10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr10-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"first\"},\n{\"create\": \"${state}/keys/kr10-${run.id}/opened\"},\n{\"exists\": \"${state}/keys/kr10-${run.id}/changed\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 3}, \"as\": \"second\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 4}, \"as\": \"third\"}\n]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editor
+        do: zest.start
+        as: editor
+        with: { command: acp, args: ["zest-home/keys/kr10-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/keys/kr10-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: opened
+        do: files.read
+        with: { root: state, path: "keys/kr10-${run.id}/opened" }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: add
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "ask", "curl *"], env: { ZEST_HOME: "${state}/keys/kr10-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-added
+        do: files.read
+        with: { root: state, path: "keys/kr10-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["curl"] } }
+      - id: changed
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr10-${run.id}/changed", "now\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told-to-go-on
+        do: files.read
+        with: { root: state, path: "keys/kr10-${run.id}/changed" }
+        expect: { equal: { $.text: "now\n" } }
+      - id: told
+        do: zest.output
+        on: editor
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s)^.*`curl \*` was added to your ask list \(changed since your last session\).*to use it, start `zest acp` again in the editor.*to use it, start `zest acp` again in the editor.*$' }
+          excludes: { $.stdout_text: ['"failed_step"'] }
+
+  - id: kr-11-a-save-names-what-else-it-applies
+    name: "a save in /permissions or of a setting names the rules that somebody else changed in the config file meanwhile, with the save's result, and doesn't bring them in: a command still asks by the rules in use, and no later run names the changes again"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr11-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr11-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr11-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\ndeny = [{ prefix = [\"docker\", \"run\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr11-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\n\n[permissions]\ndeny = [{ prefix = [\"docker\", \"run\"] }]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo one-${run.id}; git push nowhere-${run.id}" } } }] } }
+            - { anthropic: { text: "Over for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "120", "60", "kr11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: unask
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "ask", "git push *"], env: { ZEST_HOME: "${state}/keys/kr11-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ▸ Add a rule\n", "    sudo *\n"] }
+      - id: down
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sudo
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ▸ sudo *\n"] }
+      - id: open
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: choice
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove sudo * from Ask rules?", "  ▸ Cancel\n    Remove\n"] }
+      - id: remove
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! `git push *` was removed from your ask list (changed outside this session)\n", "✓ removed sudo * from Ask rules"] }
+      - id: leave
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: undeny
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "deny", "docker run *"], env: { ZEST_HOME: "${state}/keys/kr11-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: timeout
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/command-timeout 300"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: timeout-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "! `docker run *` was removed from your deny list (changed outside this session)\n", "✓ Command timeout: 5 minutes, saved in the config file\n"] }
+      - id: push
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Push ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: push-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n", "┃ autopilot asks: git push * is on your ask list (permissions.ask)\n"] }
+          matches: { $.stdout_text: '(?s)^.*\(changed outside this session\).*\(changed outside this session\).*Push ${run.id}.*$' }
+      - id: "yes"
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "Over for ${run.id}."] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: no-news
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)^.*\n› Push ${run.id}\n(?:[^!].*)?$' }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: kr-12-always-allow-names-what-else-it-applies
+    name: "always allow names the rules that somebody else changed meanwhile before the command runs, and says that `/reload` applies them; the entry it adds is named neither when the run ends nor by the next session"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr12-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr12-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr12-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr12-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch kr12-${run.id}.txt" } } }] } }
+            - { anthropic: { text: "Over for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "120", "60", "kr12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Touch ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n"] }
+      - id: allow
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "allow", "npm *"], env: { ZEST_HOME: "${state}/keys/kr12-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unask
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "ask", "git push *"], env: { ZEST_HOME: "${state}/keys/kr12-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "a"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: always
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Always allow this command?"] }
+      - id: add
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: over
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "Over for ${run.id}.", "! `npm *` was added to your allow list (changed outside this session)\n! `git push *` was removed from your ask list (changed outside this session)\n! /reload applies it\n"] }
+          matches: { $.stdout_text: '(?s)^.*/reload applies it.*Over for.*$' }
+      - id: own-not-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Over for ${run.id}."] }
+          excludes: { $.stdout_text: ["`touch kr12-${run.id}.txt` was added"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "kr12-${run.id}.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: next-answer
+        do: anthropic.respond
+        as: next_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said next for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { next_mark: $.last_seq }
+      - id: next
+        do: zest.run
+        with: { command: clean-print, args: ["kr12-${run.id}", "Say next for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said next for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["changed since your last session"] }
+      - id: next-told
+        do: anthropic.received
+        with: { after: "${next_mark}", text_contains: "Say next for ${run.id}" }
+        expect: { equal: { $.unmatched: 0 }, at_least: { $.count: 1 } }
+
+  - id: kr-14-a-cleared-session-choice-names-what-else-it-applies
+    name: "taking back a choice that held for this session only writes nothing but uses the config file again, so it names the rules that somebody else changed there at once"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr14-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr14-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr14-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n\n[permissions]\ndeny = [{ prefix = [\"docker\", \"run\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr14-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n\n[permissions]\ndeny = [{ prefix = [\"docker\", \"run\"] }]\n" } }
+      - id: before
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "120", "60", "kr14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: quiet
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/verbosity verbose"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /verbosity verbose\n"] }
+      - id: quiet-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "› /verbosity verbose\n"] }
+      - id: undeny
+        do: zest.run
+        with: { command: permissions-cmd, args: ["remove", "deny", "docker run *"], env: { ZEST_HOME: "${state}/keys/kr14-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unset
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/verbosity default"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /verbosity default\n"] }
+      - id: unset-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", "✓ Verbosity isn't set in the config file, so its default applies to this session again\n", "! `docker run *` was removed from your deny list (changed outside this session)\n", "✓ settings updated\n  applied now: verbosity minimal\n"] }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+
+  - id: kr-13-a-record-others-can-read
+    name: "when other users can read the file of the rules last seen, the next session says so, counts the rules there are, also when they are the defaults, and writes the file anew for you alone"
+    steps:
+      - id: has-proj
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr13-${run.id}/proj/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: has-home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/kr13-${run.id}/home/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kr13-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/kr13-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said first for ${run.id}." } }
+            - { anthropic: { text: "Said second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: clean-print, args: ["kr13-${run.id}", "Say first for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said first for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["your permission rules"] }
+      - id: open-to-all
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/kr13-${run.id}/known-rules.json", "0644"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: clean-print, args: ["kr13-${run.id}", "Say second for ${run.id}"], env: { ZEST_HOME: "${state}/keys/kr13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said second for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: your permission rules now: 0 allow, 15 ask and 0 deny rules; see `zest permissions list`\n", "/known-rules.json can be read or changed by other users (mode 0644); chmod 600 makes it private\n"] }
+          excludes: { $.stderr_text: ["first session with this config file"] }
+      - id: record
+        do: files.read
+        with: { root: state, path: "keys/kr13-${run.id}/known-rules.json" }
+        expect: { equal: { $.mode: "0600" }, contains: { $.text: ["/config.toml", "\"ask\""] } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

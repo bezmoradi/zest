@@ -107,7 +107,7 @@ allow = [
 ]
 ```
 
-**Autopilot is a guard against mistakes, not a sandbox.** It still stops at [a short list](../reference/commands.md#what-autopilot-still-asks-for), such as `git push` or `sudo`, and in a pipeline such a call is denied. But it judges a command by its text, not by what the programs it starts do. Use it only on code and prompts you control. With `--isolate --autopilot`, commands stay in the container and edits run too.
+**Autopilot runs almost everything.** It stops only at [a short list](../reference/autopilot.md#what-still-stops-it), such as `git push` or `sudo`, and in a pipeline such a call is denied. It doesn't check what a command does. Use it only on code and prompts you control. With `--isolate --autopilot`, commands stay in the container and edits run too.
 
 **Allowlisted `git` commands and `actions/checkout`.** Zest runs an allowlisted `git` command only when the repository's git config holds [nothing but harmless keys](../reference/config.md#allowlisted-git-commands). So keep `persist-credentials: false`, as in the workflow above: without it, `actions/checkout` leaves settings there that lead to its token, and the command is denied.
 
@@ -130,7 +130,7 @@ zest --config "$work/zest.toml" --output jsonl --print "Fix the failing test" </
 jq -r 'select(.type == "decision" and .allowed == false) | "\(.source): \(.detail)"' "$work/run.jsonl"
 ```
 
-A [`/review`](../reference/review.md#with---print) or an [`/agent`](../reference/agent.md#with---print) run writes no `decision` records: there, stderr names each blocked call, and a call that nobody could approve makes the exit code 3.
+A [`/review`](../reference/review.md#with---print) or an [`/agent`](../reference/agent.md#with---print) run writes no `decision` records: there, stderr names each blocked call. A call of an agent that nobody could approve makes the exit code 3, and so does one a review refused, except by the deny list.
 
 Under `set -e` the script ends at the first line when Zest exits with another code than 0. [The next section](#exit-codes) shows how to go on.
 
@@ -143,7 +143,7 @@ Code 0 means that the run ended normally, not that the task succeeded. The [refe
 | 0 | The run ended normally | Go on. Read the answer, or the JSON Lines, when the next step depends on it. |
 | 1 | An error, such as a refused key or a lost connection | Fail. A retry can help after a connection error; edits made before it stay. |
 | 2 | Wrong flags, config or setup, such as no key | Fail and fix the setup. A retry gives the same result. |
-| 3 | A call needed approval and didn't run | Treat the answer as incomplete. stderr says `denied (no-approval-channel)` and why; allow that call, or accept the answer without it. |
+| 3 | A call needed approval and didn't run | Treat the answer as incomplete. stderr says `denied (no-approval-channel)`, or `denied (review)` in a `/review`, and why; allow that call, or accept the answer without it. |
 | 4 | A limit stopped the run, or it repeated the same call | Raise the limit, or make the task smaller. The work is unfinished. |
 | 5 | The model refused, or the conversation grew too long | Change the task or make it smaller. |
 | 6 | `/review` found a serious problem | Block the merge and show the report. |
@@ -172,9 +172,9 @@ zest --config "$work/zest.toml" --read-only --print "/review" </dev/null
 Two things in the job must be right:
 
 - **The full history.** Zest compares with your clone's copy of main and never fetches it. With `actions/checkout`, set `fetch-depth: 0`. Elsewhere, run `git fetch --unshallow origin main:refs/remotes/origin/main`. Without main, Zest exits with code 2 and names the command to run. For a pull request into another branch, name that branch first: `git remote set-head origin <branch>`.
-- **Run it before any build step.** Uncommitted work comes first in `/review`. One new file that a build leaves, and git doesn't ignore, makes it review only that file and not the branch, and it can then exit with 0. The line on stderr that starts with `zest: /review starts` says what is reviewed, such as `the change against origin/main`.
+- **Run it before any build step.** `/review` reviews the branch's commits and the uncommitted work as one change, so a file that a build changes, or leaves without git ignoring it, becomes part of what is reviewed. The line on stderr that starts with ``zest: `/review` starts`` says what that is, such as `the change against origin/main`.
 
-With `--read-only` the reviewer runs no commands, so it can't run your tests. Without it, each command that isn't on the allowlist is denied, `--autopilot` or not, and a review without a serious finding then exits with 3. The cost limit covers the whole review; the other two count for each of its agents.
+**Keep `--read-only`** unless you trust everyone who can open a pull request. With it, the reviewer runs no commands, so it can't run your tests. Without it, its commands [run without asking](../reference/review.md#commands-run-without-asking), so the pull request's code can run in the job, with every secret and token the job holds. Text you pipe in, such as the pull request's description, only says where to start; it can't choose what is reviewed. To run the tests on code you don't trust, use [`--isolate`](../reference/isolation.md). The cost limit covers the whole review; the other two count for each of its agents.
 
 ## Check the setup first
 

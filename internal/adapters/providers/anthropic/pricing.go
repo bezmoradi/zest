@@ -4,7 +4,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const microUSD = 1_000_000
@@ -61,39 +61,28 @@ func modelPriceFor(model string) (modelPrice, bool) {
 	if p, ok := forModel(priceTable, model); ok {
 		return p, true
 	}
-	return flat(highestPrice()), false
+	middle, _ := domain.MiddlePriced(priceTable, func(m modelPrice) int64 { return m.standard.input + m.standard.output })
+	return flat(middle.standard), false
 }
 
 func forModel[T any](table map[string]T, model string) (T, bool) {
 	if v, ok := table[model]; ok {
 		return v, true
 	}
-	for id, v := range table {
-		suffix, ok := strings.CutPrefix(model, id+"-")
-		if ok && suffix != "" && strings.Trim(suffix, "0123456789") == "" {
-			return v, true
-		}
-	}
-	var unknown T
-	return unknown, false
+	v, ok := table[withoutDate(model)]
+	return v, ok
 }
 
-func highestPrice() price {
-	var hi price
-	for _, m := range priceTable {
-		for _, p := range []price{m.standard, m.longPrompt} {
-			hi.input = max(hi.input, p.input)
-			hi.output = max(hi.output, p.output)
-			hi.cacheRead = max(hi.cacheRead, p.cacheRead)
-			hi.cacheWrite5m = max(hi.cacheWrite5m, p.cacheWrite5m)
-			hi.cacheWrite1h = max(hi.cacheWrite1h, p.cacheWrite1h)
-		}
+func withoutDate(model string) string {
+	cut := strings.LastIndex(model, "-")
+	if cut < 0 || len(model)-cut-1 != len("20060102") || strings.Trim(model[cut+1:], "0123456789") != "" {
+		return model
 	}
-	return hi
+	return model[:cut]
 }
 
-func ModelChoices() []wire.ModelChoice {
-	return []wire.ModelChoice{
+func ModelChoices() []domain.ModelChoice {
+	return []domain.ModelChoice{
 		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable"},
 		{ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Strength: "Very capable"},
 		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "The Opus before 5.6"},

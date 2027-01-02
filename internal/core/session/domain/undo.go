@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const RepositoryUnknown = "unknown"
@@ -271,10 +273,10 @@ type UndoneSince struct {
 }
 
 func (u *UndoneSince) Add(r UndoRecord) {
-	u.Changed = append(u.Changed, r.Changed()...)
-	u.Left = append(u.Left, r.Left...)
-	u.Failed = append(u.Failed, r.Failed...)
-	u.Unchecked = append(u.Unchecked, r.Unchecked...)
+	u.Changed = withNew(u.Changed, r.Changed())
+	u.Left = withNew(u.Left, r.Left)
+	u.Failed = withNew(u.Failed, r.Failed)
+	u.Unchecked = withNew(u.Unchecked, r.Unchecked)
 	u.NotCovered = withNew(u.NotCovered, r.NotCovered)
 	u.NotCleared = withNew(u.NotCleared, r.NotCleared)
 	u.KeptEarlier = withNew(u.KeptEarlier, r.KeptEarlier)
@@ -288,8 +290,13 @@ func (u *UndoneSince) AddNotCovered(names []string) {
 }
 
 func withNew(names, more []string) []string {
+	known := make(map[string]bool, len(names)+len(more))
+	for _, name := range names {
+		known[name] = true
+	}
 	for _, name := range more {
-		if !slices.Contains(names, name) {
+		if !known[name] {
+			known[name] = true
 			names = append(names, name)
 		}
 	}
@@ -406,7 +413,7 @@ func UndoNotice(u Undoable, r UndoRecord) string {
 func firstLine(s string) string {
 	line, _, cut := strings.Cut(s, "\n")
 	if cut {
-		return line + " …"
+		return line + "…"
 	}
 	return line
 }
@@ -417,12 +424,18 @@ type LeftAloneError struct {
 
 func (e *LeftAloneError) Error() string {
 	if e.Uncovered {
-		return "nothing was undone: every file under Leave alone has changed again since the task; /undo overwrite puts those back all the same, and what is under Not covered stays as it is"
+		return "nothing was undone: every file under Leave alone has changed again since the task; `/undo overwrite` puts those back all the same, and what is under Not covered stays as it is"
 	}
-	return "nothing was undone: every file the task changed has changed again since; /undo overwrite puts them back all the same"
+	return "nothing was undone: every file the task changed has changed again since; `/undo overwrite` puts them back all the same"
 }
 
-var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
+func (e *LeftAloneError) OwnWords() []string { return []string{e.Error()} }
+
+var ErrUndoStopped = conversation.OwnErrorf("you stopped it; what is back stays back, and the next `/undo` takes back the rest")
+
+func UndoErrorf(format string, args ...any) error {
+	return conversation.OwnErrorf(format, args...)
+}
 
 type TookTooLongError struct {
 	Limit time.Duration
@@ -461,12 +474,23 @@ type NothingToUndoError struct {
 	NotCovered []string
 }
 
+const (
+	alsoNotOfReview = " Nor does it cover what the commands of a `/review` changed."
+	notOfReview     = "; `/undo` doesn't cover what the commands of a `/review` changed"
+)
+
+func (e *NothingToUndoError) OwnWords() []string {
+	bare := *e
+	bare.NotCovered = nil
+	return []string{bare.tasks(), alsoNotOfReview, notOfReview}
+}
+
 func (e *NothingToUndoError) Error() string {
 	switch {
 	case e.ReviewRan && e.Ran:
-		return e.tasks() + " Nor does it cover what the commands of a /review changed."
+		return e.tasks() + alsoNotOfReview
 	case e.ReviewRan:
-		return e.tasks() + "; /undo doesn't cover what the commands of a /review changed"
+		return e.tasks() + notOfReview
 	}
 	return e.tasks()
 }
@@ -474,7 +498,7 @@ func (e *NothingToUndoError) Error() string {
 func (e *NothingToUndoError) tasks() string {
 	switch {
 	case !e.Ran && e.PassedOver:
-		return "nothing is left to undo: every task in this session that changed files is undone, or /undo passed over it since none of its changes could go back"
+		return "nothing is left to undo: every task in this session that changed files is undone, or `/undo` passed over it since none of its changes could go back"
 	case !e.Ran && e.Undone:
 		return "every task in this session that changed files is undone, so there is nothing left to undo"
 	case !e.Ran:
@@ -483,16 +507,16 @@ func (e *NothingToUndoError) tasks() string {
 	if e.AsBefore {
 		return e.asBefore()
 	}
-	text := "there is nothing /undo can take back: "
+	text := "there is nothing `/undo` can take back: "
 	if e.Undone {
-		text = "nothing is left that /undo can take back: "
+		text = "nothing is left that `/undo` can take back: "
 	}
 	text += "it covers only files in the project folder that git doesn't ignore, not ignored files, files in a nested git repository such as a submodule, or files outside the project."
 	return text + e.stay()
 }
 
 func (e *NothingToUndoError) asBefore() string {
-	return "there is nothing to undo now: the files that tasks of this session changed are as they were before. If their changes come back, such as with git stash pop or git switch, run /undo again." + e.stay()
+	return "there is nothing to undo now: the files that tasks of this session changed are as they were before. If their changes come back, such as with `git stash pop` or `git switch`, run `/undo` again." + e.stay()
 }
 
 func (e *NothingToUndoError) stay() string {
@@ -513,7 +537,10 @@ func (e *TooBigError) Error() string {
 type CantUndoError struct {
 	Target Undoable
 	Reason string
+	Own    []string
 }
+
+func (e *CantUndoError) OwnWords() []string { return e.Own }
 
 func (e *CantUndoError) Error() string {
 	return fmt.Sprintf("the last task that changed files, %s, can't be undone: %s", e.Target.Named(), e.Reason)

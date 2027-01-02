@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"strconv"
@@ -28,6 +29,19 @@ func ServerOf(u *url.URL) Server {
 		}
 	}
 	return Server{Address: u.Hostname(), Port: port}
+}
+
+func OriginOf(base string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	return Origin(u)
+}
+
+func Origin(u *url.URL) string {
+	server := ServerOf(u)
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(server.Address), strconv.Itoa(server.Port))
 }
 
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}

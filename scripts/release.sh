@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
 	echo "usage: scripts/release.sh VERSION [OUTDIR]" >&2
-	echo "  VERSION like 1.0.0, equal to VERSION in cmd/zest/version.go without the v; OUTDIR defaults to dist" >&2
+	echo "  VERSION like 1.0.0, the newest release in CHANGELOG.md; OUTDIR defaults to dist" >&2
 	exit 2
 }
 
@@ -18,9 +18,9 @@ out=${2:-dist}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-declared=$(sed -n 's/^const VERSION = "v\([^"]*\)"$/\1/p' cmd/zest/version.go)
-if [ "$declared" != "$version" ]; then
-	echo "release: cmd/zest/version.go declares VERSION v$declared, not v$version; bump it first" >&2
+newest=$(sh scripts/newest-release.sh)
+if [ "$newest" != "$version" ]; then
+	echo "release: the newest release in CHANGELOG.md is $newest, not $version; give $version its section first" >&2
 	exit 1
 fi
 
@@ -102,7 +102,7 @@ for t in $targets; do
 	name="zest-$version-$os-$arch"
 	pkg="$stage/$name"
 	mkdir -p "$pkg"
-	GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.stamp=$stamp" -o "$pkg/zest" ./cmd/zest
+	GOOS=$os GOARCH=$arch go build -tags grpcnotrace -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.stamp=$stamp" -o "$pkg/zest" ./cmd/zest
 	cp LICENSE "$pkg/LICENSE"
 	cp "$notices" "$pkg/NOTICES.txt"
 	(cd "$pkg" && sum zest LICENSE NOTICES.txt >"$stage/SHA256SUMS" && mv "$stage/SHA256SUMS" SHA256SUMS)

@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.28"
+  proctor: "0.32"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -59,6 +59,20 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        print-isolate-env:
+          program: /bin/sh
+          args: [-c, 'set -eu; v=$1; shift; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec env "$v" "$ZEST_BIN" --config "$f" --print --isolate "$@"', print-isolate-env]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
         print-isolate-late-removal:
           program: /bin/sh
           args:
@@ -83,18 +97,17 @@ drivers:
             LATE_REMOVAL_DIR: "${instance.dir}/run/late-removal"
             ZEST_BIN: "${instance.dir}/bin/zest"
         print-local:
-          program: /bin/sh
-          args: [-c, 'exec "$ZEST_BIN" --print --autopilot "$@"', print-local]
+          program: "${instance.dir}/bin/zest"
+          args: [--print]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
-            ZEST_BIN: "${instance.dir}/bin/zest"
         print-isolate-start:
           program: /bin/sh
           args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', print-isolate-start]
@@ -114,6 +127,21 @@ drivers:
         jsonl-isolate:
           program: /bin/sh
           args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN-jsonl-check" --schema "$JSONL_SCHEMA" -- --config "$f" --print --isolate --output jsonl "$@"', jsonl-isolate]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            JSONL_SCHEMA: "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"
+        jsonl-isolate-hook:
+          program: /bin/sh
+          args: [-c, 'set -eu; f="$ISOLATE_CONFIG.hook"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"echo main anyway; exit 199\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN-jsonl-check" --schema "$JSONL_SCHEMA" -- --config "$f" --print --isolate --output jsonl "$@"', jsonl-isolate]
           kind: act
           targets: [model]
           extra_args: 1
@@ -146,7 +174,7 @@ drivers:
           args: [-c, 'set -eu; case $1 in "" | *[!A-Za-z0-9._-]*) echo "wx-isolate: not a file name: $1" >&2; exit 64;; esac; m="$WX_WASM/door-isolate.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[permissions]\ndeny = [[\"touch\", \"%s\"]]\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\ngrants = [\"exec\", \"files.write:{project}\", \"files.write:~/notes\"]\noutput_filter = { tools = [\"bash\"] }\n" "$1" "$m" "$${h%% *}" >"$f.$$"; mv -f "$f.$$" "$f"; shift; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate]
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 120s
           fixed_env:
@@ -364,6 +392,8 @@ drivers:
               case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate: not a folder name: $name" >&2; exit 64;; esac;
               ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$name" "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "%s"\n' "$image" >"$ZEST_HOME/config.toml";
+              if [ -f "$name/more.toml" ]; then cat "$name/more.toml" >>"$ZEST_HOME/config.toml"; fi;
+              if [ -f "$name/extension" ]; then m="$WX_WASM/$(cat "$name/extension").wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; printf 'module = "%s"\nsha256 = "%s"\n' "$m" "$${h%% *}" >>"$ZEST_HOME/config.toml"; fi;
               cd "$name"; exec "$ZEST_BIN" "$@"
             - zest-ui-isolate
           kind: act
@@ -379,6 +409,7 @@ drivers:
             HOME: "${instance.dir}/run/home"
             HOMES: "${instance.dir}/run/zest-home/ui"
             ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
         acp-gone-image:
           program: /bin/sh
           args:
@@ -417,7 +448,7 @@ drivers:
               name=$1; folder=$2; shift 2;
               case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
               real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
-              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/lost' ]; then echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2; [ \"\$1\" != run ] || exit 125; exit 1; fi" "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/lost' ]; then echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2; [ \"\$1\" != run ] || exit 125; exit 1; fi" "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) echo downloading >'$base/$name/downloading'; while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
               ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
               cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"

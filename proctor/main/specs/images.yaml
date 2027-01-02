@@ -215,7 +215,7 @@ scenarios:
         with: { command: interactive, args: [--image, "img-${run.id}/dot.png", "Interactive ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "--image works only with --print" }
+          contains: { $.stderr_text: "`--image` works only with `--print`" }
       - id: not-image
         do: zest.run
         with: { command: img-print, args: [--image, "img-${run.id}/notes.txt", "Notes ${run.id}"] }
@@ -802,7 +802,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\ncursor-row=› \[image 1: dot\.png[^\n]*\] \[image 2: dot\.png[^\n]*\]\n.*' }
       - id: send
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect:
           equal: { $.exit_code: 0 }
@@ -849,7 +849,7 @@ scenarios:
         with: { command: img-print, args: ["look at @img010-${run.id}/clipboard-${run.id}.png img010"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*Could not process image[^\n]*; the image stays in this conversation and goes out with every prompt: open the session in a terminal, where /fork goes back to before it, or start over without --resume or --continue\n.*' }
+          matches: { $.stderr_text: '(?s).*Could not process image[^\n]*; the image stays in this conversation and goes out with every prompt: open the session in a terminal, where `/fork` goes back to before it, or start over without `--resume` or `--continue`\n.*' }
       - id: other
         do: zest.run
         with: { command: img-print, args: ["look again at @img010-${run.id}/clipboard-${run.id}.png img010"] }
@@ -922,7 +922,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-answered
@@ -934,7 +934,6 @@ scenarios:
           contains: { $.stdout_text: ["First look img011 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: recalled
@@ -947,7 +946,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached"] }
       - id: again
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-answered
@@ -966,7 +964,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: quit-done
@@ -989,7 +986,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: up-again
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: recalled-again
@@ -1002,7 +998,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached"] }
       - id: third
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: third-answered
@@ -1014,7 +1009,6 @@ scenarios:
           contains: { $.stdout_text: ["Third look img011 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit-again
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
         expect: { equal: { $.exit_code: 0 } }
       - id: quit-again-done
@@ -1037,7 +1031,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: up-other
         do: zest.run
-        wait: 500ms
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: says-not-attached
@@ -1115,7 +1108,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: older-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1145,7 +1138,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: newer-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1241,7 +1234,6 @@ scenarios:
           contains: { $.stdout_text: ["Answer three img030 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: again-draft
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1254,7 +1246,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› [image 3: shot-${run.id}.png, 82 B] draft"] }
       - id: again-newer
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1267,7 +1258,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› [image 2: shot-${run.id}.png, 82 B] newer"] }
       - id: newer-again-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1359,7 +1349,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1379,7 +1369,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "C-d"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1404,7 +1393,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1418,7 +1406,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached"] }
       - id: again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1436,7 +1423,7 @@ scenarios:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[2].type": "text", "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[1].body.messages[2].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg==" }
 
   - id: img-032-new-session
-    name: "after /new, Up brings back a prompt of the session before without its picture and a hint says so, and /resume of that session attaches it again"
+    name: "after /new, Up brings back a prompt of the session before without its picture and a hint says so, and /sessions of that session attaches it again"
     steps:
       - id: fixture
         do: zest.run
@@ -1493,7 +1480,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1518,7 +1505,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: new-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1531,7 +1517,6 @@ scenarios:
           contains: { $.stdout_text: ["new session ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up-new
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1544,7 +1529,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› /new"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1557,7 +1541,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look", "[image 1: shot-${run.id}.png, 82 B] isn't attached"] }
       - id: clear
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1570,12 +1553,11 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: resume
         do: zest.run
-        with: { command: "tmux", args: ["type", "s-${run.id}", "/resume"] }
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/sessions"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: resume-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1588,7 +1570,6 @@ scenarios:
           contains: { $.stdout_text: ["Esc to close"] }
       - id: resume-pick
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1601,7 +1582,6 @@ scenarios:
           contains: { $.stdout_text: ["resumed session ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up-1
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1611,10 +1591,9 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /resume"] }
+          contains: { $.stdout_text: ["cursor-row=› /sessions"] }
       - id: up-2
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1627,7 +1606,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› /new"] }
       - id: up-3
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1641,7 +1619,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached"] }
       - id: again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1704,7 +1681,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1734,7 +1710,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1759,7 +1735,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: fork-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1834,7 +1809,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1853,7 +1827,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: again-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1872,7 +1845,7 @@ scenarios:
           equal: { $.count: 3 }
 
   - id: img-050-queued-pictures
-    name: "two prompts queued during a run, each with a picture, come back to the input with a label each, so deleting one chip sends the other picture and the text beside it"
+    name: "two prompts queued during a run with Alt+Enter, each with a picture, come back to the input with a label each, so deleting one chip sends the other picture and the text beside it"
     steps:
       - id: fixture
         do: zest.run
@@ -1917,7 +1890,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: go-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1947,8 +1919,8 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: red-text-enter
         do: zest.run
-        wait: 1s
-        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        wait: 600ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: red-text-shown
@@ -1977,8 +1949,8 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: blue-text-enter
         do: zest.run
-        wait: 1s
-        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        wait: 600ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: blue-text-shown
@@ -1990,7 +1962,6 @@ scenarios:
           contains: { $.stdout_text: ["queued: [image 2: shot-${run.id}.png, 82 B] the blue one"] }
       - id: stop
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2003,19 +1974,16 @@ scenarios:
           contains: { $.stdout_text: ["[image 1: shot-${run.id}.png, 82 B] the red one\n", "cursor-row=  [image 2: shot-${run.id}.png, 82 B] the blue one\n"] }
       - id: to-red
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: to-start
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Home"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: delete
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Delete"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2028,7 +1996,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=›  the red one\n", "\n\n  [image 2: shot-${run.id}.png, 82 B] the blue one\n"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2104,7 +2071,6 @@ scenarios:
           contains: { $.stdout_text: ["One img051 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2117,7 +2083,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› look img051 [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2135,7 +2100,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: fork-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2163,7 +2127,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
-          equal: { $.count: 3, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[1].body.messages[2].content[1].text": "look img051 [image 1: shot-${run.id}.png, 82 B]", "$.entries[2].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
+          matches: { "$.entries[1].body.messages[2].content[1].text": '(?s)<tool-changes>\nYour tools changed before this message: new: ask_user\. [^\n]*\n</tool-changes>\n\nlook img051 \[image 1: shot-${run.id}\.png, 82 B\]' }
+          equal: { $.count: 3, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[2].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
 
   - id: img-052-path-that-is-gone
     name: "Up brings a prompt that names an image's path back as it was while the file is there, and with the image as a chip once the file is gone, so the image is never left out in silence"
@@ -2211,7 +2176,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2221,10 +2185,9 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["One img052 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["One img052 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2237,7 +2200,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› a/shot-${run.id}.png look img052\n"] }
       - id: clear
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2260,7 +2222,6 @@ scenarios:
           equal: { $.exists: false }
       - id: up-again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2273,7 +2234,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› a/shot-${run.id}.png look img052 [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2359,7 +2319,6 @@ scenarios:
           contains: { $.stdout_text: ["resumed session ${sid}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2372,7 +2331,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look\n", "[image 1: shot-${run.id}.png, 82 B] isn't attached"] }
       - id: up-between
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2385,7 +2343,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› between img053\n"] }
       - id: up-own
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2399,7 +2356,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2512,7 +2468,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: send-one
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2537,7 +2493,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: new-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2550,7 +2505,6 @@ scenarios:
           contains: { $.stdout_text: ["new session ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2594,7 +2548,7 @@ scenarios:
           excludes: { $.stdout_text: ["[image 2: shot-${run.id}.png, 82 B]", "look and [image"] }
       - id: send-two
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2670,7 +2624,6 @@ scenarios:
           contains: { $.stdout_text: ["resumed session "] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2683,7 +2636,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› img056 compare with b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2747,7 +2699,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2770,7 +2721,6 @@ scenarios:
           equal: { $.exists: false }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2783,7 +2733,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› img057 a/shot-${run.id}.png or b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2816,7 +2765,6 @@ scenarios:
           equal: { $.exists: true, $.type: "file" }
       - id: up-again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2829,7 +2777,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› img057 a/shot-${run.id}.png or b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: send-again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2893,7 +2840,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: one-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2911,7 +2857,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: between-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2939,7 +2884,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: two-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2964,7 +2908,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: fork-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3102,7 +3045,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: go-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3120,7 +3062,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: queue-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3143,7 +3084,6 @@ scenarios:
           equal: { $.exists: false }
       - id: take-back
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3156,7 +3096,6 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=› img059 look a/shot-${run.id}.png now [image 1: shot-${run.id}.png, 82 B]\n"] }
       - id: queue-again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3169,7 +3108,6 @@ scenarios:
           contains: { $.stdout_text: ["queued: img059 look a/shot-${run.id}.png now"] }
       - id: stop
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3189,7 +3127,6 @@ scenarios:
         save: { later: $.last_seq }
       - id: send
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3254,7 +3191,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3275,7 +3212,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: new-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: new-shown
@@ -3285,7 +3221,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["new session", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up-shown
@@ -3304,7 +3239,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["look[image 2: shot-${run.id}.png, 82 B]\n"]}}
       - id: two
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: two-shown
@@ -3332,7 +3267,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: last-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: last-shown
@@ -3349,7 +3283,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-d"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: reopen
@@ -3363,7 +3296,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up3
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up3-shown
@@ -3373,7 +3305,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["see @a/shot-${run.id}.png\n", "[image 1: shot-${run.id}.png, 82 B] isn't attached"]}}
       - id: five
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: five-shown
@@ -3383,7 +3314,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Five.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up4
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Up", "Up", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up4-shown
@@ -3393,7 +3323,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["look[image 2: shot-${run.id}.png, 82 B]\n", "[image 1: shot-${run.id}.png, 82 B] isn't attached"]}, "excludes": {"$.stdout_text": ["[image 2: shot-${run.id}.png, 82 B] isn't attached"]}}
       - id: six
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: six-shown
@@ -3444,7 +3373,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3454,7 +3382,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up-shown
@@ -3506,7 +3433,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: reading
@@ -3516,7 +3442,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["reading the image; Ctrl+C stops it"]}}
       - id: stop
         do: zest.run
-        wait: 10ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -3526,7 +3451,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› compare a/${run.id}.png b/${run.id}.png\n"]}, "excludes": {"$.stdout_text": ["reading the image", "One."]}}
       - id: two-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: meanwhile
@@ -3590,7 +3514,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3604,7 +3528,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: go-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: go-shown
@@ -3618,7 +3541,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: first-queued
@@ -3632,7 +3554,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: x-up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: x-up-shown
@@ -3646,7 +3567,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: again-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: again-queued
@@ -3656,7 +3576,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: [image 1: shot-${run.id}.png, 82 B] look again\n"]}}
       - id: back
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: back-shown
@@ -3666,7 +3585,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look again\n"]}}
       - id: older
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: older-shown
@@ -3685,7 +3603,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["look more\n"]}}
       - id: stop
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -3695,7 +3612,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› first\n", "  [image 1: shot-${run.id}.png, 82 B] look again\n", "cursor-row=  [image 1: shot-${run.id}.png, 82 B] look more\n"]}}
       - id: send
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: sent-shown
@@ -3755,7 +3671,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3765,7 +3681,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up-shown
@@ -3775,7 +3690,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["log line"]}}
       - id: two
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: two-shown
@@ -3789,7 +3703,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: three-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: three-shown
@@ -3811,7 +3724,6 @@ scenarios:
         expect: {"equal": {"$.exists": true}}
       - id: up2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up2-shown
@@ -3821,7 +3733,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› shrink a/shot-${run.id}.png into c/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"]}}
       - id: four
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: four-shown
@@ -3838,7 +3749,6 @@ scenarios:
           contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-d"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: later
@@ -3852,7 +3762,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: up3
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up3-shown
@@ -3862,7 +3771,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› shrink a/shot-${run.id}.png into c/shot-${run.id}.png\n"]}}
       - id: five
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "t-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: five-shown
@@ -3918,7 +3826,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: go-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: go-shown
@@ -4040,7 +3947,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› compare a/${run.id}.png b/${run.id}.png\n"]}, "excludes": {"$.stdout_text": ["reading the image"]}}
       - id: send
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: sent-shown
@@ -4106,7 +4012,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: running
@@ -4205,7 +4110,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["reading the image; Ctrl+C stops it"]}}
       - id: stop
         do: zest.run
-        wait: 10ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -4261,7 +4165,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4275,17 +4179,15 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter-2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: running
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["until [ -e go ]", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["until [ -e go ]", "cursor-row=› Message the current task or /queue the next one\n"]}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: old-prompt
@@ -4295,17 +4197,15 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› log line\n"]}}
       - id: queue
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: queued
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Message the current task or /queue the next one\n"]}}
       - id: take-back
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: taken-back
@@ -4315,14 +4215,13 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["why\n"]}, "excludes": {"$.stdout_text": ["queued: log line"]}}
       - id: queue-2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: queued-2
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Message the current task or /queue the next one\n"]}}
       - id: go
         do: zest.run
         with: {"command": "fixture", "args": ["write", "project/i69-${run.id}/go", "go\n"]}
@@ -4388,7 +4287,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4402,17 +4301,15 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter-2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: running
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["until [ -e go ]", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["until [ -e go ]", "cursor-row=› Message the current task or /queue the next one\n"]}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: old-prompt
@@ -4422,17 +4319,15 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› log line\n"]}}
       - id: queue
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: queued
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Describe a task or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: log line", "cursor-row=› Message the current task or /queue the next one\n"]}}
       - id: stop
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: given-back
@@ -4442,7 +4337,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  log line why\n"]}, "excludes": {"$.stdout_text": ["queued: log line"]}}
       - id: enter-3
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: two
@@ -4502,7 +4396,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4523,7 +4417,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter-2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: forked
@@ -4581,7 +4474,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: reading
@@ -4597,7 +4489,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["reading the image; Ctrl+C stops it"]}}
       - id: stop
         do: zest.run
-        wait: 10ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: stopped
@@ -4643,7 +4534,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4661,7 +4551,6 @@ scenarios:
         expect: {"equal": {"$.exists": true, "$.text": "made\n"}}
       - id: up
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: looking
@@ -4671,7 +4560,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["reading the image; Ctrl+C stops it"]}}
       - id: stop
         do: zest.run
-        wait: 10ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: back
@@ -4681,7 +4569,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["x/150 [image 1: shot-${run.id}.png, 82 B]\n"]}, "excludes": {"$.stdout_text": ["reading the image"]}}
       - id: enter-2
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: two
@@ -4742,7 +4629,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: copy-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: copied
@@ -4899,3 +4785,304 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 5, "$.entries[2].body.messages[4].content[0].type": "image", "$.entries[3].body.messages[6].content[0].text": "row 1\nrow 2\nrow 3\nrow 4\nrow 5\nrow 6\nrow 7\nrow 8\nrow 9\nrow 10\nrow 11\nrow 12", "$.entries[4].body.messages[8].content[0].type": "text"}}
+
+  - id: img-075-image-to-the-running-task
+    name: "Enter during a run sends a message with an image to the current task: its next request carries the image beside the text, before the run ends, and a resumed session still has it"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [twins, "project/img075-${run.id}", "${run.id}"] }
+        expect: 
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: project, path: "img075-${run.id}/a/shot-${run.id}.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Seen img075 ${run.id}." } }
+            - { anthropic: { text: "Remembered img075 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "img075-${run.id}", "img075-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${dir}/a/shot-${run.id}.png"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B]"] } }
+      - id: words
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " it looks like this"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: words-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["for this task: [image 1: shot-${run.id}.png, 82 B] it looks like this\n"] }, excludes: { $.stdout_text: ["queued:"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/img075-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "img075-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: seen
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› [image 1: shot-${run.id}.png, 82 B] it looks like this\n", "sent to the model mid-run", "Seen img075 ${run.id}.", "busy=no\n"] } }
+      - id: restart
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "img075-${run.id}", "img075-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["resumed session", "Seen img075 ${run.id}.", "cursor-row=› Describe a task", "busy=no\n"] } }
+      - id: later
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "And now img075"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: later-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remembered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remembered img075 ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[3].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=="
+            "$.entries[1].body.messages[3].content[1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n[image 1: shot-${run.id}.png, 82 B] it looks like this"
+            "$.entries[2].body.messages[3].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=="
+            "$.entries[2].body.messages[3].content[1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n[image 1: shot-${run.id}.png, 82 B] it looks like this"
+          length: { "$.entries[1].body.messages": 4 }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/img075-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: img-076-image-during-a-build
+    name: "Enter while the builder works sends a message with an image to the main model, whose next request carries the image, and the builder is asked nothing more"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [twins, "project/img076-${run.id}", "${run.id}"] }
+        expect: 
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: project, path: "img076-${run.id}/a/shot-${run.id}.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/img076-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/img076-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nbuilder = true\n" } }
+      - id: answer-builder
+        do: anthropic.respond
+        as: answers_builder
+        with:
+          route: builder
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "seen img076" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Builder is done." } }
+        expect: { equal: { $.active: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Wait for img076", tasks: [{ id: "1", task: "Wait for img076", done_when: "it is done, beside" }] } } } }
+            - { anthropic: { text: "Started ${run.id}." } }
+            - { anthropic: { text: "Looked at it ${run.id}." } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "img076-${run.id}", "img076-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]", "Started ${run.id}."] } }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${dir}/a/shot-${run.id}.png"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B]"] } }
+      - id: words
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " it looks like this"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: words-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› [image 1: shot-${run.id}.png, 82 B] it looks like this\n", "Looked at it ${run.id}.", "⊞ builder: running n=0"] }, excludes: { $.stdout_text: ["queued:"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/img076-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "img076-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[-1].content[-2].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=="
+          contains: { "$.entries[2].body.messages[-1].content[-1].text": ["The builder is at work, ", "[image 1: shot-${run.id}.png, 82 B] it looks like this"] }
+      - id: builder-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: builder } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/img076-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: img-080-paths-that-name-nothing
+    name: "a prompt that holds an ordinary x/y whose x is a file, a long run of text behind an @, a link that leads to itself, a device that can't be opened or a file descriptor that isn't open is sent as it was written, while --image still refuses the first, the link and the descriptor"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/img080-${run.id}/README.md", "read me\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["link", "project/img080-${run.id}/self", "self"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: made
+        do: files.tree
+        with: { root: project, path: "img080-${run.id}", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 2 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: flag-file
+        do: zest.run
+        with: { command: print, args: ["--image", "img080-${run.id}/README.md/x.png", "Look for ${run.id}"] }
+        expect: { equal: { $.exit_code: 2 }, contains: { $.stderr_text: "img080-${run.id}/README.md/x.png: no such file" } }
+      - id: flag-link
+        do: zest.run
+        with: { command: print, args: ["--image", "img080-${run.id}/self", "Look for ${run.id}"] }
+        expect: { equal: { $.exit_code: 2 }, contains: { $.stderr_text: "img080-${run.id}/self isn't a regular file" } }
+      - id: flag-descriptor
+        do: zest.run
+        with: { command: print, args: ["--image", "/dev/fd/63", "Look for ${run.id}"] }
+        expect: { equal: { $.exit_code: 2 }, contains: { $.stderr_text: "/dev/fd/63: no such file" } }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Keep img080-${run.id}/README.md/CHANGELOG.md in step, explain @media{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}, look at @img080-${run.id}/self, open /dev/tty and find /dev/fd/63 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["attached image", "not a directory", "too long", "too many levels", "not configured", "bad file descriptor"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Keep img080-${run.id}/README.md/CHANGELOG.md in step, explain @media{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}, look at @img080-${run.id}/self, open /dev/tty and find /dev/fd/63 for ${run.id}" }

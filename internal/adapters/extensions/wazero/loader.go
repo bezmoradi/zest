@@ -13,6 +13,7 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 
+	"github.com/bezmoradi/zest/internal/adapters/extensions/network"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -33,14 +34,15 @@ type Loader struct {
 	late     error
 	slots    chan struct{}
 	declared sync.Map
-	proxy    ProxyFunc
-	named    ProxyNaming
+	proxy    network.ProxyFunc
+	named    network.ProxyNaming
+	git      permission.GitFiles
 }
 
 var _ ports.ExtensionLoader = (*Loader)(nil)
 
-func New(proxy ProxyFunc, named ProxyNaming) *Loader {
-	return &Loader{proxy: proxy, named: named, compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
+func New(proxy network.ProxyFunc, named network.ProxyNaming, git permission.GitFiles) *Loader {
+	return &Loader{proxy: proxy, named: named, git: git, compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
 }
 
 func runtimeConfig() wazero.RuntimeConfig {
@@ -109,7 +111,7 @@ func (l *Loader) readPinned(name, module, pin string) (moduleFile, string, error
 	sum := sha256.Sum256(file.data)
 	hash := hex.EncodeToString(sum[:])
 	if pin != "" && pin != hash {
-		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned; if you rebuilt it, run zest extension pin %s", module, name)
+		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned; if you rebuilt it, run `zest extension pin %s`", module, name)
 	}
 	return file, hash, nil
 }
@@ -140,15 +142,15 @@ func (l *Loader) load(ctx context.Context, name string, file moduleFile, hash st
 		err = domain.RefuseExtension(name, "its memory starts at %d MiB, more than its memory_mib of %d", uint64(info.initialPages)/pagesPerMiB, description.Resources.MemoryMiB)
 	}
 	if err == nil {
-		l.declared.Store(hash, description.Doors)
+		l.declared.Store(hash, description)
 	}
 	return domain.LoadedExtension{Description: description, SHA256: hash, Module: file.data, ModTime: file.modTime}, compiled, err
 }
 
-func (l *Loader) Declared(hash string) ([]permission.Door, bool) {
+func (l *Loader) Declared(hash string) (domain.ExtensionDescription, bool) {
 	kept, _ := l.declared.Load(hash)
-	doors, known := kept.([]permission.Door)
-	return doors, known
+	description, known := kept.(domain.ExtensionDescription)
+	return description, known
 }
 
 func refusal(name string, err error) error {

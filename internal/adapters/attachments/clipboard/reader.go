@@ -17,10 +17,9 @@ import (
 )
 
 const (
-	readTimeout   = 10 * time.Second
-	maxImageBytes = 64 << 20
-	maxNoteRunes  = 300
-	pngClass      = "PNG" + "f"
+	readTimeout  = 10 * time.Second
+	maxNoteRunes = 300
+	pngClass     = "PNG" + "f"
 )
 
 var errNoImage = errors.New("the clipboard holds no image")
@@ -36,7 +35,7 @@ var imageTypes = []string{conversation.MediaPNG, conversation.MediaJPEG, convers
 
 type Config struct {
 	GOOS     string
-	Env      []string
+	Env      func() []string
 	Getenv   func(string) string
 	LookPath func(string) (string, error)
 }
@@ -132,9 +131,9 @@ func (r *Reader) run(ctx context.Context, tool, from string, args ...string) ([]
 	}
 	var stdout limited
 	var stderr bytes.Buffer
-	stdout.max = 2*maxImageBytes + 64
+	stdout.max = 2*conversation.MaxImageFileBytes + 64
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = r.cfg.Env
+	cmd.Env = r.cfg.Env()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second
@@ -142,7 +141,7 @@ func (r *Reader) run(ctx context.Context, tool, from string, args ...string) ([]
 	note := clean(stderr.String())
 	switch {
 	case stdout.over:
-		return nil, note, fmt.Errorf("the clipboard's image is larger than the %d MiB Zest reads", maxImageBytes>>20)
+		return nil, note, fmt.Errorf("the clipboard's image is larger than the %d MiB Zest reads", conversation.MaxImageFileBytes>>20)
 	case ctx.Err() != nil:
 		return nil, note, fmt.Errorf("%s didn't answer within %s", tool, readTimeout)
 	case err != nil && note != "":

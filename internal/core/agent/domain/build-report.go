@@ -15,6 +15,8 @@ const (
 	ReportComplete   = "complete"
 	ReportIncomplete = "incomplete"
 
+	noneSinceCorrected = "incomplete: none since the last correction"
+
 	reportEndTurn = "End your turn now with one short line and no tool call."
 )
 
@@ -86,6 +88,7 @@ type HandoffReport struct {
 	Report   *permission.BuildReport
 	Gaps     ReportGaps
 	SentBack bool
+	Voided   bool
 }
 
 func (h HandoffReport) Outcome() string {
@@ -124,6 +127,8 @@ func (h HandoffReport) gaps() ReportGaps {
 
 func (h HandoffReport) Headline() string {
 	switch {
+	case h.Voided:
+		return "report " + noneSinceCorrected
 	case h.Report == nil:
 		return "the builder sent no report"
 	case h.Gaps.Empty():
@@ -135,7 +140,10 @@ func (h HandoffReport) Headline() string {
 func (h HandoffReport) Text() string {
 	var b strings.Builder
 	b.WriteString("The builder's report: " + h.Outcome())
-	if h.Report == nil {
+	switch {
+	case h.Voided:
+		return "The builder's report: " + noneSinceCorrected
+	case h.Report == nil:
 		b.WriteString(", since the builder sent none")
 	}
 	if g := h.gaps(); !g.Empty() {

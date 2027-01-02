@@ -513,7 +513,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
 
   - id: tr-15-no-prompt-no-trace
-    name: an interactive --trace session quit before any prompt leaves no trace file behind, as it leaves no session
+    name: an interactive --trace session exited before any prompt leaves no trace file behind, as it leaves no session
     steps:
       - id: mark
         do: anthropic.received
@@ -631,7 +631,7 @@ scenarios:
         with: { command: ext-print, args: ["tr20-${run.id}", "--trace", "Trace ${run.id}"], env: { ZEST_HOME: "${state}/tr20-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stderr_text: "(?s).*zest: --trace wrote /[^\\n]+; it holds your prompts and the contents of the files the model read, so read it before you share it\\n" }
+          matches: { $.stderr_text: "(?s).*zest: `--trace` wrote /[^\\n]+; it holds your prompts and the contents of the files the model read, so read it before you share it\\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -664,7 +664,7 @@ scenarios:
         with: { command: ext-print, args: ["tr21-${run.id}", "--trace", "Trace ${run.id}"], env: { ZEST_HOME: "${state}/tr21-${run.id}/a\u202eb" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "zest: --trace wrote " }
+          contains: { $.stderr_text: "zest: `--trace` wrote " }
           excludes: { $.stderr_text: "\u202e" }
       - id: asked
         do: anthropic.received
@@ -672,7 +672,7 @@ scenarios:
         expect: { equal: { $.count: 1 } }
 
   - id: tr-22-system-prompt-once-elsewhere
-    name: "with Google Gemini, Grok and Ollama too, the trace writes the system prompt once per file and each request names it by hash, as system_instruction or instructions"
+    name: "with Google Gemini, Grok and a server of your own too, the trace writes the system prompt once per file and each request names it by hash, as system_instruction or instructions"
     steps:
       - id: state
         do: zest.run
@@ -811,27 +811,27 @@ scenarios:
         do: zest.run
         with: {"command": "trace-count", "args": ["${state}/tr22-grok-${run.id}/logs/trace-${grok_sid}.jsonl", "\"instructions\":\"sha256:"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
-      - id: ollama-config
+      - id: own-config
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/tr22-ollama-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/tr22-own-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: ollama-config-there
+      - id: own-config-there
         do: files.read
-        with: {"root": "state", "path": "tr22-ollama-${run.id}/config.toml"}
+        with: {"root": "state", "path": "tr22-own-${run.id}/config.toml"}
         expect:
           equal:
             "$.type": "file"
-            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
-      - id: ollama-answer
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"my-box\"\n\n[provider.my-box]\nbase_url = \"SIMULATOR/other/v1\"\nmodel = \"my/coder\"\napi = \"responses\"\n"
+      - id: own-answer
         do: anthropic.respond
-        as: ollama_answers
+        as: own_answers
         with:
-          route: ollama_responses
+          route: other_responses
           answers:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: response.completed
-                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"echo tr22\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"echo tr22\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
             - headers: { Content-Type: text/event-stream }
               text: |+
@@ -839,29 +839,29 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Traced for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Traced for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"my/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Traced for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
 
         expect: {"equal": {"$.active": true}}
-        save: {"ollama_mark": "$.last_seq"}
-      - id: ollama
+        save: {"own_mark": "$.last_seq"}
+      - id: own
         do: services.run
-        with: {"command": "jsonl", "args": [".", "--autopilot", "--trace", "Trace for ${run.id}"], "env": {"ZEST_HOME": "${state}/tr22-ollama-${run.id}"}}
+        with: {"command": "jsonl", "args": [".", "--autopilot", "--trace", "Trace for ${run.id}"], "env": {"ZEST_HOME": "${state}/tr22-own-${run.id}"}}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}}
-        save: {"ollama_sid": "$.stdout_json.records[0].session_id"}
-      - id: ollama-requests
+        save: {"own_sid": "$.stdout_json.records[0].session_id"}
+      - id: own-requests
         do: anthropic.received
-        with: {"after": "${ollama_mark}", "where": {"$.route": "ollama_responses"}}
+        with: {"after": "${own_mark}", "where": {"$.route": "other_responses"}}
         expect: {"equal": {"$.count": 2}}
-      - id: ollama-two-requests
+      - id: own-two-requests
         do: zest.run
-        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "\"kind\":\"request\""]}
+        with: {"command": "trace-count", "args": ["${state}/tr22-own-${run.id}/logs/trace-${own_sid}.jsonl", "\"kind\":\"request\""]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
-      - id: ollama-system-once
+      - id: own-system-once
         do: zest.run
-        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "You are running inside Zest, a coding agent"]}
+        with: {"command": "trace-count", "args": ["${state}/tr22-own-${run.id}/logs/trace-${own_sid}.jsonl", "You are running inside Zest, a coding agent"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
-      - id: ollama-named-by-hash
+      - id: own-named-by-hash
         do: zest.run
-        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "\"instructions\":\"sha256:"]}
+        with: {"command": "trace-count", "args": ["${state}/tr22-own-${run.id}/logs/trace-${own_sid}.jsonl", "\"instructions\":\"sha256:"]}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}

@@ -1,0 +1,1115 @@
+tables:
+  - id: dr-01-waits-for-the-run
+    name: "a command that would leave the session, change files, start a run or change what the run works with does nothing during a run: it stays in the input, the line above says what it would do and how to go on, and the run goes on to its end"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/${row.key}-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "${row.key}-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "${row.key}-${run.id}", "${row.key}-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "${row.typed}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n! a run is in progress, and ${row.why}: wait for it, or press Ctrl+C to stop it; your text stays in the input\n", "cursor-row=› ${row.typed}\n", "until [ -e release ]", "Ctrl+C to stop"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/${row.key}-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "${row.key}-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "cursor-row=› ${row.typed}\n", "exited=0\n"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/${row.key}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+    columns: [case, key, typed, why]
+    rows:
+      - [dr-01-new, dr01new, "/new", "/new would leave its session"]
+      - [dr-01-sessions, dr01sessions, "/sessions", "/sessions would leave its session"]
+      - [dr-01-fork, dr01fork, "/fork", "/fork would leave its session"]
+      - [dr-01-undo, dr01undo, "/undo", "/undo would change files under it"]
+      - [dr-01-diff, dr01diff, "/diff", "/diff shows a task once it has ended"]
+      - [dr-01-retry, dr01retry, "/retry", "/retry starts a run of its own"]
+      - [dr-01-compact, dr01compact, "/compact", "/compact starts a run of its own"]
+      - [dr-01-review, dr01review, "/review", "/review starts a run of its own"]
+      - [dr-01-agent-task, dr01agent-task, "/agent zebra look", "/agent starts a run of its own"]
+      - [dr-01-reload, dr01reload, "/reload", "/reload would change its settings halfway"]
+      - [dr-01-update, dr01update, "/update", "/update would replace the program it runs in"]
+      - [dr-01-exit, dr01exit, "/exit", "/exit would end its session"]
+      - [dr-01-exit-word, dr01exit-word, "exit", "exit would end its session"]
+      - [dr-01-model, dr01model, "/model claude-haiku-5-5", "/model would change its settings halfway"]
+      - [dr-01-read-only, dr01read-only, "/read-only on", "/read-only would change its settings halfway"]
+      - [dr-01-builder, dr01builder, "/builder on", "/builder would change its settings halfway"]
+      - [dr-01-web-search, dr01web-search, "/web-search on", "/web-search would change its settings halfway"]
+      - [dr-01-explore-model, dr01explore-model, "/explore-model claude-haiku-5-5", "/explore-model would change its settings halfway"]
+      - [dr-01-builder-model, dr01builder-model, "/builder-model claude-haiku-5-5", "/builder-model would change its settings halfway"]
+  - id: dr-02-works-during-a-run
+    name: "a command that only shows something, or a setting that touches nothing the run works with, works at once during a run, and the run goes on to its end"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/${row.key}-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "${row.key}-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "${row.key}-${run.id}", "${row.key}-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "${row.typed}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["${row.shows}"] }, excludes: { $.stdout_text: ["a run is in progress, and"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "cursor-row=› Message the current task", "Ctrl+C to stop"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/${row.key}-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "${row.key}-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/${row.key}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+    columns: [case, key, typed, shows]
+    rows:
+      - [dr-02-help, dr02help, "/help", "Start a new session"]
+      - [dr-02-status, dr02status, "/status", "0 cache read"]
+      - [dr-02-context, dr02context, "/context", "System prompt"]
+      - [dr-02-notes, dr02notes, "/notes", "no notes yet: the model writes them"]
+      - [dr-02-skills, dr02skills, "/skills", "\n› /skills\n\n"]
+      - [dr-02-shells, dr02shells, "/shells", "No background shells"]
+      - [dr-02-hooks, dr02hooks, "/hooks", "A run is in progress: open /hooks once it ends to add or remove a hook"]
+      - [dr-02-extensions, dr02extensions, "/extensions", "A run is in progress: open /extensions once it ends to add or change one"]
+      - [dr-02-permissions, dr02permissions, "/permissions", "A run is in progress: open /permissions once it ends"]
+      - [dr-02-prompts, dr02prompts, "/prompts", "no saved prompts yet"]
+      - [dr-02-agent, dr02agent, "/agent", "\n› /agent\n\n"]
+      - [dr-02-settings, dr02settings, "/settings", "type to filter · ↑↓ to move · Enter to change"]
+      - [dr-02-model-list, dr02model-list, "/model", "\n› /model\n\n  ↑↓ to move"]
+      - [dr-02-effort, dr02effort, "/effort", "\n› /effort\n\n  ↑↓ to move"]
+      - [dr-02-theme, dr02theme, "/theme", "\n› /theme\n\n  ↑↓ to move"]
+      - [dr-02-verbosity, dr02verbosity, "/verbosity normal", "▸ save as the default"]
+      - [dr-02-autopilot, dr02autopilot, "/autopilot off", "autopilot is off"]
+      - [dr-02-most-used, dr02most-used, "/most-used 3", "Most used: 3, saved in the config file"]
+
+scenarios:
+  - id: dr-03-clear
+    name: "/clear during a run empties the screen, and the run goes on and shows what comes next"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr03-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr03-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr03-${run.id}", "dr03-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "cursor-row=› Message the current task", "Ctrl+C to stop"] }, excludes: { $.stdout_text: ["Wait for ${run.id}", "until [ -e release ]"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr03-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr03-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: ["Wait for ${run.id}"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-04-stop-a-shell
+    name: "/shells stop during a run stops the background shell at once, and the model, when it asks for that shell, learns that it was stopped"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr04-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr04-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr04-${run.id}", "dr04-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/shells stop bg1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stop-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n✓ stopped bg1\n", "Ctrl+C to stop"] }, excludes: { $.stdout_text: ["1 shell ─"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr04-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr04-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 4, $.unmatched: 0 }, contains: { "$.entries[3].body.messages[6].content[0].content": "bg1 ended: stopped with `/shells stop`." } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-05-export
+    name: "/export during a run writes what was said so far, with the call that still runs, and the run goes on"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr05-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr05-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr05-${run.id}", "dr05-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export so-far.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["exported the conversation to so-far.md", "Ctrl+C to stop"] } }
+      - id: file
+        do: files.read
+        with: { root: project, path: "dr05-${run.id}/so-far.md" }
+        expect: { contains: { $.text: ["## You\n\nWait for ${run.id}\n", "until [ -e release ]"] }, excludes: { $.text: "Went on to the end" } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr05-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr05-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-06-skill-from-the-list
+    name: "a skill picked in /skills during a run goes into the input, waits in the queue when it is sent, and starts once the run has ended"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr06-${run.id}/.agents/skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidies the folder\n---\nTidy it for ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-there
+        do: files.read
+        with: { root: project, path: "dr06-${run.id}/.agents/skills/tidy/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: tidy\ndescription: Tidies the folder\n---\nTidy it for ${run.id}.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+            - { anthropic: { text: "Tidied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr06-${run.id}", "dr06-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: skills
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/skills"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skills-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ tidy ", "Tidies the folder"] } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /tidy"] } }
+      - id: start-it
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["queued: /tidy", "cursor-row=› Message the current task"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr06-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr06-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "Tidied for ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 3, $.unmatched: 0 }, contains: { "$.entries[2].body.messages[4].content[0].text": "Tidy it for ${run.id}." } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-07-settings-in-a-run
+    name: "/settings during a run opens at once: a setting the run works with says there that it can't change until the run ends and nothing is saved, and one that touches nothing in the run changes at once"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr07-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr07-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/dr07-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/dr07-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr07-${run.id}", "dr07-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change"] } }
+      - id: web
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "web search"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-web
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["▸ Web search"] } }
+      - id: web-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: web-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Web search · ↑↓ to move"] } }
+      - id: web-other
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: web-waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["a run is going on, and this setting can't change during one: wait until it ends or stop it with Ctrl+C; nothing was written"] } }
+      - id: nothing-saved
+        do: files.read
+        with: { root: state, path: "keys/dr07-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr07-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr07-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}."] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-08-approval-over-a-list
+    name: "an approval that comes while /settings is open stands in front of it, and /settings is there again once it is answered"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr08-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr08-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo asked-${run.id} > asked.txt" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr08-${run.id}", "dr08-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: autopilot
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-now
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["autopilot is off", "busy=yes\n"] } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr08-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr08-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Run this command?", "echo asked-${run.id}"] }, excludes: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change"] } }
+      - id: allow
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter · ↑↓ to move · Enter to change"] }, excludes: { $.stdout_text: ["Run this command?"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-09-limit-in-a-run
+    name: "a limit raised during a run counts from that run's next request, so the run that would have stopped goes on"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr09-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr09-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/dr09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/dr09-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr09-${run.id}", "dr09-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: limit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/reply-limit 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ Reply limit: 5, saved in the config file\n", "  applies from the next request: Reply limit\n", "Ctrl+C to stop"] } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr09-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr09-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] }, excludes: { $.stdout_text: ["stopped"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-10-list-says-what-waits
+    name: "the / list during a run marks each command, agent and skill that waits with `after this run`, and leaves the others as they are; once the run ends no mark is left"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr10-${run.id}/.agents/skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidies the folder\n---\nTidy it.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-there
+        do: files.read
+        with: { root: project, path: "dr10-${run.id}/.agents/skills/tidy/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: tidy\ndescription: Tidies the folder\n---\nTidy it.\n" } }
+      - id: agent
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr10-${run.id}/.agents/agents/zebra.md", "---\nname: zebra\ndescription: Finds stripes.\n---\nLook.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agent-there
+        do: files.read
+        with: { root: project, path: "dr10-${run.id}/.agents/agents/zebra.md" }
+        expect: { equal: { $.text: "---\nname: zebra\ndescription: Finds stripes.\n---\nLook.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "50", "dr10-${run.id}", "dr10-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /\n"] }, matches: { $.stdout_text: '(?s).*\n  ▸ /agent +Your agents[^\n]*\n    /clear +Clear the screen[^\n]*\n    /compact +after this run · Summarize [^\n]*\n    /context +How full [^\n]*\n    /diff +after this run · What [^\n]*\n    /exit +after this run · Exit Zest\n    /export +Save [^\n]*\n    /extensions +Add[^\n]*\n    /fork +after this run · Start [^\n]*\n    /help +Show this list\n.*\n    /tidy +after this run · Tidies the folder\n.*' } }
+      - id: agent-name
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "zeb"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agent-marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /zeb\n"] }, matches: { $.stdout_text: '(?s).*\n  ▸ /agent zebra +after this run · Finds stripes\n.*' } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr10-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr10-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: unmarked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /\n", "\n    /compact ", "\n    /exit "] }, excludes: { $.stdout_text: ["after this run", "Ctrl+C to stop"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: dr-11-permissions-names-a-broken-file
+    name: "/permissions during a run names what is wrong with the config file, as it does without one"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr11-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "dr11-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "n=0; until [ -e release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done" } } } }
+            - { anthropic: { text: "Went on to the end ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "dr11-${run.id}", "dr11-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=yes\n", "until [ -e release ]"] } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/dr11-${run.id}/config.toml", "schema_version = 1\n\n[permissions\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-there
+        do: files.read
+        with: { root: state, path: "keys/dr11-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions\n" } }
+      - id: permissions
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["A run is in progress: open /permissions once it ends to change it\n", "Ctrl+C to stop"] }, matches: { $.stdout_text: "(?s).*config\\.toml:\\s+line\\s+3,\\s+column\\s+13:\\s+toml:\\s+expected\\s+'\\]'\\s+to\\s+close\\s+table\\s+name\n.*" } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/dr11-${run.id}/release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-there
+        do: files.read
+        with: { root: project, path: "dr11-${run.id}/release" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Went on to the end ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/dr11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

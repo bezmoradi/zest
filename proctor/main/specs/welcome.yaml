@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
@@ -37,7 +37,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key", "\n  Paste your Anthropic API key and press Enter; Ctrl+C exits without storing it.\n"] }
           excludes: { $.stdout_text: "without saving" }
       - id: type-key
         do: zest.run
@@ -49,7 +49,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          matches: { $.stdout_text: '(?s).*› API key  \*{8} [0-9]+ characters.*' }
           excludes: { $.stdout_text: ["proctor-welcome-key", "${run.id}", "*********", "•"] }
       - id: key-enter
         do: zest.run
@@ -61,8 +61,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "› 4 Claude Opus 5.6", "  5 Claude Sonnet 5.5", "  6 Claude Sonnet 5.6", "  2 Claude Haiku 5.5", "Very capable", "Balanced", "The fastest and cheapest"] }
-          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable\n    2 Claude Haiku 5\.5 [^\n]*\n    3 Claude Opus 5\.5 +The Opus before 5\.6\n  › 4 Claude Opus 5\.6 +Very capable\n    5 Claude Sonnet 5\.5 +The Sonnet before 5\.6\n    6 Claude Sonnet 5\.6 +Balanced\n.*' }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "▸ 4 Claude Opus 5.6", "  5 Claude Sonnet 5.5", "  6 Claude Sonnet 5.6", "  2 Claude Haiku 5.5", "Very capable", "Balanced", "The fastest and cheapest"] }
+          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable\n    2 Claude Haiku 5\.5 [^\n]*\n    3 Claude Opus 5\.5 +The Opus before 5\.6\n  ▸ 4 Claude Opus 5\.6 +Very capable\n    5 Claude Sonnet 5\.5 +The Sonnet before 5\.6\n    6 Claude Sonnet 5\.6 +Balanced\n.*' }
           excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest, per million] }
       - id: digit
         do: zest.run
@@ -74,7 +74,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 1 Claude Fable 5.2", "  2 Claude Haiku 5.5"] }
+          contains: { $.stdout_text: ["▸ 1 Claude Fable 5.2", "  2 Claude Haiku 5.5"] }
       - id: down
         do: zest.run
         with: { command: tmux, args: [repeat, "w1-${run.id}", "1", Down] }
@@ -85,7 +85,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 2 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  3 Claude Opus 5.5", "  4 Claude Opus 5.6"] }
+          contains: { $.stdout_text: ["▸ 2 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  3 Claude Opus 5.5", "  4 Claude Opus 5.6"] }
       - id: choose
         do: zest.run
         with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
@@ -96,7 +96,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings. New to Zest? Type /zest."] }
           excludes: { $.stdout_text: [proctor-welcome-key, "? Model"] }
       - id: prompt
         do: zest.run
@@ -174,7 +174,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
-          excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          excludes: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: again-quit
         do: zest.run
         with: { command: tmux, args: [keys, "w1b-${run.id}", C-d] }
@@ -188,7 +188,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: wl-02-bad-key-then-ctrl-c
-    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+U clears the field; Ctrl+C then quits with exit 130 and nothing is written
+    name: a key with a space is refused on the welcome screen without a model-list request, and the screen stays on the key; a space alone keeps the refusal, and it goes away as soon as the field holds a key that would pass; Ctrl+U clears the field; Ctrl+C then exits with exit 130 and nothing is written
     steps:
       - id: mark
         do: anthropic.received
@@ -210,7 +210,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", Enter] }
@@ -221,7 +221,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: type-one
         do: zest.run
         with: { command: tmux, args: [type, "w2-${run.id}", "x"] }
@@ -232,7 +232,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          contains: { $.stdout_text: "› API key  ******** 1 character\n" }
       - id: type-bad
         do: zest.run
         with: { command: tmux, args: [type, "w2-${run.id}", "bad key ${run.id}"] }
@@ -247,7 +247,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
           matches: { $.stdout_text: '(?s).*\nscreen:\n.*\n✗ the API key is empty or contains spaces or control characters\n.*' }
           excludes: { $.stdout_text: ["? Model", "bad key"] }
       - id: type-spaced
@@ -260,7 +260,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          contains: { $.stdout_text: "› API key  ******** 1 character\n" }
           matches: { $.stdout_text: '(?s).*\nscreen:\n.*\n✗ the API key is empty or contains spaces or control characters\n.*' }
       - id: fix
         do: zest.run
@@ -272,7 +272,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  ******** 2 characters\n" }
+          contains: { $.stdout_text: "› API key  ******** 2 characters\n" }
           excludes: { $.stdout_text: ["the API key is empty or contains spaces or control characters", "✗"] }
       - id: ctrl-u
         do: zest.run
@@ -288,7 +288,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          contains: { $.stdout_text: "› API key  ******** 1 character\n" }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", C-c] }
@@ -300,7 +300,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest: setup stopped: what it already wrote stays, and nothing more was written" }
-          excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          excludes: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: exited
         do: zest.run
         with: { command: tmux-screen, args: ["w2-${run.id}"] }
@@ -349,7 +349,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "› Anthropic\n"] }
+          contains: { $.stdout_text: ["? Provider", "▸ Anthropic\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w2b-${run.id}", Enter] }
@@ -360,14 +360,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w2b-${run.id}", "proctor-slow-key-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
-        wait: 600ms
         with: { command: tmux, args: [keys, "w2b-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: said
@@ -405,7 +404,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -416,7 +415,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key", " Enter keeps the key from $ANTHROPIC_API_KEY; type a new one to replace it"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key", " Enter keeps the key from $ANTHROPIC_API_KEY; type a new one to replace it"] }
       - id: keep-key
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -427,7 +426,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› 4 Claude Opus 5.6"] }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "▸ 4 Claude Opus 5.6"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -464,14 +463,14 @@ scenarios:
         with: { command: setup-cmd, args: ["wl04-${run.id}"], stdin: "proctor-stdin-key-not-a-secret\n" }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal" }
+          contains: { $.stderr_text: "`zest acp setup` asks its questions on a terminal, and there is none here; run it in a terminal" }
           excludes: { $.stderr_text: proctor-stdin-key-not-a-secret }
       - id: argument
         do: zest.run
         with: { command: setup-cmd, args: ["wl04-${run.id}", "wl04-arg-${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest acp setup takes no arguments" }
+          contains: { $.stderr_text: "`zest acp setup` takes no arguments" }
       - id: no-key
         do: files.read
         with: { root: state, path: "keys/wl04-${run.id}/api-key" }
@@ -505,7 +504,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["no API key found", "zest key set"] }
-          matches: { $.stdout_text: '(?s)(?:.*\n)?zest: no API key found: [^\r\n]*; to add one, run plain zest, which opens the welcome screen, or zest key set, or set ANTHROPIC_API_KEY to your Anthropic API key\r\n.*' }
+          matches: { $.stdout_text: '(?s)(?:.*\n)?zest: no API key found: [^\r\n]*; to add one, run plain `zest`, which opens the welcome screen, or `zest key set`, or set ANTHROPIC_API_KEY to your Anthropic API key\r\n.*' }
           excludes: { $.stdout_text: ["Welcome to Zest", "API key (input is hidden)"] }
       - id: no-key
         do: files.read
@@ -535,7 +534,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w6-${run.id}", Enter] }
@@ -546,7 +545,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: paste
         do: zest.run
         with: { command: tmux, args: [paste, "w6-${run.id}", "proctor-pasted-key-${run.id}\n"] }
@@ -557,11 +556,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          matches: { $.stdout_text: '(?s).*› API key  \*{8} [0-9]+ characters.*' }
           excludes: { $.stdout_text: [proctor-pasted-key, "*********", "•"] }
       - id: key-enter
         do: zest.run
-        wait: 700ms
+        wait: 600ms
         with: { command: tmux, args: [keys, "w6-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stored
@@ -615,7 +614,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w7-${run.id}", Enter] }
@@ -626,7 +625,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w7-${run.id}", "proctor-refused-key-${run.id}"] }
@@ -637,7 +636,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          matches: { $.stdout_text: '(?s).*› API key  \*{8} [0-9]+ characters.*' }
       - id: key-enter
         do: zest.run
         with: { command: tmux, args: [keys, "w7-${run.id}", Enter] }
@@ -648,7 +647,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? API key", "✗ Anthropic refused this key\n"] }
+          contains: { $.stdout_text: ["› API key", "✗ Anthropic refused this key\n"] }
           excludes: { $.stdout_text: ["characters", "? Model", "✓ API key", "proctor-refused-key", "invalid x-api-key"] }
       - id: type-again
         do: zest.run
@@ -660,7 +659,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          contains: { $.stdout_text: "› API key  ******** 1 character\n" }
           excludes: { $.stdout_text: "Anthropic refused this key" }
       - id: checked-once
         do: anthropic.received
@@ -718,7 +717,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w8-${run.id}", Enter] }
@@ -729,7 +728,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w8-${run.id}", "proctor-unchecked-key-${run.id}"] }
@@ -740,7 +739,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          matches: { $.stdout_text: '(?s).*› API key  \*{8} [0-9]+ characters.*' }
       - id: key-enter
         do: zest.run
         with: { command: tmux, args: [keys, "w8-${run.id}", Enter] }
@@ -751,7 +750,7 @@ scenarios:
         eventually: { within: 3s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  checking\n" }
+          contains: { $.stdout_text: "› API key  checking\n" }
           excludes: { $.stdout_text: ["characters", "? Model"] }
       - id: stored
         do: zest.run
@@ -812,7 +811,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w9-${run.id}", Enter] }
@@ -823,7 +822,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w9-${run.id}", "proctor-stopped-key-${run.id}"] }
@@ -834,7 +833,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\? API key  \*{8} [0-9]+ characters.*' }
+          matches: { $.stdout_text: '(?s).*› API key  \*{8} [0-9]+ characters.*' }
       - id: key-enter
         do: zest.run
         with: { command: tmux, args: [keys, "w9-${run.id}", Enter] }
@@ -845,7 +844,7 @@ scenarios:
         eventually: { within: 6s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  checking\n" }
+          contains: { $.stdout_text: "› API key  checking\n" }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w9-${run.id}", C-c] }
@@ -892,7 +891,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w10-${run.id}", Enter] }
@@ -903,7 +902,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: empty-enter
         do: zest.run
         with: { command: tmux, args: [keys, "w10-${run.id}", Enter] }
@@ -949,11 +948,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n", "\n? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
-          excludes: { $.stdout_text: ["? API key", "Return"] }
+          contains: { $.stdout_text: ["Welcome to Zest\n", "\n? Provider ↑↓ to move · Enter to choose\n  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
+          excludes: { $.stdout_text: ["› API key", "Return"] }
       - id: pick-openai
         do: zest.run
-        with: { command: tmux, args: [keys, "w11-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "w11-${run.id}", Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: connect
         do: zest.run
@@ -961,10 +960,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "› Continue with ChatGPT", "  Use an API key"] }
+          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "▸ Continue with ChatGPT", "  Use an API key"] }
       - id: by-key
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "w11-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-step
@@ -973,7 +971,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n? API key", "\n  Paste your OpenAI API key and press Enter; Ctrl+C quits without storing it.\n"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n› API key", "\n  Paste your OpenAI API key and press Enter; Ctrl+C exits without storing it.\n"] }
           excludes: { $.stdout_text: "without saving" }
       - id: provider-saved
         do: files.read
@@ -993,7 +991,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n✓ API key  works, stored in the key file\n? Model    ↑↓ to move · Enter to choose\n", "    1 GPT-6 Luna", "    2 GPT-6.1 Terra", "› 3 GPT-6.2 Sol", "    4 GPT-6.3 Astra"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n✓ API key  works, stored in the key file\n? Model    ↑↓ to move · Enter to choose\n", "    1 GPT-6 Luna", "    2 GPT-6.1 Terra", "▸ 3 GPT-6.2 Sol", "    4 GPT-6.3 Astra"] }
           excludes: { $.stdout_text: [Claude, proctor-openai-welcome] }
       - id: choose
         do: zest.run
@@ -1091,10 +1089,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n" }
+          contains: { $.stdout_text: "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n" }
       - id: pick-openai
         do: zest.run
-        with: { command: tmux, args: [keys, "w12-${run.id}", Down, Down, Down, Down, Enter] }
+        with: { command: tmux, args: [keys, "w12-${run.id}", Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: connect
         do: zest.run
@@ -1102,10 +1100,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "› Continue with ChatGPT", "  Use an API key"] }
+          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "▸ Continue with ChatGPT", "  Use an API key"] }
       - id: by-key
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "w12-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-key
@@ -1114,7 +1111,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n", "\n? API key", "Paste your OpenAI API key"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n", "\n› API key", "Paste your OpenAI API key"] }
       - id: openai-saved
         do: files.read
         with: { root: state, path: "keys/wl12-${run.id}/config.toml" }
@@ -1129,8 +1126,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Connect", "› Use an API key"] }
-          excludes: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: ["? Connect", "▸ Use an API key"] }
+          excludes: { $.stdout_text: "› API key" }
       - id: back-to-providers
         do: zest.run
         with: { command: tmux, args: [keys, "w12-${run.id}", Escape] }
@@ -1141,11 +1138,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n? Provider ↑↓ to move · Enter to choose\n    Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n  › OpenAI\n" }
-          excludes: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "\n? Provider ↑↓ to move · Enter to choose\n    Anthropic\n    Google Gemini\n    Grok (xAI)\n  ▸ OpenAI\n" }
+          excludes: { $.stdout_text: "› API key" }
       - id: pick-anthropic
         do: zest.run
-        with: { command: tmux, args: [keys, "w12-${run.id}", Up, Up, Up, Up, Enter] }
+        with: { command: tmux, args: [keys, "w12-${run.id}", Up, Up, Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-key
         do: zest.run
@@ -1153,7 +1150,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic\n? API key", "Paste your Anthropic API key"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic\n› API key", "Paste your Anthropic API key"] }
       - id: anthropic-saved
         do: files.read
         with: { root: state, path: "keys/wl12-${run.id}/config.toml" }
@@ -1169,7 +1166,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest: setup stopped: what it already wrote stays, and nothing more was written" }
-          excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
+          excludes: { $.stdout_text: ["Welcome to Zest", "› API key"] }
       - id: exited
         do: zest.run
         with: { command: tmux-screen, args: ["w12-${run.id}"] }
@@ -1213,7 +1210,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n" }
+          contains: { $.stdout_text: "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w13-${run.id}", Enter] }
@@ -1224,7 +1221,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n" }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C exits without storing it.\n" }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: [resize, "w13-${run.id}", "70", "30"] }
@@ -1235,7 +1232,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without\n  storing it.\n" }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C exits without\n  storing it.\n" }
       - id: wider
         do: zest.run
         wait: 500ms
@@ -1247,7 +1244,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n" }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C exits without storing it.\n" }
       - id: one-copy
         do: zest.run
         wait: 500ms
@@ -1255,7 +1252,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n? API key\n" }
+          contains: { $.stdout_text: "\n› API key\n" }
           matches: { $.stdout_text: '(?s)\n*  Welcome to Zest\n(?:[^W]|W[^e])*' }
   - id: wl-14-resize-keeps-the-welcome
     name: "after the welcome screen of a first run, resizing the window in the session prints what the welcome screen settled again, above the session's version line, with every startup notice below it, such as the one that Zest isn't a sandbox"
@@ -1275,7 +1272,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
@@ -1286,14 +1283,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? API key"] }
+          contains: { $.stdout_text: ["› API key"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: ["type", "w14-${run.id}", "proctor-welcome-key-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: models
@@ -1302,7 +1298,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 4 Claude Opus 5.6"] }
+          contains: { $.stdout_text: ["▸ 4 Claude Opus 5.6"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
@@ -1313,7 +1309,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\n  Zest ", "› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings. New to Zest? Type /zest.\n  Zest ", "› Describe a task or hit / for commands\n"] }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: ["resize", "w14-${run.id}", "70", "40"] }
@@ -1324,9 +1320,65 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\n  Zest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
-          excludes: { $.stdout_text: "/allowlist-defaults" }
+          contains: { $.stdout_text: ["  Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings. New to Zest? Type /zest.\n  Zest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
+          excludes: { $.stdout_text: "/permissions" }
 
+  - id: wl-20-clean-names-no-guide
+    name: "with --clean, which starts without skills, the welcome screen of a first run ends by naming /settings and not /zest"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-nokey", "w20-${run.id}", "100", "40", "wl20-${run.id}", "--clean"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: ["type", "w20-${run.id}", "proctor-welcome-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ 4 Claude Opus 5.6"] }
+      - id: keep-model
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: session
+        do: zest.run
+        with: { command: tmux-screen, args: ["w20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\n  Zest ", "› Describe a task or hit / for commands\n"] }
   - id: wl-15-steps-leave-no-copy
     name: "in a terminal whose first program is Zest, going through the welcome screen's provider, key and model steps, and back with Esc, leaves one copy of the welcome screen in the scrollback, what it settled, not one per step"
     steps:
@@ -1345,7 +1397,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n" }
+          contains: { $.stdout_text: "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1356,7 +1408,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: back
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Escape"] }
@@ -1367,7 +1419,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n" }
+          contains: { $.stdout_text: "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n" }
       - id: keep-again
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1378,14 +1430,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: ["type", "w15-${run.id}", "proctor-welcome-key-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: models
@@ -1394,7 +1445,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 4 Claude Opus 5.6" }
+          contains: { $.stdout_text: "▸ 4 Claude Opus 5.6" }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1433,7 +1484,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    ↓ 3 more\n" }
+          contains: { $.stdout_text: "  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n    Other server   (Ollama, OpenRouter, LM Studio and more)\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Enter"] }
@@ -1444,14 +1495,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: ["type", "w16-${run.id}", "proctor-welcome-key-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: models
@@ -1460,7 +1510,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 4 Claude Opus 5.6" }
+          contains: { $.stdout_text: "▸ 4 Claude Opus 5.6" }
       - id: back
         do: zest.run
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Escape"] }
@@ -1471,7 +1521,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: no-copy
         do: zest.run
         wait: 500ms
@@ -1479,7 +1529,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n? API key" }
+          contains: { $.stdout_text: "\n› API key" }
           excludes: { $.stdout_text: ["? Model", "Claude Opus 5.6"] }
 
   - id: wl-17-narrow-welcome
@@ -1500,7 +1550,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ · Enter\n  › Anthropic\n    Google Gemini\n    Grok \(xAI\)\n    Ollama\n    OpenAI\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ · Enter\n  ▸ Anthropic\n    Google Gemini\n    Grok \(xAI\)\n    OpenAI\n.*' }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "18", "20"] }
@@ -1523,7 +1573,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["too narrow"] }
-          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    Google Gemini\n    Grok \(xAI\)\n    Ollama\n    OpenAI\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  ▸ Anthropic\n    Google Gemini\n    Grok \(xAI\)\n    OpenAI\n.*' }
 
   - id: wl-18-spending-limit-with-cents
     name: "with a spending limit of half a dollar in the config file, the welcome screen of a first run shows it as $0.50, as /settings does"
@@ -1551,7 +1601,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["  ▸ Anthropic\n    Google Gemini\n    Grok (xAI)\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
@@ -1562,14 +1612,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? API key"] }
+          contains: { $.stdout_text: ["› API key"] }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: ["type", "w18-${run.id}", "proctor-welcome-key-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: models
@@ -1578,7 +1627,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 4 Claude Opus 5.6"] }
+          contains: { $.stdout_text: ["▸ 4 Claude Opus 5.6"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
@@ -1589,7 +1638,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\n  Zest ", "› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings. New to Zest? Type /zest.\n  Zest ", "› Describe a task or hit / for commands\n"] }
 
   - id: wl-19-acp-setup-beside-a-wrong-key
     name: "zest acp setup saves the chosen model beside an explore.model that isn't a model of the provider, says that setup is done, then warns that something else in the config file is still wrong and names it, as zest config set does"
@@ -1615,7 +1664,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "› Anthropic"] }
+          contains: { $.stdout_text: ["? Provider", "▸ Anthropic"] }
       - id: keep-provider
         do: zest.run
         wait: 300ms
@@ -1628,10 +1677,9 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key" }
+          contains: { $.stdout_text: "› API key" }
       - id: keep-key
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "wl19-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1644,7 +1692,6 @@ scenarios:
           contains: { $.stdout_text: ["? Model", "Claude Opus 5.6"] }
       - id: other-model
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "wl19-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1667,3 +1714,266 @@ scenarios:
         with: { root: state, path: "keys/wl19-${run.id}/config.toml" }
         expect:
           contains: { $.text: ["model = \"gpt-6.2-sol\"", "id = \"claude-"] }
+
+  - id: wl-22-keeps-the-configured-model
+    name: "the welcome screen keeps a configured model.id that isn't on its short list when the provider it was configured for is chosen again, and offers it as the chosen model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/wl20-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-made-up\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/wl20-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-made-up\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/wl20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "wl20-${run.id}", "100", "30", "wl20-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "▸ Grok (xAI)\n"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "wl20-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Grok (xAI) API key"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "wl20-${run.id}", "proctor-grok-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl20-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ 1 grok-made-up", "Set in the config file", "Grok 4.7"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl20-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: config-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/wl20-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"grok\"", "id = \"grok-made-up\""]}}
+
+  - id: wl-21-long-list
+    name: "on the welcome screen, a list longer than the window moves with the chosen row, so the title, the question and that row stay on the screen, also after a resize and in the provider list of a very short window"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/wl21-${run.id}/config.toml", "schema_version = 1\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/wl21-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/wl21-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed-models
+        do: anthropic.respond
+        as: lists
+        with:
+          route: grok_models
+          answers:
+            - {"json": {"object": "list", "data": [{"id": "grok-x01", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x02", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x03", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x04", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x05", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x06", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x07", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x08", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x09", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x10", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x11", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x12", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x13", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x14", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x15", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x16", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x17", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x18", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x19", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x20", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x21", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x22", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x23", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x24", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x25", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x26", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x27", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x28", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x29", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}, {"id": "grok-x30", "context_length": 131072, "prompt_text_token_price": 10000, "completion_text_token_price": 20000}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "wl21-${run.id}", "100", "20", "wl21-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Provider", "  ▸ Anthropic\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ Grok (xAI)\n"]}}
+      - id: pick
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Grok (xAI) API key"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "wl21-${run.id}", "proctor-grok-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "✓ Provider Grok (xAI)\n", "? Model", "    1 Grok 4.3 ", "  ▸ 4 Grok 4.7 "]}, "excludes": {"$.stdout_text": ["grok-x30"]}}
+      - id: further
+        do: zest.run
+        with: {"command": "tmux", "args": ["repeat", "wl21-${run.id}", "15", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: followed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  ▸ 19 grok-x15\n"]}, "excludes": {"$.stdout_text": ["1 Grok 4.3 ", "grok-x30"]}}
+      - id: back-up
+        do: zest.run
+        with: {"command": "tmux", "args": ["repeat", "wl21-${run.id}", "19", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wrapped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  ▸ 34 grok-x30\n"]}, "excludes": {"$.stdout_text": ["1 Grok 4.3 "]}}
+      - id: narrow
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "wl21-${run.id}", "40", "20"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrowed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  ▸ 34 grok-x30\n", " more\n"]}, "excludes": {"$.stdout_text": ["1 Grok 4.3 "]}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ Provider Grok (xAI)\n", "› API key"]}}
+      - id: back-to-providers
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "▸ Grok (xAI)\n"]}}
+      - id: short
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "wl21-${run.id}", "100", "7"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shortened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Provider", "▸ Grok (xAI)\n"]}, "excludes": {"$.stdout_text": ["Anthropic\n"]}}
+      - id: tall
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "wl21-${run.id}", "100", "20"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: whole-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "    Anthropic\n", "▸ Grok (xAI)\n"]}}
+      - id: pick-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-asked-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ Provider Grok (xAI) (kept)\n", "› API key"]}}
+      - id: key-typed-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "wl21-${run.id}", "proctor-grok-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: keep-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Model", "  ▸ 4 Grok 4.7 "]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  ▸ 5 grok-x01\n"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "wl21-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["wl21-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/wl21-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"grok\"", "id = \"grok-x01\""]}}
+      - id: listed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_models"}}
+        expect: {"equal": {"$.count": 1}}

@@ -92,7 +92,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
 
   - id: s20-provider-error
-    name: a provider error before streaming ends the JSONL with one run_end of reason error naming the request ID, exit code 1, and no key in any record
+    name: a provider error before streaming ends the JSONL with one run_end of reason error that says what is wrong and leaves the request ID to the session file, exit code 1, and no key in any record
     steps:
       - id: answer
         do: anthropic.respond
@@ -116,11 +116,16 @@ scenarios:
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": error
             "$.stdout_json.records[-1].exit_code": 1
-          contains: { "$.stdout_json.records[-1].message": "req-401j-${run.id}" }
+          contains: { "$.stdout_json.records[-1].message": "the API refused the API key: invalid x-api-key" }
           count:
             $.stdout_json.records: { where: { type: run_end }, is: 1 }
           none: { $.stdout_json.types: [action_requested, assistant_text] }
-          excludes: { $.stdout_json.records: proctor-dummy-key-not-a-secret }
+          excludes: { $.stdout_json.records: [proctor-dummy-key-not-a-secret], $.stdout_text: "req-401j-" }
+        save: { sid401: "$.stdout_json.records[0].session_id" }
+      - id: session-file
+        do: files.read
+        with: { root: state, path: "sessions/${sid401}.jsonl" }
+        expect: { contains: { $.text: "\"request_id\":\"req-401j-${run.id}\"" }, excludes: { $.text: proctor-dummy-key-not-a-secret } }
       - id: sent-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -152,7 +157,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / "] }
+          contains: { $.stdout_text: ["one-${run.id}", "Allow? [Y]es once / "] }
       - id: ctrl-c
         do: zest.stdin
         on: tty
@@ -272,7 +277,7 @@ scenarios:
         do: zest.run
         with: { command: interactive, args: ["--output", "jsonl", "Never sent for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output works only with --print\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `--output` works only with `--print`\n" }
       - id: misspelled
         do: zest.run
         with: { command: interactive, args: ["--print", "--outptu=jsonl", "Never sent for ${run.id}"] }
@@ -283,7 +288,7 @@ scenarios:
         do: zest.run
         with: { command: interactive, args: ["--print", "--output=json", "Never sent for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output must be text or jsonl, got \"json\"\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `--output` must be text or jsonl, got \"json\"\n" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", text_contains: "${run.id}" }

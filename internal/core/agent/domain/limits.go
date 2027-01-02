@@ -2,14 +2,14 @@ package domain
 
 import (
 	"fmt"
-	"math"
+	"sync"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
 	wakeHeld         = "a watched background command has news, but no turn starts for it"
-	WakeNoLongerFits = wakeHeld + ": the conversation no longer fits the model's context window. /compact makes room, and the model then gets the news; /new starts a new session."
+	WakeNoLongerFits = wakeHeld + ": the conversation no longer fits the model's context window. `/compact` makes room, and the model then gets the news; `/new` starts a new session."
 	wakeNextTurn     = ". The next turn, such as the one your next message starts, brings the model the news."
 	WakeAfterStop    = wakeHeld + " now, because the last request didn't finish" + wakeNextTurn
 	WakeAfterOpening = wakeHeld + " now, because it came while the session you stopped was opening" + wakeNextTurn
@@ -17,12 +17,13 @@ const (
 )
 
 type Budget struct {
-	limits       Limits
-	turns        int
-	toolCalls    int
-	costMicroUSD int64
-	refusedCall  bool
-	repeated     bool
+	mu          sync.Mutex
+	limits      Limits
+	turns       int
+	toolCalls   int
+	spent       conversation.Spent
+	refusedCall bool
+	repeated    bool
 }
 
 func NewBudget(limits Limits) *Budget {
@@ -30,10 +31,18 @@ func NewBudget(limits Limits) *Budget {
 }
 
 func (b *Budget) UseLimits(limits Limits) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.limits = limits
 }
 
 func (b *Budget) BeforeRequest() LimitKind {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.requestHit()
+}
+
+func (b *Budget) requestHit() LimitKind {
 	if b.limits.MaxTurns > 0 && b.turns >= b.limits.MaxTurns {
 		return LimitTurns
 	}
@@ -41,6 +50,8 @@ func (b *Budget) BeforeRequest() LimitKind {
 }
 
 func (b *Budget) BeforeToolCall() LimitKind {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.toolCallsUsed() {
 		b.refusedCall = true
 		return LimitToolCalls
@@ -53,6 +64,8 @@ func (b *Budget) toolCallsUsed() bool {
 }
 
 func (b *Budget) StopForRepeats() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.repeated = true
 }
 
@@ -63,52 +76,73 @@ func (b *Budget) beforeWake() LimitKind {
 	if b.refusedCall && b.toolCallsUsed() {
 		return LimitToolCalls
 	}
-	return b.BeforeRequest()
+	return b.requestHit()
 }
 
 func (b *Budget) OverCost() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return b.costHit() != LimitNone
 }
 
 func (b *Budget) costHit() LimitKind {
-	if b.limits.MaxRunCostMicroUSD > 0 && b.costMicroUSD >= b.limits.MaxRunCostMicroUSD {
+	if b.limitsCost() && b.spent.MicroUSD >= b.limits.MaxRunCostMicroUSD {
 		return LimitCost
 	}
 	return LimitNone
 }
 
 func (b *Budget) CountReply() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.turns++
 }
 
 func (b *Budget) CountToolCall() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.toolCalls++
 }
 
-func (b *Budget) AddCost(microUSD int64) {
-	if microUSD <= 0 {
-		return
-	}
-	if b.costMicroUSD > math.MaxInt64-microUSD {
-		b.costMicroUSD = math.MaxInt64
-		return
-	}
-	b.costMicroUSD += microUSD
+func (b *Budget) AddCost(u conversation.Usage) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.spent = b.spent.Add(u.Spent())
 }
 
-func (b *Budget) CostMicroUSD() int64 {
-	return b.costMicroUSD
+func (b *Budget) Spent() conversation.Spent {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.spent
+}
+
+func (b *Budget) LimitsCost() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.limitsCost()
+}
+
+func (b *Budget) limitsCost() bool {
+	return b.limits.MaxRunCostMicroUSD > 0
 }
 
 func (b *Budget) CostLeft() int64 {
-	if b.limits.MaxRunCostMicroUSD <= 0 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.costLeft()
+}
+
+func (b *Budget) costLeft() int64 {
+	if !b.limitsCost() {
 		return 0
 	}
-	return max(b.limits.MaxRunCostMicroUSD-b.costMicroUSD, 1)
+	return max(b.limits.MaxRunCostMicroUSD-b.spent.MicroUSD, 1)
 }
 
 func (b *Budget) HelperLimits() Limits {
-	return Limits{MaxTurns: b.limits.MaxTurns, MaxToolCalls: b.limits.MaxToolCalls, MaxRunCostMicroUSD: b.CostLeft()}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return Limits{MaxTurns: b.limits.MaxTurns, MaxToolCalls: b.limits.MaxToolCalls, MaxRunCostMicroUSD: b.costLeft()}
 }
 
 func HelperLimitName(kind LimitKind, limits Limits) string {
@@ -124,6 +158,8 @@ func HelperLimitName(kind LimitKind, limits Limits) string {
 }
 
 func (b *Budget) Describe(kind LimitKind) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	switch kind {
 	case LimitTurns:
 		return fmt.Sprintf("the run stopped at its limit of model replies (%s = %d)", kind, b.limits.MaxTurns)
@@ -131,13 +167,31 @@ func (b *Budget) Describe(kind LimitKind) string {
 		return fmt.Sprintf("the run stopped at its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
 	case LimitCost:
 		return fmt.Sprintf("the run stopped at its spending limit (%s = %s); it has cost %s so far",
-			kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD), conversation.FormatDollars(b.costMicroUSD))
+			kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD), b.spent.Text(conversation.FormatDollars))
 	default:
 		return "the run stopped at a limit"
 	}
 }
 
 func (b *Budget) WakeRefusal() string {
+	why := b.used()
+	if why == "" {
+		return ""
+	}
+	return wakeHeld + ": since your last message, Zest has " + why + ". Your next message brings the model the news and starts a new count; `/shells` lists the commands."
+}
+
+func (b *Budget) ReportRefusal() string {
+	why := b.used()
+	if why == "" {
+		return ""
+	}
+	return ReportWaits + ": since your last message, Zest has " + why
+}
+
+func (b *Budget) used() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	var why string
 	switch kind := b.beforeWake(); kind {
 	case LimitNone:
@@ -151,14 +205,14 @@ func (b *Budget) WakeRefusal() string {
 	default:
 		why = fmt.Sprintf("reached its spending limit (%s = %s)", kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD))
 	}
-	return wakeHeld + ": since your last message, Zest has " + why + ". Your next message brings the model the news and starts a new count; /shells lists the commands."
+	return why
 }
 
-func CostAfter(separator string, microUSD int64) string {
-	if microUSD == 0 {
+func CostAfter(separator string, spent conversation.Spent) string {
+	if spent.MicroUSD == 0 {
 		return ""
 	}
-	return separator + FormatRoundedDollars(microUSD)
+	return separator + spent.Text(FormatRoundedDollars)
 }
 
 func FormatRoundedDollars(microUSD int64) string {

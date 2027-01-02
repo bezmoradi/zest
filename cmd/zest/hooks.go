@@ -23,19 +23,28 @@ import (
 
 func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
 	ws.DoorCommands = bash.NewDoorCommands(bashConfig(cfg, root, sh, sanitizer))
-	off := hooksOff()
-	for _, h := range cfg.User.Hooks {
-		if slices.Contains(off, h.Event) {
-			continue
-		}
-		ws.Hooks = append(ws.Hooks, agentdomain.Hook{Event: agentdomain.HookEvent(h.Event), Command: h.Command, Timeout: h.Timeout, Tools: h.Tools, Parallel: h.Parallel})
-	}
+	ws.Hooks = hooksInUse(cfg)
 	if len(ws.Hooks) == 0 {
 		return ws
 	}
 	ws.HookRunner = bash.NewHooks(bashConfig(cfg, root, sh, sanitizer))
 	ws.RootSpellings = rootSpellings(root, ws.Hooks)
 	return ws
+}
+
+func hooksInUse(cfg configs.Config) []agentdomain.Hook {
+	off := hooksOff()
+	var hooks []agentdomain.Hook
+	for _, h := range cfg.User.Hooks {
+		if !slices.Contains(off, h.Event) {
+			hooks = append(hooks, hookOf(h))
+		}
+	}
+	return hooks
+}
+
+func hookOf(h configs.Hook) agentdomain.Hook {
+	return agentdomain.Hook{Event: agentdomain.HookEvent(h.Event), Command: h.Command, Timeout: h.Timeout, Tools: h.Tools, Parallel: h.Parallel}
 }
 
 func hooksOff() []string {
@@ -102,9 +111,9 @@ func hookWarnings(cfg configs.Config, root string, inContainer bool, off []strin
 func brokenHookRemedy(cfg configs.Config, numbers []string) string {
 	path, remove := cfg.Paths.UserConfig(), configCommand(cfg, "remove")
 	if len(numbers) == 1 {
-		return fmt.Sprintf("correct hooks entry %s in %s, or remove it with %s hooks %s", numbers[0], path, remove, numbers[0])
+		return fmt.Sprintf("correct hooks entry %s in %s, or remove it with `%s hooks %s`", numbers[0], path, remove, numbers[0])
 	}
-	return fmt.Sprintf("correct hooks entries %s in %s, or remove them, the last one first, with %s hooks <number>", conversation.JoinAnd(numbers), path, remove)
+	return fmt.Sprintf("correct hooks entries %s in %s, or remove them, the last one first, with `%s hooks <number>`", conversation.JoinAnd(numbers), path, remove)
 }
 
 func hookConsequence(event string) string {

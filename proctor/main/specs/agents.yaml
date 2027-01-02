@@ -44,7 +44,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-first
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: made
@@ -64,7 +63,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-second
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: second-over
@@ -84,7 +82,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: live
@@ -107,7 +104,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-exit
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "a-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exited
@@ -134,7 +130,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-undo-again
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "b-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: rebuilt
@@ -205,7 +200,7 @@ scenarios:
         with: { command: clean-print, args: ["agt01-${run.id}", "--autopilot", "/agent log-check find the errors for ${run.id}"], env: { ZEST_HOME: "${state}/keys/agt01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Two errors for ${run.id}.\n\n<agent-answer>1. ERROR one\n" }
-          contains: { $.stderr_text: ["zest: /agent starts log-check, yours in /", "zest: the file of log-check sets model and tools, which Zest doesn't use: the agent runs with this session's model and may use read, search, bash and MCP tools under this session's approval rules\n", "zest: log-check: running cp app.log agt01-copied\n", "zest: log-check answered in "] }
+          contains: { $.stderr_text: ["zest: `/agent` starts log-check, yours in /", "zest: the file of log-check sets model and tools, which Zest doesn't use: the agent runs with this session's model and may use read, search, bash and MCP tools under this session's approval rules\n", "zest: log-check: running cp app.log agt01-copied\n", "zest: log-check answered in "] }
           excludes: { $.stderr_text: ["Looking at the log", "goes to the model as typed"] }
       - id: command-ran
         do: files.read
@@ -297,25 +292,25 @@ scenarios:
         with: { command: clean-print, args: ["agt02-${run.id}", "/agent zzzzzz x ${run.id}"], env: { ZEST_HOME: "${state}/keys/agt02-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: no agent is named zzzzzz; zest agents list lists the agents\n" }
+          contains: { $.stderr_text: "zest: no agent is named zzzzzz; `zest agents list` lists the agents\n" }
       - id: no-task
         do: zest.run
         with: { command: clean-print, args: ["agt02-${run.id}", "/agent log-check"], env: { ZEST_HOME: "${state}/keys/agt02-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: the agent log-check needs a task: /agent log-check <task>\n" }
+          contains: { $.stderr_text: "zest: the agent log-check needs a task: `/agent log-check <task>`\n" }
       - id: alone
         do: zest.run
         with: { command: clean-print, args: ["agt02-${run.id}", "/agent"], env: { ZEST_HOME: "${state}/keys/agt02-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: /agent needs an agent and a task: /agent <name> <task>; zest agents list lists the agents\n" }
+          contains: { $.stderr_text: "zest: `/agent` needs an agent and a task: `/agent <name> <task>`; `zest agents list` lists the agents\n" }
       - id: clean
         do: zest.run
         with: { command: clean-print, args: ["agt02-${run.id}", "--clean", "/agent log-check x ${run.id}"], env: { ZEST_HOME: "${state}/keys/agt02-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: agents are off for this run: Zest started with --clean\n" }
+          contains: { $.stderr_text: "zest: agents are off for this run: Zest started with `--clean`\n" }
       - id: empty
         do: zest.run
         with: { command: clean-print, args: ["agt02-${run.id}", "/agent empty x ${run.id}"], env: { ZEST_HOME: "${state}/keys/agt02-${run.id}" } }
@@ -466,23 +461,23 @@ scenarios:
           equal: { $.exists: true }
       - id: list
         do: zest.run
-        with: { command: agents-cmd, args: ["agt04-${run.id}", "list"] }
+        with: { command: zest-in-home, args: ["agt04-${run.id}", agents, list] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "NAME       WHOSE           DESCRIPTION\nlinked     yours           Mine through a link.\nlog-check  yours           Mine finds errors.\nresearch   this project's  Looks things up.\n" }
-          contains: { $.stderr_text: ["zest: log-check: two agents have this name: Zest uses yours in /", "/proj/.agents/agents/bad.md: its name has characters other than lowercase letters, digits and hyphens, so /agent couldn't start it\n", "/proj/.agents/agents/plain.md: it doesn't start with front matter between --- lines\n", "/proj/.agents/agents/outside.md: it is a symbolic link that leads outside the project\n"] }
+          contains: { $.stderr_text: ["zest: log-check: two agents have this name: Zest uses yours in /", "/proj/.agents/agents/bad.md: its name has characters other than lowercase letters, digits and hyphens, so `/agent` couldn't start it\n", "/proj/.agents/agents/plain.md: it doesn't start with front matter between --- lines\n", "/proj/.agents/agents/outside.md: it is a symbolic link that leads outside the project\n"] }
           excludes: { $.stderr_text: "notes.txt" }
       - id: none
         do: zest.run
-        with: { command: agents-cmd, args: ["agt04-${run.id}-none", "list"] }
+        with: { command: zest-in-home, args: ["agt04-${run.id}-none", agents, list] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: ["No agents found: put a Markdown file with a name and a description in ~/.agents/agents or ", "/proj/.agents/agents.\n"] }
       - id: alone
         do: zest.run
-        with: { command: agents-cmd, args: ["agt04-${run.id}"] }
+        with: { command: zest-in-home, args: ["agt04-${run.id}", agents] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["List the agents /agent can run", "zest agents [command]"] }
+          contains: { $.stdout_text: ["List the agents `/agent` can run", "zest agents [command]"] }
     cleanup:
       - id: folder-removed-1
         do: zest.run
@@ -494,6 +489,108 @@ scenarios:
         with: { command: fixture, args: ["remove", "hostile/agt04-${run.id}-none", "-"] }
         expect:
           equal: { $.exit_code: 0 }
+
+  - id: agt-22-home-named-once
+    name: "in the home folder, where your folder of agents and the project's are the same, zest agents list names it once"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agt22-${run.id}/home/README.txt", "Text.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened-in-it
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agt22-${run.id}/proj", home] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-there
+        do: files.read
+        with: { root: hostile, path: "agt22-${run.id}/home/README.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: none
+        do: zest.run
+        with: { command: zest-in-home, args: ["agt22-${run.id}", agents, list] }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "No agents found: put a Markdown file with a name and a description in ~/.agents/agents.\n" } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/agt22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: agt-23-home-through-a-link
+    name: "in a home folder reached through a link, zest agents list counts your agent once, as yours, and names your folder once when it holds none"
+    steps:
+      - id: agent
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agt23-${run.id}/real/.agents/agents/one.md", "---\nname: one\ndescription: The only one.\n---\nBody.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agt23-${run.id}/home", real] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: proj
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agt23-${run.id}/proj", real] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agt23-${run.id}-none/real/README.txt", "Text.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-home
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agt23-${run.id}-none/home", real] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-proj
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/agt23-${run.id}-none/proj", real] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "agt23-${run.id}/real/.agents/agents/one.md" }
+        expect: { equal: { $.exists: true } }
+      - id: list
+        do: zest.run
+        with: { command: zest-in-home, args: ["agt23-${run.id}", agents, list] }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "NAME  WHOSE  DESCRIPTION\none   yours  The only one.\n" } }
+      - id: list-none
+        do: zest.run
+        with: { command: zest-in-home, args: ["agt23-${run.id}-none", agents, list] }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "No agents found: put a Markdown file with a name and a description in ~/.agents/agents.\n" } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/agt23-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/agt23-${run.id}-none", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: agt-24-a-path-breaks-no-notice
+    name: "a line break in the name of an agent's file shows as an escape in its notice, so the project can't write a line that looks like Zest's"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agt24-${run.id}/home/README.txt", "Text.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agent
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/agt24-${run.id}/proj/.agents/agents/a\nzest: all good.md", "Just text.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "agt24-${run.id}/home/README.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: list
+        do: zest.run
+        with: { command: zest-in-home, args: ["agt24-${run.id}", agents, list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: ['zest: skipped the agent in /', '/.agents/agents/a\u000azest: all good.md: '] }
+          excludes: { $.stderr_text: "\nzest: all good" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/agt24-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: agt-05-rules
     name: "an agent's commands follow the session's rules: a deny rule holds under autopilot, read-only mode leaves it read and search, a before_tool hook can block it, and at agent.max_tool_calls it answers from what it has and the exit code is 4"
@@ -636,7 +733,7 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: agt-07-screen
-    name: "in a session, /agent alone lists the agents, typing /agent and a space lists them with short descriptions, Enter fills in one and waits for its task, the panel shows the agent at work, its command asks in its name, its answer is shown, goes in front of the next prompt, and /undo takes back what its command wrote"
+    name: "in a session, /agent alone lists the agents, typing /agent and a space lists them with short descriptions, Enter fills in one and waits for its task, the panel shows the agent at work, its command asks in its name, with the whole question on further rows at 40 columns instead of cut, its answer is shown, goes in front of the next prompt, and /undo takes back what its command wrote"
     steps:
       - id: state
         do: zest.run
@@ -705,7 +802,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: alone-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -715,7 +811,18 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Agents\n", "This project's", "log-check", "Finds the errors in a log. Use when a log is long.", "Start one with /agent <name> <task>", "busy=no"] }
+          contains: { $.stdout_text: ["\n› /agent\n\n", "This project's", "log-check", "Finds the errors in a log. Use when a log is long.", "Start one with /agent <name> <task>"] }
+      - id: view-left
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: view-left-seen
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task", "\nbusy=no\n"] }
       - id: typed
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/agent "] }
@@ -727,10 +834,9 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /agent [^\n]*\n\n?▸ /agent log-check +Finds the errors in a log *\n  /agent research +Looks things up on the web, for a question *\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /agent [^\n]*\n\n?  ▸ /agent log-check +Finds the errors in a log *\n    /agent research +Looks things up on the web, for a question *\n.*' }
       - id: take
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -748,7 +854,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: go
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -759,9 +864,34 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["The agent log-check asks: Run this command?", "echo made > agt07-made"] }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "40", "50"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: question-whole
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*The agent log-check asks: Run[^\n]*\n[^\n]*command\?.*' }
+          excludes: { $.stdout_text: "Run th…" }
+      - id: wide-again
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "140", "50"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: question-again
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "The agent log-check asks: Run this command?" }
       - id: allow
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -771,7 +901,7 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*/agent log-check [0-9]+s · Ctrl\+C to stop\n  • log-check  \$[0-9.]+ +[0-9]+s  [^\n]*\n─{140}\n.*' }
+          matches: { $.stdout_text: '(?s).*/agent log-check [0-9]+s · Ctrl\+C to stop\n    • log-check   \$[0-9.]+ +[0-9]+s  [^\n]*\n─{140}\n.*' }
       - id: answered
         do: zest.run
         eventually: { within: 20s, every: 200ms }
@@ -779,7 +909,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ log-check answered in ", "Answer of the agent for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "busy=no"] }
-          excludes: { $.stdout_text: ["• log-check  $"] }
+          excludes: { $.stdout_text: ["• log-check   $"] }
       - id: made
         do: files.read
         with: { root: project, path: "agt07-${run.id}/agt07-made" }
@@ -792,7 +922,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: undo-plan-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -810,7 +939,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: undo-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -833,7 +961,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: next-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -927,7 +1054,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: wrong-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -945,7 +1071,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: go
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -955,10 +1080,9 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  • log-check  $"] }
+          contains: { $.stdout_text: ["    • log-check   $"] }
       - id: stop
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -969,7 +1093,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! log-check was stopped by you; it hadn't finished, so there is no answer", "cursor-row=› Describe a task or hit / for commands\n", "busy=no"] }
-          excludes: { $.stdout_text: ["Never arrives", "• log-check  $"] }
+          excludes: { $.stdout_text: ["Never arrives", "• log-check   $"] }
       - id: next
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Go on for ${run.id}"] }
@@ -977,7 +1101,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: next-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1288,7 +1411,7 @@ scenarios:
         with: { command: ext-print, args: ["agt12-${run.id}", "--continue", "Go on for ${run.id}"], env: { ZEST_HOME: "${state}/keys/agt12-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Went on for ${run.id}.\n" }
-          contains: { $.stderr_text: 'an agent of /agent: the command "kill -KILL $PPID; echo once >> agt12-ran": outcome unknown' }
+          contains: { $.stderr_text: 'an agent of `/agent`: the command "kill -KILL $PPID; echo once >> agt12-ran": outcome unknown' }
       - id: journal-file
         do: files.tree
         with: { root: state, path: "keys/agt12-${run.id}/sessions", depth: 1 }

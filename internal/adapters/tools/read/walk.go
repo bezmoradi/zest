@@ -35,14 +35,20 @@ type searchRun struct {
 	query         permission.SearchQuery
 	re            *regexp.Regexp
 	whole         *regexp.Regexp
+	across        *acrossLines
 	prefilter     *prefilter
 	root          *os.Root
 	show          func(string) string
 	guarded       func(string) bool
 	guardedFolder func(fs.FileInfo) bool
 	base          string
+	userExcludes  string
+	tracked       func(root string) ([]string, error)
+	inIndex       map[string]bool
 	start         string
 	inside        bool
+	everyFile     bool
+	maxBytes      int64
 	keys          hide.Keys
 	found         func(string)
 	shown         []string
@@ -58,14 +64,18 @@ type searchRun struct {
 	linked        int
 	failed        int
 	unread        int
-	ignored       int
-	stopped       bool
-	cut           bool
-	full          atomic.Bool
-	closeFails    atomic.Int64
-	crash         atomic.Pointer[error]
-	jobs          chan *fileHit
-	pending       chan *fileHit
+	unfinished    int
+
+	needsCarriageReturn bool
+	ignored             int
+	stopped             bool
+	cut                 bool
+	shortened           bool
+	full                atomic.Bool
+	closeFails          atomic.Int64
+	crash               atomic.Pointer[error]
+	jobs                chan *fileHit
+	pending             chan *fileHit
 }
 
 type folder struct {
@@ -95,22 +105,24 @@ func (f *folder) release() {
 }
 
 type shownLine struct {
-	text string
-	path string
-	line int
-	part string
-	cut  bool
+	text      string
+	path      string
+	line      int
+	part      string
+	cut       bool
+	shortened bool
 }
 
 type fileHit struct {
-	folder  *folder
-	name    string
-	path    string
-	lines   []shownLine
-	bytes   int
-	matches int
-	skip    skipKind
-	done    chan struct{}
+	folder     *folder
+	name       string
+	path       string
+	lines      []shownLine
+	bytes      int
+	matches    int
+	unfinished bool
+	skip       skipKind
+	done       chan struct{}
 }
 
 type skipKind int
@@ -179,7 +191,10 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 }
 
 func (r *searchRun) startIgnores() *ignoreFrame {
-	frame := r.addIgnore(nil, r.root, ".", ignoreFile)
+	if r.everyFile {
+		return nil
+	}
+	frame := r.addIgnore(r.excludes(), r.root, ".", ignoreFile)
 	if r.start == "." {
 		return frame
 	}
@@ -189,6 +204,29 @@ func (r *searchRun) startIgnores() *ignoreFrame {
 		frame = r.addIgnore(frame, r.root, dir, path.Join(dir, ignoreFile))
 	}
 	return frame
+}
+
+func (r *searchRun) excludes() *ignoreFrame {
+	rules, failed := rulesAt(r.userExcludes, r.base)
+	r.failed += len(failed)
+	var frame *ignoreFrame
+	return frame.with(".", rules, false)
+}
+
+func (r *searchRun) isTracked(p string) bool {
+	if r.inIndex == nil {
+		r.inIndex = map[string]bool{}
+		names, err := r.tracked(r.base)
+		if err != nil {
+			r.failed++
+		}
+		for _, name := range names {
+			for ; name != "." && !r.inIndex[name]; name = path.Dir(name) {
+				r.inIndex[name] = true
+			}
+		}
+	}
+	return r.inIndex[p]
 }
 
 func (r *searchRun) addIgnore(frame *ignoreFrame, root *os.Root, dir, name string) *ignoreFrame {
@@ -237,9 +275,13 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 			return errWalkStopped
 		}
 		p := path.Join(rel, entry.Name())
+		within := ignores
 		if ignores.ignored(p, entry.IsDir()) {
-			r.ignored++
-			continue
+			if !r.isTracked(p) {
+				r.ignored++
+				continue
+			}
+			within = everythingIgnored
 		}
 		if !entry.IsDir() {
 			if err := r.visitFile(ctx, dir, entry.Name(), p, entry); err != nil {
@@ -250,7 +292,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 		if permission.SameName(entry.Name(), ".git") || r.guarded(p) {
 			continue
 		}
-		if err := r.walkFolder(ctx, dir, entry.Name(), p, ignores); err != nil {
+		if err := r.walkFolder(ctx, dir, entry.Name(), p, within); err != nil {
 			return err
 		}
 	}
@@ -337,6 +379,9 @@ func (r *searchRun) merge(ctx context.Context) {
 		case skippedLinked:
 			r.linked++
 		}
+		if hit.unfinished {
+			r.unfinished++
+		}
 		if hit.matches == 0 {
 			continue
 		}
@@ -381,7 +426,7 @@ func stopped(stop <-chan struct{}) bool {
 }
 
 func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
-	data, skip := load(hit.folder.root, hit.name, r.inside)
+	data, skip := load(hit.folder.root, hit.name, r.inside, r.maxBytes)
 	if skip == notSkipped && bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0 {
 		skip = skippedBinary
 	}
@@ -391,6 +436,10 @@ func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
 	}
 	data = bytes.TrimPrefix(data, []byte(execution.ByteOrderMark))
 	data = r.keys.Bytes(data)
+	if r.across != nil {
+		r.grepAcross(stop, hit, data)
+		return
+	}
 	if !r.prefilter.mayMatch(data) {
 		return
 	}
@@ -431,13 +480,21 @@ func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) 
 		return
 	}
 	hit.matches++
-	if r.full.Load() || len(hit.lines) == maxResults || hit.bytes > maxTextBytes {
+	if r.hasEnough(hit) {
 		return
 	}
 	part, cut := excerpt(text, loc[0], loc[1])
 	result := fmt.Sprintf("%s:%d: %s", shown, line, part)
-	hit.lines = append(hit.lines, shownLine{text: result, path: shown, line: line, part: part, cut: cut})
-	hit.bytes += len(result) + 1
+	hit.keep(shownLine{text: result, path: shown, line: line, part: part, cut: cut})
+}
+
+func (r *searchRun) hasEnough(hit *fileHit) bool {
+	return r.full.Load() || len(hit.lines) == maxResults || hit.bytes > maxTextBytes
+}
+
+func (h *fileHit) keep(line shownLine) {
+	h.lines = append(h.lines, line)
+	h.bytes += len(line.text) + 1
 }
 
 func (r *searchRun) setPattern(pattern string) error {
@@ -445,16 +502,18 @@ func (r *searchRun) setPattern(pattern string) error {
 	if err != nil {
 		return err
 	}
-	whole, err := wholeFilePattern(pattern)
+	tree, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil {
 		return err
 	}
-	filter, err := newPrefilter(pattern)
-	if err != nil {
+	r.re, r.prefilter = re, newPrefilter(tree)
+	if needsNewline(tree) {
+		r.needsCarriageReturn = needsCarriageReturn(tree)
+		r.across, err = newAcrossLines(pattern)
 		return err
 	}
-	r.re, r.whole, r.prefilter = re, whole, filter
-	return nil
+	r.whole, err = wholeFilePattern(pattern)
+	return err
 }
 
 func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
@@ -475,29 +534,6 @@ func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 		return nil, nil
 	}
 	return re, nil
-}
-
-func holdsNewline(pattern string) bool {
-	tree, err := syntax.Parse(pattern, syntax.Perl)
-	return err == nil && needsNewline(tree)
-}
-
-func needsNewline(tree *syntax.Regexp) bool {
-	switch tree.Op {
-	case syntax.OpLiteral:
-		return slices.Contains(tree.Rune, '\n')
-	case syntax.OpCharClass:
-		return len(tree.Rune) == 2 && tree.Rune[0] == '\n' && tree.Rune[1] == '\n'
-	case syntax.OpConcat:
-		return slices.ContainsFunc(tree.Sub, needsNewline)
-	case syntax.OpAlternate:
-		return !slices.ContainsFunc(tree.Sub, func(sub *syntax.Regexp) bool { return !needsNewline(sub) })
-	case syntax.OpCapture, syntax.OpPlus:
-		return needsNewline(tree.Sub[0])
-	case syntax.OpRepeat:
-		return tree.Min > 0 && needsNewline(tree.Sub[0])
-	}
-	return false
 }
 
 func withinLine(tree *syntax.Regexp) {
@@ -534,34 +570,34 @@ func anchoredToText(tree *syntax.Regexp) bool {
 	return tree.Op == syntax.OpBeginText || tree.Op == syntax.OpEndText || slices.ContainsFunc(tree.Sub, anchoredToText)
 }
 
-func load(root *os.Root, name string, inside bool) ([]byte, skipKind) {
+func load(root *os.Root, name string, inside bool, maxBytes int64) ([]byte, skipKind) {
 	f, err := root.OpenFile(name, openFlags, 0)
 	if err != nil {
 		return nil, skippedFailed
 	}
-	data, skip := readSearched(f, inside)
+	data, skip := readSearched(f, inside, maxBytes)
 	if err := f.Close(); err != nil {
 		return nil, skippedFailed
 	}
 	return data, skip
 }
 
-func readSearched(f *os.File, inside bool) ([]byte, skipKind) {
+func readSearched(f *os.File, inside bool, maxBytes int64) ([]byte, skipKind) {
 	info, err := f.Stat()
 	switch {
 	case err != nil || !info.Mode().IsRegular():
 		return nil, skippedFailed
 	case inside && hardLinked(info):
 		return nil, skippedLinked
-	case info.Size() > maxSearchedBytes:
+	case info.Size() > maxBytes:
 		return nil, skippedLarge
 	}
 	var buf bytes.Buffer
 	buf.Grow(int(info.Size()) + 1)
-	if _, err := buf.ReadFrom(io.LimitReader(f, maxSearchedBytes+1)); err != nil {
+	if _, err := buf.ReadFrom(io.LimitReader(f, maxBytes+1)); err != nil {
 		return nil, skippedFailed
 	}
-	if buf.Len() > maxSearchedBytes {
+	if int64(buf.Len()) > maxBytes {
 		return nil, skippedLarge
 	}
 	return buf.Bytes(), notSkipped

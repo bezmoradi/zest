@@ -81,7 +81,7 @@ type apiRequest struct {
 	ToolChoice      any        `json:"tool_choice,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens,omitzero"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
-	Include         []string   `json:"include"`
+	Include         []string   `json:"include,omitzero"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
 
@@ -89,9 +89,7 @@ type apiRequest struct {
 }
 
 type cacheFields struct {
-	SessionID      string        `json:"session_id,omitzero"`
 	PromptCacheKey string        `json:"prompt_cache_key,omitzero"`
-	Caching        string        `json:"caching,omitzero"`
 	CacheControl   *cacheControl `json:"cache_control,omitzero"`
 }
 
@@ -138,16 +136,39 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	effort := opts.effort
+	return opts.format.body(s, req, opts)
+}
+
+func (o bodyOptions) levelNow(req domain.Request) (string, error) {
+	effort := o.effort
 	switch {
 	case req.Effort == (domain.Effort{}):
-	case opts.features[featureEffort]:
-		effort, opts.effortChanges = domain.NamedEffort(req.Effort.Top, ""), domain.EffortChanges(req.Messages, defaultEffort)
+	case o.features[featureEffort]:
+		effort = domain.NamedEffort(req.Effort.Top, "")
 	default:
 		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
 	}
-	if problem := domain.EffortProblem(req.Model, effort, opts.facts.efforts); problem != "" {
-		return nil, errors.New(problem)
+	if problem := domain.EffortProblem(req.Model, effort, o.facts.efforts); problem != "" {
+		return "", errors.New(problem)
+	}
+	return effort, nil
+}
+
+func schemaOf(spec domain.ToolSpec) (jsontext.Value, error) {
+	schema := jsontext.Value(spec.InputSchema)
+	if !schema.IsValid() || schema.Kind() != '{' {
+		return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
+	}
+	return schema, nil
+}
+
+func (f responsesFormat) body(s *Service, req domain.Request, opts bodyOptions) ([]byte, error) {
+	effort, err := opts.levelNow(req)
+	if err != nil {
+		return nil, err
+	}
+	if opts.features[featureEffort] && req.Effort != (domain.Effort{}) {
+		opts.effortChanges = domain.EffortChanges(req.Messages, defaultEffort)
 	}
 	system := req.System
 	if s.systemInstructions {
@@ -156,9 +177,6 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	input, err := s.convert(req.Model, system, req.Messages, opts)
 	if err != nil {
 		return nil, err
-	}
-	for _, message := range opts.extra {
-		input = append(input, message)
 	}
 	body := apiRequest{
 		Model:           req.Model,
@@ -173,16 +191,22 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	if s.cacheFields != nil {
 		body.cacheFields = s.cacheFields(req.Model, conversationKey(req.Trace))
 	}
-	if effort != "" {
+	if s.ownServer {
+		body.cacheFields = body.usable(opts.features)
+		if !opts.features[featureInclude] {
+			body.Include = nil
+		}
+	}
+	if effort != "" && (!s.ownServer || opts.features[featureReasoning]) {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
 	noToolUse := req.NoToolUse || opts.summarize
-	if len(req.Tools) > 0 && (!noToolUse || !s.noToolChoice) {
-		body.Tools = make([]any, 0, len(req.Tools)+1)
-		for _, spec := range req.Tools {
-			schema := jsontext.Value(spec.InputSchema)
-			if !schema.IsValid() || schema.Kind() != '{' {
-				return nil, fmt.Errorf("tool %q: the input schema is not a JSON object", spec.Name)
+	if tools := req.ToolsNow(); len(tools) > 0 && (!noToolUse || !s.noToolChoice) {
+		body.Tools = make([]any, 0, len(tools)+1)
+		for _, spec := range tools {
+			schema, err := schemaOf(spec)
+			if err != nil {
+				return nil, err
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
@@ -190,17 +214,27 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 			body.Tools = []any{toolNamespace{Type: "namespace", Name: s.namespace, Description: "Zest's tools", Tools: body.Tools}}
 		}
 		restricts := opts.features[featureAllowedTools]
-		if s.searchTool != "" && opts.facts.search && !opts.noSearch && (req.WebNow() || (restricts && req.WebAtStart())) {
+		if s.searchTool != "" && !opts.noSearch && (req.WebNow() || (restricts && req.WebAtStart())) {
 			body.Tools = append(body.Tools, webSearchTool{Type: s.searchTool})
 		}
 		switch {
 		case noToolUse:
 			body.ToolChoice = "none"
 		case restricts && req.WebAtStart() && !req.WebNow():
-			body.ToolChoice = withoutWeb(req.Tools)
+			body.ToolChoice = withoutWeb(tools)
 		}
 	}
 	return json.Marshal(body)
+}
+
+func (c cacheFields) usable(features map[string]bool) cacheFields {
+	if !features[featureCacheKey] {
+		c.PromptCacheKey = ""
+	}
+	if !features[featureCacheMark] {
+		c.CacheControl = nil
+	}
+	return c
 }
 
 func conversationKey(trace domain.TraceScope) string {
@@ -226,6 +260,10 @@ func systemContent(system string, opts bodyOptions) any {
 	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
 }
 
+func (responsesFormat) added(s *Service, model string, messages []domain.Message, opts bodyOptions) (any, error) {
+	return s.convert(model, "", messages, opts)
+}
+
 func (s *Service) convert(model, system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
 	start, summary := wire.LastSummary(messages, s.Name)
 	messages = messages[start:]
@@ -234,7 +272,7 @@ func (s *Service) convert(model, system string, messages []domain.Message, opts 
 		out = append(out, inputMessage{Role: "developer", Content: systemContent(system, opts)})
 	}
 	if summary != "" {
-		out = append(out, inputMessage{Role: "user", Content: summary})
+		out = append(out, inputMessage{Role: roleUser, Content: summary})
 	}
 	for i, m := range messages {
 		switch m.Role {
@@ -252,6 +290,9 @@ func (s *Service) convert(model, system string, messages []domain.Message, opts 
 		default:
 			return nil, fmt.Errorf("a message has an unknown role %d", m.Role)
 		}
+	}
+	for _, text := range opts.extra {
+		out = append(out, inputMessage{Role: roleUser, Content: text})
 	}
 	return out, nil
 }
@@ -275,11 +316,7 @@ func userMessages(m domain.Message, facts Model) ([]any, error) {
 			}
 			parts = append(parts, part)
 		case domain.BlockToolResult:
-			content := b.ToolResult.Content
-			if b.ToolResult.IsError {
-				content = toolErrorLead + content
-			}
-			out = append(out, functionOutput{Type: "function_call_output", CallID: b.ToolResult.CallID, Output: content})
+			out = append(out, functionOutput{Type: "function_call_output", CallID: b.ToolResult.CallID, Output: resultText(b.ToolResult)})
 			for _, img := range b.ToolResult.Images {
 				label := contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}
 				if !facts.vision {
@@ -299,12 +336,19 @@ func userMessages(m domain.Message, facts Model) ([]any, error) {
 		}
 	}
 	if len(toolImages) > 0 {
-		out = append(out, inputMessage{Role: "user", Content: append([]contentPart{{Type: "input_text", Text: toolImagesLead}}, toolImages...)})
+		out = append(out, inputMessage{Role: roleUser, Content: append([]contentPart{{Type: "input_text", Text: toolImagesLead}}, toolImages...)})
 	}
 	if len(parts) > 0 {
-		out = append(out, inputMessage{Role: "user", Content: userContent(parts)})
+		out = append(out, inputMessage{Role: roleUser, Content: userContent(parts)})
 	}
 	return out, nil
+}
+
+func resultText(result domain.ToolResult) string {
+	if result.IsError {
+		return toolErrorLead + result.Content
+	}
+	return result.Content
 }
 
 func userContent(parts []contentPart) any {
@@ -315,14 +359,22 @@ func userContent(parts []contentPart) any {
 }
 
 func imagePart(img domain.Image, noGIF bool) (contentPart, error) {
+	url, err := imageURL(img, noGIF)
+	if err != nil {
+		return contentPart{}, err
+	}
+	return contentPart{Type: "input_image", Detail: "auto", ImageURL: url}, nil
+}
+
+func imageURL(img domain.Image, noGIF bool) (string, error) {
 	if noGIF {
 		still, err := wire.WithoutGIF(img)
 		if err != nil {
-			return contentPart{}, err
+			return "", err
 		}
 		img = still
 	}
-	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}, nil
+	return "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data), nil
 }
 
 func saysNothing(b domain.Block) bool {
@@ -339,15 +391,16 @@ func (s *Service) appendAssistant(out []any, model string, m domain.Message) []a
 		blocks = blocks[:len(blocks)-1]
 	}
 	for _, b := range blocks {
-		if b.Provider.Provider == s.blockOrigin() && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
+		unread := s.ownServer && b.Kind == domain.BlockToolCall && !wire.ReadableInput(b.ToolCall.Input)
+		if !unread && b.Provider.Provider == s.blockOrigin() && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
 		}
 		switch b.Kind {
 		case domain.BlockText:
-			out = append(out, inputMessage{Role: "assistant", Content: b.Text})
+			out = append(out, inputMessage{Role: roleAssistant, Content: b.Text})
 		case domain.BlockToolCall:
-			out = append(out, functionCall{Type: "function_call", CallID: b.ToolCall.ID, Namespace: s.namespace, Name: b.ToolCall.Name, Arguments: string(b.ToolCall.Input)})
+			out = append(out, functionCall{Type: "function_call", CallID: b.ToolCall.ID, Namespace: s.namespace, Name: b.ToolCall.Name, Arguments: string(wire.CallInput(b.ToolCall.Input))})
 		}
 	}
 	return out

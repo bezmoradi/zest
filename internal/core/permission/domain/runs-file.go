@@ -13,6 +13,7 @@ const (
 	runsFileOne       = " runs this file without asking"
 	runsFileMany      = " run this file without asking"
 	packageRunCommand = "run"
+	runsUnread        = "Zest can't list the project folder, so it can't tell whether an allowlisted command runs this file: %v"
 )
 
 var (
@@ -84,6 +85,10 @@ func (e Entry) command() string {
 		return e.PrefixMeans()
 	}
 	return strings.Join(e.Words, " ")
+}
+
+func RunsUnread(err error) string {
+	return fmt.Sprintf(runsUnread, err)
 }
 
 func RunFile(entries []Entry) string {

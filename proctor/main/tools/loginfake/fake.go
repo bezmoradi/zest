@@ -26,10 +26,8 @@ const (
 	maxBody = 8 << 20
 
 	mostSearchRefusals = 10
-	keyPath            = "/openrouter/v1/auth/keys"
 	accessStart        = "proctor-plan-access-"
 	refreshStart       = "proctor-plan-refresh-"
-	keyStart           = "proctor-openrouter-login-key-"
 	dynamic            = "dynamic_agent_client"
 	planScope          = "chatgpt.tokens.use.direct"
 	tokenPath          = "/api/accounts/oauth/token"
@@ -85,8 +83,6 @@ func newFake(origin string, upstream *url.URL, log *os.File) (*fake, error) {
 
 func (f *fake) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /auth", f.keyPage)
-	mux.HandleFunc("POST "+keyPath, f.keyExchange)
 	mux.HandleFunc("GET /.well-known/openid-configuration", f.discovery)
 	mux.HandleFunc("GET "+jwksPath, f.keys)
 	mux.HandleFunc("GET /api/accounts/authorize", f.authorize)
@@ -182,56 +178,6 @@ func (f *fake) refuseWithoutState(callback string) {
 			fmt.Fprintf(os.Stderr, "zest-login-fake: %v\n", err)
 		}
 		f.note("refused without a state", map[string]string{"status": status})
-	}
-}
-
-func (f *fake) keyPage(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	q := r.URL.Query()
-	callback := q.Get("callback_url")
-	f.note("key page", map[string]string{"callback": yes(callback != ""), "label": q.Get("key_label"), "method": q.Get("code_challenge_method"), "state": yes(q.Get("state") != "")})
-	f.refuseWithoutState(callback)
-	f.issued++
-	code := fmt.Sprintf("proctor-key-code-%d", f.issued)
-	f.codes[code] = grant{challenge: q.Get("code_challenge")}
-	switch {
-	case callback == "":
-		say(w, "your code: "+code+"\n")
-	case f.failing("denied"):
-		back(w, r, callback, url.Values{"error": {"access_denied"}, "error_description": {"The user said no"}, "state": {q.Get("state")}})
-	case f.failing("wrong-state"):
-		back(w, r, callback, url.Values{"code": {code}, "state": {"another"}})
-	default:
-		back(w, r, callback, url.Values{"code": {code}, "state": {q.Get("state")}})
-	}
-}
-
-func (f *fake) keyExchange(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var body struct {
-		Code     string `json:"code"`
-		Verifier string `json:"code_verifier"`
-		Method   string `json:"code_challenge_method"`
-	}
-	err := json.UnmarshalRead(io.LimitReader(r.Body, maxBody), &body)
-	known, found := f.codes[body.Code]
-	delete(f.codes, body.Code)
-	ok := err == nil && found && body.Method == "S256" && proven(known.challenge, body.Verifier)
-	f.note("key exchange", map[string]string{"proven": yes(ok)})
-	if f.silent("exchange-silent", r) {
-		return
-	}
-	switch {
-	case !ok || f.failing("exchange-refused"):
-		answer(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": 403, "message": "Invalid code or code_verifier"}})
-	case f.failing("exchange-repeats"):
-		answer(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": 403, "message": "code used: " + body.Code + " " + body.Verifier}})
-	case f.failing("exchange-empty"):
-		answer(w, http.StatusOK, map[string]any{})
-	default:
-		answer(w, http.StatusOK, map[string]any{"key": keyStart + "1"})
 	}
 }
 

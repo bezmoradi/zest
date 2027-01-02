@@ -66,7 +66,7 @@ type editorServer struct {
 
 var _ ports.Tool = (*Tool)(nil)
 
-func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
+func newTool(cfg Config, server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	name, problem := ToolName(server.Name, t.Name)
 	if problem != "" {
 		return nil, problem
@@ -106,7 +106,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 		server: server,
 		remote: t.Name,
 		link:   l,
-		cfg:    c.cfg,
+		cfg:    cfg,
 		spec: conversation.ToolSpec{
 			Name:        name,
 			Description: fmt.Sprintf("Tool %s of the MCP server %s, which the user set up. %s", t.Name, server.Name, description),
@@ -190,7 +190,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint, FromEditor: t.server.Editor},
 	}
 	if t.link.broken.Load() {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: notSentPrefix + t.notSent(), Reason: t.notSent(), Action: action}
+		return domain.PreparedCall{}, &domain.RejectedError{Text: notSentPrefix + t.notSent(), Reason: t.notSent(), Action: action, Lasting: true}
 	}
 	return domain.PreparedCall{CallID: callID, Tool: t.name, Action: action}, nil
 }
@@ -319,11 +319,7 @@ func (t *Tool) whyBroken(otherwise string) string {
 }
 
 func (t *Tool) notSent() string {
-	off := t.cfg.OffFor()
-	if t.cfg.Life == LifeOfZest {
-		off += ", which /new doesn't do"
-	}
-	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, off)
+	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, t.cfg.OffFor())
 }
 
 func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBlock {

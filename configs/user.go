@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -39,65 +41,93 @@ const (
 	MaxOutputBytes     = 1 << 20
 	MaxRetentionDays   = 100_000
 	MinWatchSeconds    = 10
-	MaxReadLines       = 100_000
+	MaxReadLines       = 8192
 	MaxReadLineChars   = 65_536
-	MaxPasteChipLines  = 10_000
+	MaxPasteChipLines  = 1000
 	MaxPasteChipChars  = 1_000_000
 	MaxPromptHistory   = 100_000
 	MaxResumedMessages = 1000
+	MaxResumedLines    = 1000
+	MaxMostUsed        = 10
+	MinInstructions    = 1024
+	MaxInstructions    = 256 * 1024
 	maxExecutableBytes = 4096
 	maxImageBytes      = 512
 )
 
 type User struct {
-	Allow               []permission.Entry
-	Deny                []permission.Entry
-	Ask                 []permission.Entry
-	CompactAtTokens     int
-	Theme               string
-	Notify              string
-	Verbosity           string
-	ContextUsage        string
-	Suggestions         *bool
-	HighlightCode       *bool
-	PasteChipLines      int
-	PasteChipChars      int
-	PromptHistory       *int
-	ResumedMessages     *int
-	CommandsKey         string
-	ReadMaxLines        int
-	ReadMaxLineChars    int
-	WatchNotice         time.Duration
-	WatchRepeat         time.Duration
-	SettingsScope       string
-	Found               bool
-	Model               string
-	ExploreModel        string
-	MaxOutputTokens     int
-	Provider            string
-	Providers           map[string]map[string]any
-	MaxTurns            int
-	MaxToolCalls        int
-	MaxRunCostMicroUSD  *int64
-	Builder             *bool
-	Autopilot           *bool
-	ReadOnly            *bool
-	Shell               string
-	ShellRunner         string
-	ShellTimeout        time.Duration
-	MaxOutputBytes      int
-	Compaction          string
-	RetentionDays       int
-	IsolateImage        string
-	UpdatesCheck        *bool
-	Web                 *bool
-	Tools               []Tool
-	Hooks               []Hook
-	Extensions          []Extension
-	MCPServers          []MCPServer
-	AllowMCPTools       []permission.MCPAllowEntry
-	AllowExtensionTools []permission.ExtensionAllowEntry
-	Telemetry           Telemetry
+	Allow                []permission.Entry
+	Deny                 []permission.Entry
+	Ask                  []permission.Entry
+	CompactAtTokens      int
+	Theme                string
+	Notify               string
+	Verbosity            string
+	ContextUsage         string
+	ModesPlace           string
+	Suggestions          *bool
+	HighlightCode        *bool
+	PasteChipLines       int
+	PasteChipChars       int
+	PromptHistory        *int
+	ResumedMessages      *int
+	ResumedLines         *int
+	MostUsed             *int
+	Undo                 *bool
+	InstructionsMaxBytes int
+	CommandsKey          string
+	Keys                 any
+	ReadMaxLines         int
+	ReadMaxLineChars     int
+	WatchNotice          time.Duration
+	WatchRepeat          time.Duration
+	SettingsScope        string
+	Found                bool
+	Model                string
+	ExploreModel         string
+	BuilderModel         string
+	MaxOutputTokens      int
+	Provider             string
+	Providers            map[string]map[string]any
+	MaxTurns             int
+	MaxToolCalls         int
+	MaxRunCostMicroUSD   *int64
+	Builder              *bool
+	Autopilot            *bool
+	ReadOnly             *bool
+	Shell                string
+	ShellRunner          string
+	ShellTimeout         time.Duration
+	MaxOutputBytes       int
+	Compaction           string
+	RetentionDays        int
+	IsolateImage         string
+	UpdatesCheck         *bool
+	Web                  *bool
+	Tools                []Tool
+	Hooks                []Hook
+	Items                []Item
+	Extensions           []Extension
+	MCPServers           []MCPServer
+	AllowMCPTools        []permission.MCPAllowEntry
+	AllowExtensionTools  []permission.ExtensionAllowEntry
+	Telemetry            Telemetry
+
+	named map[string]bool
+}
+
+func (u User) Names(key string) bool { return u.named[key] }
+
+func namedKeys(prefix string, table map[string]any) map[string]bool {
+	named := map[string]bool{}
+	for name, value := range table {
+		if inner, ok := value.(map[string]any); ok {
+			maps.Copy(named, namedKeys(prefix+name+".", inner))
+			continue
+		}
+		named[prefix+name] = true
+	}
+	return named
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -112,6 +142,10 @@ func (u User) Asklist() permission.Asklist {
 	return permission.Asklist{Entries: append([]permission.Entry(nil), u.Ask...)}
 }
 
+func unsetUser() User {
+	return User{Ask: permission.StartingAsklist()}
+}
+
 func (p Paths) UserConfig() string {
 	if p.File != "" {
 		return p.File
@@ -122,7 +156,11 @@ func (p Paths) UserConfig() string {
 type UserConfigError struct {
 	Path    string
 	Problem string
+	key     string
+	own     []string
 }
+
+func (e *UserConfigError) OwnWords() []string { return e.own }
 
 func (e *UserConfigError) Error() string {
 	return fmt.Sprintf("config %s: %s", e.Path, e.Problem)
@@ -137,7 +175,8 @@ func (e *EnvironmentError) Error() string {
 }
 
 func userError(path, format string, args ...any) error {
-	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
+	problem := conversation.OwnErrorf(format, args...)
+	return &UserConfigError{Path: path, Problem: problem.Error(), own: problem.OwnWords()}
 }
 
 func LoadUser(path string) (User, error) {
@@ -151,9 +190,9 @@ func loadUserFile(path string, required bool) (User, error) {
 			return User{}, userError(path, "%v", broken)
 		}
 		if required {
-			return User{}, userError(path, "there is no such file (given with --config)")
+			return User{}, userError(path, "there is no such file (given with `--config`)")
 		}
-		return User{}, nil
+		return unsetUser(), nil
 	}
 	if err != nil {
 		return User{}, userError(path, "%v", err)
@@ -200,8 +239,10 @@ func brokenLink(path string) error {
 	return fmt.Errorf("%s is a link to %s, which doesn't exist; bring that back, or delete the link to use the defaults", subject, target)
 }
 
+var errNotRegular = errors.New("not a regular file")
+
 func readUserFile(path string) (_ []byte, err error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +256,7 @@ func readUserFile(path string) (_ []byte, err error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("not a regular file")
+		return nil, errNotRegular
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxUserFileBytes+1))
 	if err != nil {
@@ -259,8 +300,9 @@ type userDecoder struct {
 }
 
 func validateUser(path string, doc map[string]any) (User, error) {
-	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry", "extensions"); err != nil {
+	d := &userDecoder{path: path, user: unsetUser()}
+	d.user.named = namedKeys("", doc)
+	if err := d.keys("", doc, "schema_version", "model", "explore", "builder", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "instructions", "undo", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry", "extensions"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -270,7 +312,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry, d.extensions} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.builder, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.instructions, d.undo, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry, d.extensions} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -423,20 +465,47 @@ func (d *userDecoder) model(doc map[string]any) error {
 	return nil
 }
 
-func (d *userDecoder) explore(doc map[string]any) error {
-	t, err := d.table(doc, "explore", "model")
+func (d *userDecoder) explore(doc map[string]any) (err error) {
+	d.user.ExploreModel, err = d.helperModel(doc, "explore")
+	return err
+}
+
+func (d *userDecoder) builder(doc map[string]any) (err error) {
+	d.user.BuilderModel, err = d.helperModel(doc, "builder")
+	return err
+}
+
+func (d *userDecoder) helperModel(doc map[string]any, table string) (string, error) {
+	t, err := d.table(doc, table, "model")
 	if err != nil || t == nil {
-		return err
+		return "", err
 	}
 	id, ok, err := d.text(t, "model")
 	if err != nil || !ok {
-		return prefixed(err, "explore.")
+		return "", prefixed(err, table+".")
 	}
 	if problem := conversation.ModelProblem(id); problem != "" {
-		return d.err("explore.model %s, got %q", problem, id)
+		return "", d.err("%s.model %s, got %q", table, problem, id)
 	}
-	d.user.ExploreModel = id
-	return nil
+	return id, nil
+}
+
+func (d *userDecoder) instructions(doc map[string]any) error {
+	t, err := d.table(doc, "instructions", "max_bytes")
+	if err != nil || t == nil {
+		return err
+	}
+	d.user.InstructionsMaxBytes, err = d.whole(t, "max_bytes", MinInstructions, MaxInstructions, "bytes")
+	return prefixed(err, "instructions.")
+}
+
+func (d *userDecoder) undo(doc map[string]any) error {
+	t, err := d.table(doc, "undo", "enabled")
+	if err != nil || t == nil {
+		return err
+	}
+	d.user.Undo, err = d.flag(t, "enabled")
+	return prefixed(err, "undo.")
 }
 
 func (d *userDecoder) provider(doc map[string]any) error {
@@ -648,7 +717,9 @@ func (d *userDecoder) permissions(doc map[string]any) error {
 	if d.user.Deny, err = d.permissionEntries(t, "deny"); err != nil {
 		return err
 	}
-	d.user.Ask, err = d.permissionEntries(t, "ask")
+	if d.user.Names(askKey) {
+		d.user.Ask, err = d.permissionEntries(t, "ask")
+	}
 	return err
 }
 
@@ -707,13 +778,17 @@ func (d *userDecoder) web(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages", "commands_key")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "modes_place", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages", "resumed_lines", "most_used", "commands_key", "keys", "items")
 	if err != nil || t == nil {
 		return err
 	}
 	if err := d.uiDisplay(t); err != nil {
 		return prefixed(err, "ui.")
 	}
+	if err := d.items(t); err != nil {
+		return err
+	}
+	d.user.Keys = t["keys"]
 	if d.user.Notify, err = d.choice(t, "notify", keyChoices["ui.notify"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
@@ -740,6 +815,9 @@ func (d *userDecoder) uiDisplay(t map[string]any) error {
 	if d.user.ContextUsage, err = d.choice(t, "context_usage", keyChoices["ui.context_usage"]...); err != nil {
 		return err
 	}
+	if d.user.ModesPlace, err = d.choice(t, "modes_place", keyChoices["ui.modes_place"]...); err != nil {
+		return err
+	}
 	if d.user.Suggestions, err = d.flag(t, "suggestions"); err != nil {
 		return err
 	}
@@ -756,6 +834,12 @@ func (d *userDecoder) uiDisplay(t map[string]any) error {
 		return err
 	}
 	if d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown"); err != nil {
+		return err
+	}
+	if d.user.ResumedLines, err = d.count(t, "resumed_lines", MaxResumedLines, "lines", "every line"); err != nil {
+		return err
+	}
+	if d.user.MostUsed, err = d.count(t, "most_used", MaxMostUsed, "commands", "none"); err != nil {
 		return err
 	}
 	d.user.CommandsKey, _, err = d.text(t, "commands_key")
@@ -778,7 +862,7 @@ func ValidThemeName(name string) bool {
 
 func prefixed(err error, prefix string) error {
 	if userErr, ok := errors.AsType[*UserConfigError](err); ok {
-		return &UserConfigError{Path: userErr.Path, Problem: prefix + userErr.Problem}
+		return &UserConfigError{Path: userErr.Path, Problem: prefix + userErr.Problem, own: userErr.own}
 	}
 	return err
 }

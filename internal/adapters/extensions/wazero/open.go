@@ -63,14 +63,14 @@ func readModule(path string) (_ moduleFile, err error) {
 		return moduleFile{}, refuse("module %s is in a folder its group can write to, whose other members could replace it; run chmod g-w on the folder", path)
 	}
 	if info.Size() > maxModuleBytes {
-		return moduleFile{}, refuse("module %s is larger than 16 MiB, the most ABI 1 allows", path)
+		return moduleFile{}, refuse("module %s is larger than %d MiB, the most ABI 1 allows", path, maxModuleBytes>>20)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxModuleBytes+1))
 	if err != nil {
 		return moduleFile{}, fmt.Errorf("reading %s: %w", path, err)
 	}
 	if len(data) > maxModuleBytes {
-		return moduleFile{}, refuse("module %s is larger than 16 MiB, the most ABI 1 allows", path)
+		return moduleFile{}, refuse("module %s is larger than %d MiB, the most ABI 1 allows", path, maxModuleBytes>>20)
 	}
 	return moduleFile{data: data, modTime: info.ModTime()}, nil
 }

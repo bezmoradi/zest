@@ -15,20 +15,22 @@ import (
 )
 
 var recordedKinds = map[string]permission.ActionKind{
-	session.ActionCommand:     permission.ActionCommand,
-	session.ActionEdit:        permission.ActionEdit,
-	session.ActionSkill:       permission.ActionSkill,
-	session.ActionMCP:         permission.ActionMCP,
-	session.ActionRead:        permission.ActionRead,
-	session.ActionSearch:      permission.ActionSearch,
-	session.ActionExplore:     permission.ActionExplore,
-	session.ActionShell:       permission.ActionShell,
-	session.ActionNotes:       permission.ActionNotes,
-	session.ActionToolbox:     permission.ActionToolbox,
-	session.ActionBuild:       permission.ActionBuild,
-	session.ActionBuildDiff:   permission.ActionBuildDiff,
-	session.ActionBuildReport: permission.ActionBuildReport,
-	session.ActionExtension:   permission.ActionExtension,
+	session.ActionCommand:      permission.ActionCommand,
+	session.ActionEdit:         permission.ActionEdit,
+	session.ActionSkill:        permission.ActionSkill,
+	session.ActionMCP:          permission.ActionMCP,
+	session.ActionRead:         permission.ActionRead,
+	session.ActionSearch:       permission.ActionSearch,
+	session.ActionExplore:      permission.ActionExplore,
+	session.ActionShell:        permission.ActionShell,
+	session.ActionNotes:        permission.ActionNotes,
+	session.ActionToolbox:      permission.ActionToolbox,
+	session.ActionBuild:        permission.ActionBuild,
+	session.ActionBuildDiff:    permission.ActionBuildDiff,
+	session.ActionBuildMessage: permission.ActionBuildMessage,
+	session.ActionBuildReport:  permission.ActionBuildReport,
+	session.ActionExtension:    permission.ActionExtension,
+	session.ActionQuestion:     permission.ActionQuestion,
 }
 
 var recordedLocations = map[string]permission.Location{
@@ -51,6 +53,7 @@ func recordedAction(a session.Action) permission.Action {
 		Read:       permission.FileRead{Path: a.Path, Shown: a.Path, Location: recordedLocations[a.Location], Offset: a.Offset, Limit: a.Limit},
 		Search:     permission.SearchQuery{Pattern: a.Pattern, Name: a.Name},
 		Question:   a.Question,
+		Choices:    recordedChoices(a.Choices),
 		Helper:     a.Helper,
 		HelperOp:   recordedHelperOps[a.Operation],
 		Toolbox:    permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Page: a.Offset},
@@ -59,6 +62,14 @@ func recordedAction(a session.Action) permission.Action {
 		Fresh:      a.Fresh,
 		DiffPath:   a.Path,
 	}
+}
+
+func recordedChoices(choices []session.QuestionChoice) *permission.QuestionChoices {
+	out := make(permission.QuestionChoices, 0, len(choices))
+	for _, c := range choices {
+		out = append(out, permission.QuestionChoice{Text: c.Text, Detail: c.Detail})
+	}
+	return &out
 }
 
 func recordedHandoff(tasks []session.HandoffTask) *permission.Handoff {
@@ -93,8 +104,8 @@ func countsAsReply(e session.Entry) bool {
 }
 
 func (s *sess) replay(entries []session.Entry) {
-	sanitize := s.a.cfg.Sanitizer.Sanitize
-	users, responses, reviews := 0, 0, 0
+	prose := s.a.cfg.Sanitizer.Prose
+	users, responses, reviews, commands := 0, 0, 0, 0
 	calls := map[string]conversation.ToolCall{}
 	requested := map[string]toolCallUpdate{}
 	for _, e := range entries {
@@ -112,7 +123,7 @@ func (s *sess) replay(entries []session.Entry) {
 			users++
 			content := make([]any, 0, len(e.Images)+1)
 			if text := e.Prompt(instructions.StripBlocks); strings.TrimSpace(text) != "" {
-				content = append(content, textBlock{Type: "text", Text: sanitize(text)})
+				content = append(content, textBlock{Type: "text", Text: prose(text)})
 			}
 			for _, img := range e.Images {
 				content = append(content, imageBlock{Type: "image", MimeType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)})
@@ -126,7 +137,7 @@ func (s *sess) replay(entries []session.Entry) {
 				calls[call.ID] = call
 			}
 			if text := e.Assistant.Message.Text(); e.Assistant.Kept && text != "" {
-				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: "agent-" + strconv.Itoa(responses), Content: []any{textBlock{Type: "text", Text: sanitize(text)}}})
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: "agent-" + strconv.Itoa(responses), Content: []any{textBlock{Type: "text", Text: prose(text)}}})
 			}
 		case session.RecordToolRequested:
 			u := s.describe(e.CallID, recordedAction(e.Action))
@@ -136,8 +147,13 @@ func (s *sess) replay(entries []session.Entry) {
 		case session.RecordReview, session.RecordAgent:
 			reviews++
 			if e.Text != "" {
-				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(e.Type == session.RecordAgent, reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(e.Type == session.RecordAgent, reviews), Content: []any{textBlock{Type: "text", Text: prose(e.Text)}}})
 			}
+		case session.RecordUserCommand:
+			commands++
+			ran := s.a.cfg.Sanitizer.Sanitize(agentdomain.OwnCommand{Command: e.OwnCommand.Command}.Typed())
+			output := s.a.cfg.Sanitizer.Sanitize(strings.TrimRight(e.OwnCommand.Result.Content, "\n"))
+			s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: "user-command-" + strconv.Itoa(commands), Content: []any{textBlock{Type: "text", Text: "You ran:\n\n" + fenced(ran+"\n\n"+output)}}})
 		case session.RecordCompaction:
 			status := "completed"
 			if e.Assistant.Discard != "" {

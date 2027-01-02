@@ -26,3 +26,35 @@ scenarios:
         with: { root: project, path: "aeiso01-${run.id}.txt" }
         expect:
           equal: { $.exists: true, $.type: file, $.text: "AGENT=[zest] ZEST=[1]\n" }
+  - id: ae-iso-02-function-of-the-user
+    name: "under --isolate an exported function named exec doesn't keep a bash call or a background command from running in its container, and the call reports its own exit code"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "uname -s; exit 3" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "uname -s; exit 4", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 30 } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate-env, args: ["BASH_FUNC_exec%%=() { echo mine; }", "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 3\nstdout:\nLinux\nstderr: empty"
+          contains:
+            "$.entries[3].body.messages[6].content[0].content": ["bg1 ended: exit code 4.", "Linux"]
+          excludes:
+            "$.entries[3].body.messages[6].content[0].content": "mine"

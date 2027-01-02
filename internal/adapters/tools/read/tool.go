@@ -31,10 +31,10 @@ const (
 	descriptionHead = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
 		"Use it instead of cat, head, tail, sed -n or ls. " +
 		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. "
-	descriptionLimits = "At most %s and 64 KiB come back per call, and a line over %s is cut and ends in %s. "
+	descriptionLimits = "At most %s and %d KiB come back per call, and a line over %s is cut and ends in %s. "
 	descriptionTail   = "`offset` is the first line, counting from 1, and `limit` the number of lines; " +
 		"a footer gives the line count and, when there is more, the offset to read on from. " +
-		"A folder lists at most 500 names, sorted, folders ending in /. " +
+		"A folder lists at most %d names, sorted, folders ending in /. " +
 		"PNG, JPEG, GIF and WebP images come back as images; other binary files, named pipes, sockets and devices are refused. " +
 		"Reads inside the project run without asking, except secret-looking names such as .env."
 )
@@ -43,7 +43,10 @@ type Config struct {
 	Sanitizer    contracts.Sanitizer
 	SessionRoot  string
 	Guarded      []string
+	UserExcludes string
+	Tracked      func(root string) ([]string, error)
 	SavedOutput  func() string
+	OldChat      func() string
 	InsideOnly   string
 	NeverAsks    string
 	Images       conversation.ImageLimits
@@ -70,8 +73,8 @@ func (c Config) keys() hide.Keys {
 }
 
 func New(cfg Config) (*Tool, error) {
-	if cfg.Sanitizer == nil || cfg.Escapes == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
-		return nil, errors.New("read tool: sanitizer, escapes, session root, saved output folder, image limits or line limits not configured")
+	if cfg.Sanitizer == nil || cfg.Escapes == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.OldChat == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
+		return nil, errors.New("read tool: sanitizer, escapes, session root, saved output folder, old chat folder, image limits or line limits not configured")
 	}
 	return &Tool{cfg: cfg}, nil
 }
@@ -85,7 +88,7 @@ func (t *Tool) Spec() conversation.ToolSpec {
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
 		Name:        Name,
-		Description: descriptionHead + fmt.Sprintf(descriptionLimits, domain.CountOf(t.cfg.MaxLines, "line", "lines"), domain.CountOf(t.cfg.MaxLineChars, "character", "characters"), cutMarker) + descriptionTail,
+		Description: descriptionHead + fmt.Sprintf(descriptionLimits, domain.CountOf(t.cfg.MaxLines, "line", "lines"), maxTextBytes>>10, domain.CountOf(t.cfg.MaxLineChars, "character", "characters"), cutMarker) + fmt.Sprintf(descriptionTail, maxListed),
 		InputSchema: []byte(inputSchema),
 	}
 }
@@ -109,7 +112,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if err != nil {
 		return domain.PreparedCall{}, t.refused(read, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
-	saved := t.savedOutput(real)
+	saved := t.savedOutput(real) || t.oldChat(real)
 	if !saved && t.guarded(read.Path, real) {
 		return domain.PreparedCall{}, t.refused(read, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
@@ -188,6 +191,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return t.failure(failure), nil
 	}
 	out := t.readOpen(ctx, f, info, read, hooks.Capture > 0)
+	if t.oldChat(read.Real) {
+		out = markedOld(out)
+	}
 	if err := f.Close(); err != nil && out.Status == domain.StatusCompleted {
 		return t.failure(fmt.Sprintf("%s couldn't be closed: %v", read.Shown, err)), nil
 	}
@@ -314,13 +320,13 @@ func kindProblem(mode fs.FileMode) string {
 }
 
 func (t *Tool) guarded(paths ...string) bool {
-	if t.guardedByName(paths...) {
+	if heldByName(t.cfg.Guarded, paths...) {
 		return true
 	}
-	folders := t.guardedFolders()
+	places := t.guardedPlaces()
 	for _, p := range paths {
 		for dir := p; ; dir = filepath.Dir(dir) {
-			if info, err := os.Stat(dir); err == nil && sameAsAny(info, folders) {
+			if info, err := os.Stat(dir); err == nil && sameAsAny(info, places) {
 				return true
 			}
 			if filepath.Dir(dir) == dir {
@@ -331,8 +337,21 @@ func (t *Tool) guarded(paths ...string) bool {
 	return false
 }
 
-func (t *Tool) guardedByName(paths ...string) bool {
-	for _, dir := range t.cfg.Guarded {
+func (t *Tool) guardedNames() []string {
+	names := slices.Clone(t.cfg.Guarded)
+	for _, place := range t.cfg.Guarded {
+		if info, err := os.Stat(place); err != nil || info.IsDir() {
+			continue
+		}
+		if named, ok := contain.RealPathOnDisk(place); ok && !slices.Contains(names, named) {
+			names = append(names, named)
+		}
+	}
+	return names
+}
+
+func heldByName(places []string, paths ...string) bool {
+	for _, dir := range places {
 		for _, p := range paths {
 			if contain.WithinFold(dir, p) {
 				return true
@@ -342,27 +361,38 @@ func (t *Tool) guardedByName(paths ...string) bool {
 	return false
 }
 
-func (t *Tool) guardedFolders() []fs.FileInfo {
-	var folders []fs.FileInfo
+func (t *Tool) guardedPlaces() []fs.FileInfo {
+	var places []fs.FileInfo
 	for _, dir := range t.cfg.Guarded {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			folders = append(folders, info)
+		if info, err := os.Stat(dir); err == nil {
+			places = append(places, info)
 		}
 	}
-	return folders
+	return places
 }
 
-func sameAsAny(info fs.FileInfo, folders []fs.FileInfo) bool {
-	return slices.ContainsFunc(folders, func(f fs.FileInfo) bool { return os.SameFile(info, f) })
+func sameAsAny(info fs.FileInfo, places []fs.FileInfo) bool {
+	return slices.ContainsFunc(places, func(f fs.FileInfo) bool { return os.SameFile(info, f) })
 }
 
 func (t *Tool) savedOutput(real string) bool {
-	folder := t.cfg.SavedOutput()
-	if folder == "" {
-		return false
+	return permission.SavedOutputIn(t.cfg.SavedOutput(), real)
+}
+
+func (t *Tool) oldChat(real string) bool {
+	return permission.OldChatIn(t.cfg.OldChat(), real)
+}
+
+func markedOld(out domain.Outcome) domain.Outcome {
+	if out.Status != domain.StatusCompleted {
+		return out
 	}
-	rel, ok := contain.Rel(folder, real)
-	return ok && rel != "."
+	out.Content = domain.OldChatLead + "\n" + out.Content + "\n" + domain.OldChatTrail
+	if out.Raw != nil {
+		out.Raw.Lead = domain.OldChatLead + "\n" + out.Raw.Lead
+		out.Raw.Trail += "\n" + domain.OldChatTrail
+	}
+	return out
 }
 
 func resolve(path string) (string, bool, error) {

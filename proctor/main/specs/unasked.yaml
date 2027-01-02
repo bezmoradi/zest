@@ -175,7 +175,6 @@ scenarios:
       - id: prompt
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "First-u04-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: line-shown
@@ -183,11 +182,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Listed-u04-${run.id}.*ran without asking: 1 command \(allowlist\).*' }
+          matches: { $.stdout_text: '(?s).*Listed-u04-${run.id}.*ran without asking: 1 command \(allowlist\).*\x07.*' }
       - id: second
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "Second-u04-${run.id}\r" }
         expect: { equal: { $.closed: false } }
       - id: plain-shown
@@ -201,11 +199,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Plain-u04-${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Plain-u04-${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -275,7 +272,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: try-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: tried

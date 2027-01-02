@@ -4,14 +4,14 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-var (
-	toolName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	webTools = []string{"web_search", "web_fetch"}
-)
+var toolName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+
+func WebToolNames() []string { return []string{"web_search", "web_fetch"} }
 
 type ToolArg struct {
 	Text  string
@@ -28,6 +28,7 @@ type Tool struct {
 	Description string
 	Command     []ToolArg
 	Inputs      []ToolInput
+	Timeout     time.Duration
 }
 
 func (d *userDecoder) tools(doc map[string]any) error {
@@ -58,7 +59,7 @@ func checkToolNames(path string, user User, own []string) error {
 }
 
 func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
-	if err := d.entryKeys(where, table, "name", "description", "command", "inputs"); err != nil {
+	if err := d.entryKeys(where, table, "name", "description", "command", "inputs", timeoutField); err != nil {
 		return Tool{}, err
 	}
 	name, err := d.requiredText(where, table, "name")
@@ -66,7 +67,7 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 		return Tool{}, err
 	}
 	switch {
-	case slices.Contains(webTools, name) && (d.user.Web == nil || *d.user.Web):
+	case slices.Contains(WebToolNames(), name) && (d.user.Web == nil || *d.user.Web):
 		return Tool{}, d.err("%s: name %q is the provider's web tool of that name, which the model gets while web.enabled is true; pick another name, or set web.enabled = false", where, name)
 	case strings.HasPrefix(name, permission.ExtensionToolPrefix):
 		return Tool{}, d.err("%s: name %q starts with %s, which Zest keeps for extension tools, named %s<extension>__<tool>; pick another name", where, name, permission.ExtensionToolPrefix, permission.ExtensionToolPrefix)
@@ -90,10 +91,15 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 	if err != nil {
 		return Tool{}, err
 	}
-	tool := Tool{Name: name, Description: description, Inputs: inputs}
+	timeout, err := d.whole(table, timeoutField, 1, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return Tool{}, prefixed(err, where+": ")
+	}
+	tool := Tool{Name: name, Description: description, Inputs: inputs, Timeout: time.Duration(timeout) * time.Second}
 	used := map[string]bool{}
 	for i, a := range args {
 		ref := inputReference.FindStringSubmatch(a)
+		inside := slices.IndexFunc(inputs, func(in ToolInput) bool { return strings.Contains(a, in.placeholder()) })
 		switch {
 		case ref != nil && i == 0:
 			return Tool{}, d.err("%s: command argument 1 is the program, so it can't be the input %q", where, a)
@@ -102,18 +108,22 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 		case ref != nil:
 			used[ref[1]] = true
 			tool.Command = append(tool.Command, ToolArg{Input: ref[1]})
-		case inputInsideText.MatchString(a):
-			return Tool{}, d.err("%s: command argument %d, %q, uses an input inside a longer argument; an input must be a whole argument, such as %q", where, i+1, a, inputInsideText.FindString(a))
+		case inside >= 0:
+			return Tool{}, d.err("%s: command argument %d, %q, uses the input %q inside a longer argument; an input must be a whole argument, %q", where, i+1, a, inputs[inside].Name, inputs[inside].placeholder())
 		default:
 			tool.Command = append(tool.Command, ToolArg{Text: a})
 		}
 	}
 	for _, in := range inputs {
 		if !used[in.Name] {
-			return Tool{}, d.err("%s: inputs declares %q, but the command never uses it; use it as a whole argument, %q", where, in.Name, "{"+in.Name+"}")
+			return Tool{}, d.err("%s: inputs declares %q, but the command never uses it; use it as a whole argument, %q", where, in.Name, in.placeholder())
 		}
 	}
 	return tool, nil
+}
+
+func (in ToolInput) placeholder() string {
+	return "{" + in.Name + "}"
 }
 
 func (d *userDecoder) inputs(where string, table map[string]any) ([]ToolInput, error) {

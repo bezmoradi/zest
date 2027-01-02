@@ -43,6 +43,7 @@ type Outcome struct {
 	WithoutID      string
 	IsError        bool
 	NeverStarted   bool
+	Correctable    bool
 	MayHaveRun     bool
 	Images         []conversation.Image
 	Summary        string
@@ -54,8 +55,9 @@ type Outcome struct {
 	Raw            *RawResult
 	Extension      *ExtensionRun
 	Report         *HandoffReport
+	Started        bool
 	Took           time.Duration
-	CostMicroUSD   int64
+	Cost           conversation.Spent
 	SinceEdit      func() string
 }
 

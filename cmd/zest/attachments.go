@@ -13,17 +13,16 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/attachments/files"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
-func newAttachments(ctx context.Context, cfg configs.Config) (*agentservices.Attachments, error) {
-	wiring, ok := providerWirings[cfg.Provider]
+func newAttachments(ctx context.Context, cfg configs.Config, config func() configs.Config) (*agentservices.Attachments, error) {
+	wiring, ok := wiringNamed(cfg.Provider)
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
 	reader := clipboard.New(clipboard.Config{
 		GOOS:     runtime.GOOS,
-		Env:      execution.ChildEnv(os.Environ(), keyVariables(cfg)...),
+		Env:      childEnv(config),
 		Getenv:   os.Getenv,
 		LookPath: exec.LookPath,
 	})

@@ -12,6 +12,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
 )
 
+const LongestSkillName = domain.MaxSkillName
+
 type Skills struct {
 	List          []domain.Skill
 	Notices       []string
@@ -83,7 +85,9 @@ func FindSkills(ctx context.Context, src ports.SkillSource, rules ports.FileRule
 		user = out.scan(ctx, src, domain.ScopeUser, out.UserFolder, "")
 	}
 	out.ProjectFolder = domain.SkillsFolder(project)
-	if out.ProjectFolder != out.UserFolder {
+	if onePlace(src, home, project, domain.SkillsFolder) {
+		out.ProjectFolder = out.UserFolder
+	} else {
 		proj = out.scan(ctx, src, domain.ScopeProject, out.ProjectFolder, project)
 	}
 	list, shadowing, notices := merge(skillKind, user, proj)
@@ -158,7 +162,7 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 }
 
 func (s *Skills) note(format string, args ...any) {
-	s.Notices = append(s.Notices, fmt.Sprintf(format, args...))
+	s.Notices = append(s.Notices, Notice(format, args...))
 }
 
 func (s Skills) find(name string) (domain.Skill, error) {
@@ -219,7 +223,11 @@ func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, argume
 	if err != nil {
 		return "", err
 	}
-	return s.instructionsText(ctx, src, skill, true, func(body string) string { return domain.CommandBody(body, arguments) })
+	fill := domain.CommandBody
+	if builtInSkill(skill) {
+		fill = domain.WithArguments
+	}
+	return s.instructionsText(ctx, src, skill, true, func(body string) string { return fill(body, arguments) })
 }
 
 func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, started bool, edit func(body string) string) (string, error) {

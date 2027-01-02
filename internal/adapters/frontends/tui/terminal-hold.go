@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -58,6 +59,11 @@ func (m *model) holdTerminal(p *tea.Program) {
 		if err := p.ReleaseTerminal(); err != nil {
 			m.typedInput.resume()
 			return err
+		}
+		if m.output != nil {
+			if err := m.output.clearTab(); err != nil {
+				return errors.Join(err, m.restoreTerminal())
+			}
 		}
 		return m.unicode.putBack(m.cfg.Out)
 	}

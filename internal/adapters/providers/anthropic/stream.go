@@ -49,6 +49,9 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, err
 	}
 	if failedCompaction(resp.Message) {
+		if resp.Stop.Kind == domain.StopCompacted || (req.PauseCompacted && resp.Stop.Kind == domain.StopRefused) {
+			resp.Stop.Kind = domain.StopCompactionFailed
+		}
 		resp.CompactionFailed = true
 		resp.Usage.Compactions = 0
 	}
@@ -65,20 +68,20 @@ func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOpt
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
-	if problem := modelProblem(req.Model); problem != "" && !a.custom {
+	if problem := ModelProblem(req.Model); problem != "" && !a.custom {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: problem + ", so nothing was sent"}
 	}
 	body, err := buildBody(req, opts)
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	toolSwitch := toolSwitchOf(req)
+	switched := planTools(req, opts).switched()
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
 		}
-		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
+		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error(), Own: domain.OwnWords(err), KeyUnread: true}
 	}
 	reqCtx, cancel := wire.LimitRequest(ctx)
 	defer cancel()
@@ -89,9 +92,9 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			a.trace.Write(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
 		}
-		r.err.ToolSwitch = toolSwitch
+		r.err.ToolsSwitched = switched
 		r.err.Message = wire.NewKeyHider(a.hideKeys, key).Message(r.err.Message)
-		if note, tooLong := wire.AsksTooLong(r.wait); r.retry && tooLong {
+		if note, tooLong := a.tuning.Load().AsksTooLong(r.wait); r.retry && tooLong {
 			r.retry = false
 			r.err.Message += note
 		}
@@ -122,7 +125,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *wire.Timing, body []byte, betas string, key wire.Key, req domain.Request, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(wire.SilenceLimit, cancelAttempt)
+	silence := wire.WatchSilence(a.tuning.Load().SilenceTimeout, cancelAttempt)
 	defer silence.Stop()
 
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
@@ -131,7 +134,9 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *wire.Timing, body
 	}
 	httpReq.Header.Set("x-api-key", key.Reveal())
 	httpReq.Header.Set("anthropic-version", apiVersion)
-	httpReq.Header.Set("anthropic-beta", betas)
+	if betas != "" {
+		httpReq.Header.Set("anthropic-beta", betas)
+	}
 	httpReq.Header.Set("content-type", "application/json")
 	httpReq.Header.Set("accept", "text/event-stream")
 
@@ -205,15 +210,17 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, silence *wire.Silen
 	switch {
 	case errors.As(cause, &bad):
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: bad.Error()}
-	case errors.Is(cause, errEventTooLarge), errors.Is(cause, wire.ErrReplyTooLarge):
+	case errors.Is(cause, wire.ErrEventTooLarge), errors.Is(cause, wire.ErrReplyTooLarge):
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}
 		switch {
-		case pe.Kind == domain.ErrorBilling:
-			pe.Message = wire.BillingProblem(pe.Message)
+		case saysSpendLimit(event.errType, event.code, event.message):
+			pe.Kind, pe.Message = domain.ErrorSpendLimit, wire.InPlainWords(domain.ErrorSpendLimit, pe.Message)
 		case pe.Kind == domain.ErrorNotFound && wire.NamesModel(event.message, model):
 			pe.Kind = domain.ErrorModelUnavailable
+		default:
+			pe.Message = wire.InPlainWords(pe.Kind, pe.Message)
 		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}
@@ -221,7 +228,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, silence *wire.Silen
 		pe = wire.Interrupted(ctx, reqCtx, silence, cause)
 	}
 	pe.RequestID = requestID
-	pe.StreamStarted = true
+	a.tuning.Load().MarkBroken(pe)
 	pe.Usage = asm.estimatedUsage(pricingModel(asm, model))
 	pe.Usage.CostMicroUSD += asm.web.cost()
 	if asm.textForwarded && onText != nil {

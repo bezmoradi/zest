@@ -22,43 +22,31 @@ import (
 func instructionFolders(ctx context.Context, root, what string) (home, project string, notices []string) {
 	project, err := agentsmd.New().ProjectRoot(ctx, root)
 	if err != nil {
-		notices = append(notices, fmt.Sprintf("looking for project %s only in the session root: %v", what, err))
+		notices = append(notices, instructions.Notice("looking for project %s only in the session root: %v", what, err))
 		project = root
 	}
 	if home, err = os.UserHomeDir(); err != nil {
-		notices = append(notices, fmt.Sprintf("not looking for your own %s: %v", what, err))
+		notices = append(notices, instructions.Notice("not looking for your own %s: %v", what, err))
 	}
 	return home, project, notices
 }
 
-func findSkills(ctx context.Context, root string, rules instructionRules) instructions.Skills {
+func findSkills(ctx context.Context, root string, cfg configs.Config, isolated bool) instructions.Skills {
 	home, project, notices := instructionFolders(ctx, root, "skills")
-	found := instructions.FindSkills(ctx, skills.New(skill.KeysToHide(nil, ansi.NextInEscape)), rules, home, project)
+	found := instructions.FindSkills(ctx, skills.New(skill.KeysToHide(nil, ansi.NextInEscape)), newInstructionRules(cfg.Paths), home, project)
 	found.Notices = append(notices, found.Notices...)
-	return found.With(builtInGuide())
+	return found.With(builtInGuide(cfg.Paths, keysOf(cfg.Keys), isolated))
 }
 
-func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, secrets func() []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
-	found := findSkills(ctx, root, newInstructionRules(paths))
-	for _, notice := range append(slices.Clone(found.Notices), commandClashes(found)...) {
+func addSkills(registry agentports.ToolRegistry, found instructions.Skills, active []agentdomain.ActiveExtension, paths configs.Paths, secrets func() []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
+	out := skillList(found, active)
+	for _, notice := range skillNotices(out) {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
 			return agentdomain.Skills{}, nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
-	out := agentdomain.Skills{List: markedList(found), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
-	for _, s := range found.List {
-		out.Entries = append(out.Entries, agentdomain.SkillEntry{
-			Name:        s.Name,
-			Scope:       s.Scope.String(),
-			Folder:      s.Found,
-			Description: s.Description,
-			CommandOnly: s.CommandOnly,
-			Shadows:     s.Shadows,
-			Command:     s.Typable() && !tui.BuiltIn(s.Name),
-		})
-	}
 	src := skills.New(skill.KeysToHide(secrets, ansi.NextInEscape))
-	commands := skillCommands{found: found, src: src}
+	commands := skillCommands{found: found, src: src, paths: paths}
 	names := found.Names()
 	if len(names) == 0 {
 		return out, commands, nil
@@ -84,6 +72,34 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 	return out, commands, nil
 }
 
+func nameOwner(active []agentdomain.ActiveExtension, name string) string {
+	if tui.BuiltIn(name) {
+		return agentdomain.ZestsCommand
+	}
+	if extension := agentdomain.CommandOwner(active, name); extension != "" {
+		return agentdomain.CommandOf(extension)
+	}
+	return ""
+}
+
+func skillList(found instructions.Skills, active []agentdomain.ActiveExtension) agentdomain.Skills {
+	out := agentdomain.Skills{List: markedList(found), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder, LongestName: instructions.LongestSkillName}
+	for _, s := range found.List {
+		owner := nameOwner(active, s.Name)
+		out.Entries = append(out.Entries, agentdomain.SkillEntry{
+			Name:        s.Name,
+			Scope:       s.Scope.String(),
+			Folder:      s.Found,
+			Description: s.Description,
+			CommandOnly: s.CommandOnly,
+			Shadows:     s.Shadows,
+			Command:     s.Typable() && owner == "",
+			NameOwner:   owner,
+		})
+	}
+	return out
+}
+
 func markedList(found instructions.Skills) string {
 	found.List = slices.Clone(found.List)
 	for i, s := range found.List {
@@ -93,20 +109,14 @@ func markedList(found instructions.Skills) string {
 	return found.Block()
 }
 
-func commandClashes(found instructions.Skills) []string {
-	var clashes []string
-	for _, s := range found.List {
-		if !s.Typable() || !tui.BuiltIn(s.Name) {
-			continue
-		}
-		clashes = append(clashes, agentdomain.SkillClash(s.Name, s.CommandOnly))
-	}
-	return clashes
+func skillNotices(found agentdomain.Skills) []string {
+	return slices.Concat(found.Notices, found.Clashes())
 }
 
 type skillCommands struct {
 	found instructions.Skills
 	src   skills.Source
+	paths configs.Paths
 }
 
 var _ agentports.SkillCommands = skillCommands{}
@@ -115,6 +125,11 @@ func (c skillCommands) Expand(ctx context.Context, name, arguments string) (stri
 	text, err := c.found.Command(ctx, c.src, name, arguments)
 	if err != nil {
 		return "", err
+	}
+	if guide, ok := c.found.BuiltIn(); ok && name == guide.Name {
+		if err := leaveStamp(c.paths, guideStartedStamp); err != nil {
+			return "", err
+		}
 	}
 	return conversation.MarkSkill(text), nil
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -55,57 +54,33 @@ func (d *doorCall) user(ctx context.Context, data []byte) doorAnswer {
 	return d.userAsk(ctx, req)
 }
 
-func userText(name string, text *string) (string, *domain.DoorError) {
-	switch {
-	case text == nil:
-		return "", refused(domain.DoorBadRequest, "%s is required", name).err
-	case len(*text) > domain.MaxDoorShowBytes:
-		return "", refused(domain.DoorTooLarge, "%s is %d bytes, over %d", name, len(*text), domain.MaxDoorShowBytes).err
-	}
-	line, _, _ := strings.Cut(strings.TrimSpace(*text), "\n")
-	if line = strings.TrimSpace(line); line == "" {
-		return "", refused(domain.DoorBadRequest, "%s must have some text on its first line", name).err
-	}
-	return line, nil
-}
-
 func (d *doorCall) userShow(ctx context.Context, req userRequest) doorAnswer {
-	text, problem := userText("text", req.Text)
+	text, problem := domain.DoorText("text", req.Text)
 	if problem != nil {
 		return doorAnswer{err: problem}
 	}
-	if a, over := d.operation(); over {
-		return a
+	if closed := d.request.Closed(permission.DoorUser); closed != nil {
+		return d.refusal(ctx, domain.DoorUse{Door: permission.DoorUser}, closed)
+	}
+	if over := d.request.Operation(); over != nil {
+		return doorAnswer{err: &over.Problem}
 	}
 	d.record(ctx, domain.DoorUse{Door: permission.DoorUser, User: domain.DoorUserUse{Op: domain.DoorUserShow, Text: text}})
 	return doorAnswer{ok: map[string]any{}}
 }
 
 func (d *doorCall) userAsk(ctx context.Context, req userRequest) doorAnswer {
-	question, problem := userText("question", req.Question)
+	question, problem := domain.DoorQuestion(d.ext.Name, req.Question, req.Choices)
 	if problem != nil {
 		return doorAnswer{err: problem}
 	}
-	var choices []string
-	if req.Choices != nil {
-		if len(*req.Choices) == 0 || len(*req.Choices) > domain.MaxDoorChoices {
-			return refused(domain.DoorBadRequest, "choices must have 1 to %d entries, or be left out for a free-text answer", domain.MaxDoorChoices)
-		}
-		for i := range *req.Choices {
-			choice, problem := userText("each choice", &(*req.Choices)[i])
-			if problem != nil {
-				return doorAnswer{err: problem}
-			}
-			choices = append(choices, choice)
-		}
+	if over := d.request.Operation(); over != nil {
+		return doorAnswer{err: &over.Problem}
 	}
-	if a, over := d.operation(); over {
-		return a
-	}
-	use := domain.DoorUse{Door: permission.DoorUser, User: domain.DoorUserUse{Op: domain.DoorUserAsk, Text: question}}
+	use := domain.DoorUse{Door: permission.DoorUser, User: domain.DoorUserUse{Op: domain.DoorUserAsk, Text: question.Question}}
 	started := time.Now()
 	d.timer.Pause()
-	res, err := d.keeper.Ask(ctx, d.scope, domain.DoorQuestion{Entry: d.ext.Name, Question: question, Choices: choices})
+	res, err := d.keeper.Ask(ctx, d.scope, question)
 	d.timer.Resume(0)
 	use.Duration = time.Since(started)
 	if err != nil {

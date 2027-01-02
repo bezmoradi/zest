@@ -6,29 +6,29 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	screen "github.com/bezmoradi/zest/internal/core/screen/domain"
 )
 
 const (
 	promptsCommandName = "/prompts"
 	promptsAdd         = "add"
 	promptsEdit        = "edit"
-	promptsUsage       = "usage: " + promptsCommandName + " [add <text>|edit <name>]"
-	promptsAddUsage    = "usage: " + promptsCommandName + " add <text>, such as " + promptsCommandName + " add Fix the failing tests"
-	promptsEditUsage   = "usage: " + promptsCommandName + " edit <name>; " + promptsCommandName + " lists the names"
+	promptsUsage       = "usage: `" + promptsCommandName + " [add <text>|edit <name>]`"
+	promptsAddUsage    = "usage: `" + promptsCommandName + " add <text>`, such as `" + promptsCommandName + " add Fix the failing tests`"
+	promptsEditUsage   = "usage: `" + promptsCommandName + " edit <name>`; `" + promptsCommandName + "` lists the names"
 
-	promptsTitle       = "Prompts"
 	promptAddLabel     = "Add a prompt"
 	promptEditLabel    = "Edit a prompt"
 	promptRemoveLabel  = "Remove a prompt"
-	promptTypeKeys     = "type to filter · "
-	promptPickKeys     = "↑↓ to move · Enter to put it in the input"
-	promptEditKeys     = "↑↓ to move · Enter to edit it in the input"
-	promptRemoveKeys   = "↑↓ to move · Enter to choose"
-	promptCloseKeys    = " · Esc to close"
-	promptClearKeys    = " · Esc to clear"
-	promptBackKeys     = " · Esc to go back"
+	promptTypeKeys     = keysFilter + separator
+	promptPickKeys     = keysMove + separator + keysToInput
+	promptEditKeys     = keysMove + separator + keysEnterTo + "edit it in the input"
+	promptRemoveKeys   = keysMove + separator + keysChoose
+	promptCloseKeys    = separator + keysClose
+	promptClearKeys    = separator + keysClear
+	promptBackKeys     = separator + keysBack
 	promptNameTitle    = "Name the prompt"
-	promptNameKeys     = "letters, digits, spaces, - and _ · Ctrl+U to clear · Enter to save · Esc to go back"
+	promptNameKeys     = "letters, digits, spaces, - and _ · Ctrl+U to clear" + separator + keysSaveBack
 	promptNameRule     = "a name is " + promptNameShape
 	promptNoImages     = "a saved prompt holds text only: take the image out, or write its path as @path, which attaches it when you send the prompt"
 	promptNotAsText    = "it holds characters the input can't show as they are, or Zest's API key; change the file itself"
@@ -39,7 +39,6 @@ const (
 	promptStay         = "stay"
 	promptGo           = "go"
 
-	promptNameColumn = 32
 	promptStartCells = 400
 	promptFieldMax   = 200
 	rowsBeforeFolder = 8
@@ -102,14 +101,14 @@ func (m *model) promptsCommand(expanded string) {
 		name, text, _ := strings.Cut(behind, "\n")
 		m.editPrompt(strings.TrimSpace(name), text)
 	default:
-		m.commitUsage(promptsUsage)
+		m.commitError(promptsUsage)
 	}
 }
 
 func (m *model) openPrompts(step promptStep) bool {
 	prompts, err := m.promptFolder().list()
 	if err != nil {
-		m.commitError(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		return false
 	}
 	if m.panel == nil || m.panel.saved == nil {
@@ -117,7 +116,7 @@ func (m *model) openPrompts(step promptStep) bool {
 	}
 	p := m.panel
 	s := p.saved
-	s.step, s.rows, s.filter = step, nil, lineField{limit: filterMax}
+	s.step, s.rows, s.filter = step, nil, lineField{words: true, limit: filterMax}
 	p.pick, p.top, p.text, p.problem = 0, 0, false, ""
 	for _, saved := range prompts {
 		s.rows = append(s.rows, m.promptRow(saved))
@@ -126,7 +125,7 @@ func (m *model) openPrompts(step promptStep) bool {
 	s.note, s.folderNote = "saved as "+promptFileSuffix+" files in "+folder, true
 	if len(prompts) == 0 {
 		s.folderNote = false
-		s.note = "no saved prompts yet: " + promptsCommandName + " add <text> saves one, and so does a " + promptFileSuffix + " file in " + folder
+		s.note = "no saved prompts yet: `" + promptsCommandName + " add <text>` saves one, and so does a " + promptFileSuffix + " file in " + folder
 	}
 	if step != promptPick {
 		return true
@@ -157,16 +156,16 @@ func (m *model) unusablePrompt(saved savedPrompt) string {
 }
 
 func (s *savedPrompts) shown() []promptRow {
-	typed := strings.ToLower(strings.TrimSpace(s.filter.text()))
-	if typed == "" {
+	typed := wordsTyped(s.filter.text())
+	if len(typed) == 0 {
 		return s.rows
 	}
 	var named, holding []promptRow
 	for _, r := range s.rows {
 		switch {
-		case strings.Contains(strings.ToLower(r.name), typed):
+		case holdsWords(strings.ToLower(r.name), typed):
 			named = append(named, r)
-		case strings.Contains(r.search, typed):
+		case holdsWords(strings.ToLower(r.name)+"\n"+r.search, typed):
 			holding = append(holding, r)
 		}
 	}
@@ -180,7 +179,7 @@ func (s *savedPrompts) picking() bool {
 func (m *model) promptsKey(k tea.KeyPressMsg) {
 	p := m.panel
 	s := p.saved
-	stroke := k.Keystroke()
+	stroke := strokeOf(k)
 	switch {
 	case stroke == "esc" || stroke == "ctrl+c":
 		m.promptsBack()
@@ -191,10 +190,10 @@ func (m *model) promptsKey(k tea.KeyPressMsg) {
 		p.problem = ""
 	case s.picking():
 		m.promptListKey(stroke, k)
-	case stroke == "up" || stroke == "down":
-		p.pick = 1 - p.pick
 	case stroke == "enter":
 		m.promptAnswered(p.choices[p.pick].value == promptGo)
+	default:
+		p.pick, _ = moved(stroke, p.pick, len(p.choices))
 	}
 }
 
@@ -202,21 +201,15 @@ func (m *model) promptListKey(stroke string, k tea.KeyPressMsg) {
 	p := m.panel
 	s := p.saved
 	rows := s.shown()
+	if pick, ok := moved(stroke, p.pick, len(rows)); ok {
+		p.pick, p.problem = pick, ""
+		return
+	}
 	switch stroke {
-	case "up", "down":
-		if len(rows) == 0 {
-			return
-		}
-		step := 1
-		if stroke == "up" {
-			step = len(rows) - 1
-		}
-		p.pick, p.problem = (p.pick+step)%len(rows), ""
 	case "enter":
 		if len(rows) > 0 {
 			m.promptPicked(rows[p.pick])
 		}
-	case "left", "right", "home", "end", "delete":
 	default:
 		before := s.filter.text()
 		s.filter.key(k)
@@ -279,13 +272,7 @@ func editLine(name, text string) string {
 }
 
 func (m *model) commandToInput(line string, loaded *loadedPrompt) {
-	if m.aside == nil && m.input.Value() != "" {
-		before := m.inputNow()
-		m.aside = &before
-	} else {
-		m.putDraftAway()
-	}
-	m.emptyInput()
+	m.freeInput()
 	m.setInput(line)
 	m.loaded, m.menuClosed = loaded, m.input.Value()
 }
@@ -323,10 +310,13 @@ func (m *model) promptPicked(row promptRow) {
 
 func (m *model) insertPrompt(text string) {
 	m.input.MoveToEnd()
+	text = m.prose(text)
 	if m.hasText() {
 		m.insertTyped(betweenTexts)
+	} else {
+		m.insertTyped(strings.TrimSuffix(m.asMessage(text), text))
 	}
-	m.pasteText(m.prose(text))
+	m.pasteText(text)
 	m.menuClosed = m.input.Value()
 }
 
@@ -350,23 +340,23 @@ func (m *model) promptToEdit(saved savedPrompt) string {
 func (m *model) askAboutPrompt(title, stay, leave, note string) {
 	p := m.panel
 	p.title, p.note, p.problem, p.text, p.saved.changed = title, note, "", false, false
-	p.choices = []settingChoice{{value: promptStay, cols: []string{stay}}, {value: promptGo, cols: []string{leave}}}
+	p.choices = []settingChoice{choiceOf(promptStay, stay), choiceOf(promptGo, leave)}
 	p.pick, p.top = 0, 0
 }
 
 func (m *model) addPrompt(text string) {
 	if text == "" {
-		m.commitUsage(promptsAddUsage)
+		m.commitError(promptsAddUsage)
 		return
 	}
 	if problem := promptUnsavable(text); problem != "" {
-		m.commitUsage(problem)
+		m.commitError(problem)
 		m.addToInput(text)
 		return
 	}
 	prompts, err := m.promptFolder().list()
 	if err != nil {
-		m.commitError(m.sanitize(err.Error()))
+		m.commitError(m.errorText(err))
 		m.addToInput(text)
 		return
 	}
@@ -402,7 +392,7 @@ func (m *model) nameTyped(name string) {
 	folder := m.promptFolder()
 	prompts, err := folder.list()
 	if err != nil {
-		p.problem = m.sanitize(err.Error())
+		p.problem = m.errorText(err)
 		return
 	}
 	taken, ok := promptNamed(prompts, name)
@@ -414,7 +404,7 @@ func (m *model) nameTyped(name string) {
 		m.askAboutPrompt("Replace "+m.revealLine(taken.name)+"?", "choose another name", "replace it", "")
 	default:
 		if err := folder.create(name, s.text); err != nil {
-			p.problem = m.sanitize(err.Error())
+			p.problem = m.errorText(err)
 			return
 		}
 		m.panel = nil
@@ -423,7 +413,7 @@ func (m *model) nameTyped(name string) {
 }
 
 func (m *model) promptDone(what, name string) {
-	m.commitDone([]span{{what + " prompt ", m.th.muted}, {m.revealLine(name), m.th.plain}})
+	m.commitDone([]cell{{what + " prompt ", asDetail}, {m.revealLine(name), asValue | exact}})
 }
 
 func (m *model) promptAnswered(yes bool) {
@@ -436,18 +426,18 @@ func (m *model) promptAnswered(yes bool) {
 	folder := m.promptFolder()
 	now, changed, err := folder.changed(s.chosen)
 	if err != nil {
-		p.problem = m.sanitize(err.Error())
+		p.problem = m.errorText(err)
 		return
 	}
 	if changed {
 		s.chosen = now
-		m.askAboutPrompt(p.title, p.choices[0].cols[0], p.choices[1].cols[0], promptChangedNow)
+		m.askAboutPrompt(p.title, p.choices[0].row.Name, p.choices[1].row.Name, promptChangedNow)
 		s.changed = true
 		return
 	}
 	if s.step == promptRemove {
 		if err := folder.remove(s.chosen.file); err != nil {
-			p.problem = m.sanitize(err.Error())
+			p.problem = m.errorText(err)
 			return
 		}
 		m.promptDone("removed", s.chosen.name)
@@ -455,7 +445,7 @@ func (m *model) promptAnswered(yes bool) {
 		return
 	}
 	if err := folder.replace(s.chosen.file, s.text); err != nil {
-		p.problem = m.sanitize(err.Error())
+		p.problem = m.errorText(err)
 		return
 	}
 	m.panel = nil
@@ -464,7 +454,7 @@ func (m *model) promptAnswered(yes bool) {
 
 func (m *model) editPrompt(name, text string) {
 	if name == "" {
-		m.commitUsage(promptsEditUsage)
+		m.commitError(promptsEditUsage)
 		return
 	}
 	loaded := m.loaded
@@ -472,7 +462,7 @@ func (m *model) editPrompt(name, text string) {
 	if problem == "" {
 		return
 	}
-	m.commitUsage(problem)
+	m.commitError(problem)
 	if strings.TrimSpace(text) != "" {
 		m.commandToInput(editLine(name, text), loaded)
 	}
@@ -482,7 +472,7 @@ func (m *model) editNamed(name, text string) string {
 	folder := m.promptFolder()
 	prompts, err := folder.list()
 	if err != nil {
-		return m.sanitize(err.Error())
+		return m.errorText(err)
 	}
 	saved, ok := promptNamed(prompts, name)
 	if !ok {
@@ -508,7 +498,7 @@ func (m *model) editNamed(name, text string) string {
 		return ""
 	}
 	if err := folder.replace(saved.file, text); err != nil {
-		return m.sanitize(err.Error())
+		return m.errorText(err)
 	}
 	m.promptDone("saved", saved.name)
 	return ""
@@ -525,7 +515,7 @@ func (m *model) unknownPrompt(name string, prompts []savedPrompt) string {
 	if near, ok := conversation.Closest(name, names); ok {
 		return refused + "; did you mean " + m.revealLine(near) + "?"
 	}
-	return refused + "; " + promptsCommandName + " lists them"
+	return refused + "; `" + promptsCommandName + "` lists them"
 }
 
 func (m *model) promptsLines() []string {
@@ -549,63 +539,55 @@ func (m *model) withPromptProblem(lines []string) []string {
 func (m *model) promptListLines() []string {
 	th, p := m.th, m.panel
 	s := p.saved
-	title, keys, leave := promptsTitle, promptPickKeys, promptCloseKeys
+	title, keys, leave := "", promptPickKeys, promptCloseKeys
 	switch s.step {
 	case promptPickEdit:
 		title, keys, leave = promptEditLabel, promptEditKeys, promptBackKeys
 	case promptPickRemove:
 		title, keys, leave = promptRemoveLabel, promptRemoveKeys, promptBackKeys
 	}
-	head := []span{{title, th.strong}, {separator + promptTypeKeys + keys + leave, th.muted}}
-	if typed := s.filter.text(); typed != "" {
-		head = []span{{title, th.strong}, {separator + "filter: ", th.muted}, {typed, th.plain}, {" ", th.plain.Reverse(true)}, {separator + keys + promptClearKeys, th.muted}}
-	}
-	lines := inMargin(head, m.width)
 	rows := s.shown()
-	if len(rows) == 0 {
-		return append(lines, th.muted.Render(groupIndent+panelNoMatch))
+	switch {
+	case len(rows) > 0:
+	case s.filter.text() != "":
+		return m.noMatchLines(title, &s.filter, "prompt", "", 0)
+	default:
+		lines := titleLines(th.aboveList(), m.width, title, keysBack)
+		return append(lines, m.visibleChoices(&list{th: th.inList(), width: m.width, notes: noteLines(th, m.width, s.note)}, len(lines))...)
 	}
-	named := 0
-	for _, r := range rows {
-		named = max(named, cellWidth(r.name))
+	lines := titleLines(th.aboveList(), m.width, title, promptTypeKeys+keys+leave)
+	if s.filter.text() != "" {
+		lines = filterTitle(th.aboveList(), m.width, title, &s.filter, keys+promptClearKeys)
 	}
-	named = min(named, promptNameColumn, max(m.width/2-choiceGap, 1))
-	choices := make([]settingChoice, 0, len(rows))
+	shown := &list{th: th.inList(), width: m.width, pick: p.pick, cut: true}
 	for _, r := range rows {
-		choice := settingChoice{cols: []string{fit(r.name, named)}, cutLast: true}
+		row := screen.Record{Name: r.name}
 		if r.about != "" {
-			choice.cols = append(choice.cols, r.about)
-		} else {
-			choice.cols[0] = r.name
+			row.Text = details(r.about)
 		}
-		choices = append(choices, choice)
+		shown.rows = append(shown.rows, row)
 	}
-	foot := inMargin([]span{{s.note, th.muted}}, m.width)
-	if s.folderNote && m.approvalRoom()-len(lines)-len(foot) < min(len(rows), rowsBeforeFolder) {
-		foot = nil
+	shown.notes = noteLines(th, m.width, s.note)
+	if s.folderNote && m.approvalRoom()-len(lines)-len(shown.notes) < min(len(rows), rowsBeforeFolder) {
+		shown.notes = nil
 	}
-	var problem []string
-	if p.problem != "" {
-		problem = problemRows(th, p.problem, m.width)
-	}
-	lines = append(lines, m.visibleChoices(choiceRows(th, choices, p.pick, m.width), len(lines)+len(foot))...)
-	return append(append(lines, foot...), problem...)
+	return m.withPromptProblem(append(lines, m.visibleChoices(shown, len(lines))...))
 }
 
 func (m *model) promptNameLines() []string {
 	th, p := m.th, m.panel
-	lines := inMargin([]span{{p.title, th.strong}, {separator + promptNameKeys, th.muted}}, m.width)
+	lines := titleLines(th, m.width, p.title, promptNameKeys)
 	lines = append(lines, fit(spans(span{sideMargin, th.plain}, span{m.promptStart(p.saved.text), th.muted}), m.width))
-	lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
+	lines = append(lines, p.field.line(th, m.width))
 	return m.withPromptProblem(lines)
 }
 
 func (m *model) promptQuestionLines() []string {
 	th, p := m.th, m.panel
 	chosen := p.saved.chosen
-	lines := inMargin([]span{{p.title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
+	lines := titleLines(th.aboveList(), m.width, p.title, keysPickBack)
 	if p.note != "" {
-		lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
+		lines = append(lines, noteLines(th, m.width, p.note)...)
 	}
 	if p.saved.step != promptRemove || p.saved.changed {
 		holds := "it now holds: " + m.promptStart(chosen.text)
@@ -614,6 +596,6 @@ func (m *model) promptQuestionLines() []string {
 		}
 		lines = append(lines, fit(spans(span{sideMargin, th.plain}, span{holds, th.muted}), m.width))
 	}
-	lines = append(lines, choiceRows(th, p.choices, p.pick, m.width).all()...)
+	lines = append(lines, choiceList(th, m.width, p.choices, p.pick).whole()...)
 	return m.withPromptProblem(lines)
 }

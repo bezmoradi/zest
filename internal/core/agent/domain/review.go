@@ -15,8 +15,8 @@ const (
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
 
-	ReviewAsksNotice   = "autopilot is on but doesn't cover the reviewer's commands: those your allowlist doesn't cover ask"
-	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
+	ReviewStarts       = "`/review` starts its adversarial reviewer on "
+	ReviewOpensNoOther = "`/review` opens no pull request, link or commit range, "
 )
 
 type ReviewFile struct {
@@ -26,6 +26,7 @@ type ReviewFile struct {
 
 type ReviewChange struct {
 	Top         string
+	File        string
 	Base        string
 	BaseCommit  string
 	Remote      bool
@@ -40,20 +41,21 @@ type ReviewChange struct {
 	Secret      []string
 	Own         []string
 	Locks       []string
-	Diff        string
+	Content     string
 	Hashes      map[string]string
 }
 
 type ReviewRefusal struct {
-	Text string
+	*conversation.OwnError
 }
 
-func (r *ReviewRefusal) Error() string {
-	return r.Text
+func RefuseReview(format string, args ...any) *ReviewRefusal {
+	return &ReviewRefusal{conversation.OwnErrorf(format, args...)}
 }
 
 type ReviewRequest struct {
-	Focus   string
+	Typed   string
+	Piped   string
 	Prompts []string
 }
 
@@ -75,7 +77,7 @@ func SeriousFindings(n int) string {
 func ReviewFocus(text string) (string, error) {
 	focus := strings.TrimSpace(strings.Map(keptFocusRune, strings.ToValidUTF8(text, "�")))
 	if n := utf8.RuneCountInString(focus); n > MaxReviewFocus {
-		return "", fmt.Errorf("the /review focus has %d characters; it takes at most %d", n, MaxReviewFocus)
+		return "", conversation.OwnErrorf("the `/review` focus has %d characters; it takes at most %d", n, MaxReviewFocus)
 	}
 	return focus, nil
 }
@@ -87,14 +89,18 @@ func NamesOtherChange(focus string) bool {
 }
 
 func ReviewFocusNotice(change ReviewChange, focus string) string {
-	return reviewOpensNoOther + "so it reviews " + change.What() + " and passes " + focus + " on as what to look at first"
+	return ReviewOpensNoOther + "so it reviews " + change.What() + " and passes " + focus + " on as what to look at first"
 }
 
-func ReviewStart(change ReviewChange) string {
-	return "/review starts its adversarial reviewer on " + change.What()
+func ReviewStart(change ReviewChange, readOnly bool) string {
+	start := ReviewStarts + change.What()
+	if readOnly {
+		return start
+	}
+	return start + "; its commands run without asking"
 }
 
-func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
+func RecentPrompts(prompts []string, maxBytes int, cutNote string) (kept []string, left int) {
 	total, start := 0, len(prompts)
 	for start > 0 && total+len(prompts[start-1]) <= maxBytes {
 		start--
@@ -106,12 +112,12 @@ func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
 		for cut > 0 && !utf8.RuneStart(newest[cut]) {
 			cut--
 		}
-		return []string{newest[:BeforeHiddenKey(newest, cut)] + "\n[the rest of this prompt is left out]"}, start - 1
+		return []string{newest[:BeforeHiddenKey(newest, cut)] + "\n" + cutNote}, start - 1
 	}
 	return prompts[start:], start
 }
 
-func ReviewPromptLine(text string, images int) string {
+func WithImageCount(text string, images int) string {
 	switch {
 	case images == 1:
 		text += "\n[1 image was attached to this prompt]"
@@ -137,11 +143,15 @@ func (c ReviewChange) Opening(now time.Time) []string {
 	var lines []string
 	switch {
 	case c.Uncommitted:
-		lines = append(lines, "Only the uncommitted work is reviewed: the edits and the new files not yet committed, against HEAD. The branch's commits aren't; commit everything to review the branch against main.")
+		lines = append(lines, "Only the uncommitted work is reviewed: the edits and the new files not yet committed, against HEAD. The branch's commits aren't; `/review` alone reviews both together.")
+	case c.File != "":
+		lines = append(lines, "The whole file "+c.File+" is reviewed as it is now, committed or not. No other change is.")
 	case c.NoCommits:
 		lines = append(lines, "This repository has no commits yet, so every file is reviewed as new.")
 	case c.NoShared:
 		lines = append(lines, fmt.Sprintf("This branch shares no commit with %s, so every file is reviewed as new.", c.Base))
+	default:
+		lines = append(lines, "Everything main doesn't have is reviewed as one change: the branch's commits and the uncommitted work.")
 	}
 	if c.Merging {
 		lines = append(lines, "A merge isn't finished here, so the change can also hold the other branch's work and conflict markers.")
@@ -159,9 +169,9 @@ func (c ReviewChange) Holds() string {
 	case c.NoCommits:
 		return "every file in the repository, as new"
 	case c.NoShared:
-		return "every file this branch's commits hold, as new"
+		return "every file here, as new"
 	}
-	return "the commits since the branch split off main"
+	return "the commits since the branch split off main and the uncommitted work, new files not yet added to git included, as one change"
 }
 
 const maxLeftOutNamed = 10
@@ -200,6 +210,8 @@ func (c ReviewChange) What() string {
 	switch {
 	case c.Uncommitted:
 		return "the uncommitted work"
+	case c.File != "":
+		return "the file " + c.File
 	case c.NoCommits:
 		return "every file in a repository with no commits"
 	case c.Base == "":
@@ -209,27 +221,36 @@ func (c ReviewChange) What() string {
 }
 
 type ReviewBrief struct {
-	Change   ReviewChange
-	Prompts  []string
-	Focus    string
-	DiffFile string
-	Now      time.Time
+	Change  ReviewChange
+	Prompts []string
+	Focus   string
+	SavedIn string
+	Now     time.Time
 }
 
 func (b ReviewBrief) Text() string {
 	c := b.Change
 	var s strings.Builder
-	s.WriteString("Review this change. The caller adjudicates: Zest sends each Critical or High finding to an adjudicator of its own.\n\n")
-	fmt.Fprintf(&s, "The repository's top level is %s.\n", c.Top)
+	if c.File == "" {
+		s.WriteString("Review this change.")
+	} else {
+		s.WriteString("Review one whole file: a document, a plan or code, as it stands. It is no change, and there is no base and no diff: where your instructions speak of the change, they mean this file.")
+	}
+	s.WriteString(" Zest sends each Critical or High finding to an adjudicator of its own.\n\n")
+	fmt.Fprintf(&s, "%s is %s.\n", c.topIs(), c.Top)
 	for _, line := range c.Opening(b.Now) {
 		s.WriteString(line + "\n")
 	}
 	if c.Head != "" {
 		fmt.Fprintf(&s, "HEAD pointed at %s when the review started.\n", c.Head)
 	}
-	s.WriteString("\nThe changed files, " + c.Holds() + ":\n")
-	for _, f := range c.Files {
-		fmt.Fprintf(&s, "- %s %s\n", f.Status, f.Path)
+	if c.File == "" {
+		s.WriteString("\nThe changed files, " + c.Holds() + ":\n")
+		for _, f := range c.Files {
+			fmt.Fprintf(&s, "- %s %s\n", f.Status, f.Path)
+		}
+	} else {
+		s.WriteString("\nCheck what the file claims against the project: whether the code, files, commands and numbers it names are there and do what it says, whether its parts agree with each other, and what it leaves out that its reader needs. In each finding's evidence, name what you found and where, or say that it is a guess and what it rests on. A file has no older version here, so give every finding the relation introduced; the report leaves it out.\n")
 	}
 	if len(c.Secret) > 0 {
 		fmt.Fprintf(&s, "Left out of the diff, since their names look secret: %s\n", strings.Join(c.Secret, ", "))
@@ -241,7 +262,7 @@ func (b ReviewBrief) Text() string {
 		fmt.Fprintf(&s, "Left out of the diff, since a package manager writes these lock files: %s. Read one with git diff or read when a finding depends on it.\n", strings.Join(c.Locks, ", "))
 	}
 	if b.Focus != "" {
-		s.WriteString("\nThe user asked you to start here, then cover the rest of the change:\n<focus>\n")
+		s.WriteString("\nThe user asked you to start here, then cover the rest of the " + c.noun() + ":\n<focus>\n")
 		s.WriteString(b.Focus)
 		s.WriteString("\n</focus>\n")
 	}
@@ -249,25 +270,43 @@ func (b ReviewBrief) Text() string {
 	if len(b.Prompts) == 0 {
 		s.WriteString("The user typed no prompt in this session before /review.\n")
 	}
-	kept, left := RecentPrompts(b.Prompts, MaxReviewPromptBytes)
+	kept, left := RecentPrompts(b.Prompts, MaxReviewPromptBytes, "[the rest of this prompt is left out]")
 	if left > 0 {
 		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", CountOf(left, "older prompt", "older prompts"))
 	}
 	for _, p := range kept {
 		s.WriteString("<prompt>\n" + p + "\n</prompt>\n")
 	}
-	if b.DiffFile != "" {
-		fmt.Fprintf(&s, "\nThe diff is %d KiB, more than fits here, so it is saved in %s: read it a part at a time with read, which opens that file without asking; bash on it would ask the user.\n", (len(c.Diff)+1023)/1024, b.DiffFile)
+	what, tag := "diff", "diff"
+	if c.File != "" {
+		what, tag = "file's text", conversation.TagReviewFile
+	}
+	if b.SavedIn != "" {
+		fmt.Fprintf(&s, "\nThe %s is %d KiB, more than fits here, so it is saved in %s: read it a part at a time with read.\n", what, (len(c.Content)+1023)/1024, b.SavedIn)
 		return s.String()
 	}
-	s.WriteString("\nThe diff:\n<diff>\n")
-	diff := conversation.MarkForeign(c.Diff)
-	s.WriteString(diff)
-	if !strings.HasSuffix(diff, "\n") {
+	fmt.Fprintf(&s, "\nThe %s:\n<%s>\n", what, tag)
+	content := conversation.MarkForeign(c.Content)
+	s.WriteString(content)
+	if !strings.HasSuffix(content, "\n") {
 		s.WriteString("\n")
 	}
-	s.WriteString("</diff>\n")
+	fmt.Fprintf(&s, "</%s>\n", tag)
 	return s.String()
+}
+
+func (c ReviewChange) SavedAs() string {
+	if c.File != "" {
+		return "review-file"
+	}
+	return "review-diff"
+}
+
+func (c ReviewChange) topIs() string {
+	if c.File != "" {
+		return "The session's folder"
+	}
+	return "The repository's top level"
 }
 
 type ReviewPrompts struct {

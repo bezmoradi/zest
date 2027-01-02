@@ -26,7 +26,7 @@ type ExploreResult struct {
 	End     RunEnd
 	Limits  Limits
 	Took    time.Duration
-	Cost    int64
+	Cost    conversation.Spent
 }
 
 func ExploreHelperNumber(id string) (int, bool) {

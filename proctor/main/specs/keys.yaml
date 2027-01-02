@@ -73,7 +73,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks
@@ -154,7 +153,6 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused
@@ -166,9 +164,9 @@ tables:
           contains: { $.stdout_text: ["zest: ${row.says}, and it is running in the background here; run it in the foreground${row.also}\ncode=2\n"] }
     columns: [case, what, command, says, also]
     rows:
-      - [r4q-02-key, key, "zest key set", "zest key set reads the key from a terminal", ""]
-      - [r4q-02-setup, setup, "zest acp setup", "zest acp setup asks its questions on a terminal", ""]
-      - [r4q-02-secret, secret, "zest mcp login app", "zest mcp login reads the client secret from a terminal", ", or pipe the secret to it"]
+      - [r4q-02-key, key, "zest key set", "`zest key set` reads the key from a terminal", ""]
+      - [r4q-02-setup, setup, "zest acp setup", "`zest acp setup` asks its questions on a terminal", ""]
+      - [r4q-02-secret, secret, "zest mcp login app", "`zest mcp login` reads the client secret from a terminal", ", or pipe the secret to it"]
 
   - id: r4q-07-short-key-stored
     name: "zest key set stores a key shorter than 16 characters and says how short it is, and says nothing about a key of 16"
@@ -186,7 +184,6 @@ tables:
       - id: type
         do: zest.stdin
         on: set
-        wait: 500ms
         with: { text: "${row.key}\r" }
         expect: { equal: { $.closed: false } }
       - id: said
@@ -274,7 +271,6 @@ tables:
       - id: type
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "proctor-typed-key-not-a-secret\r" }
         expect: { equal: { $.closed: false } }
       - id: not-stored
@@ -436,7 +432,7 @@ scenarios:
         with: { command: key-print-env, args: ["k04-${run.id}", "First env run ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "First env answer for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: using the key from $ANTHROPIC_API_KEY; zest key set stores it in Zest's key file\n" }
+          contains: { $.stderr_text: "zest: using the key from $ANTHROPIC_API_KEY; `zest key set` stores it in Zest's key file\n" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: second
         do: zest.run
@@ -480,14 +476,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["no API key", "k05-${run.id}/api-key", ANTHROPIC_API_KEY, "zest key set"] }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run `zest key set` in a terminal\n' }
       - id: status
         do: zest.run
         with: { command: key-cmd, args: ["k05-${run.id}", status] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["no API key", "zest key set"] }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run `zest key set` in a terminal\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -502,13 +498,13 @@ scenarios:
         with: { command: key-cmd, args: ["k06-${run.id}", set, proctor-argv-key-not-a-secret] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest key set takes no arguments" }
+          contains: { $.stderr_text: "`zest key set` takes no arguments" }
           excludes: { $.stderr_text: proctor-argv-key-not-a-secret }
       - id: no-terminal
         do: zest.run
         with: { command: key-cmd, args: ["k06-${run.id}", set], stdin: "proctor-stdin-key-not-a-secret\n" }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest key set reads the key from a terminal, and there is none here; run it in a terminal\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: `zest key set` reads the key from a terminal, and there is none here; run it in a terminal\n" }
       - id: no-file
         do: files.read
         with: { root: state, path: "keys/k06-${run.id}/api-key" }
@@ -547,7 +543,6 @@ scenarios:
       - id: type
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "proctor-typed-key-not-a-secret\r" }
         expect: { equal: { $.closed: false } }
       - id: stored
@@ -598,7 +593,6 @@ scenarios:
       - id: interrupt
         do: zest.stdin
         on: cancel
-        wait: 500ms
         with: { text: "proctor-half-key\x03" }
         expect: { equal: { $.closed: false } }
       - id: cancelled
@@ -629,7 +623,6 @@ scenarios:
       - id: enter
         do: zest.stdin
         on: empty
-        wait: 500ms
         with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: refused
@@ -686,7 +679,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["no API key", "zest key set"] }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run zest key set in a terminal\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, set ANTHROPIC_API_KEY to your Anthropic API key, or run `zest key set` in a terminal\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -928,6 +921,40 @@ scenarios:
           excludes:
             "$.entries[2].body.messages[4].content": [aproc, bproc, proctor-dummy, "k47-${run.id}.txt:1:"]
 
+  - id: k86-key-across-lines
+    name: a search across lines shows the model a placeholder where a line of a match holds Zest's API key, also one a terminal escape splits, and a pattern that reaches a key or a piece of it across a line break finds nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'needle-k86\\nk=proctor-dummy-key-not-a-secret;\\nk=proctor-dummy-\\033]0;title\\007%s;\\nend\\n' key-not-a-secret > k86-${run.id}.txt" } } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "needle-k86\\n(?s).*end", path: "k86-${run.id}.txt" } } }
+                  - { tool_use: { name: search, input: { pattern: "needle-k86\\nk=p", path: "k86-${run.id}.txt" } } }
+                  - { tool_use: { name: search, input: { pattern: "not-a-secret;\\nk", path: "k86-${run.id}.txt" } } }
+            - { anthropic: { text: "Searched for the key across lines for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Search for the key across lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched for the key across lines for ${run.id}.\n" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "k86-${run.id}.txt:1: needle-k86\n  2: k=[Zest's API key, hidden];\n  3: k=[Zest's API key, hidden];\n  4: end\n\n[1 match in 1 file]"
+            "$.entries[2].body.messages[4].content[1].content": "[no matches]"
+            "$.entries[2].body.messages[4].content[2].content": "[no matches]"
+
   - id: k26-set-makes-folder-private
     name: zest key set makes an existing config folder that other users can read private, mode 0700, and stores the key there with mode 0600
     steps:
@@ -959,7 +986,6 @@ scenarios:
       - id: type
         do: zest.stdin
         on: zest
-        wait: 500ms
         with: { text: "proctor-typed-key-not-a-secret\r" }
         expect: { equal: { $.closed: false } }
       - id: stored
@@ -1118,7 +1144,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-shown
@@ -1136,7 +1161,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: steer-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: steer-answered
@@ -1149,7 +1173,6 @@ scenarios:
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: recalled
@@ -1162,7 +1185,6 @@ scenarios:
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: clear
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: cleared
@@ -1203,7 +1225,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: export-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: exported
@@ -1286,7 +1307,7 @@ scenarios:
           excludes: { $.text: proctor-dummy-key-not-a-secret }
 
   - id: k40-short-key-in-prose
-    name: "a placeholder key such as ollama, set for a local gateway, leaves the same word in a prompt as the user wrote it, while a tool result still hides it"
+    name: "a placeholder key, set for a local gateway, leaves the same word in a prompt as the user wrote it, while a tool result still hides it"
     steps:
       - id: state
         do: zest.run
@@ -1296,7 +1317,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: key
         do: zest.run
-        with: { command: "fixture", args: ["write", "zest-home/k40-${run.id}/openai-api-key", "ollama\n"] }
+        with: { command: "fixture", args: ["write", "zest-home/k40-${run.id}/openai-api-key", "placeholder\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: key-private
@@ -1306,7 +1327,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: file
         do: zest.run
-        with: { command: "fixture", args: ["write", "project/k40-${run.id}.txt", "runs ollama here ${run.id}\n"] }
+        with: { command: "fixture", args: ["write", "project/k40-${run.id}.txt", "runs placeholder here ${run.id}\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: answer
@@ -1318,7 +1339,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: "jsonl-home", args: ["--", "explain ollama to me k40 ${run.id}"], env: { ZEST_HOME: "${state}/k40-${run.id}" } }
+        with: { command: "jsonl-home", args: ["--", "explain placeholder to me k40 ${run.id}"], env: { ZEST_HOME: "${state}/k40-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
           excludes: { $.stderr_text: ["hid the API key"] }
@@ -1328,12 +1349,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[0].content[0].text": ["explain ollama to me k40 ${run.id}"], "$.entries[1].body.messages[2].content[0].content": ["runs [Zest's API key, hidden] here ${run.id}"] }
+          contains: { "$.entries[1].body.messages[0].content[0].text": ["explain placeholder to me k40 ${run.id}"], "$.entries[1].body.messages[2].content[0].content": ["runs [Zest's API key, hidden] here ${run.id}"] }
       - id: journal
         do: files.read
         with: { root: "state", path: "k40-${run.id}/sessions/${sid}.jsonl" }
         expect:
-          contains: { $.text: ["explain ollama to me k40 ${run.id}", "runs [Zest's API key, hidden] here ${run.id}"] }
+          contains: { $.text: ["explain placeholder to me k40 ${run.id}", "runs [Zest's API key, hidden] here ${run.id}"] }
 
   - id: k41-key-in-an-image-name
     name: "the key in an attached image's file name is hidden in the journal, on stderr and in the request, and the image is sent"
@@ -1459,7 +1480,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 1s
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1472,7 +1493,6 @@ scenarios:
           contains: { $.stdout_text: ["Answer two k42 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1486,7 +1506,6 @@ scenarios:
           excludes: { $.stdout_text: ["isn't attached", "proctor-dummy-key-not-a-secret"] }
       - id: again
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1633,7 +1652,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: first-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1643,7 +1661,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Enter steers"] }
+          contains: { $.stdout_text: ["cursor-row=› Message the current task or /queue the next one\n"] }
       - id: queue
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/queue Second proctor-dummy-key-not-a-secret k44"] }
@@ -1651,7 +1669,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: queue-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1685,7 +1702,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: review-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1711,7 +1727,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: compact-enter
         do: zest.run
-        wait: 300ms
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1907,7 +1922,7 @@ scenarios:
       - id: printed
         do: zest.run
         with: {"command": "print-home", "args": ["--autopilot", "Print k80 ${run.id}"], "env": {"ZEST_HOME": "${state}/k80-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The key k80 ${run.id} is [Zest's API key, hidden].\n"}, "contains": {"$.stderr_text": ["▶ echo [Zest's API key, hidden] | wc -c > k80-${run.id}.txt; echo ran k80 ${run.id}\n"]}, "excludes": {"$.stderr_text": ["proctor-dummy-key-not-a-secret"]}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The key k80 ${run.id} is [Zest's API key, hidden].\n"}, "contains": {"$.stderr_text": ["► echo [Zest's API key, hidden] | wc -c > k80-${run.id}.txt; echo ran k80 ${run.id}\n"]}, "excludes": {"$.stderr_text": ["proctor-dummy-key-not-a-secret"]}}
       - id: ran
         do: files.read
         with: {"root": "project", "path": "k80-${run.id}.txt"}
@@ -1955,7 +1970,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: ask-enter
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: asked
@@ -1965,7 +1979,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "echo [Zest's API key, hidden] > /dev/null; echo ran k81 ${run.id}"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
       - id: yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: streams
@@ -2161,7 +2175,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asks
@@ -2177,7 +2190,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: ctrl-c
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
@@ -2193,7 +2205,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: code-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: interrupted
@@ -2224,15 +2235,15 @@ scenarios:
         save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: early
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-key-not-a-secret for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-key-not-a-secret for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: cut
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxproctor-dummy-key-not-a-secret at the cut\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxproctor-dummy-key-not-a-secret at the cut\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: token
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260103-000001-00000003.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260103-000001-00000003\",\"created\":\"2026-01-03T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-plan-token-${run.id} for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/k83-${run.id}/sessions/20260103-000001-00000003.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260103-000001-00000003\",\"created\":\"2026-01-03T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Check proctor-dummy-plan-token-${run.id} for me\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-03T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: login
         do: zest.run
@@ -2280,7 +2291,7 @@ scenarios:
         save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: journal
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/k84-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Count the basket with proctor-dummy-key-not-a-secret in it\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/k84-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Count the basket with proctor-dummy-key-not-a-secret in it\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: short-key
         do: zest.run
@@ -2314,11 +2325,11 @@ scenarios:
         save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: key-journal
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Earlier proctor-dummy-key-not-a-secret k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260101-000001-00000001.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000001\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Earlier proctor-dummy-key-not-a-secret k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: token-journal
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Later proctor-dummy-plan-token-${run.id} k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/k85-${run.id}/sessions/20260102-000001-00000002.jsonl", "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000002\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Later proctor-dummy-plan-token-${run.id} k85\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: login
         do: zest.run
@@ -2367,7 +2378,6 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Later [Zest's API key, hidden] k85"]}}
       - id: up-again
         do: zest.run
-        wait: 300ms
         with: {"command": "tmux", "args": ["keys", "new-${run.id}", "Up"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: up-again-shown
@@ -2379,3 +2389,107 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/k85-${run.id}/sessions/20260102-000001-00000002.jsonl"}
         expect: {"contains": {"$.text": "Later proctor-dummy-plan-token-${run.id}"}}
+
+  - id: r4q-14-client-secret-that-fills-the-line
+    name: "a client secret that fills the terminal's line at zest mcp login's question is refused, since the terminal may have dropped its end: no sign-in starts, nothing is stored, and it exits 2"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r4q14-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\nissuer = \"http://127.0.0.1:9\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-jobs", "r4q14-${run.id}", "200", "40", "r4q14-${run.id}", "version"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["r4q14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4q14-${run.id}", "zest mcp login app"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4q14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        eventually: { within: 15s, every: 200ms }
+        with: { command: tmux-screen, args: ["r4q14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=Client secret (input is hidden; press Enter if the client has none):\n"] } }
+      - id: long
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "r4q14-${run.id}", "5000", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4q14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: erase-and-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4q14-${run.id}", "BSpace", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        eventually: { within: 15s, every: 200ms }
+        with: { command: tmux-screen, args: ["r4q14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=shell>\n", "so its end may be missing; nothing was stored. Pipe a secret this long to `zest mcp login` instead\n"] }, excludes: { $.stdout_text: ["xxx"] } }
+      - id: code
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4q14-${run.id}", "echo \"code=$?\""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: code-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4q14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: usage
+        do: zest.run
+        eventually: { within: 15s, every: 200ms }
+        with: { command: tmux-screen, args: ["r4q14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\ncode=2\n"] }, excludes: { $.stdout_text: ["xxx"] } }
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "keys/r4q14-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+
+  - id: k86-longer-key-already-stored
+    name: a key file with a key of 2950 bytes, longer than Zest stores since a server's key needs room for its name, still works, and only storing one of that length is refused
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered with the long key for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: [fill, "zest-home/keys/k86-${run.id}/api-key", "2950"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/k86-${run.id}/api-key", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-there
+        do: files.read
+        with: { root: state, path: "keys/k86-${run.id}/api-key" }
+        expect: { equal: { $.type: file, $.size: 2950, $.mode: "0600" } }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k86-${run.id}", "Use the long key ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered with the long key for ${run.id}.\n" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].headers.x-api-key": ["[redacted]"] }

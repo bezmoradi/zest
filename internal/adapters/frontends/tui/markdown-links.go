@@ -147,23 +147,3 @@ func publicAddress(addr netip.Addr) bool {
 func linkID(target string) string {
 	return fmt.Sprintf("id=zest-%08x", crc32.ChecksumIEEE([]byte(target)))
 }
-
-func (r run) render(text string, at int) string {
-	var b strings.Builder
-	drawn := 0
-	for _, link := range r.links {
-		from, to := max(link.from-at, drawn), min(link.to-at, len(text))
-		if from >= to {
-			continue
-		}
-		if from > drawn {
-			b.WriteString(r.style.Render(text[drawn:from]))
-		}
-		b.WriteString(r.style.Hyperlink(link.target, linkID(link.target)).Render(text[from:to]))
-		drawn = to
-	}
-	if drawn < len(text) {
-		b.WriteString(r.style.Render(text[drawn:]))
-	}
-	return b.String()
-}

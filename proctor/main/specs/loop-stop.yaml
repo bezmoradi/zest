@@ -287,11 +287,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*B(?:\x1b\[[0-9;:]*m|[ ])+all 6.*' }
       - id: batch-key
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "b" }
         expect: { equal: { $.closed: false } }
       - id: batch-shown
@@ -303,7 +303,7 @@ scenarios:
       - id: allow
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: stopped
@@ -322,11 +322,11 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*B(?:\x1b\[[0-9;:]*m|[ ])+all 6.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -393,7 +393,7 @@ scenarios:
             - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { delay: 2s, anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
             - { anthropic: { text: "Never reached for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

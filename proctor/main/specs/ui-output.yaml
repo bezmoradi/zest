@@ -51,7 +51,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: result-folded
@@ -73,11 +73,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Printed ten lines for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*Printed ten lines for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -126,7 +125,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: tail-shown
@@ -148,11 +147,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*The command failed for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*The command failed for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -201,7 +199,7 @@ scenarios:
       - id: approve
         do: zest.stdin
         on: zest
-        wait: 1s
+        wait: 500ms
         with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: result-shown
@@ -223,11 +221,10 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*The signal ended it for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+          matches: { $.stdout_text: '(?s).*The signal ended it for ${run.id}.*\x07.*' }
       - id: exit
         do: zest.stdin
         on: zest
-        wait: 1s
         with: { text: "/exit\r" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -238,7 +235,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: uo-004-refused-calls-keep-their-line
-    name: "at 80 columns a call refused before approval, an edit whose old_text matches twice, a read and a search of a missing path, a shell_output of no shell, a call with invalid input and one of an unknown tool, each shows its own line first and its rejected line under it"
+    name: "with the verbosity normal, at 80 columns a call refused before approval, an edit whose old_text matches twice, a read and a search of a missing path, a shell_output of no shell, a call with invalid input and one of an unknown tool, each shows its own line first and its rejected line under it"
     steps:
       - id: file
         do: zest.run
@@ -263,6 +260,14 @@ scenarios:
             - { anthropic: { text: "Six refused for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo04-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/uo04-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n" } }
       - id: server
         do: zest.start
         as: tmux
@@ -270,7 +275,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "50", "uo04-${run.id}"] }
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "80", "50", "uo04-${run.id}", "uo04-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -285,7 +290,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -302,7 +306,7 @@ scenarios:
           equal: { $.count: 7, $.unmatched: 0 }
 
   - id: uo-005-reasons-shown-once
-    name: "at 80 columns a refused edit, read, search and shell_output and a skill file that can't be loaded each give their reason once, without a second refusal, failure or name in front of it"
+    name: "with the verbosity normal, at 80 columns a refused edit, read, search and shell_output and a skill file that can't be loaded each give their reason once, without a second refusal, failure or name in front of it"
     steps:
       - id: file
         do: zest.run
@@ -334,6 +338,14 @@ scenarios:
             - { anthropic: { text: "Reasons once uo05 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo05-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/uo05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n" } }
       - id: server
         do: zest.start
         as: tmux
@@ -341,7 +353,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "50", "uo05-${run.id}"] }
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "80", "50", "uo05-${run.id}", "uo05-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -356,7 +368,6 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
@@ -365,7 +376,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Reasons once uo05 ${run.id}.", "\n  ↳ rejected: old_text matched more than once in the file; add nearby lines to", "\n  ↳ rejected: missing.txt does not exist; search with name finds a file by name\n", "\n  ↳ rejected: nofolder does not exist\n", "\n  ↳ rejected: no background shell bg9 in this session; ", "\n  ✗ couldn't load skill note05 gone.md: "] }
+          contains: { $.stdout_text: ["Reasons once uo05 ${run.id}.", "\n  ↳ rejected: old_text matched more than once in the file; add nearby lines to", "\n  ↳ rejected: missing.txt does not exist; search with name finds a file by name\n", "\n  ↳ rejected: nofolder does not exist\n", "\n  ↳ rejected: no background shell bg9 in this session; ", "\n  ↳ couldn't load skill note05 gone.md: "] }
           excludes: { $.stdout_text: ["edit failed", "read refused", "search refused", "shell_output refused", ": skill note05"] }
       - id: requests
         do: anthropic.received
@@ -523,6 +534,16 @@ scenarios:
         expect:
           equal: { $.type: file }
           contains: { $.text: ["schema_version = 1\n"] }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uo30-${run.id}/keep", "keep\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "uo30-${run.id}/keep" }
+        expect:
+          equal: { $.text: "keep\n" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -542,7 +563,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "30", "uo30-${run.id}", "--autopilot"] }
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "30", "uo30-${run.id}", "uo30-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ready
@@ -575,3 +596,222 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: uo-031-refusals-the-model-puts-right
+    name: "with the verbosity minimal, a call Zest refused that the model can put right by itself, a bash in builder mode, session notes that drop an agreement and a read of a missing file, leaves no line in the conversation, a call that works in between starts the count of refusals in a row again, and Ctrl+O names each refused call with its reason"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uo31-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: project, path: "uo31-${run.id}/a.txt" }
+        expect: { equal: { $.text: "one\n" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo31-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/uo31-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nbuilder = true\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: notes, input: {"text": "## Agreed\n- A1: Indent with tabs. User: \"tabs\"\n"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo uo31"} } } }
+            - { anthropic: { tool_use: { name: notes, input: {"text": "## Agreed\n"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "a.txt"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "gone.txt"} } } }
+            - { anthropic: { text: "Got there, says uo31." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "50", "uo31-${run.id}", "uo31-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Try it uo31"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["◆ Got there, says uo31.\n", "busy=no\n"] }, excludes: { $.stdout_text: ["rejected", "echo uo31", "gone.txt", "in a row", "couldn't save"] } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-o] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Refused calls, which", "bash can't be used now: builder mode is on", "notes: ", "read gone.txt: gone.txt does not exist"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/uo31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: uo-032-three-refusals-in-a-row
+    name: "with the verbosity minimal, the third refused call in a row that the model can put right by itself shows one line, which names the last call and its reason and says that Ctrl+O shows each"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uo32-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: project, path: "uo32-${run.id}/a.txt" }
+        expect: { equal: { $.text: "one\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "gone-1.txt"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "gone-2.txt"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "gone-3.txt"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "gone-4.txt"} } } }
+            - { anthropic: { text: "Gave up, says uo32." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "50", "uo32-${run.id}", "uo32-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Try it uo32"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["! 3 calls in a row were refused, the last: read gone-3.txt: gone-3.txt does not exist", "Ctrl+O shows each\n", "◆ Gave up, says uo32.\n", "busy=no\n"] }, excludes: { $.stdout_text: ["rejected", "gone-1.txt", "gone-2.txt", "gone-4.txt"] } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-o] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Refused calls, which the model can put right by itself\n  read gone-1.txt: gone-1.txt does not exist", "gone-2.txt does not exist", "gone-3.txt does not exist", "gone-4.txt does not exist"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/uo32-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: uo-033-refusal-only-you-can-put-right
+    name: "with the verbosity minimal, a call refused because its MCP server's connection broke still shows its line and its reason, since the model can't put that right"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uo33-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: project, path: "uo33-${run.id}/a.txt" }
+        expect: { equal: { $.text: "one\n" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo33-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--crash-on\", \"echo\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/uo33-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--crash-on\", \"echo\"]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: {"action": "call", "tool": "fake__echo", "arguments": {"text": "crash uo33"}} } } }
+            - { anthropic: { tool_use: { name: toolbox, input: {"action": "call", "tool": "fake__fail", "arguments": {"after": "uo33"}} } } }
+            - { anthropic: { text: "Server gone, says uo33." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "50", "uo33-${run.id}", "uo33-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Call it uo33"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["◆ Server gone, says uo33.\n", "busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n❖ fake · fail\n  \{"after":"uo33"\}\n  ↳ rejected: .*' } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/uo33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

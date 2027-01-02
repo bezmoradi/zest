@@ -9,7 +9,6 @@ import (
 
 const (
 	hintFinishCommand = "send or clear this command first, or press Esc to go back to what you were typing"
-	draftKeptText     = "draft kept"
 )
 
 type inputState struct {
@@ -23,13 +22,14 @@ type inputState struct {
 	loaded        *loadedPrompt
 	menuClosed    string
 	filesClosed   string
+	wordsClosed   string
 }
 
 func (m *model) inputNow() inputState {
 	return inputState{
 		value: m.input.Value(), line: m.input.Line(), column: m.input.Column(), pastes: m.pastes,
 		histPos: m.histPos, recalled: m.recalled, recalledPaths: m.recalledPaths, recalledNamed: m.recalledNamed,
-		loaded: m.loaded, menuClosed: m.menuClosed, filesClosed: m.at.closed,
+		loaded: m.loaded, menuClosed: m.menuClosed, filesClosed: m.at.closed, wordsClosed: m.words.closed,
 	}
 }
 
@@ -44,12 +44,12 @@ func (m *model) showInput(s inputState) {
 	m.histPos = min(s.histPos, len(m.history))
 	m.recalled, m.recalledPaths, m.recalledNamed = s.recalled, s.recalledPaths, s.recalledNamed
 	m.loaded = s.loaded
-	m.menuClosed, m.at.closed = s.menuClosed, s.filesClosed
+	m.menuClosed, m.at.closed, m.words.closed = s.menuClosed, s.filesClosed, s.wordsClosed
 }
 
 func (m *model) isShortcut(k tea.KeyPressMsg) bool {
 	shortcut := m.cfg.Display.CommandsKey
-	return shortcut != "" && m.typing() && k.Keystroke() == shortcut
+	return shortcut != "" && m.typing() && strokeOf(k) == shortcut
 }
 
 func (m *model) partOfPaste() bool {
@@ -63,15 +63,28 @@ func (m *model) openCommands() tea.Cmd {
 	if m.aside != nil {
 		return m.setHint(hintFinishCommand, true)
 	}
-	if m.hint == hintQuit {
+	if m.hintUntilTyped {
 		m.clearHint()
 	}
-	before := m.inputNow()
-	m.aside = &before
-	m.emptyInput()
+	m.setDraftAside()
 	m.setInput("/")
 	m.menuClosed = ""
 	return nil
+}
+
+func (m *model) setDraftAside() {
+	before := m.inputNow()
+	m.aside = &before
+	m.emptyInput()
+}
+
+func (m *model) freeInput() {
+	if m.aside == nil && m.input.Value() != "" {
+		m.setDraftAside()
+		return
+	}
+	m.putDraftAway()
+	m.emptyInput()
 }
 
 func (m *model) keepsDraft() bool {
@@ -110,9 +123,4 @@ func (m *model) escape() tea.Cmd {
 		return m.setHint(hintUnsentWaits, false)
 	}
 	return nil
-}
-
-func (c slashCommand) needsArgument() bool {
-	_, takes, _ := strings.Cut(c.key, " ")
-	return strings.HasPrefix(takes, "<")
 }

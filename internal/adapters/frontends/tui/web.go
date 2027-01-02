@@ -1,32 +1,23 @@
 package tui
 
 import (
-	"strings"
-
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const glyphWeb = "⊙"
-
 func (m *model) commitWeb(ev agentdomain.Event) {
-	draw := m.webLines(ev.Web)
-	m.commit(func() string { return strings.Join(draw(), "\n") })
+	m.commitCall(m.webCall(ev.Web))
 }
 
-func (m *model) webLines(call conversation.WebCall) func() []string {
+func (m *model) webCall(call conversation.WebCall) (mark callMark, text string, how kind) {
 	call.Target, call.Error = m.cfg.HideKeys(call.Target), m.cfg.HideKeys(call.Error)
-	text := agentdomain.WebLine(call, m.reveal)
-	failed := call.Error != ""
+	text = agentdomain.WebLine(call, m.reveal)
 	if outcome := agentdomain.WebOutcome(call); outcome != "" {
 		text += separator + m.sanitize(outcome)
 	}
-	return func() []string {
-		style := m.th.plain
-		if failed {
-			style = m.th.danger
-		}
-		lead := span{glyphWeb + " ", m.th.command.Bold(true)}
-		return gutter(lead, "  ", wrapLines(text, m.width-2), style)
+	how = asCommand
+	if call.Error != "" {
+		how = asError
 	}
+	return webFetched, text, how
 }

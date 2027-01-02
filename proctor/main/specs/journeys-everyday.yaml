@@ -48,7 +48,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-fix
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny42-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -72,7 +71,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny42-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -97,7 +95,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny42-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -165,7 +162,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-first
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -182,7 +178,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-steer
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -192,7 +187,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["steering: only one for ${run.id}"] }
+          contains: { $.stdout_text: ["for this task: only one for ${run.id}"] }
       - id: go
         do: zest.run
         with: { command: fixture, args: ["write", "project/jny43-go-${run.id}", ""] }
@@ -244,7 +239,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-third
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -263,7 +257,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -288,7 +281,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -318,7 +310,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-fork
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -336,7 +327,6 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "./keep.txt = keep \n./one.txt = 1 \nlisted\n" }
       - id: clear
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "C-u"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -354,7 +344,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-model
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -367,7 +356,6 @@ scenarios:
           contains: { $.stdout_text: ["  this session only\n"] }
       - id: this-session
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Down", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -380,7 +368,6 @@ scenarios:
           contains: { $.stdout_text: ["✓ model Haiku 5.5 from the next request", "› Describe a task or hit / for commands"] }
       - id: clear-again
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "C-u"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -391,7 +378,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-ask
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -491,7 +477,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-a
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny44-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -510,7 +495,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-b
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny44-${run.id}-b", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -529,7 +513,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-undo
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny44-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -554,7 +537,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-yes
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny44-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -640,7 +622,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-first
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny45-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -658,7 +639,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-queue
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "jny45-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -689,7 +669,6 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "./keep.txt = keep \n./one.txt = 1 \n./two.txt = 2 \nlisted\n" }
       - id: send
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: ["keys", "jny45-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -766,7 +745,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-prompt
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "edt137-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -779,7 +757,7 @@ scenarios:
           contains: { $.stdout_text: ["Apply this edit?", "+ONE"] }
       - id: no
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "edt137-${run.id}", "n"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -808,7 +786,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-sorry
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "edt137-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -821,7 +798,7 @@ scenarios:
           contains: { $.stdout_text: ["Apply this edit?", "TWO, mine"] }
       - id: yes
         do: zest.run
-        wait: 1s
+        wait: 500ms
         with: { command: tmux, args: ["keys", "edt137-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1038,7 +1015,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-one
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "fork63-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1057,7 +1033,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-wrong
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "fork63-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1081,7 +1056,6 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: enter-two
         do: zest.run
-        wait: 300ms
         with: { command: tmux, args: ["keys", "fork63-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }

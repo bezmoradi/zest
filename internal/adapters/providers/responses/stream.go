@@ -22,6 +22,8 @@ const (
 	webSearchItem = "web_search_call"
 	messageItem   = "message"
 	reasoningItem = "reasoning"
+
+	namelessCall = "a tool call came without its call ID or name"
 )
 
 type streamEvent struct {
@@ -34,12 +36,12 @@ type streamEvent struct {
 }
 
 type apiResponse struct {
-	ID                string           `json:"id"`
-	Model             string           `json:"model"`
-	Output            []jsontext.Value `json:"output"`
-	Error             *apiError        `json:"error"`
-	ErrorType         string           `json:"error_type"`
-	Usage             *apiUsage        `json:"usage"`
+	ID                string            `json:"id"`
+	Model             string            `json:"model"`
+	Output            []jsontext.Value  `json:"output"`
+	Error             *apiError         `json:"error"`
+	ErrorType         looseText         `json:"error_type"`
+	Usage             listed[*apiUsage] `json:"usage"`
 	IncompleteDetails struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
@@ -66,24 +68,33 @@ type outputItem struct {
 }
 
 type apiUsage struct {
-	InputTokens        int64 `json:"input_tokens"`
-	OutputTokens       int64 `json:"output_tokens"`
-	InputTokensDetails struct {
-		CachedTokens     int64 `json:"cached_tokens"`
-		CacheWriteTokens int64 `json:"cache_write_tokens"`
-	} `json:"input_tokens_details"`
-	OutputTokensDetails struct {
-		ReasoningTokens int64 `json:"reasoning_tokens"`
-	} `json:"output_tokens_details"`
-	CostTicks   *float64 `json:"cost_in_usd_ticks"`
-	Cost        *float64 `json:"cost"`
-	IsBYOK      bool     `json:"is_byok"`
-	CostDetails struct {
-		UpstreamInferenceCost float64 `json:"upstream_inference_cost"`
-	} `json:"cost_details"`
+	InputTokens         count                 `json:"input_tokens"`
+	OutputTokens        count                 `json:"output_tokens"`
+	InputTokensDetails  listed[inputDetails]  `json:"input_tokens_details"`
+	OutputTokensDetails listed[outputDetails] `json:"output_tokens_details"`
+
+	toldCost
 }
 
-type assembled struct {
+type inputDetails struct {
+	CachedTokens     count `json:"cached_tokens"`
+	CacheWriteTokens count `json:"cache_write_tokens"`
+}
+
+type outputDetails struct {
+	ReasoningTokens count `json:"reasoning_tokens"`
+}
+
+type toldCost struct {
+	CostTicks   toldUSD      `json:"cost_in_usd_ticks"`
+	Cost        toldUSD      `json:"cost"`
+	IsBYOK      listed[bool] `json:"is_byok"`
+	CostDetails listed[struct {
+		UpstreamInferenceCost toldUSD `json:"upstream_inference_cost"`
+	}] `json:"cost_details"`
+}
+
+type reading struct {
 	service    *Service
 	facts      func(answered, asked string) Model
 	asked      string
@@ -91,12 +102,34 @@ type assembled struct {
 	asksFor    int
 	prompt     domain.Usage
 	clean      func(id string) string
-	terminal   string
-	result     *apiResponse
+	counted    *apiUsage
 	deltaBytes int64
 	forwarded  bool
-	webSent    map[string]bool
+	events     int
+	known      bool
+	ended      bool
 }
+
+type responsesAnswer struct {
+	*reading
+	terminal string
+	result   *apiResponse
+	webSent  map[string]bool
+}
+
+func (r *reading) forward(text string, onText domain.OnText) {
+	r.deltaBytes += int64(len(text))
+	if onText != nil && text != "" {
+		r.forwarded = true
+		onText(domain.TextDelta{Text: text})
+	}
+}
+
+func (s *responsesAnswer) complete() bool { return s.terminal != "" }
+
+func (s *responsesAnswer) answered() bool { return s.complete() }
+
+func (*responsesAnswer) awaited() string { return "its response.completed event" }
 
 type attemptResult struct {
 	resp  domain.Response
@@ -105,16 +138,16 @@ type attemptResult struct {
 	wait  time.Duration
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body []byte, prompt domain.Usage, key wire.Key, onText domain.OnText, t *wire.Timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, as format, body []byte, prompt domain.Usage, key wire.Key, onText domain.OnText, t *wire.Timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(a.service.silence, cancelAttempt)
+	silence := wire.WatchSilence(a.tuning.Load().SilenceTimeout, cancelAttempt)
 	defer silence.Stop()
-	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.base+as.path(), bytes.NewReader(body))
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
 	}
-	if a.service.NeedsKey() {
+	if key.Reveal() != "" {
 		httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
 	}
 	httpReq.Header.Set("content-type", "application/json")
@@ -135,10 +168,12 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body 
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, req.Model, requestID, hidden)
 	}
-	asm := &assembled{service: a.service, facts: a.factsOf, asked: req.Model, model: req.Model, asksFor: req.MaxOutputTokens, prompt: prompt, clean: hidden.ServerID}
+	asm := &reading{service: a.service, facts: a.factsOf, asked: req.Model, model: req.Model, asksFor: req.MaxOutputTokens, prompt: prompt, clean: hidden.ServerID}
+	reader := as.reader(asm)
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
-		pe.StreamStarted = true
+		pe.ForeignStream = asm.ended && !asm.known
+		a.tuning.Load().MarkBroken(pe)
 		if !pe.DoesNotFit() {
 			pe.Usage = asm.usage()
 		}
@@ -155,7 +190,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body 
 	scanner := bufio.NewScanner(answer)
 	scanner.Buffer(make([]byte, 64<<10), wire.MaxLineBytes)
 	sawDone := false
-	for asm.terminal == "" && scanner.Scan() {
+	for !reader.complete() && scanner.Scan() {
 		if capped.Exhausted() {
 			return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: wire.ErrReplyTooLarge.Error()})
 		}
@@ -171,23 +206,27 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body 
 			sawDone = true
 			break
 		}
-		if pe := asm.add(data, onText); pe != nil {
+		asm.events++
+		if pe := reader.add(data, onText); pe != nil {
 			return fail(pe)
 		}
 	}
+	asm.ended = scanner.Err() == nil
 	switch err := scanner.Err(); {
 	case errors.Is(err, bufio.ErrTooLong):
-		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event is larger than %d bytes", wire.MaxLineBytes)})
+		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: wire.ErrEventTooLarge.Error()})
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
 		return fail(wire.Interrupted(ctx, reqCtx, silence, err))
-	case asm.terminal == "" && sawDone:
-		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + wire.DoneMarker + " before its response.completed event"})
-	case asm.terminal == "":
+	case !reader.answered() && asm.events > 0 && !asm.known:
+		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended without one event of a response"})
+	case !reader.answered() && sawDone:
+		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + wire.DoneMarker + " before " + reader.awaited()})
+	case !reader.answered():
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	resp, err := asm.response(requestID)
+	resp, err := reader.response(requestID, onText)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
@@ -196,10 +235,14 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body 
 		resp.Message.Blocks = withHiddenRefusal(resp.Message.Blocks, detail)
 	}
 	resp.Stop.Raw = hidden.ServerID(resp.Stop.Raw)
-	for _, call := range resp.Web {
-		asm.forwardWeb(call, onText)
-	}
 	return attemptResult{resp: resp}
+}
+
+func argumentsOf(written string) []byte {
+	if strings.TrimSpace(written) == "" {
+		return []byte("{}")
+	}
+	return []byte(written)
 }
 
 func withHiddenRefusal(blocks []domain.Block, refusal string) []domain.Block {
@@ -216,7 +259,7 @@ func withHiddenRefusal(blocks []domain.Block, refusal string) []domain.Block {
 	return append(kept, domain.Block{Kind: domain.BlockText, Text: refusal})
 }
 
-func (s *assembled) forwardWeb(call domain.WebCall, onText domain.OnText) {
+func (s *responsesAnswer) forwardWeb(call domain.WebCall, onText domain.OnText) {
 	if onText == nil || s.webSent[call.ID] {
 		return
 	}
@@ -227,11 +270,12 @@ func (s *assembled) forwardWeb(call domain.WebCall, onText domain.OnText) {
 	onText(domain.TextDelta{Web: call})
 }
 
-func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError {
+func (s *responsesAnswer) add(data []byte, onText domain.OnText) *domain.ProviderError {
 	var event streamEvent
 	if err := json.Unmarshal(data, &event); err != nil {
 		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a stream event can't be read: " + wire.JSONProblem(err)}
 	}
+	s.known = s.known || event.Type == "error" || strings.HasPrefix(event.Type, "response.")
 	if event.Response != nil && event.Response.Model != "" {
 		s.model = s.clean(event.Response.Model)
 	}
@@ -241,11 +285,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 			onText(domain.TextDelta{Begun: true})
 		}
 	case "response.output_text.delta":
-		s.deltaBytes += int64(len(event.Delta))
-		if onText != nil && event.Delta != "" {
-			s.forwarded = true
-			onText(domain.TextDelta{Text: event.Delta})
-		}
+		s.forward(event.Delta, onText)
 	case "response.output_item.done":
 		if event.Item.Type != messageItem && onText != nil {
 			onText(domain.TextDelta{Apart: true})
@@ -259,7 +299,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if event.Response == nil {
 			return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a terminal stream event is missing its response"}
 		}
-		s.terminal, s.result = event.Type, event.Response
+		s.terminal, s.result, s.counted = event.Type, event.Response, event.Response.Usage.value
 		if event.Type == "response.failed" {
 			if e := s.result.Error; e != nil {
 				e.Type = cmp.Or(s.result.ErrorType, e.Type)
@@ -268,13 +308,22 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 			return s.service.streamFailure(apiError{Message: "the response failed"})
 		}
 	case "error":
+		var nested struct {
+			Error *apiError `json:"error"`
+		}
+		if err := json.Unmarshal(data, &nested); err != nil {
+			return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "an error event can't be read: " + wire.JSONProblem(err)}
+		}
+		if nested.Error != nil {
+			return s.service.streamFailure(*nested.Error)
+		}
 		return s.service.streamFailure(apiError{Code: event.Code, Message: event.Message})
 	}
 	return nil
 }
 
-func (s *assembled) response(requestID string) (domain.Response, error) {
-	if s.cutAtLimit() {
+func (s *responsesAnswer) response(requestID string, onText domain.OnText) (domain.Response, error) {
+	if s.terminal == "response.completed" && s.cutAtLimit() {
 		s.terminal, s.result.IncompleteDetails.Reason = "response.incomplete", "max_output_tokens"
 	}
 	msg := domain.Message{Role: domain.RoleAssistant}
@@ -315,15 +364,11 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 				continue
 			}
 			if item.CallID == "" || item.Name == "" {
-				return domain.Response{}, errors.New("a tool call came without its call ID or name")
+				return domain.Response{}, errors.New(namelessCall)
 			}
 			hasCalls = true
-			args := item.Arguments
-			if strings.TrimSpace(args) == "" {
-				args = "{}"
-			}
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockToolCall, Provider: provider, ToolCall: domain.ToolCall{
-				ID: item.CallID, Name: item.Name, Input: []byte(args),
+				ID: item.CallID, Name: item.Name, Input: argumentsOf(item.Arguments),
 			}})
 		}
 	}
@@ -350,17 +395,20 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		}
 		usage.CostMicroUSD += web[i].CostMicroUSD
 	}
+	for _, call := range web {
+		s.forwardWeb(call, onText)
+	}
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
-func (s *assembled) cutAtLimit() bool {
-	if !s.service.countsCuts || s.terminal != "response.completed" || s.result.Usage == nil {
+func (s *reading) cutAtLimit() bool {
+	if !s.service.countsCuts || s.counted == nil {
 		return false
 	}
-	return s.result.Usage.OutputTokens >= int64(s.facts(s.asked, s.asked).longestAnswer(s.asksFor))
+	return int64(s.counted.OutputTokens) >= int64(s.facts(s.asked, s.asked).longestAnswer(s.asksFor))
 }
 
-func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
+func (s *responsesAnswer) webCall(item outputItem) (domain.WebCall, bool) {
 	if item.Type != webSearchItem && item.Type != s.service.searchTool {
 		return domain.WebCall{}, false
 	}
@@ -382,19 +430,19 @@ func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
 	return call, true
 }
 
-func (s *assembled) usage() domain.Usage {
+func (s *reading) usage() domain.Usage {
 	usage, _ := s.cost()
 	return usage
 }
 
-func (s *assembled) cost() (usage domain.Usage, reported bool) {
+func (s *reading) cost() (usage domain.Usage, reported bool) {
 	pricing := s.facts(s.model, s.asked).pricing
-	if s.result == nil || s.result.Usage == nil {
+	if s.counted == nil {
 		return pricing.of(s.model, s.estimatedUsage()), false
 	}
-	counted := s.result.Usage.counted()
+	counted := s.counted.usage()
 	if s.service.reported != nil {
-		if usd, ok := s.service.reported(s.result.Usage); ok && amongPrices(usd, dearestAnswerUSD) {
+		if usd, ok := s.service.reported(s.counted); ok && domain.BelievableAnswerCost(usd) {
 			counted.CostMicroUSD = wholeMicroUSD(math.Round(usd * microUSDPerUSD))
 			return counted, true
 		}
@@ -402,14 +450,14 @@ func (s *assembled) cost() (usage domain.Usage, reported bool) {
 	return pricing.of(s.model, counted), false
 }
 
-func (u *apiUsage) counted() domain.Usage {
-	input := max(u.InputTokens, 0)
-	cached := min(max(u.InputTokensDetails.CachedTokens, 0), input)
-	written := min(max(u.InputTokensDetails.CacheWriteTokens, 0), input-cached)
-	return domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
+func (u *apiUsage) usage() domain.Usage {
+	input, output, details := max(int64(u.InputTokens), 0), int64(u.OutputTokens), u.InputTokensDetails.value
+	cached := min(max(int64(details.CachedTokens), 0), input)
+	written := min(max(int64(details.CacheWriteTokens), 0), input-cached)
+	return domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: output, ReasoningTokens: min(max(int64(u.OutputTokensDetails.value.ReasoningTokens), 0), max(output, 0))}
 }
 
-func (s *assembled) estimatedUsage() domain.Usage {
+func (s *reading) estimatedUsage() domain.Usage {
 	u := s.prompt
 	u.OutputTokens = wire.TokensIn(s.deltaBytes)
 	return u
