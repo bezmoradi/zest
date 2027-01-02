@@ -701,7 +701,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▸ d001/main.txt\n"] }
+          contains: { $.stdout_text: ["▸ d001/main.txt\n    d002/main.txt\n"] }
           excludes: { $.stdout_text: ["main-last.txt"] }
       - id: down
         do: zest.run

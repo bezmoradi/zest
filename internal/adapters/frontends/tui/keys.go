@@ -70,6 +70,7 @@ func (m *model) bufferKey(text string) tea.Cmd {
 }
 
 func (m *model) bufferTyped(text string) tea.Cmd {
+	m.ups = 0
 	m.lengthenPaste()
 	m.noteJoins()
 	m.burst = typedBurst{on: m.inBurst(), at: m.arrived}
@@ -203,6 +204,9 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		if m.onFirstRow() {
 			if cmd, ok := m.recall(true); ok {
 				return cmd
+			}
+			if m.recallLater() {
+				return nil
 			}
 		}
 	case "down":

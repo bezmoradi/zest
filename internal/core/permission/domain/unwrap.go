@@ -178,7 +178,11 @@ func (c Call) marked(effort *Effort) Call {
 }
 
 func (u *unwrapper) command(call Call, start int) {
-	if len(call.Words) == 0 || !u.first("", wrapper{}, false, call, start, 0) {
+	if len(call.Words) == 0 {
+		u.out.Unseen = u.out.Unseen || call.Args.unseen()
+		return
+	}
+	if !u.first("", wrapper{}, false, call, start, 0) {
 		return
 	}
 	u.out.Commands = append(u.out.Commands, call.marked(u.effort))
@@ -236,7 +240,9 @@ func (u *unwrapper) command(call Call, start int) {
 		if w.mayLackOperand && strings.HasPrefix(wordAt(call.Words, 1), optionMark) {
 			w.operands, w.trailing = 0, false
 		}
+		known := len(u.out.Commands)
 		u.wrapped(name, w, inner, start, 1, w.verb != "")
+		u.out.Unseen = u.out.Unseen || name == xargsProgram && len(u.out.Commands) == known && call.Args.unseen()
 	}
 }
 
@@ -362,6 +368,8 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	u.out.Unseen = u.out.Unseen || open && name != xargsProgram && call.Args.unseen()
 	rest := call.from(i)
 	switch {
+	case open:
+		return
 	case w.trailing && strings.HasPrefix(wordAt(words, i), optionMark):
 		u.open = true
 		w.operands, w.trailing = 0, false

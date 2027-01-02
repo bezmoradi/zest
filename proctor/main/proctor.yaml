@@ -3313,6 +3313,23 @@ drivers:
               awk -v end="$d" 'BEGIN { for (i = 1; i <= 70; i++) { printf "## Part %d\n\n", i; for (j = 1; j <= 60; j++) printf "word%d ", j; printf "\n\n- first point of part %d\n- second point of part %d\n\n```go\nfunc part%d() int {\n\tvalue := %d\n\treturn value\n}\n```\n\n", i, i, i, i } printf "Finished %s-end.", end }' >"$d/answer.md"
               cat "$d/answer.md"
               ;;
+              long-session)
+              home="$(cd .. && pwd -P)/zest-home/keys/$d"
+              mkdir -p "$d" "$home/sessions"
+              (umask 077; awk -v root="$(cd "$d" && pwd -P)" -v prompt="Prompt of $d" '
+                function entry(type, rest) { n++; printf "{\"seq\":%d,\"id\":\"e%d\",\"parent_id\":\"%s\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"%s\",\"run_id\":\"r%d\",%s}\n", n, n, (n > 1 ? "e" (n - 1) : ""), type, run, rest }
+                BEGIN {
+                  printf "{\"schema_version\":8,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-abcdef01\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"%s\",\"model\":\"claude-opus-5-6\",\"provider\":\"anthropic\"}\n", root
+                  run = 1
+                  entry("user_message", "\"text\":\"Earlier prompt\"")
+                  for (i = 1; i <= 400000; i++) entry("assistant_message", "\"blocks\":[{\"kind\":\"text\",\"text\":\"Answer.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"")
+                  entry("run_completed", "\"reason\":\"finished\",\"exit_code\":0")
+                  run = 2
+                  entry("user_message", "\"text\":\"" prompt "\"")
+                  entry("run_completed", "\"reason\":\"finished\",\"exit_code\":0")
+                }' >"$home/sessions/20260101-000001-abcdef01.jsonl")
+              echo ready
+              ;;
               unmarked-pieces)
               mkdir -p "$d"
               awk 'BEGIN { for (i = 1; i <= 2000; i++) printf "line-%d-of-a-long-text-that-a-terminal-without-paste-marks-sends\r", i; printf "END" }' >"$d/lines.txt"

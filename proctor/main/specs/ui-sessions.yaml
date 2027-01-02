@@ -1567,6 +1567,52 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Small prompt uis18\n" }
           excludes: { $.stdout_text: "Huge prompt uis18" }
 
+  - id: uis-30-up-before-the-history-is-read
+    name: "Up, Down and Up pressed as soon as Zest starts, while it still reads the earlier prompts of a session with 400,000 answers, bring the last prompt once they are read, not the one before it"
+    steps:
+      - id: session
+        do: zest.run
+        with: { command: read-fixture, args: [long-session, "uis30-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ready }
+      - id: session-there
+        do: files.read
+        with: { root: state, path: "keys/uis30-${run.id}/sessions/20260101-000001-abcdef01.jsonl" }
+        expect: { at_least: { $.size: 50000000 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "100", "30", "uis30-${run.id}", "uis30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up, Down, Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recalled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Prompt of uis30-${run.id}\n" }
+    cleanup:
+      - id: removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "zest-home/keys/uis30-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
   - id: uis-19-resumed-answer-markdown
     name: a resumed session draws the Markdown of an earlier answer as it was drawn live, inline code without its backticks and strong text without its asterisks
     steps:

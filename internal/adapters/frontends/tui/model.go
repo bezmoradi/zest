@@ -147,6 +147,10 @@ type model struct {
 	typed         []byte
 	waiting       waitingKeys
 	historyDue    bool
+	historyComes  bool
+	ups           int
+	upsBefore     int
+	upsOn         string
 	replaying     bool
 	reheld        int
 	burst         typedBurst
@@ -467,6 +471,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if typedByUser(msg) {
+		m.upsBefore, m.ups = m.ups, 0
+	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && m.quitting && strokeOf(k) == "ctrl+c" {
 		m.stopSaves()
 	}
@@ -697,7 +704,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case historyMsg:
 		m.onHistory(msg)
-		return nil
+		return m.recallWaiting()
 	case filesMsg:
 		return m.onFiles(msg)
 	case sessionMsg:

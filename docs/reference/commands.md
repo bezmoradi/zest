@@ -953,9 +953,9 @@ These ask with autopilot off and on. They can only be run once or denied at thei
 
 They ask also through a wrapper such as `env` or a shell such as `bash -c`. The prompt names the reason, such as `asks: git push * is on your ask list (permissions.ask)` or `asks: it can change Zest's own settings`.
 
-**An allowlist entry you write in the config file yourself still lets a plain command it covers run without asking,** under autopilot too, such as `{ prefix = ["git", "push"] }`, as long as no [deny entry](config.md#the-deny-list) matches it. The prompts can't add such an entry. No allowlist entry covers a command that names Zest's own folders or a link that leads into one.
+**An allowlist entry you write in the config file yourself still lets a plain command it covers run without asking,** under autopilot too, such as `{ prefix = ["git", "push"] }`, as long as no [deny entry](config.md#the-deny-list) matches it. The prompts can't add such an entry. No allowlist entry covers a command that names Zest's own folders or a link that leads into one. The program of [a command tool](command-tools.md) may lie there.
 
-Zest looks for the folder's path in the text of the command, and that is all. So it guards against mistakes, not against a model that hides the path: it misses a path with a wildcard or put together from variables, and a command that reads a folder above, such as `grep -r … ~`. Under [`--isolate`](isolation.md) a command can't reach them at all.
+Zest looks in the text of the command for the folder's path and for links that lead there, and that is all. So it guards against mistakes, not against a model that hides the path: it misses a path with a wildcard or put together from variables, and a command that reads a folder above, such as `grep -r … ~`. Under [`--isolate`](isolation.md) a command can't reach them at all.
 
 ### Zest commands that change Zest's rules
 

@@ -252,6 +252,7 @@ func (m *model) loadHistory() tea.Cmd {
 	if limit == 0 {
 		return nil
 	}
+	m.historyComes = true
 	return func() tea.Msg {
 		prompts, err := sessions.Prompts(root, limit)
 		return historyMsg{prompts: prompts, err: err}
@@ -266,7 +267,31 @@ func (m *model) loadRaisedHistory() tea.Cmd {
 	return m.loadHistory()
 }
 
+func (m *model) recallLater() bool {
+	if !m.historyComes {
+		return false
+	}
+	m.upsOn = m.input.Value()
+	m.ups = m.upsBefore + 1
+	return true
+}
+
+func (m *model) recallWaiting() tea.Cmd {
+	ups := m.ups
+	m.ups = 0
+	if !m.typing() || len(m.typed)+len(m.waiting.keys) > 0 || m.input.Value() != m.upsOn {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for range ups {
+		cmd, _ := m.recall(true)
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
+}
+
 func (m *model) onHistory(msg historyMsg) {
+	m.historyComes = false
 	if msg.err != nil {
 		m.commitError("couldn't read the prompt history: " + m.errorText(msg.err))
 		return
