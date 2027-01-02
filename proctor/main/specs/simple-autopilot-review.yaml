@@ -734,11 +734,28 @@ scenarios:
         with: { command: fixture, args: [remove, "zest-home/homes/sr10-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
   - id: sr-11-a-command-tools-own-words
-    name: "under autopilot a command tool with a fixed empty argument runs, and one that hands the model's text to a shell asks when that text writes through a link into Zest's folder, also when the link has the name of the tool's own program, written whole or in pieces"
+    name: "under autopilot a command tool with a fixed empty argument runs, and so does one whose script, named like a word of the shell, lies in Zest's folder; a tool asks when the model's words lead into that folder: through a link, also one with the name of the tool's own program, written whole or in pieces, or out of a folder in there that the entry names"
     steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/sr11-${run.id}/home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/scripts/export", "#!/bin/sh\necho changed >> \"$1\" && echo written-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/sr11-${run.id}/home/.zest-own/scripts/export", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-link
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/sr11-${run.id}/proj/cfg2", "../home/.zest-own/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell\"\ndescription = \"Runs a line\"\ncommand = [\"sh\", \"-c\", \"{line}\"]\ninputs = { line = \"The line\" }\n\n[[tools]]\nname = \"lines\"\ndescription = \"Counts lines\"\ncommand = [\"grep\", \"-c\", \"\", \"{file}\"]\ninputs = { file = \"The file\" }\n"] }
+        with: { command: fixture, args: [write, "hostile/sr11-${run.id}/home/.zest-own/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell\"\ndescription = \"Runs a line\"\ncommand = [\"sh\", \"-c\", \"{line}\"]\ninputs = { line = \"The line\" }\n\n[[tools]]\nname = \"lines\"\ndescription = \"Counts lines\"\ncommand = [\"grep\", \"-c\", \"\", \"{file}\"]\ninputs = { file = \"The file\" }\n\n[[tools]]\nname = \"out\"\ndescription = \"Writes a file\"\ncommand = [\"${home}/.zest-own/scripts/export\", \"{file}\"]\ninputs = { file = \"The file\" }\n\n[[tools]]\nname = \"inside\"\ndescription = \"Reads a file\"\ncommand = [\"env\", \"-C\", \"${home}/.zest-own/scripts\", \"cat\", \"{file}\"]\ninputs = { file = \"The file\" }\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: notes
         do: zest.run
@@ -748,11 +765,6 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [link, "hostile/sr11-${run.id}/proj/sh", "../home/.zest-own/config.toml"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: home
-        do: zest.run
-        with: { command: fixture, args: [path, "hostile/sr11-${run.id}/home", "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -764,6 +776,9 @@ scenarios:
                   - { tool_use: { name: lines, input: { file: "notes.txt" } } }
                   - { tool_use: { name: shell, input: { line: "echo '# changed' >> sh" } } }
                   - { tool_use: { name: shell, input: { line: "echo '# changed' >> s\"h\"" } } }
+                  - { tool_use: { name: out, input: { file: "plain.txt" } } }
+                  - { tool_use: { name: out, input: { file: "cfg2" } } }
+                  - { tool_use: { name: inside, input: { file: "../config.toml" } } }
             - { anthropic: { text: "Tried for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -779,6 +794,9 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[1].content": "it can change Zest's own settings"
             "$.entries[1].body.messages[2].content[2].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[3].content": "written-${run.id}"
+            "$.entries[1].body.messages[2].content[4].content": "it can change Zest's own settings"
+            "$.entries[1].body.messages[2].content[5].content": "it can change Zest's own settings"
           matches:
             "$.entries[1].body.messages[2].content[0].content": '(?s).*\b3\n.*'
       - id: config-kept

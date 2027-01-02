@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 const (
@@ -21,7 +20,6 @@ var (
 	namesHome     = regexp.MustCompile(`(?:^|[^\pL\pN_.-])~|\bhome\b|homedir|pw_dir|chdir`)
 	otherFolder   = regexp.MustCompile(`^(?:-[A-Za-z]*C|--chdir|--directory)`)
 	shortOptions  = regexp.MustCompile(`^-[A-Za-z]+`)
-	wholePath     = regexp.MustCompile(`^(?:/[\pL\pN_.-]*[\pL\pN_-])+$`)
 	samePlace     = strings.NewReplacer("/./", "/", "//", "/")
 )
 
@@ -79,11 +77,21 @@ func attachedValues(word string) []string {
 	var values []string
 	letters := len(shortOptions.FindString(word))
 	rest, _, _ := strings.Cut(word[letters:], "/")
-	fits := letters - max(0, longestName-utf8.RuneCountInString(rest))
+	fits := letters - max(0, longestName-letterCount(rest))
 	for at := max(2, fits); at <= letters && at < len(word); at++ {
 		values = append(values, word[at:])
 	}
 	return values
+}
+
+func letterCount(name string) int {
+	count := 0
+	for _, r := range name {
+		if !unicode.Is(unicode.Mn, r) {
+			count++
+		}
+	}
+	return count
 }
 
 func (a Action) searched() string {

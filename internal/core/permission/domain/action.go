@@ -267,11 +267,11 @@ func HelperLabel(id string, op HelperOp) string {
 	return id
 }
 
-func JudgedAs(ownersWord string) string {
-	if !wholePath.MatchString(ownersWord) {
-		return ownersWord
+func OwnersProgram(program string) string {
+	if !path.IsAbs(program) {
+		return program
 	}
-	return path.Base(ownersWord)
+	return "./" + path.Base(program)
 }
 
 func (a Action) ForOwnFolders() Action {
