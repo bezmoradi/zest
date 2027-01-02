@@ -743,6 +743,201 @@ scenarios:
         with: { root: project, path: "un05-${run.id}/locked.txt" }
         expect: { equal: { $.type: file, $.text: "locked\n" } }
 
+  - id: un-138-unreadable-file-beside-a-warning
+    name: "a file the user can't read, together with an ignore file so large that git warns that it skips it, doesn't fail the snapshots of a task that writes beside that ignore file: --print reports no snapshot failure, and the journal holds the snapshots from before and after the task"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un138-${run.id}/locked.txt", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/un138-${run.id}/locked.txt", "000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: large-ignore-is-ignored
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un138-${run.id}/.gitignore", "d/.gitignore\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: large-ignore
+        do: zest.run
+        with: { command: fixture, args: [sparse, "hostile/un138-${run.id}/d/.gitignore", "104857601"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-it
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un138-${run.id}/d/x.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: hostile, path: "un138-${run.id}/d/.gitignore" }
+        expect: { equal: { $.type: file, $.size: 104857601 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'made\\n' > d/made.txt" } } }
+            - { anthropic: { text: "Made un138 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["un138-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un138-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made un138 ${run.id}." }
+          excludes: { $.stdout_text: "snapshot", $.stderr_text: "snapshot" }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un138-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}[^\n]*\}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/un138-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: un-139-snapshot-failure-names-its-cause
+    name: "when git can't take a snapshot because a nested repository's config is broken, and the project also holds a file the user can't read, the message names the broken config, not the file, which alone fails nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un139-${run.id}/a-locked.txt", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/un139-${run.id}/a-locked.txt", "000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: beside-it
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un139-${run.id}/d/.git/config", "[core\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository-head
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un139-${run.id}/d/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository-folders
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un139-${run.id}/d/.git/objects/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository-refs
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un139-${run.id}/d/.git/refs/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: hostile, path: "un139-${run.id}/d/.git/config" }
+        expect: { equal: { $.text: "[core\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'made\\n' > made.txt" } } }
+            - { anthropic: { text: "Made un139 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["un139-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un139-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made un139 ${run.id}." }
+          matches: { $.stderr_text: "(?s).*\\nzest: couldn't take a snapshot of the project before this task \\(git add: exit status 128: fatal: bad config line 1 in file [^\\n]*/un139-${run.id}/d/\\.git/config\\), so `/undo` can't take this task back\\n.*" }
+          excludes: { $.stderr_text: "a-locked.txt" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/un139-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: un-140-git-killed-beside-an-unreadable-file
+    name: "when git is killed while it copies the project, here by a limit on how large a file may get, and the project also holds a file the user can't read, the snapshot fails and the message says how git ended, and the journal holds the task without a snapshot"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/un140-${run.id}/a-locked.txt", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/un140-${run.id}/a-locked.txt", "000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: large-file
+        do: zest.run
+        with: { command: fixture, args: [sparse, "hostile/un140-${run.id}/large.bin", "199229440"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: hostile, path: "un140-${run.id}/large.bin" }
+        expect: { equal: { $.type: file, $.size: 199229440 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'made\\n' > made.txt" } } }
+            - { anthropic: { text: "Made un140 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["un140-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un140-${run.id}", FILE_BLOCKS: "128" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made un140 ${run.id}." }
+          matches: { $.stderr_text: "(?s).*\\nzest: couldn't take a snapshot of the project before this task \\(git add: signal: file ?size limit exceeded( \\(core dumped\\))?\\), so `/undo` can't take this task back\\n.*" }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un140-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*\}\n.*' }
+          excludes: { $.text: '"snapshot":"' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/un140-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
   - id: un-06-too-big-project
     name: in a project whose files git doesn't ignore are over 200 MiB, Zest says before the approval that it takes no snapshots, still runs the edit once approved, records the task's snapshot_before without a snapshot and its snapshot_after with the reason, and /undo says the task can't be undone, names why, and changes nothing, and /diff names the same reason
     steps:

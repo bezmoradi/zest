@@ -23,6 +23,7 @@ const (
 	notAddedPrefix = "error: unable to add '"
 	notAddedSuffix = "' to index"
 	fatalPrefix    = "fatal: "
+	warningPrefix  = "warning: "
 	deniedSuffix   = ": Permission denied"
 	goneSuffix     = ": No such file or directory"
 	statPrefix     = "fatal: unable to stat '"
@@ -221,6 +222,11 @@ func firstLine(s string) string {
 	return line
 }
 
+const (
+	noExitCode   = -1
+	someNotAdded = 1
+)
+
 type gitError struct {
 	command string
 	err     error
@@ -228,21 +234,46 @@ type gitError struct {
 }
 
 func (e *gitError) Error() string {
-	return fmt.Sprintf("git %s: %v: %s", e.command, e.err, firstLine(e.stderr))
+	if e.exitCode() == noExitCode {
+		return fmt.Sprintf("git %s: %v", e.command, e.err)
+	}
+	return fmt.Sprintf("git %s: %v: %s", e.command, e.err, firstLine(e.cause()))
 }
 
 func (e *gitError) Unwrap() error {
 	return e.err
 }
 
+func (e *gitError) exitCode() int {
+	if exit, ok := errors.AsType[*exec.ExitError](e.err); ok {
+		return exit.ExitCode()
+	}
+	return noExitCode
+}
+
 func (e *gitError) onlyUnreadable() bool {
-	lines := strings.Split(strings.TrimSpace(e.stderr), "\n")
-	for _, line := range lines {
-		if !unreadableLine(line) {
+	if e.exitCode() != someNotAdded {
+		return false
+	}
+	unreadable := false
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		switch {
+		case unreadableLine(line):
+			unreadable = true
+		case !strings.HasPrefix(line, warningPrefix):
 			return false
 		}
 	}
-	return len(lines) > 0 && lines[0] != ""
+	return unreadable
+}
+
+func (e *gitError) cause() string {
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		if !unreadableLine(line) && !strings.HasPrefix(line, warningPrefix) {
+			return line
+		}
+	}
+	return e.stderr
 }
 
 func unreadableLine(line string) bool {

@@ -2114,6 +2114,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs xargs" } } }
                   - { tool_use: { name: bash, input: { command: "xargs -a notes.txt env xargs" } } }
                   - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs find . -exec" } } }
+                  - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs unshare" } } }
                   - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs fd . -x" } } }
                   - { tool_use: { name: bash, input: { command: "echo notes.txt | xargs sh -c 'cat $0'" } } }
                   - { tool_use: { name: bash, input: { command: "cat notes.txt | xargs" } } }
@@ -2129,7 +2130,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 3 }
           contains:
-            $.stdout_text: "Zest refused 17 calls of the reviewer or an adjudicator"
+            $.stdout_text: "Zest refused 18 calls of the reviewer or an adjudicator"
             $.stderr_text:
               - "zest: adversarial reviewer: asked to run c=tag; git $c rvp25: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run g=git; $g tag rvp25: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
@@ -2147,6 +2148,7 @@ scenarios:
               - "zest: adversarial reviewer: asked to run cat notes.txt | xargs xargs: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run xargs -a notes.txt env xargs: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run cat notes.txt | xargs find . -exec: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
+              - "zest: adversarial reviewer: asked to run cat notes.txt | xargs unshare: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: asked to run cat notes.txt | xargs fd . -x: denied (review): Zest can't read all of it, and a review runs only what Zest can read: write it more simply, as plain commands"
               - "zest: adversarial reviewer: running echo notes.txt | xargs sh -c 'cat $0'\n"
               - "zest: adversarial reviewer: running cat notes.txt | xargs\n"

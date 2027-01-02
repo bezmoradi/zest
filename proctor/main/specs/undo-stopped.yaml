@@ -1586,6 +1586,15 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ks10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ks10-${run.id}.out", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ks-11-only-a-mode-goes-back
     name: "the plan of an /undo that only sets a mode back doesn't say that files are moved, and the result names no kept folder"
     steps:

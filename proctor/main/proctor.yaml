@@ -2437,14 +2437,14 @@ drivers:
             ZEST_TMUX_ID: "${instance.dir}"
         ext-print:
           program: /bin/sh
-          args: [-c, 'd=$1; shift; mkdir -p "$d" && cd "$d" && exec zest --print "$@"', ext-print]
+          args: [-c, 'd=$1; shift; mkdir -p "$d" && cd "$d" && ulimit -f "$${FILE_BLOCKS:-unlimited}" && exec zest --print "$@"', ext-print]
           kind: act
           targets: [extensions]
           extra_args: 4
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, FILE_BLOCKS]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -4173,6 +4173,7 @@ drivers:
               set -u;
               find project hostile -type f 2>&1 | awk -F/ '/^find: .*Permission denied/ { print; next } !/^find: / { n[NF == 2 ? $1 : $1 "/" $2]++ } END { for (d in n) if (n[d] > 500) print n[d] " files in " d }' | LC_ALL=C sort;
               find project hostile -type f -size +20480k 2>/dev/null | LC_ALL=C sort | sed 's/^/over 20 MiB: /';
+              find project hostile -type f ! -perm -400 2>/dev/null | LC_ALL=C sort | sed 's/^/closed: /';
               echo listed
             - zest-leftovers
           kind: observe

@@ -1645,6 +1645,10 @@ scenarios:
         with: { root: project, path: "e29-${run.id}/shut" }
         eventually: { within: 5s, every: 200ms }
         expect: { equal: { $.mode: "0700" } }
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e29-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: edt-90-shared-package-file
     name: "an edit of a file under node_modules that has a second hard link, as in a package manager's store, is refused, and the reason says that other projects may share it and doesn't send the model to a command that would change it there"

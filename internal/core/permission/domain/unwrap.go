@@ -359,6 +359,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	i += w.operands
 	if w.startsShell && i >= len(words) {
+		u.out.Unseen = u.out.Unseen || call.Args.unseen()
 		call.Words = []string{defaultShell}
 		u.command(call, start+i)
 		return

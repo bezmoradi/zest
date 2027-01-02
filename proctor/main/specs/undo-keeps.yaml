@@ -1146,6 +1146,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/uk09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: uk-10-undo-that-failed-partway
     name: "after an undo that couldn't put back everything, since it couldn't keep a file, it says why and the next /undo offers only what is left, not Zest's own work as changed since"
     steps:
