@@ -26,6 +26,8 @@ const (
 
 type symbolProbeTimeout struct{}
 
+type probeClearedMsg struct{ wide bool }
+
 var plainSymbols = []string{
 	"─", "-", "┃", "|", "•", "*", "·", "-", "…", ".",
 	"◇", "o", "◎", "@", "→", ">", "›", ">",
@@ -41,18 +43,19 @@ func (m *model) probeSymbols() tea.Cmd {
 		m.symbolsAreWide(m.cfg.SymbolWidth == SymbolWidthTwo)
 		return nil
 	}
-	return tea.Batch(
-		tea.Sequence(tea.Raw("\r"+symbolProbe), tea.RequestCursorPosition),
-		tea.Tick(symbolProbeWait, func(time.Time) tea.Msg { return symbolProbeTimeout{} }),
+	return tea.Sequence(
+		tea.Raw("\r"+symbolProbe),
+		tea.Batch(tea.RequestCursorPosition, tea.Tick(symbolProbeWait, func(time.Time) tea.Msg { return symbolProbeTimeout{} })),
 	)
 }
 
 func (m *model) onSymbolProbe(pos *tea.CursorPositionMsg) tea.Cmd {
-	if m.haveSymbols {
+	if m.symbolsMeasured {
 		return nil
 	}
-	m.symbolsAreWide(pos != nil && pos.X >= SymbolWidthTwo)
-	return tea.Batch(tea.Raw(clearProbe), m.checkReady())
+	m.symbolsMeasured = true
+	wide := pos != nil && pos.X >= SymbolWidthTwo
+	return tea.Sequence(tea.Raw(clearProbe), func() tea.Msg { return probeClearedMsg{wide: wide} })
 }
 
 func (m *model) symbolsAreWide(wide bool) {

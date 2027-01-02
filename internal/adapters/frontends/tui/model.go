@@ -273,25 +273,26 @@ type model struct {
 	builderChosen bool
 	localPrompt   uint64
 
-	menuFor      string
-	themeNames   []string
-	themesFailed string
-	menuSel      int
-	menuTop      int
-	menuClosed   string
-	menuUsed     []slashCommand
-	uses         agentdomain.CommandUses
-	usesWarned   bool
-	using        string
-	at           fileCompletion
-	haveSymbols  bool
-	resume       string
-	steering     []queuedPrompt
-	last         *lastOutput
-	detail       *detailView
-	wideSymbols  bool
-	updating     *runningUpdate
-	installed    string
+	menuFor         string
+	themeNames      []string
+	themesFailed    string
+	menuSel         int
+	menuTop         int
+	menuClosed      string
+	menuUsed        []slashCommand
+	uses            agentdomain.CommandUses
+	usesWarned      bool
+	using           string
+	at              fileCompletion
+	haveSymbols     bool
+	symbolsMeasured bool
+	resume          string
+	steering        []queuedPrompt
+	last            *lastOutput
+	detail          *detailView
+	wideSymbols     bool
+	updating        *runningUpdate
+	installed       string
 
 	history       []pastPrompt
 	resumedImages []pastPrompt
@@ -494,6 +495,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onSymbolProbe(&msg)
 	case symbolProbeTimeout:
 		return m.onSymbolProbe(nil)
+	case probeClearedMsg:
+		m.symbolsAreWide(msg.wide)
+		return m.checkReady()
 	case tea.WindowSizeMsg:
 		width := max(msg.Width, minWidth)
 		wasNarrow := m.narrowWidth > 0

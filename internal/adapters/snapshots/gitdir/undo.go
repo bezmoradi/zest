@@ -77,7 +77,7 @@ func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]c
 	}
 	for _, modes := range []pathModes{from.modes, to.modes} {
 		for name := range modes {
-			if _, listed := changes[name]; listed || from.modes.of(name) == to.modes.of(name) || from.modes.closed(name) || to.modes.closed(name) {
+			if _, listed := changes[name]; listed || from.modes.of(name) == to.modes.of(name) || from.modes.closed(name) || to.modes.closed(name) || from.modes[name].nested && to.modes[name].nested {
 				continue
 			}
 			comparable, err := inBoth(ctx, g, name, from, to, appeared[name])
