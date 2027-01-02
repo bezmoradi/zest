@@ -624,7 +624,11 @@ func (r *Repo) stillRefused(rel string) (bool, error) {
 	if !info.IsDir() {
 		return true, nil
 	}
-	git, err := lstatIn(r.root, rel+"/"+gitFolder)
+	return r.holdsGit(rel)
+}
+
+func (r *Repo) holdsGit(folder string) (bool, error) {
+	git, err := lstatIn(r.root, folder+"/"+gitFolder)
 	if errors.Is(err, fs.ErrPermission) {
 		return true, nil
 	}

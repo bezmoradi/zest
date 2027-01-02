@@ -1153,7 +1153,7 @@ Undo never takes back:
 - the content of a file or folder nobody could read before the task, where only the mode goes back;
 - a hard link: a file with two names gets its content back, but each name undo restores becomes a file of its own;
 - a folder that was empty before the task, and the mode of a folder with no file in it that git doesn't ignore;
-- a file whose path git refuses to store. The task ends with `the undo snapshots leave out "<path>", which git refuses to store, so /undo can't take back changes there`.
+- a file whose path git refuses to store, or a git repository inside the project that git refuses to store: one without a commit, one that git doesn't recognize because of a wrong line in its config file, or, with a newer git, one with SHA-256 hashes. The task ends with `the undo snapshots leave out "<path>", which git refuses to store, so /undo can't take back changes there`.
 
 A power cut soon after an `/undo` can still lose what the drive had only in its cache, and leave a folder with the mode it had while the undo worked.
 

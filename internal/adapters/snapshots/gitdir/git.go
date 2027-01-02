@@ -22,6 +22,9 @@ const (
 	invalidPrefix  = "error: invalid path '"
 	notAddedPrefix = "error: unable to add '"
 	notAddedSuffix = "' to index"
+	otherHashLine  = "error: cannot add a submodule of a different hash algorithm"
+	noIndexPrefix  = "error: unable to index file '"
+	folderSuffix   = "/'"
 	fatalPrefix    = "fatal: "
 	warningPrefix  = "warning: "
 	deniedSuffix   = ": Permission denied"
@@ -280,7 +283,7 @@ func unreadableLine(line string) bool {
 	if strings.HasPrefix(line, fatalPrefix) {
 		return false
 	}
-	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasSuffix(line, muslLoopSuffix) || strings.HasPrefix(line, "error: unable to index file ")
+	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasSuffix(line, muslLoopSuffix) || strings.HasPrefix(line, noIndexPrefix)
 }
 
 func (e *gitError) metChangedFile() bool {
@@ -294,7 +297,12 @@ func (e *gitError) metChangedFile() bool {
 
 func (e *gitError) refusedPaths() []string {
 	var found []string
+	otherHash := false
 	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		if rel, ok := between(line, noIndexPrefix, folderSuffix); ok && otherHash {
+			found = append(found, rel)
+		}
+		otherHash = line == otherHashLine
 		if rel, ok := between(line, quotedPrefix, noCommitSuffix); ok {
 			found = append(found, rel)
 			continue

@@ -938,6 +938,61 @@ scenarios:
         with: { command: fixture, args: [remove, "hostile/un140-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
+  - id: un-141-nested-repository-with-other-hashes
+    name: "a task that makes a nested git repository with a commit and SHA-256 hashes, which newer versions of git refuse to add to a snapshot with SHA-1 hashes, still gets its snapshots: --print reports no snapshot failure, the journal holds the snapshots from before and after the task, and the next task in the session gets both too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git init -q --object-format=sha256 inner && printf 'kept\\n' > inner/kept.txt && git -C inner add kept.txt && git -C inner -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m kept && printf 'made\\n' > made.txt" } } }
+            - { anthropic: { text: "Made un141 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'more\\n' > more.txt" } } }
+            - { anthropic: { text: "More un141 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["un141-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un141-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made un141 ${run.id}." }
+          excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
+      - id: made
+        do: files.read
+        with: { root: hostile, path: "un141-${run.id}/inner/.git/config" }
+        expect: { equal: { $.type: file }, contains: { $.text: "objectformat = sha256" } }
+      - id: again
+        do: zest.run
+        with: { command: ext-print, args: ["un141-${run.id}", "--autopilot", "--continue", "More for ${run.id}"], env: { ZEST_HOME: "${state}/un141-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "More un141 ${run.id}.\n" }
+          excludes: { $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un141-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s)(.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}(?:\+[0-9a-f]{40})?"[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}(?:\+[0-9a-f]{40})?"[^\n]*\}\n){2}.*' }
+          excludes: { $.text: "different hash algorithm" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
   - id: un-06-too-big-project
     name: in a project whose files git doesn't ignore are over 200 MiB, Zest says before the approval that it takes no snapshots, still runs the edit once approved, records the task's snapshot_before without a snapshot and its snapshot_after with the reason, and /undo says the task can't be undone, names why, and changes nothing, and /diff names the same reason
     steps:
@@ -3855,7 +3910,7 @@ scenarios:
         with: { root: state, path: "un28-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          matches: { $.text: '(?s)(.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n){2}.*' }
+          matches: { $.text: '(?s)(.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}(?:\+[0-9a-f]{40})?"[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}(?:\+[0-9a-f]{40})?"[^\n]*\}\n){2}.*' }
           excludes: { $.text: "does not have a commit checked out" }
       - id: requests
         do: anthropic.received
